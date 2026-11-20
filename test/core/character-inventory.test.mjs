@@ -168,6 +168,10 @@ test('inventory: migrates equipment, writes items and transfers between characte
   assert.match(DnD.DM_PROTOCOL, /自包含/);
   assert.match(DnD.DM_PROTOCOL, /图例/);
   assert.match(DnD.DM_PROTOCOL, /加值/);
+  assert.match(DnD.DM_PROTOCOL, /射击.*投掷.*消耗/);
+  assert.match(DnD.DM_PROTOCOL, /弹药不足.*不能/);
+  assert.match(DnD.DM_PROTOCOL, /回收.*检定/);
+  assert.match(DnD.DM_PROTOCOL, /魔法.*自动回收/);
   const inventoryTool = DnD.DM_TOOLS.find((tool) => tool.function.name === 'inventory');
   assert.match(inventoryTool.function.description, /加值/);
   assert.match(inventoryTool.function.parameters.properties.description.description, /加值/);

@@ -2,6 +2,12 @@
 
 All notable changes to DnD Open Table.
 
+## [0.32.1] - 2026-11-20
+
+### Changed
+
+- The DM protocol now explicitly requires ranged and thrown actions to consume ammunition or thrown items from the inventory; insufficient ammunition blocks the action. Recovery is an action that may require a check, and magic effects may recover ammunition/thrown weapons automatically.
+
 ## [0.32.0] - 2026-11-20
 
 ### Added

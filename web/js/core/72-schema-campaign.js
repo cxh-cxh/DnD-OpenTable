@@ -4,7 +4,7 @@
       type: 'function',
       function: {
         name: 'inventory',
-        description: '管理角色背包。action: list / add / update / remove / consume / transfer / equip / unequip / annotate。物品字段：name（短名）、quantity（默认 1；同名同词条同描述的普通物品自动堆叠，装备/书籍不堆叠）、tags（短词条数组，如 武器/消耗品/信息/治疗）、slot（装备类型：weapon/armor/shield/accessory，普通物品省略）、description（普通物品 1–2 句；装备类物品必须写全自带加值/减值及触发条件；信息物品必须自包含，地图用符号+图例+路线）。consume/remove/transfer 用 count 指定数量：consume 默认 1，remove/transfer 默认整堆。信息物品获得新信息时用 annotate 追加，保留原始记录；kind 用 inferred/confirmed/rumor/correction/other 区分推断、确认、传闻、更正、补充。装备/卸下必须由 DM 在确认状态允许后调用 equip/unequip；玩家不能直接改。只有同一场景中的角色或 NPC 才能交接物品；如果对方在另一地点、失联或无法接触，必须拒绝，不要调用 transfer。NPC 没有持久背包：NPC 给予物品用 add，物品交给 NPC 用 transfer 的 to_npc 或直接 remove。',
+        description: '管理角色背包。action: list / add / update / remove / consume / transfer / equip / unequip / annotate。物品字段：name（短名）、quantity（默认 1；同名同词条同描述的普通物品自动堆叠，装备/书籍不堆叠）、tags（短词条数组，如 武器/消耗品/信息/治疗）、slot（装备类型：weapon/armor/shield/accessory，普通物品省略）、description（普通物品 1–2 句；装备类物品必须写全自带加值/减值及触发条件；信息物品必须自包含，地图用符号+图例+路线）。consume/remove/transfer 用 count 指定数量：consume 默认 1，remove/transfer 默认整堆。射击/投掷需消耗弹药/投掷物；不足时不能执行；回收由 DM 结算。信息物品获得新信息时用 annotate 追加，保留原始记录；kind 用 inferred/confirmed/rumor/correction/other 区分推断、确认、传闻、更正、补充。装备/卸下必须由 DM 在确认状态允许后调用 equip/unequip；玩家不能直接改。只有同一场景中的角色或 NPC 才能交接物品；如果对方在另一地点、失联或无法接触，必须拒绝，不要调用 transfer。NPC 没有持久背包：NPC 给予物品用 add，物品交给 NPC 用 transfer 的 to_npc 或直接 remove。',
         parameters: {
           type: 'object',
           properties: {
