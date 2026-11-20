@@ -56,7 +56,7 @@ DnD-Open/
 │  ├─ index.html                 # 模板；__APP_CSS__ / __CORE_JS__ 占位符由 build 替换
 │  ├─ css/app.css                # 全部样式
 │  └─ js/
-│     ├─ core/                   # 48 个有序切片，共享一个 IIFE
+│     ├─ core/                   # 49 个有序切片，共享一个 IIFE
 │     │  ├─ 00-base.js           # IIFE 开头、VERSION、跨切片常量
 │     │  ├─ 05-utils.js          # 文本/对象/时间工具、meta 问题检测
 │     │  ├─ 10-dice.js           # 骰子解析、随机、结果判定
@@ -103,6 +103,7 @@ DnD-Open/
 │     │  ├─ 83-prompt-dm.js      # buildDMSystemPrompt
 │     │  ├─ 84-prompt-player.js  # 玩家 prompt 与公开事件
 │     │  ├─ 85-prompt-history.js # buildDMHistory
+│     │  ├─ 86-turn-hints.js     # DM 回合隐藏提示与 buildTurnHints
 │     │  ├─ 90-markdown.js       # 安全 Markdown
 │     │  └─ 99-exports.js        # DnD 导出表与 IIFE 收尾
 │     ├─ app/                    # 22 个 UI 切片，共享另一个 IIFE

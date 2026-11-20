@@ -2,7 +2,7 @@
 
 `web/js/core/` 是 DnD-Open 的 UI-free 引擎：骰子、campaign 状态、角色、背包、阅读、World FS、分线、任务、传讯、工具、prompt、Markdown 和存档。
 
-48 个切片按文件名数字前缀排序，由 `tools/bundles.mjs` 的 `readSlices()` 直接 `join('')` 拼成一个完整 bundle。build、测试 harness 和 `tools/import-original.mjs` 都只通过这个入口读取 core，因此三者永远不会对切片顺序产生分歧。
+49 个切片按文件名数字前缀排序，由 `tools/bundles.mjs` 的 `readSlices()` 直接 `join('')` 拼成一个完整 bundle。build、测试 harness 和 `tools/import-original.mjs` 都只通过这个入口读取 core，因此三者永远不会对切片顺序产生分歧。
 
 架构总览和“改什么读哪里”见 [docs/ARCHITECTURE.md](../../../docs/ARCHITECTURE.md)。
 
@@ -56,6 +56,7 @@
 | `83-prompt-dm.js` | `partyPromptTable`、分线/阅读/世界文本、`buildDMSystemPrompt` |
 | `84-prompt-player.js` | `buildPlayerSystemPrompt`、公开事件、心跳消息 |
 | `85-prompt-history.js` | `buildDMHistory` |
+| `86-turn-hints.js` | DM 回合隐藏提示：AI 直接点名、知识隔离、meta 锁、分线隔离、传讯/任务确认与 `buildTurnHints` 组装 |
 | `90-markdown.js` | 安全 Markdown：先转义，再渲染受支持语法 |
 | `99-exports.js` | `DnD` 导出表与 IIFE 收尾 |
 

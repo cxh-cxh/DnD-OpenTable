@@ -332,6 +332,19 @@
     // tools
     executeTool,
     executeWorldTool,
+    // turn hints
+    lastAddressedAi,
+    directAiAddressHint,
+    aiKnowledgeHint,
+    lastPlayerMessage,
+    metaQuestionHint,
+    threadIsolationHint,
+    sceneTransitionHint,
+    crossLineContactHint,
+    contactQuestHint,
+    questOfferHint,
+    buildTurnHintState,
+    buildTurnHints,
     // prompts
     selectAdventureFiles,
     partyPromptTable,
