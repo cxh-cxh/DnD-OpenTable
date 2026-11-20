@@ -56,9 +56,12 @@ DnD-Open/
 │  ├─ index.html                 # 模板；__APP_CSS__ / __CORE_JS__ 占位符由 build 替换
 │  ├─ css/app.css                # 全部样式
 │  └─ js/
-│     ├─ core/                   # 49 个有序切片，共享一个 IIFE
+│     ├─ core/                   # 52 个有序切片，共享一个 IIFE
 │     │  ├─ 00-base.js           # IIFE 开头、VERSION、跨切片常量
-│     │  ├─ 05-utils.js          # 文本/对象/时间工具、meta 问题检测
+│     │  ├─ 05-utils.js          # 文本/对象/任务工具、meta 问题检测
+│     │  ├─ 06-time-utils.js     # 时钟/世界时间格式化与换算
+│     │  ├─ 07-json-utils.js     # JSON 提取、修复、解析
+│     │  ├─ 08-library-store.js  # IndexedDB/localStorage 库存储工厂
 │     │  ├─ 10-dice.js           # 骰子解析、随机、结果判定
 │     │  ├─ 12-character.js      # 属性、角色卡、派生值、伤害/治疗/XP
 │     │  ├─ 13-inventory.js      # 物品、背包、装备同步
