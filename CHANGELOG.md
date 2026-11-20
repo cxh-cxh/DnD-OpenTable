@@ -13,6 +13,7 @@ All notable changes to DnD Open Table.
 - Refactor: core utilities are split into time, JSON and library-store slices; behavior is unchanged.
 - Refactor: browser library and save adapters share a JSON request client with the same timeout and error mapping; the library still sends content-type on every request.
 - Refactor: the scenario/character file-library state machine (migration, read-only fallback, warnings) now lives in core; CRUD and UI behavior are unchanged.
+- Refactor: the scenario/character expert workshops share chat, job-status, version-stack and parsed-reply helpers; UI behavior is unchanged.
 
 ## [0.32.0] - 2026-11-20
 

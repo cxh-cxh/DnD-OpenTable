@@ -110,7 +110,7 @@ DnD-Open/
 │     │  ├─ 86-turn-hints.js     # DM 回合隐藏提示与 buildTurnHints
 │     │  ├─ 90-markdown.js       # 安全 Markdown
 │     │  └─ 99-exports.js        # DnD 导出表与 IIFE 收尾
-│     ├─ app/                    # 22 个 UI 切片，共享另一个 IIFE
+│     ├─ app/                    # 23 个 UI 切片，共享另一个 IIFE
 │     │  ├─ 00-base.js … 99-boot.js
 │     ├─ api.js                  # OpenAI-compatible / Anthropic 适配器
 │     ├─ character.js            # 角色卡 schema、角色库、角色专家；server 模式走文件

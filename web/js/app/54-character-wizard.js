@@ -151,10 +151,7 @@
   }
 
   function setCharacterJobStatus(text, kind) {
-    const el = $('#characterJobStatus');
-    if (!el) return;
-    el.className = `scenario-job-status ${kind || ''}`;
-    el.textContent = text;
+    setJobStatus('#characterJobStatus', text, kind);
   }
 
   function characterRefineSuggestions() {
@@ -291,23 +288,6 @@
 
   function callCharacterAgent(messages, signal) {
     return callRoleAgent('character', messages, signal);
-  }
-
-  async function requestParsed(call, messages, parse, correction) {
-    const res = await call(messages);
-    const text = res.content || '';
-    try {
-      return { text, value: parse(text), messages };
-    } catch {
-      const retryMessages = [
-        ...messages,
-        { role: 'assistant', content: text },
-        { role: 'user', content: correction }
-      ];
-      const retry = await call(retryMessages);
-      const retryText = retry.content || '';
-      return { text: retryText, value: parse(retryText), messages: retryMessages };
-    }
   }
 
   async function repairCardWithAgent(card, call, systemPrompt, repairPrompt, label) {
@@ -487,8 +467,7 @@
     const text = String(feedback || '').trim();
     if (!text) return toast('先写修改意见', 'bad');
     const snapshot = DnD.deepClone(draft);
-    APP.characterVersions.push(snapshot);
-    if (APP.characterVersions.length > 10) APP.characterVersions.shift();
+    pushBoundedVersion(APP.characterVersions, snapshot);
     APP.characterChat.push({ role: 'user', text });
     const job = { running: true, controller: new AbortController() };
     APP.characterJob = job;
