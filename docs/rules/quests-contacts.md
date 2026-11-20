@@ -1,7 +1,7 @@
 # 任务与跨线传讯规则
 
 > **何时读我**：修改任务、任务分类、共享任务合并或 `contact` 传讯时。
-> **关联源码切片**：`web/js/core/37-contact-normalize.js`、`web/js/core/38-quest-merge.js`、`web/js/core/39-contact.js`、`web/js/core/40-tool-contact.js`、`web/js/core/52-tool-quest.js`。
+> **关联源码切片**：`web/js/core/37-contact-normalize.js`、`web/js/core/38-quest-merge.js`、`web/js/core/39-contact.js`、`web/js/core/40-tool-contact.js`、`web/js/core/52-tool-quest.js、web/js/core/86-turn-hints.js`。
 > 来源：原 `AGENTS.md` 第 5 节：任务、分类、共享、传讯；规则正文与迁出前的 bullet 一致；仅 `tools-and-prompts.md` 的 allowlist 条目更新了路径。
 
 - 任务和进度时钟默认属于当前线；`thread_id="global"` 才是全队/全世界可见。玩家侧栏和任务弹窗必须用 `playerQuestLog` / `questProgress` 过滤，不能直接用 `visibleQuests` 渲染给玩家；`visibleQuests` 只用于 DM/线程上下文。**进度时钟是 DM 内部信息，玩家侧栏和玩家界面不得渲染 `state.clocks` / `visibleClocks`；只显示世界日期和时刻。**AI 记忆超过阈值时用 `memory` 的 `compact` 归档旧记忆，保留承诺、线索和未完成目标。

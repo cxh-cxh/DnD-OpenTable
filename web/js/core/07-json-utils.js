@@ -44,12 +44,3 @@
     }
     throw new Error(errorMessage || '没有找到合法的 JSON。');
   }
-
-  /**
-   * Shared IndexedDB + localStorage library persistence.
-   * Shared IndexedDB + localStorage library persistence.
-   *
-   * Both the scenario and character libraries store a full list in one object
-   * store and fall back to localStorage when IndexedDB is unavailable. The
-   * caller owns normalization and list semantics; this factory only persists.
-   */

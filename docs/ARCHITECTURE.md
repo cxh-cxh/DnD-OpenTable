@@ -115,13 +115,14 @@ DnD-Open/
 │     ├─ api.js                  # OpenAI-compatible / Anthropic 适配器
 │     ├─ character.js            # 角色卡 schema、角色库、角色专家；server 模式走文件
 │     ├─ config.js               # 供应商模板、密钥库、绑定解析
+│     ├─ http-client.js          # 共享浏览器 JSON 请求客户端：超时/错误映射
 │     ├─ library-files.js        # server 模式文件库适配器（/api/library/:kind）
 │     ├─ save-files.js           # server 模式存档适配器（/api/saves）
 │     ├─ save-store.js           # Store：IndexedDB/file/迁移/回退/订阅
 │     ├─ scenario.js             # 剧本包 schema、剧本库、剧本专家；server 模式走文件
 │     └─ adapt.js                # 开局适配专家
 ├─ test/
-│  ├─ core/                      # 10 个按域拆分的 core 测试
+│  ├─ core/                      # 14 个按域拆分的 core 测试
 │  ├─ helpers/                   # core harness、共享 fixture、action 归属
 │  └─ *.test.mjs                 # bundles/structure/schema/action/API/剧本/角色…
 ├─ tools/

@@ -1,7 +1,7 @@
 # 回合与 meta 规则
 
 > **何时读我**：修改 meta/现状/复盘回合、`world_brief`、工具轮次收尾、世界时钟/时间跳跃、时钟同步或 headless 回合时。
-> **关联源码切片**：`web/js/core/05-utils.js`、`web/js/core/35-scheduler.js`、`web/js/core/51-tool-state.js`、`web/js/core/61-tool-scene.js`、`web/js/core/85-prompt-history.js`。
+> **关联源码切片**：`web/js/core/05-utils.js`、`web/js/core/35-scheduler.js`、`web/js/core/51-tool-state.js`、`web/js/core/61-tool-scene.js`、`web/js/core/85-prompt-history.js、web/js/core/86-turn-hints.js`。
 > 来源：原 `AGENTS.md` 第 5 节：meta、world_brief、工具轮次、世界时钟、时间跳跃、时钟同步、headless；规则正文与迁出前的 bullet 一致；仅 `tools-and-prompts.md` 的 allowlist 条目更新了路径。
 
 - 玩家询问 meta / 现状 / 地图 / 复盘时（`[OOC]`、“现在什么情况”、“（非行动）”、“用地图描述一下”、“问DM”、“问一下DM”、“DM，现在什么情况”、“复盘”、“现在几点”等），`web/js/core/86-turn-hints.js` 的 `metaQuestionHint` / `metaLock` 会附加隐藏提示并进入 meta 回合：跳过 `runSideLineCycle`，不投递到期传讯，也不补跑 `worldTurnDue`；`runToolCall` 用 `DnD.metaBlockedTool` 在运行时拒绝 `tick`、`roll_dice`、`call_player` / `ask_party`、`set_scene`、`narrate`、`log_event`、`get_state`、`thread`、`contact` 以及任务/背包/角色/计划/记忆等状态修改；内容检索和当前线的 `list` / `show` 保留。`buildDMSystemPrompt({ meta:true })` 会把 `stateDigest` 和分线表过滤到当前线，省略其他线的摘要、任务、NPC、时钟与传讯。检测集中在 `core.isMetaQuestion`：broad 模式用于跳过循环，`{explicit:true}` 模式用于硬锁，`DM，现在我要推门` / `我们什么时候出发` 这类行动或计划句不得误判。该提示和锁定不写入聊天、存档或玩家 UI。DM prompt 里也必须保留这条规则。

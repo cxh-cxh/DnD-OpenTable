@@ -1,4 +1,4 @@
-// Slice: 通用工具、时间/时钟工具、meta 检测. Part of the concatenated core bundle; shared IIFE scope. Rules: docs/rules/turn-and-meta.md
+// Slice: 通用工具、任务/meta 工具、isMetaQuestion. Part of the concatenated core bundle; shared IIFE scope. Rules: docs/rules/turn-and-meta.md
   /* ------------------------------------------------------------------ */
   /* Utilities                                                          */
   /* ------------------------------------------------------------------ */

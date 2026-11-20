@@ -110,8 +110,14 @@ test('structure: DM turn hints live in core, not app', () => {
   const turn = sources['30-turn.js'];
   assert.match(turn, /DnD\.buildTurnHintState/);
   assert.match(turn, /DnD\.buildTurnHints/);
+  const allowedTurnHints = /const turnHints|estimateTokens\(turnHints\)|if \(turnHints\)|content: .*turnHints|content: turnHints/;
   for (const line of turn.split(/\r?\n/)) {
     if (!line.includes('turnHints')) continue;
-    assert.doesNotMatch(line, /renderChat|game\.chat|\.save\(/, `turnHints leaked: ${line.trim()}`);
+    assert.match(line, allowedTurnHints, `turnHints unexpected use: ${line.trim()}`);
   }
+});
+
+test('structure: build parses the concatenated core bundle', () => {
+  const source = fs.readFileSync(path.join(ROOT, 'build.mjs'), 'utf8');
+  assert.match(source, /parseBundle\(core,\s*'web\/js\/core bundle'\)/);
 });

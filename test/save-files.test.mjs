@@ -55,6 +55,7 @@ test('save-files: list requests GET /api/saves without a body', async () => {
   assert.equal(calls[0].url, '/api/saves');
   assert.equal(calls[0].method, 'GET');
   assert.equal(calls[0].body, undefined);
+  assert.equal(calls[0].headers['content-type'], undefined);
 });
 
 test('save-files: get encodes the path exactly once and sends no body', async () => {
@@ -69,6 +70,7 @@ test('save-files: get encodes the path exactly once and sends no body', async ()
   assert.equal(calls[0].url, '/api/saves/item?path=imports%2Freptile%20god.json');
   assert.equal(calls[0].method, 'GET');
   assert.equal(calls[0].body, undefined);
+  assert.equal(calls[0].headers['content-type'], undefined);
 });
 
 test('save-files: path percent signs are not double-decoded', async () => {

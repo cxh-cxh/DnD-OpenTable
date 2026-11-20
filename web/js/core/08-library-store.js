@@ -1,3 +1,11 @@
+// Slice: shared IndexedDB/localStorage library store. Part of the concatenated core bundle; shared IIFE scope.
+  /**
+   * Shared IndexedDB + localStorage library persistence.
+   *
+   * Both the scenario and character libraries store a full list in one object
+   * store and fall back to localStorage when IndexedDB is unavailable. The
+   * caller owns normalization and list semantics; this factory only persists.
+   */
   function createLibraryStore(options) {
     const opts = options || {};
     const dbName = opts.dbName;

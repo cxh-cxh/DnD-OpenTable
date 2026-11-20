@@ -213,7 +213,13 @@ async function main() {
     fail(`app bundle has a syntax error: ${e.message}`);
   }
 
-  if (/<\/script/i.test(core)) fail('core.js contains "</script" which would break the inline bundle');
+  if (/<\/script/i.test(core)) fail('core slices contain "</script" which would break the inline bundle');
+  try {
+    // Parse-only check: catch syntax errors in the concatenated core bundle.
+    parseBundle(core, 'web/js/core bundle');
+  } catch (e) {
+    fail(`core bundle has a syntax error: ${e.message}`);
+  }
   for (const mod of webModules) {
     if (/<\/script/i.test(mod.source)) fail(`${mod.file} contains "</script" which would break the inline bundle`);
     try {

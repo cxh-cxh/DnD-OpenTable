@@ -14,8 +14,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WEB_JS = path.join(ROOT, 'web', 'js');
 
 export const WEB_MODULES = [
-  { placeholder: '__API_JS__', file: 'api.js', contract: ['API'], requires: [], requiresModules: [] },
-  { placeholder: '__CONFIG_JS__', file: 'config.js', contract: ['ApiConfig'], requires: [], requiresModules: [] },
+  { placeholder: '__API_JS__', file: 'api.js', contract: ['API'], requires: ['parseHeaders'], requiresModules: [] },
+  { placeholder: '__CONFIG_JS__', file: 'config.js', contract: ['ApiConfig'], requires: ['parseHeaders'], requiresModules: [] },
   { placeholder: '__HTTP_CLIENT_JS__', file: 'http-client.js', contract: ['createJsonClient'], requires: [], requiresModules: [] },
   {
     placeholder: '__LIBRARY_FILES_JS__',
@@ -28,22 +28,22 @@ export const WEB_MODULES = [
     placeholder: '__SAVE_FILES_JS__',
     file: 'save-files.js',
     contract: ['SaveFiles'],
-    requires: ['createJsonClient'],
+    requires: ['isPlainObject', 'createJsonClient'],
     requiresModules: ['__HTTP_CLIENT_JS__']
   },
-  { placeholder: '__SAVE_STORE_JS__', file: 'save-store.js', contract: ['createSaveStore', 'defaultSavePolicy'], requires: [], requiresModules: [] },
+  { placeholder: '__SAVE_STORE_JS__', file: 'save-store.js', contract: ['createSaveStore', 'defaultSavePolicy'], requires: ['isPlainObject'], requiresModules: [] },
   {
     placeholder: '__SCENARIO_JS__',
     file: 'scenario.js',
     contract: ['Scenario'],
-    requires: ['str', 'oneLine', 'uniqueStrings', 'createLibraryStore'],
+    requires: ['str', 'oneLine', 'uniqueStrings', 'createLibraryEngine'],
     requiresModules: ['__CONFIG_JS__', '__LIBRARY_FILES_JS__']
   },
   {
     placeholder: '__CHARACTER_JS__',
     file: 'character.js',
     contract: ['Character'],
-    requires: ['str', 'oneLine', 'uniqueStrings', 'isPlainObject', 'extractTag', 'createLibraryStore'],
+    requires: ['str', 'oneLine', 'uniqueStrings', 'isPlainObject', 'extractTag', 'createLibraryEngine'],
     requiresModules: ['__CONFIG_JS__', '__LIBRARY_FILES_JS__']
   },
   {

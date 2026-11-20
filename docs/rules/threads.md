@@ -1,7 +1,7 @@
 # 分线与等待规则
 
 > **何时读我**：修改分线、移动、汇合、等待/唤醒、多线调度或支线隔离时。
-> **关联源码切片**：`web/js/core/34-thread.js`、`web/js/core/35-scheduler.js`、`web/js/core/36-thread-ops.js`、`web/js/core/54-tool-thread.js`。
+> **关联源码切片**：`web/js/core/34-thread.js`、`web/js/core/35-scheduler.js`、`web/js/core/36-thread-ops.js`、`web/js/core/54-tool-thread.js、web/js/core/86-turn-hints.js`。
 > 来源：原 `AGENTS.md` 第 5 节：分线、移动、汇合、等待、调度；规则正文与迁出前的 bullet 一致；仅 `tools-and-prompts.md` 的 allowlist 条目更新了路径。
 
 - 分线以 `state.threads` 和 `activeThreadId` 为准；包含玩家的线是主线，其他有 AI 的线是支线。同一角色只能属于一条线。**任何角色离场、单独去另一个地点时，DM 必须先调用 `thread split` / `move`，再叙述离场；该角色的检定、战斗和场景必须写进那条支线，不能留在主线。** 支线聊天必须带 `threadId + witnesses`，人类 UI 只渲染当前主线且只显示目击过的消息。`set_scene` / `tick` / `log_event` / `call_player` / `ask_party` / `inventory` / `character` / `memory` / `plan` / `npc` 必须按当前线作用域工作，主线不得直接修改支线角色的 HP、背包、记忆或场景；拆分/汇合必须走 `thread` 工具。AI 私密消息默认只对 DM 和该 AI 可见，人类玩家不能展开查看。玩家信息栏可以显示支线队友/NPC 的名字，但必须把他们的选项卡渲染成灰色、虚线、不可点击，并且只显示“不在当前线”，不得显示 HP、AC、状态、态度、位置或笔记。角色卡、背包和详情弹窗仍然只能打开当前主线在场角色/本线 NPC；不能通过旧按钮、直接 id 或 DOM 数据绕过。

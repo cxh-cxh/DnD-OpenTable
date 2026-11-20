@@ -58,3 +58,28 @@ test('web modules: a module that needs core cannot load without it', () => {
     /createLibraryEngine|createLibraryStore|Cannot read|undefined/
   );
 });
+
+test('web modules: manifest covers every top-level script', () => {
+  const files = fs.readdirSync(path.join(ROOT, 'web', 'js'))
+    .filter((name) => name.endsWith('.js'))
+    .sort();
+  assert.deepEqual(WEB_MODULES.map((module) => module.file).sort(), files);
+});
+
+test('web modules: manifest declares direct core aliases', () => {
+  const required = {
+    'api.js': ['parseHeaders'],
+    'config.js': ['parseHeaders'],
+    'save-files.js': ['isPlainObject', 'createJsonClient'],
+    'save-store.js': ['isPlainObject'],
+    'scenario.js': ['createLibraryEngine'],
+    'character.js': ['createLibraryEngine']
+  };
+  for (const [file, keys] of Object.entries(required)) {
+    const module = WEB_MODULES.find((entry) => entry.file === file);
+    assert.ok(module, `${file} is missing from the manifest`);
+    for (const key of keys) {
+      assert.ok(module.requires.includes(key), `${file} must declare requires: ${key}`);
+    }
+  }
+});

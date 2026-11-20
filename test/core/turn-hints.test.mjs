@@ -213,6 +213,39 @@ test('turn-hints: buildTurnHintState and buildTurnHints preserve meta and orderi
   assert.ok(contactAt > shareAt, text);
 });
 
+test('turn-hints: contact and offer use separate human ids', () => {
+  const game = threadGame();
+  game.state.dispatches = [{
+    id: 'dispatch-a',
+    toCharacterId: 'mira',
+    status: 'delivered',
+    questSnapshots: [{ id: 'quest-a', title: 'Task A', confirmation: 'pending' }]
+  }];
+  game.state.quests.push({
+    id: 'offer-a',
+    title: 'The Offer',
+    status: 'offered',
+    threadId: mainThread(game).id,
+    knownTo: ['mira'],
+    offeredAt: '2026-01-01T00:00:00.000Z'
+  });
+  say(game, '都更新，我接受。');
+
+  const contactOnly = DnD.buildTurnHints(game, mainThread(game).id, {
+    humanId: 'mira',
+    offerHumanId: 'kael'
+  });
+  assert.match(contactOnly, /contact resolve/);
+  assert.doesNotMatch(contactOnly, /The Offer/);
+
+  const offerOnly = DnD.buildTurnHints(game, mainThread(game).id, {
+    humanId: 'kael',
+    offerHumanId: 'mira'
+  });
+  assert.doesNotMatch(offerOnly, /contact resolve/);
+  assert.match(offerOnly, /The Offer/);
+});
+
 test('turn-hints: all hint helpers return strings', () => {
   const game = threadGame();
   const threadId = mainThread(game).id;

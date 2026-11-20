@@ -53,6 +53,7 @@ test('library-files: list requests GET /api/library/characters', async () => {
   assert.equal(calls.length, 1);
   assert.equal(calls[0].url, '/api/library/characters');
   assert.equal(calls[0].method, 'GET');
+  assert.equal(calls[0].headers['content-type'], 'application/json');
 });
 
 test('library-files: put sends the character wrapper on PUT /api/library/characters/:id', async () => {
@@ -95,16 +96,19 @@ test('library-files: get, remove and init hit the right paths and methods', asyn
   assert.equal(found.item.name, 'Kael');
   assert.equal(calls[0].method, 'GET');
   assert.equal(calls[0].url, '/api/library/characters/kael');
+  assert.equal(calls[0].headers['content-type'], 'application/json');
 
   const removed = await library.remove('kael');
   assert.equal(removed.removed, true);
   assert.equal(calls[1].method, 'DELETE');
   assert.equal(calls[1].url, '/api/library/characters/kael');
+  assert.equal(calls[1].headers['content-type'], 'application/json');
 
   const init = await library.init();
   assert.equal(init.ok, true);
   assert.equal(calls[2].method, 'POST');
   assert.equal(calls[2].url, '/api/library/characters/init');
+  assert.equal(calls[2].headers['content-type'], 'application/json');
 });
 
 test('library-files: ids are percent-encoded in URLs', async () => {

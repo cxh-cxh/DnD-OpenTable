@@ -1,7 +1,7 @@
 # AI 玩家规则
 
 > **何时读我**：修改 AI 记忆、SAY/DO/INTENT、回复重试、`call_player` / `ask_party` 或玩家 prompt 时。
-> **关联源码切片**：`web/js/core/15-memory-plan.js`、`web/js/core/60-tool-memory-plan.js`、`web/js/core/61-tool-scene.js`、`web/js/core/84-prompt-player.js`。
+> **关联源码切片**：`web/js/core/15-memory-plan.js`、`web/js/core/60-tool-memory-plan.js`、`web/js/core/61-tool-scene.js`、`web/js/core/84-prompt-player.js、web/js/core/86-turn-hints.js`。
 > 来源：原 `AGENTS.md` 第 5 节：AI 记忆、SAY/DO、重试、call_player、ask_party；规则正文与迁出前的 bullet 一致；仅 `tools-and-prompts.md` 的 allowlist 条目更新了路径。
 
 - AI 玩家记忆必须绑定 `game.memories` 与 `characterId`，不跨局；人类角色和 DM 同伴不使用自动记忆。AI 记忆只能来自该角色能感知的 scene / 自己的行动，DM 可通过 `memory` 工具纠正；`players/memory/*.md` 只作为出发前背景，不进本局记忆。AI 记忆不得显示在玩家可查看的角色卡 UI 中。
