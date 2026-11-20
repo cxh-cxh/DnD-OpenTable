@@ -9,6 +9,7 @@ All notable changes to DnD Open Table.
 - The DM protocol now explicitly requires ranged and thrown actions to consume ammunition or thrown items from the inventory; insufficient ammunition blocks the action. Recovery is an action that may require a check, and magic effects may recover ammunition/thrown weapons automatically.
 - Refactor: DM turn hidden hints and their assembly moved into core (`86-turn-hints.js`) with Node tests; player-visible behavior is unchanged.
 - Refactor: top-level browser modules now load through a single manifest (`tools/web-modules.mjs`) guarded by a Node contract test; behavior is unchanged.
+- Refactor: provider header parsing now lives in core and is shared by the API and config modules; config keeps its 120/2000 limits, API stays unbounded.
 
 ## [0.32.0] - 2026-11-20
 

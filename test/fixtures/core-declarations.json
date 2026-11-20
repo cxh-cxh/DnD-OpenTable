@@ -344,6 +344,7 @@
   "numberOr",
   "oneLine",
   "parseDiceExpression",
+  "parseHeaders",
   "parseJsonObject",
   "parsePath",
   "parsePlayerMemory",

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
-import { webcrypto } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { loadCore } from './helpers/core-harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -21,27 +21,13 @@ function makeStorage() {
 function loadConfig(options = {}) {
   const storage = makeStorage();
   const calls = [];
-  const sandbox = {
-    console,
-    crypto: webcrypto,
-    structuredClone,
-    TextEncoder,
-    TextDecoder,
-    URL,
-    setTimeout,
-    clearTimeout,
-    AbortController,
-    Math,
-    Date,
-    JSON,
+  const { DnD, context } = loadCore({
     localStorage: storage,
     location: { protocol: options.protocol || 'file:' },
-    fetch: options.fetch || (() => Promise.reject(new Error('network disabled'))),
-    DnD: {}
-  };
-  const context = vm.createContext(sandbox);
+    fetch: options.fetch || (() => Promise.reject(new Error('network disabled')))
+  });
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'web', 'js', 'config.js'), 'utf8'), context);
-  return { DnD: context.DnD, storage, calls, sandbox };
+  return { DnD, storage, calls, sandbox: context };
 }
 
 test('config: every preset has a unique id and a usable shape', () => {
@@ -180,4 +166,34 @@ test('config: server mode only receives sanitized metadata and forwards ids', as
 
   // The sanitized view never contains the key.
   assert.doesNotMatch(JSON.stringify(DnD.ApiConfig.list()), /sk-new-server-key/);
+});
+
+test('config: parseHeaders caps keys and values and rejects CRLF', () => {
+  const { DnD } = loadConfig();
+  const key = 'k'.repeat(200);
+  const value = 'v'.repeat(3000);
+  const capped = DnD.ApiConfig.parseHeaders({ [key]: value });
+  const cappedKey = Object.keys(capped)[0];
+  assert.equal(cappedKey.length, 120);
+  assert.equal(capped[cappedKey].length, 2000);
+
+  const crlf = DnD.ApiConfig.parseHeaders({ A: 'a\r\nb' });
+  assert.equal(crlf.A, undefined);
+});
+
+test('config: core parseHeaders preserves shape and drops unsafe names', () => {
+  const { DnD } = loadConfig();
+  const parsed = DnD.parseHeaders({ A: '1', 'X-Key': 'v' });
+  assert.equal(parsed.A, '1');
+  assert.equal(parsed['X-Key'], 'v');
+
+  const unsafe = DnD.parseHeaders(JSON.parse('{"__proto__":"x","constructor":"y","prototype":"z"}'));
+  assert.equal(Object.prototype.hasOwnProperty.call(unsafe, '__proto__'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(unsafe, 'constructor'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(unsafe, 'prototype'), false);
+
+  const lines = DnD.parseHeaders('A: 1\nB: 2');
+  assert.equal(lines.A, '1');
+  assert.equal(lines.B, '2');
+  assert.equal(DnD.parseHeaders({ A: 'a\r\nb' }).A, undefined);
 });

@@ -18,6 +18,7 @@
   'use strict';
 
   const DnD = global.DnD || (global.DnD = {});
+  const parseHeaders = (input) => DnD.parseHeaders(input, { maxKeyLen: 120, maxValueLen: 2000 });
 
   const VAULT_KEY = 'dnd-open.providers.v1';
   const LEGACY_SETTINGS_KEY = 'dnd-open.settings.v1';
@@ -273,36 +274,6 @@
     const n = Number(value);
     if (!Number.isFinite(n)) return fallback;
     return Math.min(max, Math.max(min, n));
-  }
-
-  function parseHeaders(input) {
-    if (!input) return {};
-    const out = {};
-    const add = (key, value) => {
-      const k = str(key, 120);
-      const lower = k.toLowerCase();
-      if (!k || ['__proto__', 'constructor', 'prototype'].includes(lower)) return;
-      if (typeof value !== 'string' || /[\r\n]/.test(value)) return;
-      out[k] = str(value, 2000);
-    };
-    if (typeof input === 'object') {
-      for (const [k, v] of Object.entries(input)) add(k, v);
-      return out;
-    }
-    const text = String(input).trim();
-    if (!text) return {};
-    try {
-      const obj = JSON.parse(text);
-      if (!obj || typeof obj !== 'object') return out;
-      for (const [k, v] of Object.entries(obj)) add(k, v);
-      return out;
-    } catch {
-      for (const line of text.split(/\r?\n/)) {
-        const idx = line.indexOf(':');
-        if (idx > 0) add(line.slice(0, idx), line.slice(idx + 1));
-      }
-      return out;
-    }
   }
 
   function uniqueModels(list) {

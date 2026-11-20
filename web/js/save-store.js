@@ -25,6 +25,7 @@
   'use strict';
 
   const DnD = global.DnD || (global.DnD = {});
+  const isPlainObject = DnD.isPlainObject;
 
   const DEFAULTS = {
     dbName: 'dnd-open-table',
@@ -38,10 +39,6 @@
   const STORAGE_LOCAL = 'localStorage';
   const STORAGE_FALLBACK = 'indexedDB (fallback)';
   const FALLBACK_TEXT = '本地存档服务不可用，当前存档只写入浏览器；服务恢复后请刷新本地存档，并把恢复条目保存为文件。';
-
-  function isPlainObject(value) {
-    return value !== null && typeof value === 'object' && !Array.isArray(value);
-  }
 
   function clone(value) {
     if (value === undefined) return undefined;

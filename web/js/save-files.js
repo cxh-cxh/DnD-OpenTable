@@ -19,6 +19,7 @@
   'use strict';
 
   const DnD = global.DnD || (global.DnD = {});
+  const isPlainObject = DnD.isPlainObject;
 
   const PREFIX = '/api/saves';
   const ITEM = `${PREFIX}/item`;
@@ -36,10 +37,6 @@
     const error = new Error(message);
     error.status = status;
     return error;
-  }
-
-  function isPlainObject(value) {
-    return value !== null && typeof value === 'object' && !Array.isArray(value);
   }
 
   /**

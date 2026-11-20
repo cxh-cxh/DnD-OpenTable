@@ -114,6 +114,7 @@
     formatBytes,
     str,
     oneLine,
+    parseHeaders,
     sceneTransitionIntent,
   isMetaQuestion,
   metaBlockedTool,

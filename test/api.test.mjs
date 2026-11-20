@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
-import { webcrypto } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { loadCore } from './helpers/core-harness.mjs';
 
@@ -101,19 +100,7 @@ test('api: estimates tokens for mixed CJK/Latin text', () => {
 
 test('api: server transport sends providerId and no credentials', async () => {
   const calls = [];
-  const serverSandbox = {
-    console,
-    crypto: webcrypto,
-    structuredClone,
-    TextEncoder,
-    TextDecoder,
-    URL,
-    setTimeout,
-    clearTimeout,
-    AbortController,
-    Math,
-    Date,
-    JSON,
+  const { context: ctx } = loadCore({
     location: { protocol: 'http:' },
     fetch: async (url, options = {}) => {
       calls.push({ url, options });
@@ -127,8 +114,7 @@ test('api: server transport sends providerId and no credentials', async () => {
       }
       throw new Error(`unexpected ${url}`);
     }
-  };
-  const ctx = vm.createContext(serverSandbox);
+  });
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'web', 'js', 'api.js'), 'utf8'), ctx);
   const API = ctx.DnD.API;
   const result = await API.chat({
@@ -154,19 +140,7 @@ test('api: server transport sends providerId and no credentials', async () => {
 
 test('api: connection test budgets enough tokens for reasoning models', async () => {
   let sentBody = null;
-  const ctx = vm.createContext({
-    console,
-    crypto: webcrypto,
-    structuredClone,
-    TextEncoder,
-    TextDecoder,
-    URL,
-    setTimeout,
-    clearTimeout,
-    AbortController,
-    Math,
-    Date,
-    JSON,
+  const { context: ctx } = loadCore({
     fetch: async (url, options = {}) => {
       sentBody = JSON.parse(options.body);
       return new Response(JSON.stringify({
@@ -195,4 +169,13 @@ test('api: redacts secrets from error text', () => {
   DnD.API.setRedactor((s) => DnD.API.redactSecrets(s, ['sk-1234567890']));
   assert.doesNotMatch(DnD.API.friendlyError(new Error('sk-1234567890 leaked')), /sk-1234567890/);
   DnD.API.setRedactor(null);
+});
+
+test('api: parseHeaders does not truncate long provider headers', () => {
+  const key = 'k'.repeat(200);
+  const value = 'v'.repeat(3000);
+  const parsed = DnD.API.parseHeaders({ [key]: value });
+  const parsedKey = Object.keys(parsed)[0];
+  assert.equal(parsedKey.length, 200);
+  assert.equal(parsed[parsedKey].length, 3000);
 });

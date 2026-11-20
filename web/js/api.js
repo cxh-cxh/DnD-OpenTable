@@ -7,6 +7,7 @@
   'use strict';
 
   const DnD = global.DnD || (global.DnD = {});
+  const parseHeaders = DnD.parseHeaders;
 
   class APIError extends Error {
     constructor(message, options) {
@@ -33,38 +34,6 @@
     }
     if (typeof content === 'object' && content.text) return String(content.text);
     return String(content);
-  }
-
-  function parseHeaders(input) {
-    if (!input) return {};
-    const out = {};
-    const add = (key, value) => {
-      const k = String(key || '').trim();
-      const lower = k.toLowerCase();
-      if (!k || ['__proto__', 'constructor', 'prototype'].includes(lower)) return;
-      if (typeof value !== 'string' || /[\r\n]/.test(value)) return;
-      out[k] = value.trim();
-    };
-    if (typeof input === 'object') {
-      for (const [k, v] of Object.entries(input)) add(k, v);
-      return out;
-    }
-    const text = String(input).trim();
-    if (!text) return {};
-    try {
-      const obj = JSON.parse(text);
-      if (obj && typeof obj === 'object') {
-        for (const [k, v] of Object.entries(obj)) add(k, v);
-      }
-      return out;
-    } catch {
-      // Also accept "Key: Value" lines, a common convenience.
-      for (const line of text.split(/\r?\n/)) {
-        const idx = line.indexOf(':');
-        if (idx > 0) add(line.slice(0, idx), line.slice(idx + 1));
-      }
-      return out;
-    }
   }
 
   function normalizeProfile(raw) {

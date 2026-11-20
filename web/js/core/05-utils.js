@@ -235,6 +235,40 @@
     return str(value, max).replace(/\s+/g, ' ');
   }
 
+  function parseHeaders(input, options) {
+    if (!input) return {};
+    const opts = options || {};
+    const maxKeyLen = opts.maxKeyLen === undefined ? Infinity : opts.maxKeyLen;
+    const maxValueLen = opts.maxValueLen === undefined ? Infinity : opts.maxValueLen;
+    const blocked = new Set(opts.blocked || ['__proto__', 'constructor', 'prototype']);
+    const out = {};
+    const add = (key, value) => {
+      const k = String(key == null ? '' : key).trim().slice(0, maxKeyLen);
+      if (!k || blocked.has(k.toLowerCase())) return;
+      if (typeof value !== 'string' || /[\r\n]/.test(value)) return;
+      out[k] = String(value).trim().slice(0, maxValueLen);
+    };
+    if (typeof input === 'object') {
+      for (const [k, v] of Object.entries(input)) add(k, v);
+      return out;
+    }
+    const text = String(input).trim();
+    if (!text) return {};
+    try {
+      const obj = JSON.parse(text);
+      if (obj && typeof obj === 'object') {
+        for (const [k, v] of Object.entries(obj)) add(k, v);
+      }
+      return out;
+    } catch {
+      for (const line of text.split(/\r?\n/)) {
+        const idx = line.indexOf(':');
+        if (idx > 0) add(line.slice(0, idx), line.slice(idx + 1));
+      }
+      return out;
+    }
+  }
+
   function sceneTransitionIntent(value) {
     const raw = oneLine(value, 400);
     if (!raw) return false;
