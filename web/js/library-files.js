@@ -20,6 +20,11 @@
   const KINDS = Object.freeze(['characters', 'scenarios']);
   const PREFIX = '/api/library';
   const DEFAULT_TIMEOUT_MS = 20000;
+  const client = DnD.createJsonClient({
+    label: 'library',
+    makeError: libraryError,
+    alwaysJsonContentType: true
+  });
 
   // Transfer envelopes wrap the item for PUT; the store keeps only the inner item.
   const WRAPPERS = Object.freeze({
@@ -50,60 +55,6 @@
     return encodeURIComponent(requireId(id));
   }
 
-  async function parseJson(res) {
-    try {
-      return await res.json();
-    } catch {
-      return null;
-    }
-  }
-
-  async function request(method, path, body, timeoutMs) {
-    const fn = typeof global.fetch === 'function' ? global.fetch : null;
-    if (!fn) throw libraryError('fetch is not available', 0);
-
-    const options = {
-      method,
-      headers: {
-        accept: 'application/json',
-        'content-type': 'application/json'
-      }
-    };
-    if (body !== undefined) options.body = JSON.stringify(body);
-
-    // Bound every library call so a hung server cannot block boot forever.
-    const controller = typeof global.AbortController === 'function' ? new global.AbortController() : null;
-    let timer = null;
-    let timedOut = false;
-    if (controller) {
-      options.signal = controller.signal;
-      timer = setTimeout(() => {
-        timedOut = true;
-        controller.abort();
-      }, timeoutMs);
-    }
-
-    let res;
-    try {
-      res = await fn(path, options);
-    } catch (cause) {
-      if (timedOut) throw libraryError('library request timed out', 0);
-      throw libraryError(`library request failed: ${cause && cause.message ? cause.message : cause}`, 0);
-    } finally {
-      if (timer !== null) clearTimeout(timer);
-    }
-
-    const data = await parseJson(res);
-    if (!res.ok) {
-      const message = data && typeof data.error === 'string' && data.error
-        ? data.error
-        : `library request failed with HTTP ${res.status}`;
-      throw libraryError(message, res.status);
-    }
-    if (data === null) throw libraryError('library response is not valid JSON', res.status);
-    return data;
-  }
-
   function create(kind, options) {
     if (!KINDS.includes(kind)) {
       throw libraryError(`unknown library kind: ${kind}`, 400);
@@ -116,27 +67,27 @@
     return {
       kind,
       list() {
-        return request('GET', base, undefined, timeoutMs);
+        return client.request('GET', base, undefined, timeoutMs);
       },
       get(id) {
-        return request('GET', `${base}/${encodeId(id)}`, undefined, timeoutMs);
+        return client.request('GET', `${base}/${encodeId(id)}`, undefined, timeoutMs);
       },
       put(item) {
         if (!item || typeof item !== 'object' || Array.isArray(item)) {
           throw libraryError('library item must be a JSON object', 400);
         }
         const id = encodeId(item.id);
-        return request('PUT', `${base}/${id}`, {
+        return client.request('PUT', `${base}/${id}`, {
           format: wrapper.format,
           version: wrapper.version,
           [wrapper.key]: item
         }, timeoutMs);
       },
       remove(id) {
-        return request('DELETE', `${base}/${encodeId(id)}`, undefined, timeoutMs);
+        return client.request('DELETE', `${base}/${encodeId(id)}`, undefined, timeoutMs);
       },
       init() {
-        return request('POST', `${base}/init`, undefined, timeoutMs);
+        return client.request('POST', `${base}/init`, undefined, timeoutMs);
       }
     };
   }

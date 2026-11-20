@@ -16,8 +16,21 @@ const WEB_JS = path.join(ROOT, 'web', 'js');
 export const WEB_MODULES = [
   { placeholder: '__API_JS__', file: 'api.js', contract: ['API'], requires: [], requiresModules: [] },
   { placeholder: '__CONFIG_JS__', file: 'config.js', contract: ['ApiConfig'], requires: [], requiresModules: [] },
-  { placeholder: '__LIBRARY_FILES_JS__', file: 'library-files.js', contract: ['FileLibrary'], requires: [], requiresModules: [] },
-  { placeholder: '__SAVE_FILES_JS__', file: 'save-files.js', contract: ['SaveFiles'], requires: [], requiresModules: [] },
+  { placeholder: '__HTTP_CLIENT_JS__', file: 'http-client.js', contract: ['createJsonClient'], requires: [], requiresModules: [] },
+  {
+    placeholder: '__LIBRARY_FILES_JS__',
+    file: 'library-files.js',
+    contract: ['FileLibrary'],
+    requires: ['createJsonClient'],
+    requiresModules: ['__HTTP_CLIENT_JS__']
+  },
+  {
+    placeholder: '__SAVE_FILES_JS__',
+    file: 'save-files.js',
+    contract: ['SaveFiles'],
+    requires: ['createJsonClient'],
+    requiresModules: ['__HTTP_CLIENT_JS__']
+  },
   { placeholder: '__SAVE_STORE_JS__', file: 'save-store.js', contract: ['createSaveStore', 'defaultSavePolicy'], requires: [], requiresModules: [] },
   {
     placeholder: '__SCENARIO_JS__',

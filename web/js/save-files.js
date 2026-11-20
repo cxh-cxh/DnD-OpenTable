@@ -24,6 +24,7 @@
   const PREFIX = '/api/saves';
   const ITEM = `${PREFIX}/item`;
   const DEFAULT_TIMEOUT_MS = 20000;
+  const client = DnD.createJsonClient({ label: 'save', makeError: saveError });
   const MAX_PATH_LENGTH = 512;
   const JSON_EXT = '.json';
   const CONTROL_RE = /[\u0000-\u001f\u007f]/;
@@ -95,67 +96,16 @@
     return `${ITEM}?path=${encodeURIComponent(requirePath(path))}`;
   }
 
-  async function parseJson(res) {
-    try {
-      return await res.json();
-    } catch {
-      return null;
-    }
-  }
-
-  async function request(method, url, body, timeoutMs) {
-    const fn = typeof global.fetch === 'function' ? global.fetch : null;
-    if (!fn) throw saveError('fetch is not available', 0);
-
-    const options = { method, headers: { accept: 'application/json' } };
-    if (body !== undefined) {
-      options.headers['content-type'] = 'application/json';
-      options.body = JSON.stringify(body);
-    }
-
-    // Bound every save call so a hung server cannot block saving forever.
-    const controller = typeof global.AbortController === 'function' ? new global.AbortController() : null;
-    let timer = null;
-    let timedOut = false;
-    if (controller) {
-      options.signal = controller.signal;
-      timer = setTimeout(() => {
-        timedOut = true;
-        controller.abort();
-      }, timeoutMs);
-    }
-
-    let res;
-    try {
-      res = await fn(url, options);
-    } catch (cause) {
-      if (timedOut) throw saveError('save request timed out', 0);
-      throw saveError(`save request failed: ${cause && cause.message ? cause.message : cause}`, 0);
-    } finally {
-      if (timer !== null) clearTimeout(timer);
-    }
-
-    const data = await parseJson(res);
-    if (!res.ok) {
-      const message = data && typeof data.error === 'string' && data.error
-        ? data.error
-        : `save request failed with HTTP ${res.status}`;
-      throw saveError(message, res.status);
-    }
-    if (data === null) throw saveError('save response is not valid JSON', res.status);
-    return data;
-  }
-
   function create(options) {
     const requested = Number(options?.timeoutMs);
     const timeoutMs = Number.isFinite(requested) && requested > 0 ? requested : DEFAULT_TIMEOUT_MS;
 
     return {
       list() {
-        return request('GET', PREFIX, undefined, timeoutMs);
+        return client.request('GET', PREFIX, undefined, timeoutMs);
       },
       get(path) {
-        return request('GET', itemUrl(path), undefined, timeoutMs);
+        return client.request('GET', itemUrl(path), undefined, timeoutMs);
       },
       put(path, game) {
         const url = itemUrl(path);
@@ -165,13 +115,13 @@
         if (typeof DnD.exportLocalSave !== 'function') {
           throw saveError('save serializer is not available', 0);
         }
-        return request('PUT', url, DnD.exportLocalSave(game), timeoutMs);
+        return client.request('PUT', url, DnD.exportLocalSave(game), timeoutMs);
       },
       remove(path) {
-        return request('DELETE', itemUrl(path), {}, timeoutMs);
+        return client.request('DELETE', itemUrl(path), {}, timeoutMs);
       },
       init() {
-        return request('POST', `${PREFIX}/init`, {}, timeoutMs);
+        return client.request('POST', `${PREFIX}/init`, {}, timeoutMs);
       }
     };
   }

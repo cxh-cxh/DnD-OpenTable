@@ -13,7 +13,7 @@ const INDEX = path.join(ROOT, 'web', 'index.html');
 
 test('web modules: index placeholder order matches the manifest', () => {
   const html = fs.readFileSync(INDEX, 'utf8');
-  const placeholders = [...html.matchAll(/__(API|CONFIG|LIBRARY_FILES|SAVE_FILES|SAVE_STORE|SCENARIO|CHARACTER|ADAPT)_JS__/g)]
+  const placeholders = [...html.matchAll(/__(API|CONFIG|HTTP_CLIENT|LIBRARY_FILES|SAVE_FILES|SAVE_STORE|SCENARIO|CHARACTER|ADAPT)_JS__/g)]
     .map((match) => match[0]);
   assert.deepEqual(placeholders, WEB_MODULES.map((module) => module.placeholder));
 });
@@ -24,6 +24,7 @@ test('web modules: loading core and modules exposes the DnD contract', () => {
   const expected = {
     API: 'object',
     ApiConfig: 'object',
+    createJsonClient: 'function',
     FileLibrary: 'object',
     SaveFiles: 'object',
     createSaveStore: 'function',

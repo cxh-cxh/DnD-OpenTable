@@ -27,6 +27,7 @@ function json(status, payload) {
 /** Loads core + the adapter in one vm with an injected fetch. */
 function loadAdapter(fetch) {
   const { DnD, context } = loadCore({ fetch });
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'web', 'js', 'http-client.js'), 'utf8'), context, { filename: 'http-client.js' });
   vm.runInContext(fs.readFileSync(SAVE_FILES, 'utf8'), context, { filename: 'save-files.js' });
   return DnD;
 }
