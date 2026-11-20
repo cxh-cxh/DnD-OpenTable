@@ -54,15 +54,17 @@
 | `74-schema-world.js` | `DM_TOOLS_WORLD`：World FS 索引、读取、写入、归档 |
 | `75-schema-world-dm2.js` | `WORLD_TOOLS`：世界 DM 专用 schema（不拆分） |
 | `76-schema-index.js` | `DM_TOOLS` 按 CORE → SOCIAL → CAMPAIGN → SCENE → WORLD 合并 |
-| `80-protocols.js` | `DM_PROTOCOL`、文本工具协议、DM/世界工具目录 |
+| `80-protocols.js` | `DM_PROTOCOL`（`prompts/dm-protocol.md`）、文本工具协议、DM/世界工具目录 |
 | `81-content-brief.js` | Markdown 章节切分、场景关键词、按需内容简报 |
-| `82-prompt-world.js` | `WORLD_DM_PROTOCOL`、世界 DM prompt、时间跳跃消息 |
+| `82-prompt-world.js` | `WORLD_DM_PROTOCOL`（`prompts/world-dm-protocol.md`）、世界 DM prompt、时间跳跃消息 |
 | `83-prompt-dm.js` | `partyPromptTable`、分线/阅读/世界文本、`buildDMSystemPrompt` |
 | `84-prompt-player.js` | `buildPlayerSystemPrompt`、公开事件、心跳消息 |
 | `85-prompt-history.js` | `buildDMHistory` |
 | `86-turn-hints.js` | DM 回合隐藏提示：AI 直接点名、知识隔离、meta 锁、分线隔离、传讯/任务确认与 `buildTurnHints` 组装 |
 | `90-markdown.js` | 安全 Markdown：先转义，再渲染受支持语法 |
 | `99-exports.js` | `DnD` 导出表与 IIFE 收尾 |
+
+`80`/`82` 的协议正文在 `prompts/*.md`，由 `tools/prompts.mjs` 在 `readCore()` 阶段注入；不要直接改 slice 里的占位符。编辑规则见 `prompts/README.md`。
 
 ## 共享 IIFE 与顶层初始化规则
 

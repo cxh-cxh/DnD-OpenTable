@@ -121,12 +121,14 @@ DnD-Open/
 │     ├─ save-store.js           # Store：IndexedDB/file/迁移/回退/订阅
 │     ├─ scenario.js             # 剧本包 schema、剧本库、剧本专家；server 模式走文件
 │     └─ adapt.js                # 开局适配专家
+├─ prompts/                      # 构建期注入 core 的协议 prompt 文本
 ├─ test/
 │  ├─ core/                      # 14 个按域拆分的 core 测试
 │  ├─ helpers/                   # core harness、共享 fixture、action 归属
 │  └─ *.test.mjs                 # bundles/structure/schema/action/API/剧本/角色…
 ├─ tools/
 │  ├─ bundles.mjs                # 唯一切片拼接入口
+│  ├─ prompts.mjs                # 读取 prompts/*.md，注入 core 的 __PROMPT_*__ 占位符
 │  ├─ web-modules.mjs            # 顶层模块 manifest：文件、占位符、契约、依赖
 │  ├─ check-bundles.mjs          # 命名、行数、换行、重复函数名、语法检查
 │  ├─ check-docs.mjs             # 文档路径、链接、core 切片表检查
@@ -228,6 +230,7 @@ DnD-Open/
 
 ```powershell
 npm test                          # node --test：全部单元/结构测试
+node --test test/prompt-externalization.test.mjs  # prompt 注入与稳定前缀 hash
 node build.mjs                    # 生成 dist/index.html
 node tools/check-bundles.mjs      # 切片命名、行数、换行、重复函数名、拼接语法
 node tools/check-docs.mjs         # 文档旧路径、坏链接、core 切片表
@@ -235,7 +238,7 @@ node server.mjs --open            # 本地服务并打开浏览器
 node tools/mock-server.mjs 8899   # 可选：端到端 Mock API
 ```
 
-`tools/bundles.mjs` 是 build、测试 harness 和 `tools/import-original.mjs` 的唯一拼接入口；不要绕过它直接读单个切片来模拟 core/app。
+`tools/bundles.mjs` 是 build、测试 harness 和 `tools/import-original.mjs` 的唯一拼接入口；不要绕过它直接读单个切片来模拟 core/app。`readCore()` 会先调用 `tools/prompts.mjs` 注入 `prompts/*.md`，因此 build 和 `loadCore()` 共享同一份 prompt 文本。
 
 测试加载 core 用 `test/helpers/core-harness.mjs` 的 `loadCore()` / `createCoreSandbox()`；它们会把完整 bundle 放进 `node:vm`，因此顶层初始化错误会在测试时暴露。
 

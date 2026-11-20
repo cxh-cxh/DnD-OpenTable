@@ -15,6 +15,7 @@ All notable changes to DnD Open Table.
 - Refactor: the scenario/character file-library state machine (migration, read-only fallback, warnings) now lives in core; CRUD and UI behavior are unchanged.
 - Refactor: the scenario/character expert workshops share chat, job-status, version-stack and parsed-reply helpers; UI behavior is unchanged.
 - Refactor: the build now syntax-checks the core bundle, the browser module manifest declares its direct core aliases, and adapter tests lock the library/save content-type split.
+- Refactor: DM and world-DM protocol prose now lives in `prompts/*.md` and is injected into core at build/load time; runtime prompt bytes are unchanged and guarded by a stable-prefix hash.
 
 ## [0.32.0] - 2026-11-20
 

@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadCore } from './helpers/core-harness.mjs';
+import { createFixtures } from './helpers/fixtures.mjs';
+import { readPrompts, injectPrompts } from '../tools/prompts.mjs';
+import { readCore } from '../tools/bundles.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const STABLE_HASH = fs.readFileSync(path.join(ROOT, 'test', 'fixtures', 'prompt-stable.sha256'), 'utf8').trim();
+const CONTENT = {
+  files: {
+    'dm/screen.md': '# DM Screen\nSCREEN_TEXT',
+    'rules/01-core.md': '# Core\nCORE_RULES',
+    'players/PLAYER-RULES.md': '# Player Rules\nPLAYER_RULES'
+  }
+};
+
+test('prompts: protocol text is injected from markdown', () => {
+  const { DnD } = loadCore();
+  const prompts = readPrompts();
+  assert.equal(DnD.DM_PROTOCOL, prompts.get('dm_protocol'));
+  assert.equal(DnD.WORLD_DM_PROTOCOL, prompts.get('world_dm_protocol'));
+  assert.ok(prompts.get('dm_protocol').length > 1000);
+});
+
+test('prompts: readPrompts normalizes line endings and trailing newline', () => {
+  for (const [key, text] of readPrompts()) {
+    assert.doesNotMatch(text, /\r/, key);
+    assert.doesNotMatch(text, /\n$/, key);
+  }
+});
+
+test('prompts: injectPrompts replaces known placeholders and rejects unknown ones', () => {
+  const prompts = new Map([['demo', 'hello']]);
+  assert.equal(injectPrompts('const X = __PROMPT_DEMO__;', prompts), 'const X = "hello";');
+  assert.throws(
+    () => injectPrompts('__PROMPT_MISSING__', prompts),
+    /MISSING/
+  );
+});
+
+test('prompts: core bundle has no unresolved placeholders', () => {
+  assert.doesNotMatch(readCore(), /__PROMPT_[A-Z0-9_]+__/);
+});
+
+test('prompts: stable prefix hash stays fixed', () => {
+  const { DnD } = loadCore();
+  const { sampleGame } = createFixtures(DnD);
+  const prompt = DnD.buildDMSystemPrompt({
+    game: sampleGame(),
+    content: CONTENT,
+    settings: { contextMode: 'standard', contentInjection: 'retrieval', maxPlayerCallsPerTurn: 4 }
+  });
+  const [stable] = prompt.split(DnD.PROMPT_CACHE_MARKER);
+  const hash = crypto.createHash('sha256').update(stable).digest('hex');
+  assert.equal(hash, STABLE_HASH);
+});

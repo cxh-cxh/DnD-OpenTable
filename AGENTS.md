@@ -46,7 +46,7 @@ DnD-Open 是多 agent harness 的一个变体（DM1/DM2、专家 agent、AI 玩�
 | [`web/js/core/`](web/js/core/README.md) | UI-free 引擎：骰子、campaign 状态、角色、工具、prompt、Markdown、导入导出 |
 | `web/js/api.js` | OpenAI-compatible / Anthropic 适配器、服务端转发、代理、错误 |
 | `web/js/config.js` | 供应商模板、浏览器密钥库、服务端脱敏配置、角色绑定解析 |
-| `web/js/http-client.js` | 共享浏览器 JSON 请求客户端：超时、content-type 策略、错误映射 |
+| `web/js/http-client.js` | 共享浏览器 JSON 请求客户端：超时、content-type、错误映射 |
 | `web/js/library-files.js` | 文件库浏览器适配器：`/api/library/:kind` 的 list/get/put/remove/init；只在 server 模式使用 |
 | `web/js/save-files.js` | 存档文件浏览器适配器：`/api/saves` 的 list/get/put/remove/init；只在 server 模式使用 |
 | `web/js/save-store.js` | `Store`：IndexedDB/localStorage、file 后端、首次迁移、回退、`subscribe` 与自动保存策略 |
@@ -54,6 +54,7 @@ DnD-Open 是多 agent harness 的一个变体（DM1/DM2、专家 agent、AI 玩�
 | `web/js/character.js` | 独立角色卡 schema、角色库、角色专家 prompt、校验/导入导出；server 模式走文件库 |
 | `web/js/adapt.js` | 第三级开局适配：剧本/角色/控制者评估、队伍建议、适配版角色 prompt |
 | `web/js/app/` | UI 组件源码：DOM、IndexedDB、设置、API/剧本/角色/开局适配页、回合编排、`call_player`、弹窗。文件按文件名顺序由 `build.mjs` 拼成一个 IIFE；中间文件不包自己的 IIFE |
+| `prompts/` | 构建 prompt；见 `prompts/README.md` |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 三层架构与数据流、源码切片树、改什么读哪里、构建/测试命令 |
 | [`docs/rules/`](docs/rules/) | 按需读取的规则包；索引见第 4 节 |
 | `scenarios/` | 内置剧本元数据；`include` 在运行时从嵌入内容展开 |
@@ -64,7 +65,8 @@ DnD-Open 是多 agent harness 的一个变体（DM1/DM2、专家 agent、AI 玩�
 | `server.mjs` | 静态服务 + `/api/config`、`/api/chat`、`/api/models`、`/api/search`、`/api/fetch`、`/api/proxy`、`/api/library`、`/api/saves` |
 | `tools/sync.mjs` | 上游镜像 |
 | `tools/bundles.mjs` | 切片拼接的唯一入口：按数字前缀排序 + `join('')`；build、测试 harness、导入和结构检查共用 |
-| `tools/web-modules.mjs` | 顶层浏览器模块 manifest：占位符、文件、契约、依赖；build 与测试共用 |
+| `tools/prompts.mjs` | 注入 `prompts/*.md` 到 core |
+| `tools/web-modules.mjs` | 顶层模块 manifest：占位符、文件、契约、依赖 |
 | `tools/check-bundles.mjs` | 切片命名/行数/换行/重复顶层函数名/拼接语法检查 |
 | `tools/check-docs.mjs` | 文档旧路径、坏链接、core 切片表、AGENTS 体积检查 |
 | `tools/library-store.mjs` | 文件库纯 Node 存储：id 校验、路径沙箱、原子写、列表上限、迁移标记 |
