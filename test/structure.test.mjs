@@ -88,3 +88,30 @@ test('structure: checkBundles rejects duplicate top-level functions in app slice
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('structure: DM turn hints live in core, not app', () => {
+  const hintNames = [
+    'lastAddressedAi', 'directAiAddressHint', 'aiKnowledgeHint', 'lastPlayerMessage',
+    'metaQuestionHint', 'threadIsolationHint', 'sceneTransitionHint', 'crossLineContactHint',
+    'contactQuestHint', 'questOfferHint'
+  ];
+  const appSlices = fs.readdirSync(APP_DIR).filter((name) => name.endsWith('.js'));
+  const sources = Object.fromEntries(appSlices.map((name) => [
+    name,
+    fs.readFileSync(path.join(APP_DIR, name), 'utf8')
+  ]));
+
+  for (const [name, source] of Object.entries(sources)) {
+    for (const fn of hintNames) {
+      assert.doesNotMatch(source, new RegExp(`function\\s+${fn}\\s*\\(`), `${name} declares ${fn}`);
+    }
+  }
+
+  const turn = sources['30-turn.js'];
+  assert.match(turn, /DnD\.buildTurnHintState/);
+  assert.match(turn, /DnD\.buildTurnHints/);
+  for (const line of turn.split(/\r?\n/)) {
+    if (!line.includes('turnHints')) continue;
+    assert.doesNotMatch(line, /renderChat|game\.chat|\.save\(/, `turnHints leaked: ${line.trim()}`);
+  }
+});

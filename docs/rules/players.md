@@ -9,5 +9,5 @@
 - AI 玩家必须按角色卡的 Personality / Notes / Background 说话：允许开玩笑、吐槽、嘴硬、抱怨、紧张、表现关心或按性格拒绝；不要把回复压成纯理性分析或会议纪要。情感表达不能牺牲 INTENT 的具体下一步。DM 的 scene 也要给情绪反应留空间，不能把 AI 当战术问答机。
 - AI 玩家回复为空、只有 reasoning 或只有 memory/plan 标签时，最多自动重试 2 次（共 3 次），并在重试消息里要求 SAY/DO；仍无可读正文但模型返回了文本时，直接把该文本作为 AI 气泡显示（不 parse，标记 `raw` / `parseFailed`）。全部为空才显示“玩家暂时无法回应”。重试只针对解析失败，API 层自己的 429/5xx 重试仍按原逻辑。
 - 突发危险、新威胁、可交涉对象、关键物品或道德抉择出现时，DM 必须在本回合至少给在场相关 AI 玩家一次 `call_player` / `ask_party` 机会；只有该角色的既有 `plan` 已明确覆盖当前情况（例如“继续躲藏、不暴露”）时，才可以按计划裁决为被动延续。不得只在叙述里替 AI 写“他没出声/跟着走”等新决定。`call_player` / `ask_party` 的 scene 必须包含时间地点、可感知细节、已知事实、角色状态/资源和眼前选择；计划会议/复杂抉择要明确要求 AI 给出 2–5 句计划，不能只问一句“你怎么办”。
-- 玩家最新消息直接点名或直接指向在场 AI 玩家时（“向 Pip 打手势”“问 Elowen”等），`web/js/app/30-turn.js` 的 `directAiAddressHint` 会在本轮 API 消息末尾附加隐藏系统提示，要求先 `call_player` / `ask_party`。该提示不写入聊天、存档或玩家 UI；改动此逻辑时保持同样的隔离。
+- 玩家最新消息直接点名或直接指向在场 AI 玩家时（“向 Pip 打手势”“问 Elowen”等），`web/js/core/86-turn-hints.js` 的 `directAiAddressHint` 会在本轮 API 消息末尾附加隐藏系统提示，要求先 `call_player` / `ask_party`。该提示不写入聊天、存档或玩家 UI；改动此逻辑时保持同样的隔离。
 - `ask_party` 只允许当前线、已启用的 active AI 角色（等待中的角色会被跳过并报告），支持 `decision`（问题+选项）、`declare`（同时声明）和 `spotlight`（只问第一个角色）。`plan` 按角色保存目标/下一步/风险退路，只对 DM 和该 AI 可见；AI 可通过 `<plan_json>` 提交。支线未结算后果用 `thread` 的 `pending` 记录，不能只靠聊天。

@@ -25,7 +25,7 @@ Architecture overview and “change X → read Y” live in
 | `00-base.js` | IIFE entry, settings, storage, utilities, persistence |
 | `10-render.js` | Topbar, sidebar, chat, composer, start screen |
 | `20-actions.js` | Action router (`handleAction`), static bindings, send/kickoff, generic actions |
-| `30-turn.js` | DM turn orchestration, hidden hints, `call_player` |
+| `30-turn.js` | DM turn orchestration, `call_player`; hidden hints live in `core/86-turn-hints.js` |
 | `32-world-turn.js` | World DM (DM2) turn |
 | `33-party-turn.js` | Party decision turn |
 | `34-modals.js` | Generic modal helpers |

@@ -8,7 +8,7 @@
 | 层 | 职责 | 主要源码 |
 |---|---|---|
 | **系统层** | 硬规则：骰子、状态转换、时间与进度、资源消耗、存档规范化、信息隔离、阅读/任务/传讯结算。系统不解析自然语言。 | `web/js/core/` |
-| **DM 层** | 唯一桥梁：理解自由输入、判断可行性、决定谁参与、把决定翻译成工具调用并叙述后果。 | core 的 prompt 切片 + `web/js/app/30-turn.js`、`32-world-turn.js` |
+| **DM 层** | 唯一桥梁：理解自由输入、判断可行性、决定谁参与、把决定翻译成工具调用并叙述后果。 | core 的 prompt/提示切片（含 `86-turn-hints.js`） + `web/js/app/30-turn.js`、`32-world-turn.js` |
 | **玩家/AI 层** | 只表达意图（SAY / DO / INTENT），不接触系统工具。 | `web/js/app/33-party-turn.js`、core 的 `84-prompt-player.js` |
 
 核心原则：**系统保证规则一致，DM 保证世界灵活，玩家只负责想做什么。**
@@ -173,7 +173,7 @@ DnD-Open/
 | 任务阶段、任务卡、分支合并 | `web/js/core/38-quest-merge.js`、`52-tool-quest.js` | `test/core/quests.test.mjs` |
 | 跨线传讯、任务快照、传讯确认 | `web/js/core/37-contact-normalize.js`、`39-contact.js`、`40-tool-contact.js` | `test/core/contact.test.mjs` |
 | 工具分派、工具结果封装 | `web/js/core/50-tool-dispatch.js` | `test/core/state-tools.test.mjs` |
-| 场景、narrate、call_player / ask_party | `web/js/core/61-tool-scene.js`、`web/js/app/30-turn.js` | `test/core/prompts.test.mjs` |
+| 场景、narrate、call_player / ask_party、回合隐藏提示 | `web/js/core/61-tool-scene.js`、`web/js/core/86-turn-hints.js`、`web/js/app/30-turn.js` | `test/core/prompts.test.mjs`、`test/core/turn-hints.test.mjs` |
 | 新增/修改工具 schema | `web/js/core/70-schema-core.js` … `76-schema-index.js` | `test/schema.test.mjs` |
 | DM 协议、工具目录、缓存标记 | `web/js/core/80-protocols.js`、`83-prompt-dm.js` | `test/core/prompts.test.mjs` |
 | 按需内容检索、内容预算 | `web/js/core/81-content-brief.js`、`83-prompt-dm.js` | `test/core/prompts.test.mjs` |
@@ -183,7 +183,7 @@ DnD-Open/
 | Markdown 渲染/XSS | `web/js/core/90-markdown.js` | `test/core/markdown-export.test.mjs` |
 | `DnD.*` 导出 API | `web/js/core/99-exports.js` | `test/structure.test.mjs` |
 | UI action 路由与归属 | `web/js/app/20-actions.js`、对应 `web/js/app/*-actions.js` | `test/action-ownership.test.mjs` |
-| DM 回合、AI 调用、上下文预算 | `web/js/app/30-turn.js` | `test/core/prompts.test.mjs` |
+| DM 回合、AI 调用、上下文预算、隐藏提示组装 | `web/js/app/30-turn.js`、`web/js/core/86-turn-hints.js` | `test/core/prompts.test.mjs`、`test/core/turn-hints.test.mjs` |
 | 剧本库/剧本专家 | `web/js/app/40-scenario.js`、`web/js/scenario.js` | `test/scenario.test.mjs` |
 | 角色库/角色表单/角色工坊 | `web/js/app/50-character-library.js`、`52-character-form.js`、`54-character-wizard.js`、`55-character-actions.js`、`web/js/character.js` | `test/character.test.mjs` |
 | 文件库、迁移标记、只读回退、`/api/library` | `web/js/library-files.js`、`web/js/scenario.js`、`web/js/character.js`、`tools/library-store.mjs`、`tools/library-http.mjs`、`server.mjs` | `test/library-store.test.mjs`、`test/library-http.test.mjs`、`test/library-files.test.mjs` |
