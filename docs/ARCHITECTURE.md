@@ -56,12 +56,13 @@ DnD-Open/
 │  ├─ index.html                 # 模板；__APP_CSS__ / __CORE_JS__ 占位符由 build 替换
 │  ├─ css/app.css                # 全部样式
 │  └─ js/
-│     ├─ core/                   # 52 个有序切片，共享一个 IIFE
+│     ├─ core/                   # 53 个有序切片，共享一个 IIFE
 │     │  ├─ 00-base.js           # IIFE 开头、VERSION、跨切片常量
 │     │  ├─ 05-utils.js          # 文本/对象/任务工具、meta 问题检测
 │     │  ├─ 06-time-utils.js     # 时钟/世界时间格式化与换算
 │     │  ├─ 07-json-utils.js     # JSON 提取、修复、解析
 │     │  ├─ 08-library-store.js  # IndexedDB/localStorage 库存储工厂
+│     │  ├─ 09-library-engine.js # 文件库/浏览器库状态机、迁移、只读回退
 │     │  ├─ 10-dice.js           # 骰子解析、随机、结果判定
 │     │  ├─ 12-character.js      # 属性、角色卡、派生值、伤害/治疗/XP
 │     │  ├─ 13-inventory.js      # 物品、背包、装备同步
@@ -192,7 +193,7 @@ DnD-Open/
 | DM 回合、AI 调用、上下文预算、隐藏提示组装 | `web/js/app/30-turn.js`、`web/js/core/86-turn-hints.js` | `test/core/prompts.test.mjs`、`test/core/turn-hints.test.mjs` |
 | 剧本库/剧本专家 | `web/js/app/40-scenario.js`、`web/js/scenario.js` | `test/scenario.test.mjs` |
 | 角色库/角色表单/角色工坊 | `web/js/app/50-character-library.js`、`52-character-form.js`、`54-character-wizard.js`、`55-character-actions.js`、`web/js/character.js` | `test/character.test.mjs` |
-| 文件库、迁移标记、只读回退、`/api/library` | `web/js/library-files.js`、`web/js/scenario.js`、`web/js/character.js`、`tools/library-store.mjs`、`tools/library-http.mjs`、`server.mjs` | `test/library-store.test.mjs`、`test/library-http.test.mjs`、`test/library-files.test.mjs` |
+| 文件库、迁移标记、只读回退、`/api/library` | `web/js/core/09-library-engine.js`、`web/js/library-files.js`、`web/js/scenario.js`、`web/js/character.js`、`tools/library-store.mjs`、`tools/library-http.mjs`、`server.mjs` | `test/core/library-engine.test.mjs`、`test/library-store.test.mjs`、`test/library-http.test.mjs`、`test/library-files.test.mjs` |
 | 本地存档文件、path 身份、迁移、回退恢复、自动保存接口 | `web/js/save-store.js`、`web/js/save-files.js`、`tools/save-store.mjs`、`tools/save-http.mjs`、`web/js/app/00-base.js`、`web/js/app/35-save.js`、`web/js/core/41-save.js` | `test/save-store.test.mjs`、`test/save-http.test.mjs`、`test/save-files.test.mjs`、`test/save-store-client.test.mjs`、`test/core/save-files.test.mjs` |
 | 开局适配 | `web/js/app/60-adapt.js`、`web/js/adapt.js` | `test/adapt.test.mjs` |
 | API 配置与绑定 | `web/js/app/70-api.js`、`web/js/config.js`、`web/js/api.js` | `test/api.test.mjs`、`test/config.test.mjs` |

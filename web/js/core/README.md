@@ -2,7 +2,7 @@
 
 `web/js/core/` 是 DnD-Open 的 UI-free 引擎：骰子、campaign 状态、角色、背包、阅读、World FS、分线、任务、传讯、工具、prompt、Markdown 和存档。
 
-52 个切片按文件名数字前缀排序，由 `tools/bundles.mjs` 的 `readSlices()` 直接 `join('')` 拼成一个完整 bundle。build、测试 harness 和 `tools/import-original.mjs` 都只通过这个入口读取 core，因此三者永远不会对切片顺序产生分歧。
+53 个切片按文件名数字前缀排序，由 `tools/bundles.mjs` 的 `readSlices()` 直接 `join('')` 拼成一个完整 bundle。build、测试 harness 和 `tools/import-original.mjs` 都只通过这个入口读取 core，因此三者永远不会对切片顺序产生分歧。
 
 架构总览和“改什么读哪里”见 [docs/ARCHITECTURE.md](../../../docs/ARCHITECTURE.md)。
 
@@ -15,6 +15,7 @@
 | `06-time-utils.js` | 时钟/世界时间格式化与换算 |
 | `07-json-utils.js` | JSON 提取、修复、解析 |
 | `08-library-store.js` | IndexedDB/localStorage 库存储工厂 |
+| `09-library-engine.js` | 文件库/浏览器库状态机：初始化、迁移、只读回退、warning |
 | `10-dice.js` | 骰子表达式解析、随机数、`rollOutcome` 成功/失败判定 |
 | `12-character.js` | 属性规范化、角色卡、派生值、伤害/治疗/XP |
 | `13-inventory.js` | 物品规范化、背包增删改、装备同步、旧 `equipment` 迁移 |

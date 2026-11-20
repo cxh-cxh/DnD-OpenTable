@@ -12,6 +12,7 @@ All notable changes to DnD Open Table.
 - Refactor: provider header parsing now lives in core and is shared by the API and config modules; config keeps its 120/2000 limits, API stays unbounded.
 - Refactor: core utilities are split into time, JSON and library-store slices; behavior is unchanged.
 - Refactor: browser library and save adapters share a JSON request client with the same timeout and error mapping; the library still sends content-type on every request.
+- Refactor: the scenario/character file-library state machine (migration, read-only fallback, warnings) now lives in core; CRUD and UI behavior are unchanged.
 
 ## [0.32.0] - 2026-11-20
 

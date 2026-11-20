@@ -55,6 +55,6 @@ test('web modules: a module that needs core cannot load without it', () => {
   const context = vm.createContext(createCoreSandbox());
   assert.throws(
     () => vm.runInContext(readWebModule('scenario.js').source, context, { filename: 'scenario.js' }),
-    /createLibraryStore|Cannot read|undefined/
+    /createLibraryEngine|createLibraryStore|Cannot read|undefined/
   );
 });

@@ -124,6 +124,7 @@
     repairJsonText,
     parseJsonObject,
     createLibraryStore,
+    createLibraryEngine,
     // dice
     cryptoRandomInt,
     parseDiceExpression,
