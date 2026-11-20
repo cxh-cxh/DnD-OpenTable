@@ -1,0 +1,53 @@
+/**
+ * tools/web-modules.mjs — the single source of truth for top-level browser modules.
+ *
+ * build.mjs reads these files through this manifest, and test/web-modules.test.mjs
+ * uses the same list to load them in a vm and check their DnD.* contract. Adding a
+ * top-level module means adding one entry here, not editing four separate lists.
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const WEB_JS = path.join(ROOT, 'web', 'js');
+
+export const WEB_MODULES = [
+  { placeholder: '__API_JS__', file: 'api.js', contract: ['API'], requires: [], requiresModules: [] },
+  { placeholder: '__CONFIG_JS__', file: 'config.js', contract: ['ApiConfig'], requires: [], requiresModules: [] },
+  { placeholder: '__LIBRARY_FILES_JS__', file: 'library-files.js', contract: ['FileLibrary'], requires: [], requiresModules: [] },
+  { placeholder: '__SAVE_FILES_JS__', file: 'save-files.js', contract: ['SaveFiles'], requires: [], requiresModules: [] },
+  { placeholder: '__SAVE_STORE_JS__', file: 'save-store.js', contract: ['createSaveStore', 'defaultSavePolicy'], requires: [], requiresModules: [] },
+  {
+    placeholder: '__SCENARIO_JS__',
+    file: 'scenario.js',
+    contract: ['Scenario'],
+    requires: ['str', 'oneLine', 'uniqueStrings', 'createLibraryStore'],
+    requiresModules: ['__CONFIG_JS__', '__LIBRARY_FILES_JS__']
+  },
+  {
+    placeholder: '__CHARACTER_JS__',
+    file: 'character.js',
+    contract: ['Character'],
+    requires: ['str', 'oneLine', 'uniqueStrings', 'isPlainObject', 'extractTag', 'createLibraryStore'],
+    requiresModules: ['__CONFIG_JS__', '__LIBRARY_FILES_JS__']
+  },
+  {
+    placeholder: '__ADAPT_JS__',
+    file: 'adapt.js',
+    contract: ['Adapt'],
+    requires: ['str', 'oneLine', 'clamp', 'extractTag'],
+    requiresModules: ['__SCENARIO_JS__', '__CHARACTER_JS__']
+  }
+];
+
+export function readWebModule(file) {
+  const meta = WEB_MODULES.find((module) => module.file === file);
+  const source = fs.readFileSync(path.join(WEB_JS, file), 'utf8');
+  return { ...(meta || { file }), source };
+}
+
+export function readWebModules() {
+  return WEB_MODULES.map((module) => readWebModule(module.file));
+}

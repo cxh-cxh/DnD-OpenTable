@@ -17,6 +17,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { parseBundle, readApp, readCore } from './tools/bundles.mjs';
+import { readWebModules } from './tools/web-modules.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)));
 const CONTENT = path.join(ROOT, 'content');
@@ -202,14 +203,7 @@ async function main() {
   const htmlTemplate = await fsp.readFile(path.join(WEB, 'index.html'), 'utf8');
   const css = await fsp.readFile(path.join(WEB, 'css', 'app.css'), 'utf8');
   const core = readCore();
-  const api = await fsp.readFile(path.join(WEB, 'js', 'api.js'), 'utf8');
-  const config = await fsp.readFile(path.join(WEB, 'js', 'config.js'), 'utf8');
-  const libraryFiles = await fsp.readFile(path.join(WEB, 'js', 'library-files.js'), 'utf8');
-  const saveFiles = await fsp.readFile(path.join(WEB, 'js', 'save-files.js'), 'utf8');
-  const saveStore = await fsp.readFile(path.join(WEB, 'js', 'save-store.js'), 'utf8');
-  const scenario = await fsp.readFile(path.join(WEB, 'js', 'scenario.js'), 'utf8');
-  const character = await fsp.readFile(path.join(WEB, 'js', 'character.js'), 'utf8');
-  const adapt = await fsp.readFile(path.join(WEB, 'js', 'adapt.js'), 'utf8');
+  const webModules = readWebModules();
   const app = readApp();
   if (/<\/script/i.test(app)) fail('app bundle contains "</script" which would break the inline bundle');
   try {
@@ -219,8 +213,14 @@ async function main() {
     fail(`app bundle has a syntax error: ${e.message}`);
   }
 
-  for (const [name, body] of [['core.js', core], ['api.js', api], ['config.js', config], ['library-files.js', libraryFiles], ['save-files.js', saveFiles], ['save-store.js', saveStore], ['scenario.js', scenario], ['character.js', character], ['adapt.js', adapt]]) {
-    if (/<\/script/i.test(body)) fail(`${name} contains "</script" which would break the inline bundle`);
+  if (/<\/script/i.test(core)) fail('core.js contains "</script" which would break the inline bundle');
+  for (const mod of webModules) {
+    if (/<\/script/i.test(mod.source)) fail(`${mod.file} contains "</script" which would break the inline bundle`);
+    try {
+      parseBundle(mod.source, `web/js/${mod.file}`);
+    } catch (e) {
+      fail(`${mod.file} has a syntax error: ${e.message}`);
+    }
   }
   if (/<\/style/i.test(css)) fail('app.css contains "</style" which would break the inline bundle');
 
@@ -242,14 +242,7 @@ async function main() {
     __DND_CONTENT__: `window.__DND_CONTENT__ = ${contentJson};`,
     __DND_SCENARIOS__: `window.__DND_SCENARIOS__ = ${scenarioJson};`,
     __CORE_JS__: core,
-    __API_JS__: api,
-    __CONFIG_JS__: config,
-    __LIBRARY_FILES_JS__: libraryFiles,
-    __SAVE_FILES_JS__: saveFiles,
-    __SAVE_STORE_JS__: saveStore,
-    __SCENARIO_JS__: scenario,
-    __CHARACTER_JS__: character,
-    __ADAPT_JS__: adapt,
+    ...Object.fromEntries(webModules.map((module) => [module.placeholder, module.source])),
     __APP_JS__: app,
     __BUILD_TIME__: buildTime,
     __APP_VERSION__: content.appVersion

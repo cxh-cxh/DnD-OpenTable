@@ -122,6 +122,7 @@ DnD-Open/
 │  └─ *.test.mjs                 # bundles/structure/schema/action/API/剧本/角色…
 ├─ tools/
 │  ├─ bundles.mjs                # 唯一切片拼接入口
+│  ├─ web-modules.mjs            # 顶层模块 manifest：文件、占位符、契约、依赖
 │  ├─ check-bundles.mjs          # 命名、行数、换行、重复函数名、语法检查
 │  ├─ check-docs.mjs             # 文档路径、链接、core 切片表检查
 │  ├─ sync.mjs                   # 上游内容镜像
@@ -139,6 +140,8 @@ DnD-Open/
 ├─ build.mjs                     # → dist/index.html
 └─ server.mjs                    # 静态服务 + /api/*
 ```
+
+`web/js/*.js` 的加载顺序与 `DnD.*` 契约由 `tools/web-modules.mjs` 和 `test/web-modules.test.mjs` 守卫；新增顶层模块只改 manifest。
 
 ## 3. 切片与共享 IIFE 规则
 
