@@ -118,11 +118,24 @@
       type: 'function',
       function: {
         name: 'new_session',
-        description: '开始新的 session：标题、编号和日志文件路径会自动更新。',
+        description: '兼容别名：与 advance_session 相同，推进到剧本的下一个预设 session；传入的标题会被忽略。旧剧本无 sessionPlan 时拒绝。',
         parameters: {
           type: 'object',
-          properties: { title: { type: 'string', description: '新 session 标题' } },
-          required: ['title']
+          properties: { title: { type: 'string', description: '已忽略（兼容旧调用）' } }
+        }
+      }
+    },
+    {
+      type: 'function',
+      function: {
+        name: 'advance_session',
+        description: '推进到剧本的下一个预设 session：归档当前 session（写入 summary 与本 session 每人累计 XP），并切换到下一个节点，返回新 session 的紧凑卡片。只能在 resolved/closed 边界调用（任何线还有 declare/review round 时拒绝）；不能自定义标题或跳过节点；旧剧本无 sessionPlan 时拒绝。',
+        parameters: {
+          type: 'object',
+          properties: {
+            summary: { type: 'string', description: '本 session 发生了什么（可选，归档用）' },
+            note: { type: 'string', description: '可选备注' }
+          }
         }
       }
     },

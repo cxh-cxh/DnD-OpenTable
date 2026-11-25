@@ -64,9 +64,26 @@ test('game: tool mutations write persistent state and audit logs', () => {
   assert.equal(res.ok, true);
   assert.equal(game.backups.length, 1);
 
+  // new_session is now a compatibility alias for advance_session: it ignores the
+  // title and advances to the next plan session instead of creating a custom one.
+  game.scenario = {
+    sessionPlan: [
+      { id: 's1', number: 1, title: 'The Arrival', summary: '', keyEvents: [] },
+      { id: 's2', number: 2, title: 'The Bell Chamber', summary: '', keyEvents: [] }
+    ]
+  };
+  game.state.session.planId = 's1';
   res = DnD.executeTool(game, 'new_session', { title: 'The Bell Chamber' }, { content: CONTENT });
   assert.equal(res.ok, true);
   assert.equal(game.state.session.number, 2);
+  assert.equal(game.state.session.planId, 's2');
+  assert.equal(game.state.session.title, 'The Bell Chamber');
+
+  // No plan: new_session is rejected with the plan guidance.
+  const noPlan = DnD.createGame({ state: DnD.createCampaign({ name: 'No plan' }), characters: [], players: {} });
+  res = DnD.executeTool(noPlan, 'new_session', { title: 'Ignored' }, { content: CONTENT });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /sessionPlan|计划/);
 });
 
 test('campaign: player/AI roster and controllers lock after the first play message', () => {

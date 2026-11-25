@@ -328,11 +328,18 @@
     });
   }
 
+  function toolAdvanceSession(game, args) {
+    const res = advanceSession(game, args);
+    const card = Array.isArray(res.card) ? res.card : [];
+    const warnings = Array.isArray(res.warnings) ? res.warnings : [];
+    const message = `advanced to session ${res.session.number}: ${res.session.title}`
+      + (warnings.length ? `\n[提醒] 以下已完成任务尚未领取任务 XP：${warnings.join('、')}。可在推进前用 round resolve（quest_id）补发，或明确放弃。` : '')
+      + (card.length ? `\n${card.join('\n')}` : '');
+    return toolResult(true, message, { session: res.session, previous: res.previous, card: res.card });
+  }
+
   function toolNewSession(game, args) {
-    const title = String(args.title || '').trim();
-    if (!title) throw new Error('title is required');
-    const s = startNewSession(game, title);
-    return toolResult(true, `started session ${s.number}: ${s.title}`);
+    return toolAdvanceSession(game, {});
   }
 
   function toolBackup(game, args) {

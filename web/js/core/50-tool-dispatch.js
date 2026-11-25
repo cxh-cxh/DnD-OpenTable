@@ -29,6 +29,7 @@
         }
         case 'request_time_skip': return toolRequestTimeSkip(game, a);
         case 'new_session': return toolNewSession(game, a);
+        case 'advance_session': return toolAdvanceSession(game, a);
         case 'backup': return toolBackup(game, a);
         case 'quest': return toolQuest(game, a);
         case 'npc': return toolNpc(game, a, ctx);

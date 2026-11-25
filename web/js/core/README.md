@@ -27,6 +27,7 @@
 | `18-travel.js` | journey 状态、2h 检查、6h/waypoint/夜间决策点、checkpoint 回应、到达与时间跳跃结算 |
 | `19-tool-travel.js` | `travel` 工具：start / status / stop / resume / cancel |
 | `20-campaign-state.js` | 状态路径读写、campaign 创建/规范化、`game` 对象 |
+| `21-session.js` | `sessionPlan` 节点查找、`advance_session`（归档当前 session 并推进到下一个预设节点）、新 session 紧凑卡片 |
 | `30-worldfs-store.js` | World FS 规范化、建库、剧本种子、写入/归档/置顶/恢复 |
 | `31-worldfs-query.js` | World FS 索引、lookup、search、read、可见性 |
 | `32-world-log.js` | 聊天/roll 记录、session、世界日志、事件、简报、时间跳跃 |
