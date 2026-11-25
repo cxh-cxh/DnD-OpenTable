@@ -96,6 +96,26 @@ test('backup/restore includes controller metadata', () => {
   assert.equal(game.players.kael.enabled, true);
 });
 
+test('backup/restore preserves XP award, level-up and claim stores', () => {
+  const game = sampleGame();
+  game.xpAwards = [{ id: 'award-1', totals: { kael: 100 } }];
+  game.levelUps = [{ id: 'lu-1', characterId: 'kael', status: 'pending' }];
+  game.sessionEventClaims = { '1': { gate: { recipientIds: ['kael'], perCharacter: 25 } } };
+  game.questXpClaims = { 'find-tam': { scope: 'party', recipientIds: ['kael'], perCharacter: 150 } };
+  const b = DnD.backupGame(game, 'xp state');
+  game.xpAwards = [];
+  game.levelUps = [];
+  game.sessionEventClaims = {};
+  game.questXpClaims = {};
+  DnD.restoreBackup(game, b.id);
+  assert.equal(game.xpAwards.length, 1);
+  assert.equal(game.xpAwards[0].id, 'award-1');
+  assert.equal(game.levelUps.length, 1);
+  assert.equal(game.levelUps[0].characterId, 'kael');
+  assert.deepEqual(JSON.parse(JSON.stringify(game.sessionEventClaims)), { '1': { gate: { recipientIds: ['kael'], perCharacter: 25 } } });
+  assert.deepEqual(JSON.parse(JSON.stringify(game.questXpClaims)), { 'find-tam': { scope: 'party', recipientIds: ['kael'], perCharacter: 150 } });
+});
+
 test('character set rejects changing the id', () => {
   const game = sampleGame();
   const res = DnD.executeTool(game, 'character', { action: 'set', id: 'kael', path: 'id', value: 'other' }, { content: CONTENT });

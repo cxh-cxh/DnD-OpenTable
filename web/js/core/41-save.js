@@ -58,7 +58,11 @@
       chat: deepClone(game.chat),
       worldFs: deepClone(game.worldFs || null),
       campaignNotes: game.campaignNotes,
-      activeCharacterId: game.activeCharacterId
+      activeCharacterId: game.activeCharacterId,
+      xpAwards: deepClone(game.xpAwards || []),
+      levelUps: deepClone(game.levelUps || []),
+      sessionEventClaims: deepClone(game.sessionEventClaims || {}),
+      questXpClaims: deepClone(game.questXpClaims || {})
     };
     game.backups.unshift(snapshot);
     if (game.backups.length > 12) game.backups.length = 12;
@@ -89,6 +93,10 @@
     game.worldTurnDue = normalizeWorldTurnDue(b.worldTurnDue);
     game.rolls = deepClone(b.rolls);
     game.sessions = deepClone(b.sessions);
+    game.xpAwards = Array.isArray(b.xpAwards) ? deepClone(b.xpAwards) : [];
+    game.levelUps = Array.isArray(b.levelUps) ? deepClone(b.levelUps) : [];
+    game.sessionEventClaims = isPlainObject(b.sessionEventClaims) ? deepClone(b.sessionEventClaims) : {};
+    game.questXpClaims = isPlainObject(b.questXpClaims) ? deepClone(b.questXpClaims) : {};
     game.chat = deepClone(b.chat);
     game.worldFs = normalizeWorldFs(b.worldFs);
     game.campaignNotes = b.campaignNotes || '';
