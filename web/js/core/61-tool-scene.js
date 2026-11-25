@@ -182,6 +182,7 @@
       }
       const minutes = clamp(intOr(a.duration_minutes, 1), 1, 1440);
       const summary = oneLine(`第 ${round.number} 轮结算（耗时 ${minutes} 分钟）${a.note ? `：${a.note}` : ''}`, 500);
+      const xpResolved = validateXpAwards(game, { threadId, round, awards: a.xp_awards });
       let tickResult;
       try {
         tickResult = toolTick(game, { advance_minutes: minutes, summary }, { ...(ctx || {}), waitHeartbeat: true, roundResolve: true });
@@ -189,6 +190,7 @@
         throw new Error(`round resolve failed (${minutes} minutes): ${e.message}. Use a shorter duration, wake a waiting character, or use downtime/time skip.`);
       }
       const resolved = roundResolve(game, threadId, { durationMinutes: minutes, note: a.note });
+      applyXpAwards(game, xpResolved, { threadId, round });
       const result = toolResult(true, `${tickResult.result}\nround ${round.number} resolved; thread topology unlocked until the next round`, {
         round: resolved,
         tick: tickResult

@@ -195,6 +195,10 @@
     applyDamage,
     applyHeal,
     addCharacterXp,
+    validateXpAwards,
+    applyXpAwards,
+    resolveQuestForXp,
+    eventClaimKey,
     setCharacterPath,
     // survival
     survivalRules,

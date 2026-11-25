@@ -100,6 +100,15 @@
             options: { type: 'array', items: { type: 'string' }, description: '表决选项（可选，最多 8 个）' },
             duration_minutes: { type: 'integer', minimum: 1, maximum: 1440, description: 'resolve：根据本轮所有行动决定一个统一的本轮耗时（分钟）。主线 1440 会走长跳限制；支线 round 按这个时长实际推进，不与主线时钟对齐。更长的休息/阅读/赶路用 thread wait。' },
             note: { type: 'string', description: 'resolve：结算备注/耗时理由' },
+            xp_awards: { type: 'array', description: 'resolve：本轮结算时发放的 XP。每个对象只能指定 event_id/kind/quest_id 之一（xp 可覆盖该值），或只给 xp。事件与即兴奖励发给本轮参与者（不含 excluded）；任务按 scope 发放（party=全队，participants=本轮参与者，ids=显式名单）。', items: { type: 'object', properties: {
+              event_id: { type: 'string', description: '当前 session 计划中的关键事件 id（每个 session 只能领一次）' },
+              kind: { type: 'string', description: 'fallback.xp 中的即兴事件类别，例如 combat_minor' },
+              quest_id: { type: 'string', description: '已完成任务的 id 或 rootId（每个根任务只能领一次）' },
+              xp: { type: 'integer', description: '覆盖默认 XP 值；允许 0' },
+              scope: { type: 'string', enum: ['party', 'participants', 'ids'], description: '任务 XP 领取范围（覆盖任务默认 xpScope）' },
+              ids: { type: 'array', items: { type: 'string' }, description: 'scope=ids 时的显式角色 id 名单（必须在队伍内）' },
+              note: { type: 'string', description: '发放备注' }
+            } } },
             mode: { type: 'string', enum: ['explore', 'travel'], description: '探索/社交或旅行决策；默认 explore' },
             from: { type: 'string', description: 'reference：发起指向的角色 id' },
             to: { type: 'string', description: 'reference：被指代、需要 re-poll 的角色 id' },

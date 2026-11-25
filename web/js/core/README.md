@@ -41,6 +41,7 @@
 | `40-tool-contact.js` | `toolContact` |
 | `41-save.js` | 世界状态校验、备份/恢复、profile、导出/导入与密钥擦除 |
 | `42-content.js` | 内容索引、读取、搜索、路径校验 |
+| `44-xp-awards.js` | 回合结算时的 XP 校验/发放：事件、即兴、任务、手动奖励与领取记录 |
 | `50-tool-dispatch.js` | `executeTool` / `executeWorldTool`、角色查找、工具结果封装 |
 | `51-tool-state.js` | 掷骰、状态、日志、`tick`、时间跳跃、session、备份工具 |
 | `52-tool-quest.js` | 任务卡快照、阶段推进、`toolQuest` |
