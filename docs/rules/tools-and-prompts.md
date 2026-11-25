@@ -23,3 +23,4 @@
 - `round open` 的 `question` 可选；DM 的叙述和问题如实发布，不要由系统追加“你做什么”追问。`question` 只用于 AI/轮次提示，不自动补文案。
 - `round open` 的 `scene` 是本轮共享叙事：app 会把它作为 DM 自然语言消息发给玩家，AI 也收到同一段（`meta.roundScene` 仅用于去重；它是正常 DM 消息，会进入 DM 历史）。DM 要用自然语言写，不写 HP/风险清单/系统指令/“请各自说明”；玩家与 AI 看到的信息必须一致。玩家聊天会剥掉开头的日期/时间/地点/天气状态行，这些由顶端状态面板显示；AI prompt 保留完整 scene 上下文。
 - DM prompt 动态块在 session 日志前追加「# 当前 session」紧凑卡片（标题/摘要/XP 预算/已发 XP/关键事件描述与领取状态/关键检定/关键敌人/fallback XP-DC-敌人模板/相关任务）、「# 队伍 XP」（每人 XP/下一级阈值/可升级）与「# 敌人」（关键敌人 + 已实例化敌人的 HP/AC/状态）。这些只进 DM prompt，不进玩家 prompt；关键事件是参考节拍，不是必做清单。玩家 prompt 绝不注入完整 sessionPlan、关键事件描述或敌人数值。
+- 关键检定与关键敌人只从当前 session 计划取数：`roll_dice` 的 `check_id`（`s1-insight` 或裸 id）/`dc_tier`/`dc` 三选一，前者查 `keyChecks` 并附带 DM-only 的成功/失败提示，后者查 `fallback.dc`，无 `sessionPlan` 时拒绝；预设 DC 不硬结算后果。`npc add` 的 `session_enemy_id` 精确复制 `keyEnemies` 的 statblock，`fallback_role` 要求 DM 提供实际 hp/ac/attacks（可选 cr/xp）并校验落在 `fallback.enemy[role]` 范围内；两者只创建实例，不自动开战也不发 XP，HP/AC/状态仍由 `npc` 工具追踪。
