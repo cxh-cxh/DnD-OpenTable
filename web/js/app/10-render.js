@@ -102,6 +102,8 @@
             <div class="party-sub">${esc(ch.race)} ${esc(ch.class)} ${ch.level} · AC ${ch.combat.ac}</div>
             <div class="hpbar"><div class="hpbar-fill ${hpClass(hp.current, hp.max)}" style="width:${pct}%"></div></div>
             <div class="hp-meta"><span>HP ${hp.current}/${hp.max}${hp.temp ? ` (+${hp.temp})` : ''}</span><span>${p.controller === 'ai' ? (p.enabled ? 'AI 开启' : 'AI 暂停') : controllerLabel(p.controller)}</span></div>
+            ${xpBarHtml(ch, { compact: true })}
+            ${levelUpBadgeHtml(game, ch, { compact: true })}
             ${survivalBarsHtml(game, id)}
             ${conditions.length ? `<div class="cond">${conditions.map((c) => `<span class="cond-tag">${esc(c)}</span>`).join('')}</div>` : ''}
           </div>

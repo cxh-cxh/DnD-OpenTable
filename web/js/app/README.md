@@ -42,6 +42,7 @@ Architecture overview and “change X → read Y” live in
 | `80-settings.js` | Settings modal |
 | `82-sheet.js` | Character sheet and inventory modal |
 | `83-item-icons.js` | Visual-only inventory icon agent and lazy icon queue |
+| `84-levelup.js` | XP bars, level-up cards and the AI upgrade workshop |
 | `85-add-character.js` | Add-character flow |
 | `86-new-game-import.js` | New game, save import |
 | `88-content.js` | Content browser, logs, notes |

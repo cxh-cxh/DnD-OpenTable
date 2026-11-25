@@ -362,3 +362,13 @@ test('app helpers: survival bars are gated and shared', () => {
   assert.match(css, /\.survival-bars/);
   assert.match(css, /\.survival-fill\.danger/);
 });
+
+test('app helpers: level-up UI is wired to core apply/cancel', () => {
+  assert.ok(files['84-levelup.js'], '84-levelup.js is missing');
+  assert.match(files['84-levelup.js'], /openLevelUpModal/);
+  assert.match(files['84-levelup.js'], /DnD\.applyLevelUp/);
+  assert.match(files['84-levelup.js'], /DnD\.cancelLevelUp/);
+  assert.match(files['30-turn.js'], /levelUpQueue/);
+  assert.match(files['30-turn.js'], /runLevelUpRequests/);
+  assert.match(files['20-actions.js'], /LEVELUP_ACTIONS/);
+});

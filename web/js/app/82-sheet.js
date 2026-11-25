@@ -13,6 +13,7 @@
     const p = APP.game.players[id] || { controller: 'dm' };
     const showReading = p.controller === 'human' && id === activeHumanId();
     const { hp, pct, attacks, spells, inventoryHtml, features, personality } = characterSheetData(ch, { showReading, game: APP.game });
+    const pendingLevelUp = pendingLevelUpRecordFor(APP.game, id);
 
     openModal({
       title: ch.name,
@@ -28,6 +29,19 @@
           <div class="hpbar" style="width:160px"><div class="hpbar-fill ${hpClass(hp.current, hp.max)}" style="width:${pct}%"></div></div>
         </div>
         ${characterStatGridHtml(ch, hp)}
+        <div class="sheet-section levelup-section">
+          <div class="sheet-levelup-head">
+            <h3>等级与经验</h3>
+            ${levelUpBadgeHtml(APP.game, ch)}
+          </div>
+          ${xpBarHtml(ch)}
+          ${levelUpRouteHtml(ch)}
+          ${pendingLevelUp
+            ? `<div class="levelup-pending"><span>待确认升级：Lv ${DnD.intOr(pendingLevelUp.fromLevel, ch.level)} → ${DnD.intOr(pendingLevelUp.toLevel, ch.level + 1)}</span><button class="btn btn-sm btn-primary" type="button" data-action="open-levelup" data-id="${attr(pendingLevelUp.id)}">升级</button></div>`
+            : (DnD.canLevelUp(ch)
+              ? `<div class="levelup-waiting">等待 DM 在结算边界触发升级 <button class="btn btn-xs" type="button" data-action="levelup-request" data-id="${attr(id)}">提醒 DM</button></div>`
+              : '')}
+        </div>
         ${survivalBarsHtml(APP.game, id, { detailed: true })}
         ${characterAbilityGridHtml(ch)}
         <div class="sheet-section">

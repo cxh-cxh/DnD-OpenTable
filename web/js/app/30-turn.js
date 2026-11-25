@@ -91,6 +91,7 @@
       meta: metaLock,
       tableTalk: tableTalk && !metaLock,
       tableTalkQueue: [],
+      levelUpQueue: [],
       openNextRound: !!opts.openNextRound
     };
     const controller = new AbortController();
@@ -336,6 +337,9 @@
 
       if (!turnFailed && !APP.lastTurnAborted && limits.tableTalkQueue.length) {
         await runTableTalkRequests(turnThreadId, limits.tableTalkQueue, controller.signal);
+      }
+      if (!turnFailed && !APP.lastTurnAborted && limits.levelUpQueue.length) {
+        await runLevelUpRequests(limits.levelUpQueue, controller.signal);
       }
 
       const liveRound = DnD.roundForThread(APP.game, turnThreadId);
@@ -824,6 +828,10 @@
     if (res.deferred?.type === 'tableTalk') {
       limits.tableTalkQueue.push(res.deferred.payload);
       return `${res.result} 本回合结束后系统会逐个调用他们。`;
+    }
+    if (res.deferred?.type === 'levelup') {
+      limits.levelUpQueue.push(res.deferred.payload || {});
+      return `${res.result} 升级卡已排队；本回合结束后系统会处理（人类需要确认，AI 会自行选择）。`;
     }
     if (res.narrated || res.questEvent) renderLive({ forceScroll: true });
 

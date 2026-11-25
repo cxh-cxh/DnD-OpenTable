@@ -69,6 +69,7 @@
     if (ADAPT_ACTIONS.has(action)) return handleAdaptAction(action, el, event);
     if (SAVE_ACTIONS.has(action)) return handleSaveAction(action, el, event);
     if (SHEET_ACTIONS.has(action)) return handleSheetAction(action, el, event);
+    if (LEVELUP_ACTIONS.has(action)) return handleLevelUpAction(action, el, event);
     if (SETTINGS_ACTIONS.has(action)) return handleSettingsAction(action, el, event);
     if (CONTENT_ACTIONS.has(action)) return handleContentAction(action, el, event);
     if (PARTY_ACTIONS.has(action)) return handlePartyAction(action, el, event);

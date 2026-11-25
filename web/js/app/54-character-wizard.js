@@ -290,6 +290,51 @@
     return callRoleAgent('character', messages, signal);
   }
 
+  // The level-up prompt only carries the progression entry and the target
+  // level. The expert still needs the character's class, stats and current
+  // spell list to choose a valid option, so append a compact, read-only block
+  // instead of inventing a second character prompt.
+  function levelUpCharacterBlock(ch) {
+    return [
+      '<character_json>',
+      JSON.stringify({
+        name: ch?.name || '',
+        class: ch?.class || '',
+        subclass: ch?.subclass || '',
+        level: DnD.intOr(ch?.level, 1),
+        abilities: ch?.abilities || {},
+        features: ch?.features || [],
+        spells: ch?.spells || {},
+        hp: ch?.combat?.hp || {}
+      }, null, 2),
+      '</character_json>'
+    ].join('\n');
+  }
+
+  function levelUpExpertMessages(record, ch) {
+    return [
+      {
+        role: 'system',
+        content: `${DnD.Character.levelUpPrompt(record)}\n\n${levelUpCharacterBlock(ch)}`
+      },
+      {
+        role: 'user',
+        content: '只输出一个 <levelup_json>...</levelup_json>，里面包含最终的 entry 和一句 reason。'
+      }
+    ];
+  }
+
+  async function resolveLevelUpEntryWithExpert(record, ch, signal) {
+    const res = await callCharacterAgent(levelUpExpertMessages(record, ch), signal);
+    const raw = String(res?.content || '');
+    const body = DnD.extractTag(raw, 'levelup_json');
+    if (!body) throw new Error('角色专家没有返回 <levelup_json>。');
+    const data = DnD.parseJsonObject(body, '升级 JSON 无效。');
+    const entry = DnD.isPlainObject(data?.entry) ? data.entry : data;
+    if (!DnD.isPlainObject(entry)) throw new Error('升级 JSON 缺少 entry。');
+    return entry;
+  }
+
   async function repairCardWithAgent(card, call, systemPrompt, repairPrompt, label) {
     let current = card;
     let check = DnD.Character.validate(current);

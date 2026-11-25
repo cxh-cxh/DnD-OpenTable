@@ -9,7 +9,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const APP = path.join(ROOT, 'web', 'js', 'app');
 const SET_OWNER = {
   GENERIC: 'generic', API: 'api', SCENARIO: 'scenario', CHARACTER: 'character',
-  ADAPT: 'adapt', SAVE: 'save', SHEET: 'sheet', SETTINGS: 'settings',
+  ADAPT: 'adapt', SAVE: 'save', SHEET: 'sheet', LEVELUP: 'levelup', SETTINGS: 'settings',
   CONTENT: 'content', PARTY: 'party', ADD_CHARACTER: 'add-character'
 };
 
@@ -51,7 +51,7 @@ function functionBody(src, name) {
 }
 
 test('actions: every action has exactly one owner', () => {
-  assert.equal(Object.keys(ACTION_OWNERS).length, 164);
+  assert.equal(Object.keys(ACTION_OWNERS).length, 169);
   const seen = new Map();
   for (const name of APP_FILES) {
     const src = readApp(name);

@@ -1260,3 +1260,204 @@ details[open] > summary { margin-bottom: 9px; }
   font-size: 10px;
   white-space: nowrap;
 }
+
+/* XP bars and level-up cards */
+.xpbar {
+  display: grid;
+  gap: 3px;
+  margin-top: 6px;
+}
+
+.xpbar-track {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.3);
+  overflow: hidden;
+}
+
+.xpbar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--gold), var(--gold-2));
+  transition: width 0.3s ease;
+}
+
+.xpbar.can-level .xpbar-fill {
+  background: linear-gradient(90deg, var(--moss), var(--gold-2));
+}
+
+.xpbar-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 9px;
+  line-height: 1.3;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.xpbar.compact { margin-top: 4px; }
+.xpbar.compact .xpbar-track { height: 3px; }
+.xpbar.compact .xpbar-meta { font-size: 9px; }
+
+.levelup-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 5px;
+  padding: 2px 8px;
+  border: 1px solid rgba(201, 162, 39, 0.5);
+  border-radius: 999px;
+  background: var(--gold-dim);
+  color: var(--gold-2);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.levelup-badge:hover { border-color: var(--gold); }
+.levelup-badge.compact { margin-top: 4px; padding: 1px 6px; font-size: 9px; }
+
+.levelup-badge.waiting {
+  border-color: var(--line-2);
+  background: rgba(0, 0, 0, 0.12);
+  color: var(--muted);
+}
+
+.levelup-section { border-top: 1px solid var(--line); padding-top: 12px; }
+.sheet-levelup-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sheet-levelup-head .levelup-badge { margin-top: 0; }
+
+.levelup-route {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: 8px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.08);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.levelup-route-label {
+  flex: 0 0 auto;
+  color: var(--faint);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-weight: 800;
+}
+
+.levelup-route.missing { color: var(--ember); border-color: rgba(207, 116, 75, 0.35); }
+
+.levelup-pending,
+.levelup-waiting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 7px 9px;
+  border: 1px solid rgba(201, 162, 39, 0.35);
+  border-radius: 8px;
+  background: var(--gold-dim);
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+.levelup-waiting {
+  border-color: var(--line-2);
+  background: rgba(0, 0, 0, 0.08);
+  color: var(--muted);
+}
+
+.levelup-card {
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  padding: 12px;
+}
+
+.levelup-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.levelup-name { font-family: var(--serif); font-size: 20px; color: var(--gold-2); }
+.levelup-sub { margin-top: 2px; font-size: 11px; color: var(--muted); }
+.levelup-hp {
+  flex: 0 0 auto;
+  padding: 5px 9px;
+  border: 1px solid rgba(127, 154, 106, 0.45);
+  border-radius: 8px;
+  background: rgba(127, 154, 106, 0.12);
+  color: var(--moss);
+  font-weight: 800;
+  font-size: 12px;
+}
+
+.levelup-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px 14px;
+  margin-top: 10px;
+}
+
+.levelup-grid h4 {
+  margin: 0 0 4px;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.levelup-grid ul { margin: 0; padding-left: 16px; font-size: 12px; color: var(--ink-2); }
+.levelup-grid div { font-size: 12px; color: var(--ink-2); line-height: 1.5; }
+
+.levelup-choices {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.levelup-choice {
+  margin: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.08);
+}
+
+.levelup-choice legend {
+  padding: 0 5px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--gold-2);
+}
+
+.levelup-option {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 0;
+  font-size: 12px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.levelup-option input { accent-color: var(--gold); }
+
+.levelup-toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
