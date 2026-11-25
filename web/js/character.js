@@ -741,6 +741,16 @@
       },
       currency: { cp: 0, sp: 0, ep: 0, gp: 10, pp: 0 },
       xp: 0,
+      progression: {
+        '2': {
+          hp: 7,
+          features: ['Action Surge'],
+          spells: { cantrips: [], known: [], slots: { '1': 1 } },
+          asi: null,
+          subclass: '',
+          choices: []
+        }
+      },
       personality: { traits: '', ideals: '', bonds: '', flaws: '' },
       notes: '外观、习惯、人际关系、可被 DM 利用的钩子。',
       card: {
@@ -788,6 +798,13 @@
       '- notes 里写外观、习惯、与剧情可连接的钩子；不要写 DM 秘密。',
       '- 自由模式背景写“通用”；剧情模式背景要与剧本设定契合，但不要绑定到具体战役进度。',
       '',
+      '## 升级路线（progression）',
+      '- progression 是「目标等级 → 升级条目」的映射，键为 2–20 的等级；它让角色能在游戏内升级，不用 DM 重新生成角色卡。',
+      '- 覆盖要求：剧情模式至少写到 max(5, 剧本等级上限 + 2, 当前等级 + 2)，最高 20；自由模式写到 20。等级最高 20。',
+      '- 每条 entry 写：hp（本等级 HP 增量，0–100）、features（新增特性）、spells（cantrips/known/slots）、asi（可选，属性提升）、subclass（可选，选择子职时）、choices（可选，需要玩家/专家抉择时，每条至少 2 个 option）。',
+      '- 数值要可运行：HP 增量按职业生命骰 + CON 调整值取平均或合理值；施法者的 spells.slots 是该等级的完整可用法术位表快照（例如 3 级法师 { "1": 4, "2": 2 }），不是增量。',
+      '',
+      '## 数值要求',
       '## 交互提问协议',
       '需要提问时输出：',
       '<character_turn>',
@@ -807,6 +824,44 @@
       '- 玩家说“随机”时，你替他做决定并写进 draft，不要反问。',
       '- 问 3–5 轮后，或玩家要求“直接生成”时，输出完整 <character_json>。',
       '- 不要重复已经回答过的问题；先问概念/职业/种族，再问背景、性格、战斗风格和剧情钩子。'
+    ].join('\n');
+  }
+
+  // 升级 workshop prompt：请角色专家根据升级条目确定本次升级的最终结果。
+  // 供 AI 玩家做出升级选择时调用；返回 <levelup_json>{entry,reason}</levelup_json>。
+  function levelUpPrompt(record) {
+    const r = isObject(record) ? record : {};
+    const characterId = oneLine(r.characterId, 80);
+    const toLevel = DnD.clamp(DnD.intOr(r.toLevel, 2), 2, 20);
+    const entry = isObject(r.entry) ? r.entry : {};
+    return [
+      '# 任务：生成角色升级',
+      '',
+      `角色：${characterId || '（未指定）'}；目标等级：${toLevel}。`,
+      '',
+      '根据下面的升级条目（entry）和角色职业规则，确定这个角色本次升级的最终结果。',
+      'entry 里可能包含需要玩家选择的 choices：每条 choice 给出若干 option，你只能在这些 option 里选一个（或按 default），不能发明选项之外的能力。',
+      '',
+      '当前升级条目：',
+      '<levelup_entry>',
+      JSON.stringify(entry, null, 2),
+      '</levelup_entry>',
+      '',
+      '规则：',
+      '- 只能使用 entry 里声明的 hp/features/spells/asi/subclass/choices；不要发明 class 或 entry 之外的新特性、法术或属性。',
+      '- HP 用 entry.hp；没有时按职业生命骰 + CON 调整值取合理值。',
+      '- 施法者的 spells.slots 用该等级的完整法术位表快照，不要只写增量。',
+      '- choices 每项只选一个 option；在返回的 entry 里写清最终选择。',
+      '',
+      '最终只输出一个 JSON 对象，放在 <levelup_json> 标签里：',
+      '<levelup_json>',
+      JSON.stringify({ entry: {}, reason: '一句话说明为什么这样升级。' }, null, 2),
+      '</levelup_json>',
+      '',
+      '- entry 是本次升级的最终条目（包含已解决的 choices）。',
+      '- reason 用中文一句话解释选择理由。',
+      '',
+      '不要输出解释、Markdown 代码块或第二个 JSON。'
     ].join('\n');
   }
 
@@ -1061,6 +1116,7 @@
       attachToGame,
       playerContext,
       systemPrompt,
+      levelUpPrompt,
       interviewPrompt,
       reviewPrompt,
       revisionPrompt,

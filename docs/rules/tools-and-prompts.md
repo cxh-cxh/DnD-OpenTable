@@ -22,3 +22,4 @@
 - API 用量按角色累计在 `game.usage`：`dm`（DM1）、`worldDm`（DM2）、`player`（AI 玩家）以及专家角色；字段含 prompt/completion/total/cachedPromptTokens/calls。旧存档没有历史用量；不要把消息长度估算当精确值。
 - `round open` 的 `question` 可选；DM 的叙述和问题如实发布，不要由系统追加“你做什么”追问。`question` 只用于 AI/轮次提示，不自动补文案。
 - `round open` 的 `scene` 是本轮共享叙事：app 会把它作为 DM 自然语言消息发给玩家，AI 也收到同一段（`meta.roundScene` 仅用于去重；它是正常 DM 消息，会进入 DM 历史）。DM 要用自然语言写，不写 HP/风险清单/系统指令/“请各自说明”；玩家与 AI 看到的信息必须一致。玩家聊天会剥掉开头的日期/时间/地点/天气状态行，这些由顶端状态面板显示；AI prompt 保留完整 scene 上下文。
+- DM prompt 动态块在 session 日志前追加「# 当前 session」紧凑卡片（标题/摘要/XP 预算/已发 XP/关键事件描述与领取状态/关键检定/关键敌人/fallback XP-DC-敌人模板/相关任务）、「# 队伍 XP」（每人 XP/下一级阈值/可升级）与「# 敌人」（关键敌人 + 已实例化敌人的 HP/AC/状态）。这些只进 DM prompt，不进玩家 prompt；关键事件是参考节拍，不是必做清单。玩家 prompt 绝不注入完整 sessionPlan、关键事件描述或敌人数值。

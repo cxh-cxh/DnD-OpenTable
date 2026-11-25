@@ -1020,7 +1020,7 @@
           opening: '给 DM 的开场旁白/镜头，2–5 段'
         },
         seed: {
-          quests: [{ id: 'quest-id', title: '任务', status: 'active', objective: '目标', reward: '奖励', notes: '备注' }],
+          quests: [{ id: 'quest-id', title: '任务', status: 'active', objective: '目标', reward: '奖励', xp: 0, xpScope: 'party', notes: '备注' }],
           npcs: [{ id: 'npc-id', name: 'NPC', attitude: 'neutral', location: '地点', notes: '动机与秘密' }],
           books: [{
             id: 'book-id',
@@ -1049,6 +1049,57 @@
           lore: [],
           handouts: [{ id: 'notice-id', title: '告示', summary: '玩家可见告示', body: '# 告示\\n\\n正文' }]
         },
+        sessionPlan: [{
+          id: 'session-1',
+          number: 1,
+          title: 'Session 1 标题',
+          summary: '本 session 一句话摘要',
+          nextId: '',
+          xpBudget: 300,
+          keyEvents: [{
+            id: 'gate',
+            label: '南门检查',
+            description: '黄昏时卫兵拦住队伍：起因是宵禁，后果是可能被盘问或放行，地点在南门。',
+            kind: 'exploration',
+            xp: 25,
+            once: true,
+            questId: ''
+          }],
+          keyChecks: [{
+            id: 'read-guard',
+            label: '观察卫兵',
+            type: 'check',
+            ability: 'wis',
+            skill: 'insight',
+            dc: 14,
+            eventId: 'gate',
+            success: '成功后的信息',
+            failure: '失败后的后果',
+            note: ''
+          }],
+          keyEnemies: [{
+            id: 'gate-guards',
+            label: '守门卫兵',
+            eventId: 'gate',
+            trigger: '如果队伍强行闯门，卫兵拔剑。',
+            count: 2,
+            role: 'standard',
+            cr: 0.5,
+            xp: 100,
+            hp: 13,
+            ac: 13,
+            attacks: [{ name: 'Spear', bonus: 4, damage: '1d6+2' }],
+            notes: ''
+          }],
+          fallback: {
+            xp: { none: 0, dialogue_minor: 5, investigation: 10, combat_minor: 25, combat_major: 75 },
+            dc: { easy: 10, medium: 15, hard: 20 },
+            enemy: {
+              standard: { cr: { min: 0, max: 1 }, xp: { min: 50, max: 200 }, hp: { min: 4, max: 18 }, ac: { min: 11, max: 14 }, attacks: [] }
+            }
+          },
+          questIds: ['quest-id']
+        }],
         files: {
           'dm/adventure.md': '# 剧本总览\n\n必须包含：前提、幕结构、关键 NPC、地点、线索、遭遇、结局分支、升级节点。',
           'dm/secrets.md': '# 秘密与真相\n\nNPC 真实动机、隐藏时间线、误导与揭示方式。',
@@ -1072,6 +1123,14 @@
       '- 每个实体只写一行 summary + 1–2 段 body；不要复制整份 dm/ 文件。',
       '- 系统会生成 world/<kind>/<id>.md；handouts 默认玩家可见，其余默认 DM-only。',
       '- 每个类型最多 30 个，总计最多 120 个；单条 body 最多 8,000 字符。',
+      '',
+      '## sessionPlan（可选：把冒险拆成可推进的 session 节点）',
+      '- `number` 从 1 连续递增；`id`/`nextId` 用 kebab-case；`xpBudget` 是本 session 每名角色可得的 XP 参考上限。',
+      '- `keyEvents` 是**可选节拍，不是必做清单**：玩家跳过不发 XP，也不阻止推进。每条 `description` 写清起因、后果、地点（谁在什么条件下做什么），不要只写“遭遇”。',
+      '- `keyChecks` 与 `keyEnemies` 的 `eventId` 都必须指向本 session 的 keyEvents；`keyEnemies` 的 `trigger` 写清什么情况下实例化这些敌人（事件未发生不要实例化）。',
+      '- `fallback` 给即兴内容兜底：`xp` 按类别（combat_minor 等）给 XP，`dc` 按难度（easy/medium/hard 等）给 DC，`enemy` 按角色（minion/standard/elite/boss）给 CR/XP/HP/AC 的 min–max 范围。',
+      '- 任务用 seed.quests 或 dm 文件声明；任务 `xp`/`xpScope`（party/participants/ids）决定完成后的发放，但完成本身不自动发 XP，需 DM 用 `round resolve` 或 `character xp` 按 quest_id 领取。',
+      '- 每个 session 覆盖的场景数要匹配顶层 `sessions` 的估计；不要一次塞进过多事件。',
       '',
       '## 质量标准',
       '- 开场必须给出可行动的处境、至少 3 个可互动对象/线索，以及明确的眼前压力。',

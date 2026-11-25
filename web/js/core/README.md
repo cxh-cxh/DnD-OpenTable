@@ -65,7 +65,7 @@
 | `80-protocols.js` | `DM_PROTOCOL`（`prompts/dm-protocol.md`）、文本工具协议、DM/世界工具目录 |
 | `81-content-brief.js` | Markdown 章节切分、场景关键词、按需内容简报 |
 | `82-prompt-world.js` | `WORLD_DM_PROTOCOL`（`prompts/world-dm-protocol.md`）、世界 DM prompt、时间跳跃消息 |
-| `83-prompt-dm.js` | `partyPromptTable`、分线/阅读/世界文本、`buildDMSystemPrompt` |
+| `83-prompt-dm.js` | `partyPromptTable`、分线/阅读/世界文本、`enemyPromptLines`、当前 session 卡片、`partyXpPromptLines`、`buildDMSystemPrompt` |
 | `84-prompt-player.js` | `buildPlayerSystemPrompt`、公开事件、心跳消息 |
 | `85-prompt-history.js` | `buildDMHistory` |
 | `86-turn-hints.js` | DM 回合隐藏提示：AI 直接点名、知识隔离、meta 锁、分线隔离、传讯/任务确认与 `buildTurnHints` 组装 |

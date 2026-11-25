@@ -195,8 +195,10 @@
 - 当众事件/政治变化：`set_state` 写 flags，`clock` 更新时钟。进度时钟默认属于当前线，必要时用 `thread_id="global"`。
 - AI 计划变化：`plan` 或让 AI 用 `<plan_json>` 提交；支线未结算后果用 `thread pending`。
 - AI 记忆超过 80 条：用 `memory compact` 归档旧记忆，保留最近 40 条左右。
-- 每场 session 结束：`log_event` 总结、`backup`、必要时 `new_session`。
-- 升级：`character` 的 set 改 level（会自动更新熟练加值），再补 HP/法术位/特性。
+- 每场 session 结束：`log_event` 总结、`backup`；推进剧本用 `advance_session`（归档本 session 的 summary 与每人累计 XP，切到下一个预设节点并返回新 session 紧凑卡片；`new_session` 只是旧兼容别名）。
+- XP 发放：关键事件 XP 在审查回合用 `round resolve` 的 `xp_awards` 传 `event_id`（发给本轮参与者，不含 excluded）；即兴事件传 `kind`（对应当前 session 的 fallback.xp 键）；已完成任务传 `quest_id` 并按 `scope` 发放（`party` 全队默认 / `participants` 本轮参与者 / `ids` 显式名单，覆盖任务默认 `xpScope`）。也可用 `character xp` 指定 `id`/`ids`/`all_present` 与 `event_id`/`quest_id`/`amount` 来源。事件每个 session 只能领一次；任务每个根任务只能领一次。
+- 升级用 `character levelup`：角色 XP 达到下一级阈值后结算；`character set` 不能改 `level`/`xp`/`progression`。人类玩家或存在待选（choices）时生成待确认卡，需玩家/专家确认后应用；AI 玩家且无待选时立即生效；有开启回合时拒绝。
+- 关键事件、关键检定、关键敌人与 fallback 来自当前 session 计划（DM prompt 的「当前 session」块）。关键事件是参考节拍，不是必做清单：跳过不发 XP，也不阻止推进。
 
 # 开场/回顾
 

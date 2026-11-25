@@ -1,9 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
 import { loadCore } from '../helpers/core-harness.mjs';
 import { createFixtures } from '../helpers/fixtures.mjs';
 
-const { DnD } = loadCore();
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+function makeStorage() {
+  const map = new Map();
+  return {
+    getItem: (key) => (map.has(key) ? map.get(key) : null),
+    setItem: (key, value) => map.set(key, String(value)),
+    removeItem: (key) => map.delete(key)
+  };
+}
+
+const { DnD, context } = loadCore({
+  Blob,
+  Response,
+  localStorage: makeStorage(),
+  __DND_CONTENT__: { files: {} },
+  __DND_SCENARIOS__: []
+});
+for (const file of ['scenario.js', 'character.js']) {
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'web', 'js', file), 'utf8'), context);
+}
 
 const CONTENT = {
   files: {
@@ -550,4 +574,29 @@ test('player prompt: requires a concrete plan in INTENT and accepts PLAN as an a
   assert.equal(parsed.intent, '先去集市井，再回塔问 Ramne。');
   assert.doesNotMatch(parsed.display, /集市井/);
   assert.match(parsed.dm, /PLAN:/);
+});
+
+test('prompts: current session exposes events, checks and attached enemies', () => {
+  const game = sampleGame();
+  game.scenario = { sessionPlan: [{
+    id: 's1', number: 1, title: 'Gate', summary: 'Arrive',
+    keyEvents: [{ id: 'gate', label: 'Gate', description: 'A gate at dusk; location: south road.', xp: 25 }],
+    keyChecks: [{ id: 'insight', label: 'Read guard', type: 'check', ability: 'wis', skill: 'insight', dc: 14, eventId: 'gate' }],
+    keyEnemies: [{ id: 'guards', label: 'Guards', eventId: 'gate', trigger: 'Combat if forced.', count: 2, role: 'standard', hp: 13, ac: 13, attacks: [] }],
+    fallback: { xp: { none: 0 }, dc: { medium: 15 }, enemy: {} }
+  }] };
+  game.state.session.planId = 's1';
+  const prompt = DnD.buildDMSystemPrompt({ game, content: CONTENT, settings: { contextMode: 'standard' } });
+  assert.match(prompt, /# 当前 session/);
+  assert.match(prompt, /A gate at dusk/);
+  assert.match(prompt, /Combat if forced/);
+  assert.match(prompt, /# 队伍 XP/);
+  assert.doesNotMatch(prompt, /整本 sessionPlan/);
+});
+
+test('prompts: experts know progression and sessionPlan', () => {
+  assert.match(DnD.Scenario.systemPrompt(), /sessionPlan/);
+  assert.match(DnD.Scenario.systemPrompt(), /description/);
+  assert.match(DnD.Character.systemPrompt(), /progression/);
+  assert.match(DnD.Character.levelUpPrompt({ characterId: 'kael', toLevel: 2, entry: { choices: [] } }), /choices/);
 });

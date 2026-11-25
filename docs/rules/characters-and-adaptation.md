@@ -9,3 +9,5 @@
 - 开局适配层必须有且仅有 1 名玩家控制角色；AI/DM 同伴可选。适配专家只能拿到玩家可见的剧本信息和角色卡，不能读取 `dm/`、战役状态或密钥。适配版角色必须保存为新卡，不能覆盖原卡。
 - 角色名单、AI/人类/DM 控制者和当前人类角色必须在开局阶段确定。`campaignHasStarted(game)` 为真后，局内不得修改 `game.players[*].controller` / `enabled`，不得添加角色、导入角色到当前战役、从角色库加入当前战役，也不能切换当前行动角色。局内设置页不得再渲染“角色 / AI 玩家”控制者编辑；局内角色库隐藏“加入战役”入口；`character` 工具的 `create` 在开局后必须拒绝。模型绑定可以在 API 配置页修改，但不能改变控制者。
 - 生存资源是开局可选项：开局适配页和开局前游戏设置各有一个“启用生存资源（饱腹 / 精力）”开关；`DnD.setSurvivalEnabled` 在 `campaignHasStarted` 后拒绝修改。关闭时整个 `rules.survival` 键不存在，`game.survival` 为空。详见 [`survival.md`](survival.md)。
+- 角色卡带 `progression`（「目标等级 → 升级条目」映射，键 2–20）：升级条目写 hp 增量、features、spells（cantrips/known/slots 全量快照）、asi、subclass、choices。覆盖到 `max(5, 剧本等级上限 + 2, 当前等级 + 2)`（上限 20），自由模式到 20。角色专家 `systemPrompt()` 要求生成完整 progression；游戏内升级走 `character levelup`，不能用 `character set` 改 level/xp/progression。
+- `Character.levelUpPrompt(record)` 生成升级 workshop prompt：要求专家只返回 `<levelup_json>{"entry":{...},"reason":"..."}</levelup_json>`，且不得发明 entry/职业之外的特性；供 AI 玩家做出升级选择时调用。choices 每条至少 2 个 option，专家只能在 option 内选择。

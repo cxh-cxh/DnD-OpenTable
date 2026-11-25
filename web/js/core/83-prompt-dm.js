@@ -241,6 +241,49 @@
     return lines;
   }
 
+  // 队伍 XP 概览：每名角色的 XP/下一级阈值/可升级标记。DM prompt 用。
+  function partyXpPromptLines(game) {
+    const ids = (game.state?.party?.length ? game.state.party : Object.keys(game.characters || {}));
+    const lines = [];
+    for (const id of ids) {
+      const ch = game.characters?.[id];
+      if (!ch) continue;
+      const level = clamp(intOr(ch.level, 1), 1, 20);
+      const xp = intOr(ch.xp, 0);
+      const threshold = nextLevelXp(level);
+      const can = canLevelUp(ch);
+      lines.push(`- ${ch.name || id}（${id}）：${level} 级，${xp} XP${threshold == null ? '' : ` / 下一级 ${threshold}`}${can ? ' · 可升级' : ''}`);
+    }
+    if (!lines.length) return [];
+    lines.push('- 升级用 `character levelup`（XP 达到阈值后）；XP 用 `character xp` 或 `round resolve` 的 xp_awards 发放。');
+    return ['# 队伍 XP', ...lines];
+  }
+
+  // 当前 session 的 fallback.enemy 模板行（按 role 列出 CR/XP/HP/AC 范围）。
+  function fallbackEnemyPromptLines(game) {
+    const s = currentPlanSession(game);
+    const enemy = isPlainObject(s?.fallback) ? s.fallback.enemy : null;
+    if (!isPlainObject(enemy)) return [];
+    const lines = [];
+    for (const [role, raw] of Object.entries(enemy)) {
+      if (!isPlainObject(raw)) continue;
+      const intRange = (field) => {
+        const r = isPlainObject(raw[field]) ? raw[field] : {};
+        const min = intOr(r.min, 0);
+        const max = intOr(r.max, min);
+        return min === max ? String(min) : `${min}–${max}`;
+      };
+      const numRange = (field) => {
+        const r = isPlainObject(raw[field]) ? raw[field] : {};
+        const min = numberOr(r.min, 0);
+        const max = numberOr(r.max, min);
+        return min === max ? String(min) : `${min}–${max}`;
+      };
+      lines.push(`- ${oneLine(role, 40)}：CR ${numRange('cr')}，XP ${intRange('xp')}，HP ${intRange('hp')}，AC ${intRange('ac')}`);
+    }
+    return lines.length ? ['即兴敌人模板：', ...lines] : [];
+  }
+
   function buildDMSystemPrompt(options) {
     const { game, content, settings } = options || {};
     const metaTurn = !!options?.meta;
@@ -570,6 +613,25 @@
     if (changes) {
       dynamic.push('');
       dynamic.push(changes);
+    }
+    const sessionCard = sessionCardLines(game);
+    if (sessionCard.length) {
+      dynamic.push('');
+      dynamic.push('# 当前 session');
+      dynamic.push(...sessionCard);
+      const fallbackEnemy = fallbackEnemyPromptLines(game);
+      if (fallbackEnemy.length) dynamic.push(...fallbackEnemy);
+      dynamic.push('关键事件是参考节拍，不是必做清单；跳过不发 XP，也不阻止推进。');
+    }
+    const partyXp = partyXpPromptLines(game);
+    if (partyXp.length) {
+      dynamic.push('');
+      dynamic.push(...partyXp);
+    }
+    const enemyLines = enemyPromptLines(game, currentThread);
+    if (enemyLines.length) {
+      dynamic.push('');
+      dynamic.push(...enemyLines);
     }
     const session = currentSession(game);
     dynamic.push('');
