@@ -217,3 +217,16 @@ test('adapt: readiness requires a session plan and next-level progression', () =
   assert.equal(result.ok, false);
   assert.match(result.problems.join(' '), /progression|升级路线/);
 });
+
+test('adapt: empty campaign start and characters without a route are rejected', () => {
+  const { DnD } = loadAdapt();
+  const empty = DnD.Adapt.readiness(sampleScenario({ sessionPlan: [] }), []);
+  assert.equal(empty.ok, false);
+  assert.match(empty.problems.join(' '), /sessionPlan|剧本/);
+
+  const card = sampleCard();
+  assert.match(DnD.Adapt.progressionProblem(card), /progression|升级路线/);
+  card.progression = { 2: { hp: 5, features: [] } };
+  assert.equal(DnD.Adapt.progressionProblem(card), '');
+  assert.equal(DnD.Adapt.progressionProblem(sampleCard({ level: 20 })), '');
+});

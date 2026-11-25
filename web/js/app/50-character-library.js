@@ -552,6 +552,8 @@
   async function addCardToCurrentCampaign(card, controller) {
     if (!APP.game) return toast('先打开一个战役', 'bad');
     if (rosterLocked()) return toast('角色与控制器在开局时确定，不能在局内加入新角色', 'bad');
+    const problem = DnD.Adapt.progressionProblem(card);
+    if (problem) return toast(problem, 'bad');
     if (controller === 'human' && DnD.activeHumans(APP.game).length) {
       return toast('当前战役已经有玩家角色；新角色只能设为 AI 或 DM 同伴', 'bad');
     }
@@ -625,6 +627,8 @@
     const controller = $('#characterJoinController')?.value || 'human';
     const card = await DnD.Character.get(cardId);
     if (!card) return toast('找不到这张角色卡', 'bad');
+    const problem = DnD.Adapt.progressionProblem(card);
+    if (problem) return toast(problem, 'bad');
     if (APP.game) {
       try {
         await saveGameNow();

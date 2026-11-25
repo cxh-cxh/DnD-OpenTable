@@ -45,10 +45,17 @@
     input.addEventListener('change', async () => {
       const files = Array.from(input.files || []);
       let added = 0;
+      let rejected = 0;
       for (const file of files) {
         try {
           const items = DnD.Character.importJson(await file.text());
           for (const card of items) {
+            const problem = DnD.Adapt.progressionProblem(card);
+            if (problem) {
+              rejected += 1;
+              toast(problem, 'bad');
+              continue;
+            }
             const controller = DnD.activeHumans(APP.game).length ? 'ai' : 'human';
             DnD.Character.attachToGame(APP.game, card, { controller });
             try {
@@ -68,7 +75,7 @@
         await saveGameNow();
         renderAll();
         toast(`已导入 ${added} 张角色卡，并存入角色库`);
-      } else {
+      } else if (!rejected) {
         toast('没有找到可导入的角色 JSON', 'bad');
       }
       input.remove();
@@ -102,6 +109,8 @@
       ac: fd.get('ac'),
       player: controller === 'ai' ? 'subagent' : controller === 'human' ? 'You' : ''
     });
+    const problem = DnD.Adapt.progressionProblem(ch);
+    if (problem) return toast(problem, 'bad');
     APP.game.characters[id] = ch;
     if (!APP.game.state.party.includes(id)) APP.game.state.party.push(id);
     APP.game.players[id] = { controller, enabled: controller === 'ai', api: null };

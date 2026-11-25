@@ -21,6 +21,22 @@ function owners(name) {
     .map(([file]) => file);
 }
 
+function bodyOf(source, name) {
+  const start = (source || '').search(new RegExp(`(?:async\\s+)?function\\s+${name}\\s*\\(`));
+  if (start < 0) return '';
+  const open = source.indexOf('{', start);
+  if (open < 0) return '';
+  let depth = 0;
+  for (let i = open; i < source.length; i += 1) {
+    if (source[i] === '{') depth += 1;
+    else if (source[i] === '}') {
+      depth -= 1;
+      if (depth === 0) return source.slice(open, i + 1);
+    }
+  }
+  return '';
+}
+
 test('app helpers: shared expert workshop helpers live in 25-expert-workshop.js', () => {
   assert.ok(files['25-expert-workshop.js'], '25-expert-workshop.js is missing');
 
@@ -371,4 +387,27 @@ test('app helpers: level-up UI is wired to core apply/cancel', () => {
   assert.match(files['30-turn.js'], /levelUpQueue/);
   assert.match(files['30-turn.js'], /runLevelUpRequests/);
   assert.match(files['20-actions.js'], /LEVELUP_ACTIONS/);
+});
+
+test('app helpers: new campaigns gate plans and character progression before creation', () => {
+  const useScenario = bodyOf(files['40-scenario.js'], 'useScenario');
+  assert.match(useScenario, /DnD\.Adapt\.readiness\(scenario, \[\]\)/);
+  assert.ok(useScenario.indexOf('DnD.Adapt.readiness') < useScenario.indexOf('DnD.Scenario.toGame'));
+
+  const addCard = bodyOf(files['50-character-library.js'], 'addCardToCurrentCampaign');
+  assert.match(addCard, /DnD\.Adapt\.progressionProblem\(card\)/);
+  assert.ok(addCard.indexOf('rosterLocked') < addCard.indexOf('progressionProblem'));
+  assert.ok(addCard.indexOf('progressionProblem') < addCard.indexOf('attachToGame'));
+
+  const joinNew = bodyOf(files['50-character-library.js'], 'joinCharacterToNewGame');
+  assert.match(joinNew, /DnD\.Adapt\.progressionProblem\(card\)/);
+  assert.ok(joinNew.indexOf('progressionProblem') < joinNew.indexOf('attachToGame'));
+
+  const importCards = bodyOf(files['85-add-character.js'], 'triggerCharacterImport');
+  assert.match(importCards, /DnD\.Adapt\.progressionProblem\(card\)/);
+  assert.ok(importCards.indexOf('progressionProblem') < importCards.indexOf('attachToGame'));
+
+  const createForm = bodyOf(files['85-add-character.js'], 'createCharacterFromForm');
+  assert.match(createForm, /DnD\.Adapt\.progressionProblem\(ch\)/);
+  assert.ok(createForm.indexOf('progressionProblem') < createForm.indexOf('APP.game.characters[id] = ch'));
 });

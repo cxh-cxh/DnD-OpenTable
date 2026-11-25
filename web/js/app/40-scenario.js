@@ -286,6 +286,8 @@
     if (APP.busy) return toast('先等当前回合结束，再创建新战役', 'bad');
     const scenario = await DnD.Scenario.get(id);
     if (!scenario) return toast('找不到这个剧本', 'bad');
+    const readiness = DnD.Adapt.readiness(scenario, []);
+    if (!readiness.ok) return toast(readiness.problems.join(' '), 'bad');
     if (APP.games.length && !confirm(`用《${scenario.title}》创建一个新战役？已有存档不会被覆盖。`)) return;
     if (APP.game) {
       try {

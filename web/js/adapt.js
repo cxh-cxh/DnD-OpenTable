@@ -408,6 +408,14 @@
     return DnD.Character.parseJson(text);
   }
 
+  function progressionProblem(rawCard) {
+    const card = DnD.Character.normalize(rawCard);
+    const level = clamp(DnD.intOr(card.level, 1), 1, 20);
+    if (level >= 20) return '';
+    if (card.progression[String(level + 1)]) return '';
+    return `角色《${card.name}》缺少升到 ${level + 1} 级的升级路线（progression）；请让角色专家补充。`;
+  }
+
   function readiness(rawScenario, team) {
     const scenario = DnD.Scenario.normalize(rawScenario);
     const problems = [];
@@ -415,12 +423,8 @@
       problems.push(`剧本《${scenario.title}》缺少 sessionPlan；请让剧本专家补充分场计划（sessionPlan）。`);
     }
     for (const entry of (Array.isArray(team) ? team : [])) {
-      const card = DnD.Character.normalize(entry?.card);
-      const level = clamp(DnD.intOr(card.level, 1), 1, 20);
-      if (level >= 20) continue;
-      if (!card.progression[String(level + 1)]) {
-        problems.push(`角色《${card.name}》缺少升到 ${level + 1} 级的升级路线（progression）；请让角色专家补充。`);
-      }
+      const problem = progressionProblem(entry?.card);
+      if (problem) problems.push(problem);
     }
     return { ok: problems.length === 0, problems };
   }
@@ -467,6 +471,7 @@
       teamBrief,
       controllerStatus,
       localAdvice,
+      progressionProblem,
       readiness,
       toGame
     }

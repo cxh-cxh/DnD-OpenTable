@@ -916,10 +916,40 @@ test('scenario: a truncated uninitialized library refuses to migrate', async () 
 
 test('scenario: built-in session plans validate', () => {
   const { DnD } = loadScenario();
+  const expectedXp = {
+    'reptile-god-of-orlane.json': 300,
+    'five-days-post-road.json': 450
+  };
   for (const name of ['reptile-god-of-orlane.json', 'five-days-post-road.json']) {
     const raw = JSON.parse(fs.readFileSync(path.join(ROOT, 'scenarios', name), 'utf8'));
-    const result = DnD.Scenario.validate(raw);
+    const result = DnD.Scenario.validate({ ...raw, builtin: true });
     assert.equal(result.ok, true, `${name}: ${result.problems.join(' ')}`);
-    assert.ok(result.scenario.sessionPlan.length >= 1);
+    assert.equal(result.scenario.sessionPlan.length, 3);
+    const quest = result.scenario.seed.quests[0];
+    assert.equal(quest.xp, expectedXp[name]);
+    assert.equal(quest.xpScope, 'party');
+    assert.equal(
+      JSON.stringify(quest.sessions),
+      JSON.stringify(result.scenario.sessionPlan.map((session) => session.id))
+    );
   }
+});
+
+test('scenario: an imported include-only scenario is rejected', () => {
+  const { DnD } = loadScenario();
+  const raw = JSON.parse(fs.readFileSync(path.join(ROOT, 'scenarios', 'reptile-god-of-orlane.json'), 'utf8'));
+  const imported = { ...raw, builtin: false, files: {} };
+  assert.throws(() => DnD.Scenario.importJson(JSON.stringify(imported)), /dm\/adventure\.md/);
+});
+
+test('scenario: a short inline adventure is rejected even when include names it', () => {
+  const { DnD } = loadScenario();
+  const raw = JSON.parse(fs.readFileSync(path.join(ROOT, 'scenarios', 'reptile-god-of-orlane.json'), 'utf8'));
+  const result = DnD.Scenario.validate({
+    ...raw,
+    builtin: true,
+    files: { 'dm/adventure.md': '# 太短' }
+  });
+  assert.equal(result.ok, false);
+  assert.ok(result.problems.some((problem) => problem.includes('dm/adventure.md')));
 });

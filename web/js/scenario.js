@@ -492,13 +492,17 @@
     const problems = [];
     if (!s.title || s.title === '未命名剧本') problems.push('缺少剧本标题（title）。');
     if (!s.premise) problems.push('缺少一句话前提（premise）。');
-    const adventure = s.files['dm/adventure.md'] || '';
-    const adventureIncluded = s.include.includes('dm/adventure.md');
-    if (!adventureIncluded && adventure.length < 200) {
+    const inlineAdventure = s.files['dm/adventure.md'];
+    const adventureIncluded = !!s.builtin && s.include.includes('dm/adventure.md');
+    if (inlineAdventure) {
+      if (inlineAdventure.length < 200) {
+        problems.push('缺少 dm/adventure.md，或内容太短（至少 200 字）。');
+      }
+    } else if (!adventureIncluded) {
       problems.push('缺少 dm/adventure.md，或内容太短（至少 200 字）。');
     }
     if (s.level.max < s.level.min) problems.push('等级范围不合法。');
-    if (!Object.keys(s.files).length && !s.include.length) problems.push('剧本没有任何文件。');
+    if (!Object.keys(s.files).length && !(s.builtin && s.include.length)) problems.push('剧本没有任何文件。');
     const total = Object.values(s.files).reduce((n, body) => n + body.length, 0);
     if (total > MAX_TOTAL_CHARS) problems.push(`剧本文件总长度超过 ${MAX_TOTAL_CHARS} 字符。`);
     problems.push(...validateSessionPlan(raw.sessionPlan));
