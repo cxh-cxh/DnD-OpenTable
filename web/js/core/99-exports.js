@@ -195,6 +195,7 @@
     applyDamage,
     applyHeal,
     addCharacterXp,
+    characterXp,
     validateXpAwards,
     applyXpAwards,
     resolveQuestForXp,

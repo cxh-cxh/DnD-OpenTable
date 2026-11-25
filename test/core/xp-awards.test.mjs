@@ -236,3 +236,73 @@ test('xp: quest ids scope with an empty ids list is rejected and does not claim 
   assert.equal(DnD.roundForThread(game, 'main').phase, 'review');
   assert.deepEqual(JSON.parse(JSON.stringify(game.questXpClaims)), {});
 });
+
+test('character xp: event source requires explicit ids and writes a claim', () => {
+  const game = gameWithPlan();
+  const res = DnD.executeTool(game, 'character', {
+    action: 'xp', ids: ['kael', 'mira'], event_id: 'gate'
+  }, { threadId: 'main' });
+  assert.equal(res.ok, true);
+  assert.equal(game.characters.kael.xp, 25);
+  assert.equal(game.characters.mira.xp, 25);
+  assert.equal(game.sessionEventClaims['1'].gate.recipientIds.length, 2);
+  const again = DnD.executeTool(game, 'character', {
+    action: 'xp', ids: ['kael'], event_id: 'gate'
+  }, { threadId: 'main' });
+  assert.equal(again.ok, false);
+});
+
+test('character xp: quest participants scope is rejected without a round', () => {
+  const game = gameWithPlan();
+  const res = DnD.executeTool(game, 'character', {
+    action: 'xp', quest_id: 'q1', scope: 'participants'
+  }, { threadId: 'main' });
+  assert.equal(res.ok, false);
+});
+
+test('character xp: manual XP does not write a claim or session total', () => {
+  const game = gameWithPlan();
+  const res = DnD.executeTool(game, 'character', {
+    action: 'xp', id: 'kael', amount: 10
+  }, { threadId: 'main' });
+  assert.equal(res.ok, true);
+  assert.equal(game.characters.kael.xp, 10);
+  assert.deepEqual(JSON.parse(JSON.stringify(game.questXpClaims)), {});
+  assert.deepEqual(JSON.parse(JSON.stringify(game.state.session.xpAwarded)), {});
+});
+
+test('character xp: quest party scope writes a claim and session totals', () => {
+  const game = gameWithPlan();
+  const res = DnD.executeTool(game, 'character', {
+    action: 'xp', quest_id: 'q1'
+  }, { threadId: 'main' });
+  assert.equal(res.ok, true);
+  assert.equal(game.characters.kael.xp, 150);
+  assert.equal(game.characters.mira.xp, 150);
+  assert.equal(game.characters.maro.xp, 150);
+  assert.equal(res.claim.rootId, 'q1');
+  assert.equal(res.claim.recipientIds.length, 3);
+  assert.deepEqual(JSON.parse(JSON.stringify(game.state.session.xpAwarded)), { kael: 150, mira: 150, maro: 150 });
+});
+
+test('character xp: all_present event targets present non-waiting characters', () => {
+  const game = gameWithPlan();
+  const res = DnD.executeTool(game, 'character', {
+    action: 'xp', all_present: true, event_id: 'gate'
+  }, { threadId: 'main' });
+  assert.equal(res.ok, true);
+  assert.equal(game.characters.kael.xp, 25);
+  assert.equal(game.characters.mira.xp, 25);
+  assert.equal(game.characters.maro.xp, 0);
+});
+
+test('character xp: amount overrides the quest source value', () => {
+  const game = gameWithPlan();
+  const res = DnD.executeTool(game, 'character', {
+    action: 'xp', quest_id: 'q1', scope: 'ids', ids: ['kael'], amount: 10
+  }, { threadId: 'main' });
+  assert.equal(res.ok, true);
+  assert.equal(game.characters.kael.xp, 10);
+  assert.equal(game.characters.mira.xp, 0);
+  assert.equal(game.characters.maro.xp, 0);
+});

@@ -1,12 +1,173 @@
 // Slice: toolCharacter. Part of the concatenated core bundle; shared IIFE scope. Rules: docs/rules/characters-and-adaptation.md
+  // character xp 的发放目标：id/ids/all_present；all_present = 当前线在场且未等待。
+  function characterXpTargetIds(game, args, thread) {
+    if (args.all_present === true) {
+      const ids = activeCharacterIds(game, thread);
+      if (!ids.length) throw new Error('all_present XP target has no active characters on this line');
+      return ids;
+    }
+    const raw = [];
+    if (args.id) raw.push(args.id);
+    if (Array.isArray(args.ids)) raw.push(...args.ids);
+    else if (args.ids) raw.push(args.ids);
+    const ids = uniqueStrings(raw.map((id) => slugify(id)), 80, 80);
+    if (!ids.length) throw new Error('character xp requires a target: id, ids, or all_present');
+    return ids;
+  }
+
+  // 单次 character xp 的解析与发放。事件/任务复用 44-xp-awards 的 claim/audit 格式；
+  // 手动 XP 只写 audit 条目，不写 claim，也不写 state.session.xpAwarded。
+  function characterXp(game, args) {
+    const a = isPlainObject(args) ? args : {};
+    const thread = activeThread(game);
+    const threadId = thread?.id || game.state.activeThreadId || 'main';
+    const planSession = currentPlanSession(game);
+    const sessionNumber = intOr(game.state.session.number, intOr(planSession?.number, 0));
+    const hasEvent = a.event_id !== undefined && a.event_id !== null && a.event_id !== '';
+    const hasQuest = a.quest_id !== undefined && a.quest_id !== null && a.quest_id !== '';
+    const hasAmount = a.amount !== undefined && a.amount !== null && a.amount !== '';
+    if (hasEvent && hasQuest) {
+      throw new Error('character xp must specify at most one of event_id or quest_id');
+    }
+
+    let award;
+    let claimKey = '';
+    if (hasEvent) {
+      const eventId = oneLine(a.event_id, 120);
+      const events = Array.isArray(planSession?.keyEvents) ? planSession.keyEvents : [];
+      const event = events.find((entry) => oneLine(entry?.id, 120) === eventId);
+      if (!event) throw new Error(`event not found in the current session plan: ${eventId}`);
+      if (isSessionEventClaimed(game, sessionNumber, event)) {
+        throw new Error(`event XP already claimed this session: ${eventId}`);
+      }
+      award = {
+        source: 'event',
+        eventId,
+        kind: oneLine(event?.kind, 40),
+        questId: '',
+        scope: 'ids',
+        xp: intOr(event?.xp, 0),
+        recipientIds: characterXpTargetIds(game, a, thread),
+        note: oneLine(a.note, 500)
+      };
+    } else if (hasQuest) {
+      const questId = oneLine(a.quest_id, 80);
+      const quest = resolveQuestForXp(game, threadId, questId);
+      if (!quest) throw new Error(`quest not found: ${questId}`);
+      if (quest.status !== 'completed') {
+        throw new Error(`quest XP requires a completed quest: ${questId} (${quest.status})`);
+      }
+      const rootId = questRootId(quest);
+      if (isPlainObject(game.questXpClaims?.[rootId])) {
+        throw new Error(`quest XP already claimed: ${rootId}`);
+      }
+      const scope = XP_SCOPES.includes(a.scope) ? a.scope
+        : (XP_SCOPES.includes(quest.xpScope) ? quest.xpScope : 'party');
+      let recipientIds;
+      if (scope === 'participants') {
+        if (!roundForThread(game, threadId)) {
+          throw new Error('quest XP participants scope requires an active round; use party or ids outside a round');
+        }
+        recipientIds = roundXpRecipients(roundForThread(game, threadId));
+      } else {
+        const ids = uniqueStrings(Array.isArray(a.ids) ? a.ids : (a.ids ? [a.ids] : []), 80, 80).map(slugify);
+        recipientIds = questXpRecipients(game, scope, ids, []);
+      }
+      award = {
+        source: 'quest',
+        eventId: '',
+        kind: '',
+        questId,
+        scope,
+        xp: intOr(quest.xp, 0),
+        recipientIds,
+        note: oneLine(a.note, 500)
+      };
+      claimKey = rootId;
+    } else {
+      if (!hasAmount) throw new Error('character xp requires amount, event_id, or quest_id');
+      award = {
+        source: 'manual',
+        eventId: '',
+        kind: '',
+        questId: '',
+        scope: 'ids',
+        xp: intOr(a.amount, 0),
+        recipientIds: characterXpTargetIds(game, a, thread),
+        note: oneLine(a.note, 500)
+      };
+    }
+
+    if (hasAmount) award.xp = intOr(a.amount, 0);
+    if (award.xp < 0) throw new Error('xp cannot be negative');
+    assertKnownRecipients(game, award.recipientIds);
+
+    const results = [];
+    let claim = null;
+    if (award.source === 'manual') {
+      game.xpAwards = Array.isArray(game.xpAwards) ? game.xpAwards : [];
+      const totals = {};
+      for (const id of award.recipientIds) {
+        const res = addCharacterXp(game.characters[id], award.xp);
+        totals[id] = award.xp;
+        results.push({
+          id,
+          xp: res.xp,
+          nextThreshold: res.nextThreshold,
+          canLevelUp: canLevelUp(game.characters[id])
+        });
+      }
+      game.xpAwards.push({
+        id: uid('xp'),
+        ts: nowIso(),
+        sessionNumber,
+        threadId,
+        roundNumber: 0,
+        awards: [{
+          source: 'manual',
+          eventId: '',
+          kind: '',
+          questId: '',
+          scope: 'ids',
+          xp: intOr(award.xp, 0),
+          recipientIds: [...(award.recipientIds || [])],
+          note: oneLine(award.note, 500)
+        }],
+        totals: deepClone(totals)
+      });
+      if (game.xpAwards.length > MAX_XP_AWARDS) {
+        game.xpAwards.splice(0, game.xpAwards.length - MAX_XP_AWARDS);
+      }
+      touchGame(game);
+    } else {
+      const totals = {};
+      for (const id of award.recipientIds) totals[id] = award.xp;
+      applyXpAwards(game, { awards: [award], totals }, { threadId });
+      for (const id of award.recipientIds) {
+        const ch = game.characters[id];
+        const next = XP_THRESHOLDS.findIndex((t) => t > intOr(ch.xp, 0));
+        results.push({
+          id,
+          xp: intOr(ch.xp, 0),
+          nextThreshold: next > 0 ? XP_THRESHOLDS[next] : null,
+          canLevelUp: canLevelUp(ch)
+        });
+      }
+      claim = award.source === 'event'
+        ? (game.sessionEventClaims?.[sessionNumber]?.[award.eventId] || null)
+        : (game.questXpClaims?.[claimKey] || null);
+    }
+    return { results, claim };
+  }
+
   function toolCharacter(game, args) {
     const action = String(args.action || 'list');
     const thread = activeThread(game);
     const targetId = args.id ? slugify(args.id) : '';
-    if (thread && targetId && !thread.present.includes(targetId) && !characterThread(game, targetId)) {
+    if (thread && targetId && action !== 'xp' && !thread.present.includes(targetId) && !characterThread(game, targetId)) {
       thread.present.push(targetId);
     }
-    if (thread && ['show', 'set', 'damage', 'heal', 'xp'].includes(action) && args.id && !thread.present.includes(slugify(args.id))) {
+    if (thread && ['show', 'set', 'damage', 'heal'].includes(action) && args.id && !thread.present.includes(slugify(args.id))) {
       throw new Error(`${args.id} is not in the current line (${thread.name}); character changes must happen in their scene`);
     }
     if (action === 'list') {
@@ -80,12 +241,16 @@
       return toolResult(true, `${ch.name}: HP ${res.current}/${res.max}${res.temp ? ` (temp ${res.temp})` : ''}${note}`);
     }
     if (action === 'xp') {
-      const ch = characterById(game, args.id);
-      const res = addCharacterXp(ch, args.amount);
-      touchGame(game);
-      let extra = '';
-      if (res.nextLevel) extra = ` level ${res.nextLevel} threshold is ${res.nextThreshold} XP — level-up pending DM approval.`;
-      return toolResult(true, `${ch.name}: +${args.amount} XP → ${res.xp} total.${extra}`);
+      const { results, claim } = characterXp(game, args);
+      const lines = results.map((entry) => {
+        const ch = game.characters[entry.id];
+        const name = ch?.name || entry.id;
+        let line = `${name}: ${entry.xp} XP total`;
+        if (entry.nextThreshold != null) line += `；next threshold ${entry.nextThreshold} XP`;
+        if (entry.canLevelUp) line += '；level-up pending DM approval';
+        return line;
+      });
+      return toolResult(true, lines.join('\n'), { results, claim });
     }
     throw new Error(`unknown character action: ${action}`);
   }
