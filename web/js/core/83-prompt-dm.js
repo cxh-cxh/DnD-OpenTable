@@ -212,6 +212,35 @@
     ];
   }
 
+  // 紧凑的敌人块（DM prompt 用）：当前 session 关键敌人（未实例化）与已实例化
+  // 敌人的 HP/AC/状态。不进入玩家 prompt。
+  function enemyPromptLines(game, thread) {
+    const current = currentPlanSession(game);
+    const keyEnemies = Array.isArray(current?.keyEnemies) ? current.keyEnemies : [];
+    const instantiated = (game.state?.npcs || []).filter((n) => (n.tags || []).includes('enemy'));
+    if (!keyEnemies.length && !instantiated.length) return [];
+    const lines = ['# 敌人'];
+    if (keyEnemies.length) {
+      lines.push('## 关键敌人（附属于事件；事件未发生则不要实例化）');
+      for (const enemy of keyEnemies) {
+        const role = oneLine(enemy?.role, 40) || 'standard';
+        const eventId = oneLine(enemy?.eventId, 120) || '';
+        lines.push(`- ${oneLine(enemy?.id, 120)} ${oneLine(enemy?.label, 160)} ×${intOr(enemy?.count, 1)}（事件 ${eventId}；${role}，CR ${numberOr(enemy?.cr, 0)}，HP ${intOr(enemy?.hp, 0)}，AC ${intOr(enemy?.ac, 0)}）`);
+        if (enemy?.trigger) lines.push(`  触发：${oneLine(enemy.trigger, 300)}`);
+      }
+    }
+    if (instantiated.length) {
+      lines.push('## 已实例化敌人');
+      for (const npc of instantiated) {
+        const hp = isPlainObject(npc.hp) ? `${intOr(npc.hp.current, 0)}/${intOr(npc.hp.max, 0)}` : '—';
+        const conditions = (npc.conditions || []).join('、') || '—';
+        const where = npc.inScene && npc.threadId ? ` · 线 ${npc.threadId}` : '';
+        lines.push(`- ${npc.id} ${npc.name || ''}：HP ${hp} · AC ${intOr(npc.ac, 0)} · 状态 ${conditions}${where}`);
+      }
+    }
+    return lines;
+  }
+
   function buildDMSystemPrompt(options) {
     const { game, content, settings } = options || {};
     const metaTurn = !!options?.meta;

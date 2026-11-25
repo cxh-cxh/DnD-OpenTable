@@ -36,11 +36,11 @@
       type: 'function',
       function: {
         name: 'npc',
-        description: '管理 NPC 记录。action: list / add / set / delete。态度用 friendly / neutral / hostile / suspicious / afraid 等，变化后立即写回。',
+        description: '管理 NPC 记录。action: list / add / set / damage / heal / delete。态度用 friendly / neutral / hostile / suspicious / afraid 等，变化后立即写回。add 可用 session_enemy_id 复制当前 session 关键敌人的精确 statblock，或用 fallback_role + 实际 hp/ac/attacks 从 fallback 范围生成；敌人实例带 tags:["enemy"] 与 HP/AC/攻击/状态追踪。damage/heal 更新当前 HP（0..max），HP 降到 0 只标记数值、不自动改 status；set 更新 conditions 与 status 等字段。',
         parameters: {
           type: 'object',
           properties: {
-            action: { type: 'string', enum: ['list', 'add', 'set', 'delete'] },
+            action: { type: 'string', enum: ['list', 'add', 'set', 'damage', 'heal', 'delete'] },
             id: { type: 'string' },
             name: { type: 'string' },
             attitude: { type: 'string' },
@@ -49,7 +49,18 @@
             status: { type: 'string', description: 'alive / dead / missing / ...' },
             agenda: { type: 'string' },
             next_action_at: { type: 'string' },
-            in_scene: { type: 'boolean', description: 'NPC 是否在当前线场景中；为 true 时世界引擎不会移动或杀死他们' }
+            in_scene: { type: 'boolean', description: 'NPC 是否在当前线场景中；为 true 时世界引擎不会移动或杀死他们' },
+            session_enemy_id: { type: 'string', description: '当前 session 的 keyEnemies 中某个关键敌人的 id（形如 s1-guards）；精确复制其 statblock。与 fallback_role 互斥；无 sessionPlan 时拒绝。' },
+            fallback_role: { type: 'string', enum: ['minion', 'standard', 'elite', 'boss'], description: '从当前 session 的 fallback.enemy[role] 取范围；必须同时提供 hp/ac/attacks 实际值，系统校验落在范围内后创建，不自动随机。与 session_enemy_id 互斥；无 sessionPlan 时拒绝。' },
+            count: { type: 'integer', minimum: 1, maximum: 24, description: '创建多个实例（id 后缀 -1、-2…）；默认取 keyEnemy.count 或 1。' },
+            hp: { type: 'integer', minimum: 0, description: 'HP（add/fallback_role 时）；创建后 hp.current=hp.max。' },
+            ac: { type: 'integer', minimum: 0, description: '护甲等级 AC。' },
+            attacks: { type: 'array', description: '攻击列表 [{ name, bonus, damage }]；最多 12 条。', items: { type: 'object', properties: { name: { type: 'string' }, bonus: { type: 'integer' }, damage: { type: 'string' } }, required: ['name', 'bonus', 'damage'] } },
+            cr: { type: 'number', minimum: 0, description: '挑战等级 CR（难度参考）。' },
+            xp: { type: 'integer', minimum: 0, description: 'XP（难度参考，不自动发放）。' },
+            role: { type: 'string', enum: ['minion', 'standard', 'elite', 'boss'], description: '敌人档位角色。' },
+            conditions: { type: 'array', items: { type: 'string' }, description: '状态列表，例如 prone / restrained / poisoned / grappled。' },
+            amount: { type: 'integer', minimum: 0, description: 'damage/heal 的数值。' }
           },
           required: ['action']
         }

@@ -21,6 +21,42 @@
     return node || null;
   }
 
+  // 关键检定查找：checkId 形如 "<sessionId>-<checkId>"（也接受裸 checkId）。
+  // 只在当前 session 的 keyChecks 里找；未绑定或未命中返回 null。
+  function findSessionKeyCheck(game, checkId) {
+    const current = currentPlanSession(game);
+    const value = oneLine(checkId, 160);
+    if (!current || !value) return null;
+    const sid = oneLine(current.id, 120);
+    for (const check of Array.isArray(current.keyChecks) ? current.keyChecks : []) {
+      const cid = oneLine(check?.id, 120);
+      if (cid && (value === cid || value === `${sid}-${cid}`)) return check;
+    }
+    return null;
+  }
+
+  // 关键敌人查找：enemyId 形如 "<sessionId>-<enemyId>"（也接受裸 enemyId）。
+  function findSessionKeyEnemy(game, enemyId) {
+    const current = currentPlanSession(game);
+    const value = oneLine(enemyId, 160);
+    if (!current || !value) return null;
+    const sid = oneLine(current.id, 120);
+    for (const enemy of Array.isArray(current.keyEnemies) ? current.keyEnemies : []) {
+      const eid = oneLine(enemy?.id, 120);
+      if (eid && (value === eid || value === `${sid}-${eid}`)) return enemy;
+    }
+    return null;
+  }
+
+  // 当前 session 的 fallback.enemy 模板（按 role）；未命中返回 null。
+  function fallbackEnemyFor(game, role) {
+    const current = currentPlanSession(game);
+    const r = oneLine(role, 40);
+    if (!current || !r) return null;
+    const enemy = current?.fallback?.enemy?.[r];
+    return isPlainObject(enemy) ? enemy : null;
+  }
+
   // 下一个计划节点：优先 nextId，缺省取数组下一项；末尾返回 null。
   function nextPlanSession(game) {
     const plan = sessionPlanOf(game);

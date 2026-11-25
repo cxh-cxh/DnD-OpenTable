@@ -10,7 +10,9 @@
           properties: {
             expression: { type: 'string', description: '骰子表达式，例如 1d20+5、2d6+3、4d6dl1' },
             reason: { type: 'string', description: '这次掷骰的用途，例如 "Torvald 的隐匿检定"' },
-            dc: { type: 'integer', minimum: 1, maximum: 40, description: '可选 DC；系统会显示成功/失败，未传时从 reason 中解析 DC' },
+            dc: { type: 'integer', minimum: 1, maximum: 40, description: '可选 DC；系统会显示成功/失败，未传时从 reason 中解析 DC。与 check_id / dc_tier 互斥。' },
+            check_id: { type: 'string', description: '当前 session 的 keyChecks 中某个关键检定的 id（形如 s1-insight）；系统取其 DC 并附带 DM 可见的成功/失败提示。只预设 DC，不硬结算后果。与 dc / dc_tier 互斥；无 sessionPlan 时拒绝。' },
+            dc_tier: { type: 'string', enum: ['very_easy', 'easy', 'medium', 'hard', 'very_hard'], description: '当前 session 的 fallback.dc 档位；系统取其 DC。与 dc / check_id 互斥；无 sessionPlan 时拒绝。' },
             secret: { type: 'boolean', description: '幕后判定：只记录骰子和结果给你，不显示在玩家聊天。用于人数、随机表、隐藏 NPC 反应、埋伏、暗门、天气、幕后事件等玩家不可感知的随机性。' },
             mode: { type: 'string', enum: ['normal', 'advantage', 'disadvantage'], description: '优势/劣势；默认 normal' },
             count: { type: 'integer', minimum: 1, maximum: 20, description: '重复次数，默认 1；多只怪物先攻可用' },

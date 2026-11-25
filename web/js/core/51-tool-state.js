@@ -40,15 +40,63 @@
     return `；消耗「${item.name}」×1（剩余 ${Math.max(0, remaining)}）`;
   }
 
+  function hasArg(args, key) {
+    return args[key] !== undefined && args[key] !== null && args[key] !== '';
+  }
+
+  // check_id 命中的关键检定的 DM 可见提示行：标签、属性/技能、DC 与成功/失败提示。
+  // 只做展示，不硬结算后果；成功/失败仍由 DM 叙述。
+  function keyCheckNote(check) {
+    const label = oneLine(check?.label, 160);
+    const ability = oneLine(check?.ability, 20);
+    const skill = oneLine(check?.skill, 40);
+    const dc = intOr(check?.dc, 0);
+    const tag = [ability ? ability.toUpperCase() : '', skill].filter(Boolean).join('/');
+    const parts = ['关键检定'];
+    if (label) parts.push(label);
+    if (tag) parts.push(tag);
+    parts.push(`DC ${dc}`);
+    const success = oneLine(check?.success, 1000);
+    const failure = oneLine(check?.failure, 1000);
+    if (success) parts.push(`成功：${success}`);
+    if (failure) parts.push(`失败：${failure}`);
+    return parts.join(' · ');
+  }
+
   function toolRollDice(game, args) {
     const expression = args.expression || args.expr || '1d20';
     const mode = args.mode || (args.adv ? 'advantage' : args.dis ? 'disadvantage' : 'normal');
+    const provided = ['check_id', 'dc_tier', 'dc'].filter((key) => hasArg(args, key));
+    if (provided.length > 1) {
+      throw new Error('check_id、dc_tier、dc 只能三选一；请只提供其中一个。');
+    }
+    let dc = args.dc;
+    let checkNote = '';
+    if (hasArg(args, 'check_id')) {
+      const check = findSessionKeyCheck(game, args.check_id);
+      if (!check) {
+        if (!currentPlanSession(game)) throw new Error('本剧本未定义 sessionPlan；check_id 需要当前 session 的 keyChecks。请直接传 dc。');
+        throw new Error(`check_id 未找到：${args.check_id}；当前 session 的 keyChecks 里没有该检定。`);
+      }
+      dc = check.dc;
+      checkNote = keyCheckNote(check);
+    } else if (hasArg(args, 'dc_tier')) {
+      const tier = oneLine(args.dc_tier, 40);
+      const plan = currentPlanSession(game);
+      if (!plan) throw new Error('本剧本未定义 sessionPlan；dc_tier 需要当前 session 的 fallback.dc。请直接传 dc。');
+      const value = plan?.fallback?.dc?.[tier];
+      if (value === undefined || value === null || !Number.isFinite(Number(value))) {
+        throw new Error(`dc_tier 未找到：${tier}；当前 session 的 fallback.dc 里没有该档位。`);
+      }
+      dc = Number(value);
+      checkNote = `DC 档位 ${tier} → DC ${Math.trunc(dc)}`;
+    }
     const ammo = findRollAmmo(game, args);
     const record = rollDice(expression, {
       reason: args.reason || 'unspecified roll',
       mode,
       count: args.count,
-      dc: args.dc,
+      dc,
       secret: args.secret
     });
     pushRoll(game, record, { secret: record.secret });
@@ -67,6 +115,7 @@
     const message = formatRollRecord(record)
       + ammoNote
       + ammoReminder
+      + (checkNote ? `\n${checkNote}` : '')
       + (record.secret ? '\n（幕后判定：结果只给你，没有显示在玩家聊天。不要把具体数值直接说给玩家，只叙述角色能感知到的结果。）' : '')
       + (failed ? '\n[提醒] 这次检定失败。掷骰前声明的失败后果必须在本回合叙述中兑现（水声、暴露、损坏、时间流逝、警报等）；如果接下来还要让 AI 玩家反应，先调用 narrate 写出可感知的直接后果，再 `round open`。不要只写 NPC 的反应而跳过失败本身。' : '');
     return toolResult(true, message, { roll: record, secret: record.secret });
