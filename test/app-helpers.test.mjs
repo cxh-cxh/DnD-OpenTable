@@ -411,3 +411,12 @@ test('app helpers: new campaigns gate plans and character progression before cre
   assert.match(createForm, /DnD\.Adapt\.progressionProblem\(ch\)/);
   assert.ok(createForm.indexOf('progressionProblem') < createForm.indexOf('APP.game.characters[id] = ch'));
 });
+
+test('app helpers: new-game quick and library paths require a progression route', () => {
+  const createGame = bodyOf(files['86-new-game-import.js'], 'createGameFromForm');
+  assert.match(createGame, /DnD\.Adapt\.progressionProblem\(ch\)/);
+  assert.match(createGame, /DnD\.Adapt\.progressionProblem\(libraryCard\)/);
+  const gameStart = createGame.indexOf('DnD.createGame(');
+  assert.ok(createGame.indexOf('progressionProblem(ch)') < gameStart);
+  assert.ok(createGame.indexOf('progressionProblem(libraryCard)') < gameStart);
+});

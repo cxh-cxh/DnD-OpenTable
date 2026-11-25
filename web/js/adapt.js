@@ -413,7 +413,7 @@
     const level = clamp(DnD.intOr(card.level, 1), 1, 20);
     if (level >= 20) return '';
     if (card.progression[String(level + 1)]) return '';
-    return `角色《${card.name}》缺少升到 ${level + 1} 级的升级路线（progression）；请让角色专家补充。`;
+    return `角色《${card.name}》缺少升到 ${level + 1} 级的升级路线（progression）；请先用角色专家补充升级路线。`;
   }
 
   function readiness(rawScenario, team) {

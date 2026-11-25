@@ -942,6 +942,13 @@ test('scenario: an imported include-only scenario is rejected', () => {
   assert.throws(() => DnD.Scenario.importJson(JSON.stringify(imported)), /dm\/adventure\.md/);
 });
 
+test('scenario: import cannot forge the built-in flag to skip the adventure file', () => {
+  const { DnD } = loadScenario();
+  const raw = JSON.parse(fs.readFileSync(path.join(ROOT, 'scenarios', 'reptile-god-of-orlane.json'), 'utf8'));
+  const forged = { ...raw, builtin: true, include: ['dm/adventure.md'], files: {} };
+  assert.throws(() => DnD.Scenario.importJson(JSON.stringify(forged)), /dm\/adventure\.md/);
+});
+
 test('scenario: a short inline adventure is rejected even when include names it', () => {
   const { DnD } = loadScenario();
   const raw = JSON.parse(fs.readFileSync(path.join(ROOT, 'scenarios', 'reptile-god-of-orlane.json'), 'utf8'));

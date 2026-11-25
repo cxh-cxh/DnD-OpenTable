@@ -225,7 +225,9 @@ test('adapt: empty campaign start and characters without a route are rejected', 
   assert.match(empty.problems.join(' '), /sessionPlan|剧本/);
 
   const card = sampleCard();
-  assert.match(DnD.Adapt.progressionProblem(card), /progression|升级路线/);
+  const missing = DnD.Adapt.progressionProblem(card);
+  assert.match(missing, /progression|升级路线/);
+  assert.match(missing, /请先用角色专家补充升级路线/);
   card.progression = { 2: { hp: 5, features: [] } };
   assert.equal(DnD.Adapt.progressionProblem(card), '');
   assert.equal(DnD.Adapt.progressionProblem(sampleCard({ level: 20 })), '');

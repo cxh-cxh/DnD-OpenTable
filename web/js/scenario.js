@@ -882,8 +882,11 @@
     } catch (e) {
       throw new Error(`JSON 解析失败：${e.message}`);
     }
-    const raw = data?.scenario || data;
-    if (!raw || typeof raw !== 'object') throw new Error('文件里没有剧本对象。');
+    const source = data?.scenario || data;
+    if (!source || typeof source !== 'object') throw new Error('文件里没有剧本对象。');
+    // Callers cannot forge the built-in flag to bypass the inline adventure
+    // requirement; imports are always user scenarios.
+    const raw = { ...source, builtin: false };
     const result = validate(raw);
     if (!result.ok) throw new Error(`剧本不完整：${result.problems.join(' ')}`);
     result.scenario.id = scenarioId(raw.id || raw.title);

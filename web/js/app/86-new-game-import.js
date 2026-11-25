@@ -81,6 +81,7 @@
     });
     const source = String(fd.get('characterSource') || 'quick');
     let ch = null;
+    let libraryCard = null;
     if (source === 'quick') {
       const charName = String(fd.get('charName') || '').trim() || 'Adventurer';
       const abilities = {};
@@ -94,7 +95,14 @@
         ac: fd.get('ac'),
         player: 'You'
       });
+      const problem = DnD.Adapt.progressionProblem(ch);
+      if (problem) return toast(problem, 'bad');
       state.party = ['pc'];
+    } else if (source.startsWith('library:')) {
+      libraryCard = await DnD.Character.get(source.slice('library:'.length));
+      if (!libraryCard) return toast('找不到选中的角色卡', 'bad');
+      const problem = DnD.Adapt.progressionProblem(libraryCard);
+      if (problem) return toast(problem, 'bad');
     }
     const game = DnD.createGame({
       state,
@@ -118,10 +126,8 @@
       } catch {
         /* the campaign copy still works if the library write fails */
       }
-    } else if (source.startsWith('library:')) {
-      const card = await DnD.Character.get(source.slice('library:'.length));
-      if (card) DnD.Character.attachToGame(game, card, { controller: 'human' });
-      else toast('找不到选中的角色卡，已创建空战役', 'bad');
+    } else if (libraryCard) {
+      DnD.Character.attachToGame(game, libraryCard, { controller: 'human' });
       DnD.ensureThreads(game);
     }
     APP.game = game;
@@ -130,7 +136,7 @@
     await refreshGames();
     closeModal();
     renderAll();
-    toast(ch || source.startsWith('library:') ? '战役已创建。配置 API 后让 DM 开场。' : '战役已创建；下一步从角色库添加角色。');
+    toast(ch || libraryCard ? '战役已创建。配置 API 后让 DM 开场。' : '战役已创建；下一步从角色库添加角色。');
     if (!dmReady()) setTimeout(() => openApiScreen(), 300);
   }
 
