@@ -86,6 +86,7 @@
           }
           throw err;
         }
+        DnD.addApiUsage(APP.game, 'worldDm', result.usage);
 
         if (mode === 'native') {
           if (result.toolCalls?.length) {
@@ -95,7 +96,7 @@
               const parsed = parseToolArguments(call);
               const res = parsed.error
                 ? { ok: false, result: `ERROR: ${name} 的参数不是合法 JSON：${parsed.error.message}` }
-                : DnD.executeWorldTool(working, name, parsed.args, { content: contentForGame(working), settings });
+                : DnD.executeWorldTool(working, name, parsed.args, { content: contentForGame(working), settings, worldTurn: true, timeSkip: !!opts.timeSkip });
               if (name === 'world_brief' && res.ok && !opts.timeSkip) briefed = true;
               apiMessages.push({ role: 'tool', tool_call_id: call.id, content: res.result });
             }
@@ -117,7 +118,7 @@
               const args = parseToolArguments(call);
               const res = args.error
                 ? { ok: false, result: `ERROR: ${name} 的参数不是合法 JSON：${args.error.message}` }
-                : DnD.executeWorldTool(working, name, args.args, { content: contentForGame(working), settings });
+                : DnD.executeWorldTool(working, name, args.args, { content: contentForGame(working), settings, worldTurn: true, timeSkip: !!opts.timeSkip });
               if (name === 'world_brief' && res.ok && !opts.timeSkip) briefed = true;
               results.push(res.result);
             }

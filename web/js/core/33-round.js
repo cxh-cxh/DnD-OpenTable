@@ -1,0 +1,567 @@
+// Slice: round state for exploration/travel. Part of the concatenated core bundle; shared IIFE scope. Rules: docs/rules/players.md
+  const ROUND_MODES = ['explore', 'travel'];
+  const ROUND_PHASES = ['declare', 'review', 'resolved', 'closed'];
+  const ROUND_STATUSES = ['pending', 'thinking', 'declared', 'submitted', 'referenced', 'timeout', 'excluded', 'resolved'];
+  const ROUND_ACTED = ['declared', 'submitted', 'timeout'];
+  const ROUND_MAX_REVISIONS = 3;
+  const ROUND_MAX_PARTICIPANTS = 24;
+  const ROUND_MAX_OPTIONS = 8;
+  const ROUND_MAX_SCENE = 4000;
+  const ROUND_MAX_QUESTION = 1000;
+  const ROUND_MAX_TALK = 500;
+  const ROUND_MAX_ACTION = 2000;
+  const ROUND_MAX_INTENT = 1000;
+  const ROUND_MAX_REFERENCE = 500;
+
+  function normalizeRound(raw, fallbackClock) {
+    if (!isPlainObject(raw)) return null;
+    const source = raw;
+    const participants = [];
+    const seen = new Set();
+    for (const value of Array.isArray(source.participants) ? source.participants : []) {
+      if (!isPlainObject(value)) continue;
+      const id = oneLine(value.id, 80);
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      const controller = ['human', 'ai', 'dm'].includes(value.controller) ? value.controller : 'ai';
+      const status = ROUND_STATUSES.includes(value.status) ? value.status : 'pending';
+      participants.push({
+        id,
+        controller,
+        status,
+        talk: truncate(String(value.talk || ''), ROUND_MAX_TALK),
+        action: truncate(String(value.action || ''), ROUND_MAX_ACTION),
+        intent: truncate(String(value.intent || ''), ROUND_MAX_INTENT),
+        target: oneLine(value.target, 80),
+        confirmedAction: truncate(String(value.confirmedAction || ''), ROUND_MAX_ACTION),
+        revisions: clamp(intOr(value.revisions, 0), 0, ROUND_MAX_REVISIONS),
+        updatedAt: oneLine(value.updatedAt, 40) || nowIso()
+      });
+      if (participants.length >= ROUND_MAX_PARTICIPANTS) break;
+    }
+    const ref = isPlainObject(source.reference) ? source.reference : null;
+    const reference = ref && oneLine(ref.from, 80) && oneLine(ref.to, 80)
+      ? {
+          from: oneLine(ref.from, 80),
+          to: oneLine(ref.to, 80),
+          text: truncate(String(ref.text || ''), ROUND_MAX_REFERENCE)
+        }
+      : null;
+    const rejectedList = Array.isArray(source.rejections)
+      ? source.rejections
+      : (isPlainObject(source.rejection) ? [source.rejection] : []);
+    const rejections = [];
+    for (const raw of rejectedList) {
+      if (!isPlainObject(raw)) continue;
+      const target = oneLine(raw.target, 80);
+      if (!target || rejections.some((entry) => entry.target === target)) continue;
+      rejections.push({
+        target,
+        text: truncate(String(raw.text || ''), ROUND_MAX_REFERENCE),
+        originalAction: truncate(String(raw.originalAction || ''), ROUND_MAX_ACTION),
+        at: oneLine(raw.at, 40) || nowIso()
+      });
+      if (rejections.length >= ROUND_MAX_PARTICIPANTS) break;
+    }
+    const warnings = [];
+    for (const raw of Array.isArray(source.warnings) ? source.warnings : []) {
+      if (!isPlainObject(raw)) continue;
+      const target = oneLine(raw.target, 80);
+      if (!target || warnings.some((entry) => entry.target === target)) continue;
+      warnings.push({
+        target,
+        text: truncate(String(raw.text || ''), ROUND_MAX_REFERENCE),
+        originalAction: truncate(String(raw.originalAction || ''), ROUND_MAX_ACTION),
+        at: oneLine(raw.at, 40) || nowIso()
+      });
+      if (warnings.length >= ROUND_MAX_PARTICIPANTS) break;
+    }
+    return {
+      id: oneLine(source.id, 80) || uid('round'),
+      threadId: oneLine(source.threadId, 80),
+      mode: ROUND_MODES.includes(source.mode) ? source.mode : 'explore',
+      phase: ROUND_PHASES.includes(source.phase) ? source.phase : 'declare',
+      number: Math.max(1, intOr(source.number, 1)),
+      scene: truncate(String(source.scene || ''), ROUND_MAX_SCENE),
+      question: truncate(String(source.question || ''), ROUND_MAX_QUESTION),
+      options: uniqueStrings(source.options, ROUND_MAX_OPTIONS, 200),
+      participants,
+      reference,
+      conflict: truncate(String(source.conflict || ''), ROUND_MAX_REFERENCE),
+      conflictTarget: oneLine(source.conflictTarget, 80),
+      rejections,
+      warnings,
+      maxRevisions: clamp(intOr(source.maxRevisions, ROUND_MAX_REVISIONS), 1, ROUND_MAX_REVISIONS),
+      durationMinutes: clamp(intOr(source.durationMinutes, 0), 0, 1440),
+      resolveNote: truncate(String(source.resolveNote || ''), 500),
+      openedAt: oneLine(source.openedAt, 40) || nowIso(),
+      resolvedAt: oneLine(source.resolvedAt, 40) || '',
+      updatedAt: oneLine(source.updatedAt, 40) || nowIso()
+    };
+  }
+
+  function roundForThread(game, threadId) {
+    const thread = threadById(game, threadId);
+    return thread?.round || null;
+  }
+
+  function activeRound(game) {
+    const thread = activeThread(game);
+    return thread?.round || null;
+  }
+
+  function roundCanAct(game, characterId) {
+    const id = oneLine(characterId, 80);
+    if (!id) return false;
+    const ch = game?.characters?.[id];
+    const player = game?.players?.[id];
+    if (!ch || !player) return false;
+    if (!['human', 'ai', 'dm'].includes(player.controller)) return false;
+    if (player.controller === 'ai' && !player.enabled) return false;
+    if (game.waits?.[id]) return false;
+    const hp = ch.combat?.hp;
+    if (hp && intOr(hp.current, 1) <= 0) return false;
+    const conditions = (ch.combat?.conditions || []).map((value) => String(value).toLowerCase());
+    if (conditions.some((value) => /unconscious|dead|incapacitated|resting|asleep|stunned|paralyzed|petrified|昏迷|死亡|休息|麻痹|石化/.test(value))) return false;
+    return true;
+  }
+
+  function roundParticipantIds(game, thread) {
+    return uniqueStrings(thread?.present, ROUND_MAX_PARTICIPANTS, 80)
+      .filter((id) => roundCanAct(game, id));
+  }
+
+  function roundOpen(game, threadId, options) {
+    const thread = threadById(game, threadId) || activeThread(game);
+    if (!thread) throw new Error('round needs an active thread');
+    if (thread.status === 'closed') throw new Error('cannot open a round on a closed thread');
+    if (thread.round && ['declare', 'review'].includes(thread.round.phase)) {
+      throw new Error('a round is already open on this line; close or resolve it before opening another');
+    }
+    // Only one round may be unresolved at a time. After a resolve, the system
+    // schedules the earliest line; only that line may open the next round.
+    const openElsewhere = openRoundThread(game);
+    if (openElsewhere && openElsewhere.id !== thread.id) {
+      throw new Error(`另一条分线还有未结算的 round：${openElsewhere.name}（${openElsewhere.id}，${worldClockText(openElsewhere.clock)}）。先结算它，系统会重新调度；本回合不要在「${thread.name}」开新轮。`);
+    }
+    const scheduled = scheduledLineThread(game);
+    if (scheduled && scheduled.id !== thread.id) {
+      throw new Error(`还没轮到「${thread.name}」：下一条是 ${scheduled.name}（${scheduled.id}，${worldClockText(scheduled.clock)}）。本回合不要重试 round open，直接结束叙述；轮到时系统会调度这条线。`);
+    }
+    const opts = isPlainObject(options) ? options : {};
+    const able = roundParticipantIds(game, thread);
+    const ids = able;
+    if (!ids.length) throw new Error('round needs at least one able participant');
+    if (opts.mode === 'travel') {
+      const journey = journeyForThread(game, thread.id);
+      if (!journey || journey.status !== 'paused' || !journey.checkpoint) {
+        throw new Error('travel round needs a paused journey checkpoint');
+      }
+      journey.checkpoint.roundCount = Math.max(0, intOr(journey.checkpoint.roundCount, 0)) + 1;
+      journey.updatedAt = nowIso();
+    }
+    const number = Math.max(1, intOr(thread.round?.number, 0) + 1);
+    const round = normalizeRound({
+      id: uid('round'),
+      threadId: thread.id,
+      mode: opts.mode,
+      phase: 'declare',
+      number,
+      scene: opts.scene,
+      question: opts.question,
+      options: opts.options,
+      maxRevisions: opts.maxRevisions,
+      openedAt: nowIso(),
+      participants: ids.map((id) => {
+        const controller = game.players[id]?.controller || 'ai';
+        return {
+          id,
+          controller,
+          status: controller === 'human' ? 'pending' : controller === 'dm' ? 'declared' : 'thinking',
+          talk: '',
+          action: controller === 'dm' ? String(opts.dmActions?.[id] || '') : '',
+          intent: '',
+          target: '',
+          revisions: 0
+        };
+      })
+    });
+    thread.round = round;
+    thread.updatedAt = nowIso();
+    touchGame(game);
+    return round;
+  }
+
+  function roundDeclare(game, threadId, characterId, payload) {
+    const round = roundForThread(game, threadId);
+    if (!round) throw new Error('no round is open');
+    if (round.phase === 'resolved' || round.phase === 'closed') throw new Error('round is already closed');
+    const id = oneLine(characterId, 80);
+    const entry = round.participants.find((value) => value.id === id);
+    if (!entry) throw new Error(`not a round participant: ${id}`);
+    const data = isPlainObject(payload) ? payload : {};
+    const warning = (round.warnings || []).find((value) => value.target === id) || null;
+    entry.status = ROUND_STATUSES.includes(data.status)
+      ? data.status
+      : (entry.controller === 'human' ? 'submitted' : 'declared');
+    if (data.talk !== undefined) entry.talk = truncate(String(data.talk || ''), ROUND_MAX_TALK);
+    if (data.action !== undefined) {
+      entry.action = truncate(String(data.action || ''), ROUND_MAX_ACTION);
+      if (data.confirmed === true) entry.confirmedAction = entry.action;
+      else if (warning && entry.action === warning.originalAction) entry.confirmedAction = entry.action;
+      else entry.confirmedAction = '';
+    }
+    if (data.intent !== undefined) entry.intent = truncate(String(data.intent || ''), ROUND_MAX_INTENT);
+    if (data.target !== undefined) entry.target = oneLine(data.target, 80);
+    if (data.revision) entry.revisions = clamp(entry.revisions + 1, 0, round.maxRevisions);
+    entry.updatedAt = nowIso();
+    if (round.reference?.to === id) round.reference = null;
+    if (round.conflictTarget === id) {
+      round.conflict = '';
+      round.conflictTarget = '';
+    }
+    if (round.rejections?.length) {
+      round.rejections = round.rejections.filter((entry) => entry.target !== id);
+    }
+    if (round.warnings?.length) {
+      round.warnings = round.warnings.filter((entry) => entry.target !== id);
+    }
+    round.updatedAt = nowIso();
+    touchGame(game);
+    return round;
+  }
+
+  function roundReference(game, threadId, fromId, toId, text) {
+    const round = roundForThread(game, threadId);
+    if (!round) throw new Error('no round is open');
+    if (round.phase === 'resolved' || round.phase === 'closed') throw new Error('round is already closed');
+    if (round.phase !== 'review') throw new Error('round reference is only available during the review phase');
+    const from = round.participants.find((value) => value.id === oneLine(fromId, 80));
+    const to = round.participants.find((value) => value.id === oneLine(toId, 80));
+    if (!from || !to || from.id === to.id) throw new Error('round reference requires two different round participants');
+    if (to.controller === 'dm') throw new Error('DM-controlled companions are narrated, not re-polled');
+    if (round.conflict) throw new Error('a conflict is already open; resolve it before opening a reference');
+    if (round.reference && round.reference.to !== to.id) {
+      throw new Error('another reference is already open; resolve it before opening a second one');
+    }
+    if ((round.rejections || []).some((value) => value.target === to.id)
+      || (round.warnings || []).some((value) => value.target === to.id)) {
+      throw new Error(`${to.id} already has a rejected/warned action; clear it before opening a reference`);
+    }
+    if (to.revisions >= round.maxRevisions) {
+      to.status = 'timeout';
+      to.action = to.action || '维持原行动';
+      if (round.reference?.to === to.id) round.reference = null;
+      round.updatedAt = nowIso();
+      touchGame(game);
+      throw new Error(`${to.id} reached the revision limit; resolve with its current action`);
+    }
+    round.reference = {
+      from: from.id,
+      to: to.id,
+      text: truncate(String(text || ''), ROUND_MAX_REFERENCE)
+    };
+    to.status = 'referenced';
+    to.updatedAt = nowIso();
+    round.updatedAt = nowIso();
+    touchGame(game);
+    return round;
+  }
+
+  function roundConflict(game, threadId, text, target) {
+    const round = roundForThread(game, threadId);
+    if (!round) throw new Error('no round is open');
+    if (round.phase === 'resolved' || round.phase === 'closed') throw new Error('round is already closed');
+    if (round.phase !== 'review') throw new Error('round conflict is only available during the review phase');
+    if (round.conflict) throw new Error('a conflict is already open; resolve it before opening another');
+    const id = oneLine(target, 80);
+    if (!id) throw new Error('round conflict requires a target');
+    const entry = round.participants.find((value) => value.id === id);
+    if (!entry) throw new Error('conflict target is not a round participant');
+    if (entry.controller === 'dm') throw new Error('DM-controlled companions are narrated, not re-polled');
+    if (round.reference) throw new Error('a reference is already open; resolve it before opening a conflict');
+    if ((round.rejections || []).some((value) => value.target === id)
+      || (round.warnings || []).some((value) => value.target === id)) {
+      throw new Error(`${id} already has a rejected/warned action; clear it before opening a conflict`);
+    }
+    if (entry.revisions >= round.maxRevisions) {
+      entry.status = 'timeout';
+      entry.action = entry.action || '维持原行动';
+      round.conflict = '';
+      round.conflictTarget = '';
+      round.updatedAt = nowIso();
+      touchGame(game);
+      throw new Error(`${entry.id} reached the revision limit; resolve with its current action`);
+    }
+    round.conflict = truncate(String(text || ''), ROUND_MAX_REFERENCE);
+    round.conflictTarget = id;
+    entry.status = 'referenced';
+    entry.updatedAt = nowIso();
+    round.updatedAt = nowIso();
+    touchGame(game);
+    return round;
+  }
+
+  function roundClearConflict(game, threadId) {
+    const round = roundForThread(game, threadId);
+    if (!round) return null;
+    round.conflict = '';
+    round.conflictTarget = '';
+    round.updatedAt = nowIso();
+    touchGame(game);
+    return round;
+  }
+
+  function roundReject(game, threadId, text, target) {
+    const round = roundForThread(game, threadId);
+    if (!round) throw new Error('no round is open');
+    if (round.phase === 'resolved' || round.phase === 'closed') throw new Error('round is already closed');
+    if (round.phase !== 'review') throw new Error('round reject is only available during the review phase');
+    const id = oneLine(target, 80);
+    if (!id) throw new Error('round reject requires a target');
+    const entry = round.participants.find((value) => value.id === id);
+    if (!entry) throw new Error('reject target is not a round participant');
+    if (entry.controller === 'dm') {
+      throw new Error('DM-controlled companions are narrated, not rejected');
+    }
+    if (round.reference?.to === id || round.conflictTarget === id) {
+      throw new Error(`${id} already has an open reference/conflict; clear it before rejecting`);
+    }
+    const reason = truncate(String(text || '').trim(), ROUND_MAX_REFERENCE);
+    if (!reason) throw new Error('round reject requires a reason');
+    if ((round.rejections || []).some((value) => value.target === id)) {
+      throw new Error(`${id} already has a rejected action waiting for a new declaration`);
+    }
+    if (entry.revisions >= round.maxRevisions) {
+      entry.status = 'timeout';
+      entry.action = entry.action || '（未提交有效行动）';
+      entry.updatedAt = nowIso();
+      round.updatedAt = nowIso();
+      touchGame(game);
+      throw new Error(`${entry.id} reached the rejection limit; resolve with its current action`);
+    }
+    if (round.warnings?.length) {
+      round.warnings = round.warnings.filter((value) => value.target !== id);
+    }
+    round.rejections = round.rejections || [];
+    round.rejections.push({
+      target: id,
+      text: reason,
+      originalAction: truncate(String(entry.action || ''), ROUND_MAX_ACTION),
+      at: nowIso()
+    });
+    entry.status = entry.controller === 'human' ? 'pending' : 'thinking';
+    entry.action = '';
+    entry.talk = '';
+    entry.intent = '';
+    entry.target = '';
+    entry.updatedAt = nowIso();
+    round.updatedAt = nowIso();
+    touchGame(game);
+    return round;
+  }
+
+  function roundClearRejections(game, threadId, target) {
+    const round = roundForThread(game, threadId);
+    if (!round) return null;
+    const id = oneLine(target, 80);
+    round.rejections = id
+      ? (round.rejections || []).filter((entry) => entry.target !== id)
+      : [];
+    round.updatedAt = nowIso();
+    touchGame(game);
+    return round;
+  }
+
+  function roundWarn(game, threadId, text, target) {
+    const round = roundForThread(game, threadId);
+    if (!round) throw new Error('no round is open');
+    if (round.phase === 'resolved' || round.phase === 'closed') throw new Error('round is already closed');
+    if (round.phase !== 'review') throw new Error('round warn is only available during the review phase');
+    const id = oneLine(target, 80);
+    if (!id) throw new Error('round warn requires a target');
+    const entry = round.participants.find((value) => value.id === id);
+    if (!entry) throw new Error('warning target is not a round participant');
+    if (entry.controller === 'dm') throw new Error('DM-controlled companions are narrated, not warned');
+    if (round.reference?.to === id || round.conflictTarget === id) {
+      throw new Error(`${id} already has an open reference/conflict; clear it before warning`);
+    }
+    const reason = truncate(String(text || '').trim(), ROUND_MAX_REFERENCE);
+    if (!reason) throw new Error('round warn requires a warning text');
+    round.warnings = round.warnings || [];
+    if (round.warnings.some((value) => value.target === id)) {
+      throw new Error(`${id} already has an open warning`);
+    }
+    if ((round.rejections || []).some((value) => value.target === id)) {
+      throw new Error(`${id} already has a rejected action waiting for a new declaration`);
+    }
+    round.warnings.push({
+      target: id,
+      text: reason,
+      originalAction: truncate(String(entry.action || ''), ROUND_MAX_ACTION),
+      at: nowIso()
+    });
+    entry.status = entry.controller === 'human' ? 'pending' : 'thinking';
+    entry.confirmedAction = '';
+    entry.updatedAt = nowIso();
+    round.updatedAt = nowIso();
+    touchGame(game);
+    return round;
+  }
+
+  function roundClearWarnings(game, threadId, target) {
+    const round = roundForThread(game, threadId);
+    if (!round) return null;
+    const id = oneLine(target, 80);
+    round.warnings = id
+      ? (round.warnings || []).filter((entry) => entry.target !== id)
+      : [];
+    round.updatedAt = nowIso();
+    touchGame(game);
+    return round;
+  }
+
+  function roundSyncEligibility(game, threadId) {
+    const round = roundForThread(game, threadId);
+    if (!round || !['declare', 'review'].includes(round.phase)) return false;
+    let changed = false;
+    for (const entry of round.participants) {
+      if (ROUND_ACTED.includes(entry.status) || entry.status === 'excluded') continue;
+      if (!roundCanAct(game, entry.id)) {
+        entry.status = 'excluded';
+        if (!entry.action) entry.action = '（本轮不参与：等待/无法行动）';
+        entry.updatedAt = nowIso();
+        changed = true;
+      }
+    }
+    if (changed) {
+      round.updatedAt = nowIso();
+      touchGame(game);
+    }
+    return changed;
+  }
+
+  function roundMarkReview(game, threadId) {
+    const round = roundForThread(game, threadId);
+    if (!round || round.phase !== 'declare') return round;
+    round.phase = 'review';
+    round.updatedAt = nowIso();
+    touchGame(game);
+    return round;
+  }
+
+  function roundCanAutoResolve(game, threadId) {
+    const round = roundForThread(game, threadId);
+    if (!round || !['declare', 'review'].includes(round.phase)) return false;
+    roundSyncEligibility(game, threadId);
+    if (!round.participants.length) return false;
+    if (round.reference || round.conflict || (round.rejections && round.rejections.length) || (round.warnings && round.warnings.length)) return false;
+    if (!round.participants.every((entry) => ROUND_ACTED.includes(entry.status) || entry.status === 'excluded')) return false;
+    const human = round.participants.find((entry) => entry.controller === 'human');
+    if (human && human.status !== 'submitted') return false;
+    return true;
+  }
+
+  function earlierRoundThreads(game, threadId) {
+    const thread = threadById(game, threadId);
+    if (!thread) return [];
+    return (game.state.threads || []).filter((side) => (
+      side.id !== threadId
+      && side.status !== 'closed'
+      && side.round
+      && ['declare', 'review'].includes(side.round.phase)
+      && diffWorldClock(side.clock, thread.clock) > 0
+    ));
+  }
+
+  function roundEquipmentSummary(game, threadId) {
+    const round = roundForThread(game, threadId);
+    if (!round) return '';
+    const lines = [];
+    for (const entry of round.participants) {
+      const ch = game.characters?.[entry.id];
+      if (!ch) continue;
+      const attacks = uniqueStrings((ch.attacks || []).map((attack) => attack?.name), 8, 80);
+      const inventory = uniqueStrings((ch.inventory || []).map((item) => item?.name), 12, 80);
+      lines.push(`- ${ch.name || entry.id}（${entry.controller} / ${entry.id}）攻击：${attacks.join('、') || '无'}；背包：${inventory.join('、') || '无'}`);
+    }
+    return lines.join('\n');
+  }
+
+  function roundSummary(game, threadId) {
+    const round = roundForThread(game, threadId);
+    if (!round) return '';
+    const lines = [`[第 ${round.number} 轮 ${round.phase}]`];
+    if (round.mode === 'travel') {
+      const journey = journeyForThread(game, round.threadId);
+      const checkpoint = journey?.checkpoint;
+      if (checkpoint) lines.push(`旅行决策点：${(checkpoint.reasons || []).join('、')}（第 ${checkpoint.roundCount || 1} 轮）`);
+    }
+    if (round.durationMinutes > 0) lines.push(`本轮耗时：${round.durationMinutes} 分钟`);
+    if (round.resolveNote) lines.push(`结算备注：${round.resolveNote}`);
+    for (const entry of round.participants) {
+      const name = game.characters?.[entry.id]?.name || entry.id;
+      let line = `- ${name}（${entry.controller} / ${entry.id}）：${entry.action || '（未行动）'}`;
+      if (entry.controller === 'ai' && entry.intent) line += `（INTENT: ${entry.intent}）`;
+      if (entry.controller === 'ai' && entry.target) line += `（TARGET: ${entry.target}）`;
+      if (entry.confirmedAction) line += '（已确认继续）';
+      if (entry.status === 'timeout') line += '（超时回退）';
+      lines.push(line);
+    }
+    if (round.reference) {
+      const from = game.characters?.[round.reference.from]?.name || round.reference.from;
+      const to = game.characters?.[round.reference.to]?.name || round.reference.to;
+      lines.push(`引用：${from} → ${to}：${round.reference.text}`);
+    }
+    if (round.conflict) {
+      const targetName = round.conflictTarget ? (game.characters?.[round.conflictTarget]?.name || round.conflictTarget) : '';
+      lines.push(`冲突：${round.conflict}${targetName ? `（请 ${targetName} 调整）` : ''}`);
+    }
+    for (const rejection of round.rejections || []) {
+      const targetName = game.characters?.[rejection.target]?.name || rejection.target;
+      lines.push(`退回行动：${targetName}（原行动：${rejection.originalAction || '（空）'}；原因：${rejection.text}）`);
+    }
+    for (const warning of round.warnings || []) {
+      const targetName = game.characters?.[warning.target]?.name || warning.target;
+      lines.push(`危险警告：${targetName}（原行动：${warning.originalAction || '（空）'}；${warning.text}）— 等待确认`);
+    }
+    const pending = round.phase === 'declare' || round.phase === 'review'
+      ? round.participants.filter((entry) => !ROUND_ACTED.includes(entry.status) && entry.status !== 'excluded' && entry.status !== 'resolved')
+      : [];
+    if (pending.length) {
+      lines.push(`未确认：${pending.map((entry) => game.characters?.[entry.id]?.name || entry.id).join('、')}`);
+    }
+    return lines.join('\n');
+  }
+
+  function roundResolve(game, threadId, options) {
+    const round = roundForThread(game, threadId);
+    if (!round) return null;
+    const opts = isPlainObject(options) ? options : {};
+    round.phase = 'resolved';
+    round.durationMinutes = clamp(intOr(opts.durationMinutes, 1), 1, 1440);
+    round.resolveNote = truncate(String(opts.note || ''), 500);
+    round.resolvedAt = nowIso();
+    round.rejections = [];
+    round.warnings = [];
+    for (const entry of round.participants) {
+      if (entry.status !== 'excluded') entry.status = 'resolved';
+    }
+    round.updatedAt = nowIso();
+    touchGame(game);
+    return round;
+  }
+
+  function roundClose(game, threadId) {
+    const round = roundForThread(game, threadId);
+    if (!round) return null;
+    round.phase = 'closed';
+    round.reference = null;
+    round.conflict = '';
+    round.conflictTarget = '';
+    round.rejections = [];
+    round.warnings = [];
+    round.updatedAt = nowIso();
+    touchGame(game);
+    return round;
+  }

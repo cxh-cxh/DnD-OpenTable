@@ -4,7 +4,7 @@
       type: 'function',
       function: {
         name: 'quest',
-        description: '任务。action: list/add/update/done/fail/delete。任务分类：main=剧本核心主线，side=NPC 委托支线；一个剧本可以有多个串行主线任务。add 时省略 category 会推断：有 giver 或 offer 为 side，否则 main；要纠正用 update 的 category。NPC 委托用 add 写 giver 和 stages（一行一段）；update 用 stage（序号或文本）+ stage_status 推进，最后一段自动归档。向人类当面发布时用 offer:true：只生成聊天委托卡，不阻塞回合；玩家通过主输入框回复，发送后你按实际表态用 update 设 active 或 declined。AI 先 call_player 再直接 add 为 active。多目标用 targets + stages 里的 {target} 拆成每个目标一个阶段。分线会为共享任务建立 rootId 分支；汇合/移动时系统自动合并所有分支，任务列表对玩家和 AI 一致。若合并出现剧情互斥（同一阶段完成/失败、不同后续 D/E），用 update 裁决；系统同步卡不表示队伍交换了情报。默认只让当前线在场角色知情；share 分享给当前线人类；global 为全队可见。notes 仅 DM。',
+        description: '任务。action: list/add/update/done/fail/delete。任务分类：main=剧本核心主线，side=NPC 委托支线；一个剧本可以有多个串行主线任务。add 时省略 category 会推断：有 giver 或 offer 为 side，否则 main；要纠正用 update 的 category。NPC 委托用 add 写 giver 和 stages（一行一段）；update 用 stage（序号或文本）+ stage_status 推进，最后一段自动归档。向人类当面发布时用 offer:true：只生成聊天委托卡，不阻塞回合；玩家通过主输入框回复，发送后你按实际表态用 update 设 active 或 declined。AI 先 `round open` 再直接 add 为 active。多目标用 targets + stages 里的 {target} 拆成每个目标一个阶段。分线会为共享任务建立 rootId 分支；汇合/移动时系统自动合并所有分支，任务列表对玩家和 AI 一致。若合并出现剧情互斥（同一阶段完成/失败、不同后续 D/E），用 update 裁决；系统同步卡不表示队伍交换了情报。默认只让当前线在场角色知情；share 分享给当前线人类；global 为全队可见。notes 仅 DM。',
         parameters: {
           type: 'object',
           properties: {
@@ -56,11 +56,11 @@
       type: 'function',
       function: {
         name: 'thread',
-        description: '管理分线。当前线是玩家所在的线；其他有 AI 角色的地点是支线。action: list / create / split / move / merge / close / wait / wake / summarize / pending。wait 是**角色级**挂起：用 character_ids 指定休息/阅读/赶路的角色（all_present:true 表示全队），传 activity + to_day/to_minute 或 advance_minutes；线 clock 不前进，等待中的角色不再被 call_player / ask_party 调用，但同线其他 active 角色继续跑心跳。轮值守夜只让睡觉的角色 wait。主线玩家 wait 时同线 AI 仍会行动，主线 tick 不能超过玩家 until；循环结束后主线和 world 推到 until，生成“等待结束”提示。主线 24 小时以上的长跳用 request_time_skip。wake 用 character_ids 提前叫醒指定角色（省略则叫醒本线所有等待角色），可传 at_day/at_minute 或 advance_minutes；interruptible:false 的等待只能用 wait clear。调度器每次选时间最早的线，处理完重新排序；没有每轮支线条数上限。支线落后时可以追到主线前沿；从同刻起单次 tick 最多 60 分钟，最多领先 60 分钟，更长活动用 wait。pending 用于记录支线待结算行动：传 text 追加，传 pending_id + status 结算，传 clear 清空；不传则列出。同一角色只能属于一条线；拆分和汇合在拍边界生效。玩家去找 AI 时用 move 把玩家移入支线；AI 来找玩家时用 move 把 AI 移入主线；移动前先 set_scene 更新地点。新建支线的第一次心跳推迟到下一轮，不要用分线代替 AI 的回应；玩家让 AI 离开时先 call_player / ask_party，再 split / move。move / merge / close / split 会打断被移动角色的 wait 并记录原因；不会让人物回到过去：目标线或当前线会取相关线中较晚的时钟。move / merge / split 成功后会返回在场角色状态（HP/AC/状态/装备）；随后的第一次叙述要用可感知的细节带出这些状态，不要只报名字或逐条报数字。',
+        description: '管理分线。当前线是玩家所在的线；其他有 AI 角色的地点是支线。action: list / create / split / move / merge / close / wait / wake / summarize / pending。wait 是**角色级**挂起：用 character_ids 指定休息/阅读/赶路的角色（all_present:true 表示全队），传 activity + to_day/to_minute 或 advance_minutes；线 clock 不前进，等待中的角色不再被 `round open` 调用，但同线其他 active 角色继续跑心跳。轮值守夜只让睡觉的角色 wait。主线玩家 wait 时同线 AI 仍会行动，主线 tick 不能超过玩家 until；循环结束后主线和 world 推到 until，生成“等待结束”提示。主线 24 小时以上的长跳用 request_time_skip。wake 用 character_ids 提前叫醒指定角色（省略则叫醒本线所有等待角色），可传 at_day/at_minute 或 advance_minutes；interruptible:false 的等待只能用 wait clear。调度器每次选时间最早的线，处理完重新排序；没有每轮支线条数上限。支线落后时可以追到主线前沿；从同刻起单次 tick 最多 60 分钟，最多领先 60 分钟，更长活动用 wait。pending 用于记录支线待结算行动：传 text 追加，传 pending_id + status 结算，传 clear 清空；不传则列出。同一角色只能属于一条线；拆分和汇合在拍边界生效。玩家去找 AI 时用 move 把玩家移入支线；AI 来找玩家时用 move 把 AI 移入主线；移动前先 set_scene 更新地点。新建支线的第一次心跳推迟到下一轮，不要用分线代替 AI 的回应；玩家让 AI 离开时先 `round open`，再 split / move。move / merge / close / split 会打断被移动角色的 wait 并记录原因；不会让人物回到过去：目标线或当前线会取相关线中较晚的时钟。move / merge / split 成功后会返回在场角色状态（HP/AC/状态/装备）；随后的第一次叙述要用可感知的细节带出这些状态，不要只报名字或逐条报数字。',
         parameters: {
           type: 'object',
           properties: {
-            action: { type: 'string', enum: ['list', 'create', 'split', 'move', 'merge', 'close', 'wait', 'wake', 'summarize', 'pending'] },
+            action: { type: 'string', enum: ['list', 'create', 'split', 'move', 'merge', 'close', 'wait', 'wake', 'continue', 'summarize', 'pending'] },
             thread_id: { type: 'string', description: '目标线 id；move/close/wait/wake/summarize/pending 使用' },
             name: { type: 'string', description: '新线名称' },
             location: { type: 'string' },
@@ -78,10 +78,13 @@
             at_day: { type: 'integer', minimum: 1, description: 'wake 的打断日；省略时用当前线时钟/主线前沿推定' },
             at_minute: { type: 'integer', minimum: 0, maximum: 1439, description: 'wake 的打断分钟' },
             reason: { type: 'string', description: 'wait/wake 的原因或打断事件' },
+            note: { type: 'string', description: 'continue/覆盖等待时的审计备注' },
             text: { type: 'string', description: 'pending 的待办文本' },
             pending_id: { type: 'string', description: '要结算的 pending id，例如 p1' },
             status: { type: 'string', enum: ['pending', 'resolved'], description: 'pending_id 的新状态' },
             clear: { type: 'boolean', description: '清空该线的 pending 或角色 wait；wait clear 省略 character_ids 时清空本线所有等待角色' },
+            force: { type: 'boolean', description: 'continue 时即使资源仍低于阈值也强制继续；必须带 note' },
+            self_sufficient: { type: 'boolean', description: '24 小时以上的 wait 必须为 true：角色有旅店/补给/庇护；主线会自动提交时间跳跃' },
             character_id: { type: 'string', description: 'pending 关联的角色 id；wait/wake 也可用单个角色 id' }
           },
           required: ['action']
@@ -92,7 +95,7 @@
       type: 'function',
       function: {
         name: 'contact',
-        description: '跨线传讯。action: link/send/list/resolve/close。link 建立/更新/关闭通道；send 发送传讯；quest_ids 会由系统抓取发件人当前分支的完整任务线快照（不能手写阶段，一条最多 8 条任务线）；resolve 在收件人明确确认后用 accept/decline 处理任务线；list 查看通道和传讯。传讯只通过已建立的通道过界，不共享聊天、记忆或任务状态。收件人必须在自己的线确认：AI 用 call_player/ask_party，人类用主输入框。只有接受才执行 contact merge：只改收件人分支，保留发件人分支，不复制 notes/knownTo。Contact merge 终态优先于 active；终态互斥或收件人还有独有未完成阶段时写入冲突，交 DM 用 quest update 裁决。发件人必须明确同意分享完整任务线。',
+        description: '跨线传讯。action: link/send/list/resolve/close。link 建立/更新/关闭通道；send 发送传讯；quest_ids 会由系统抓取发件人当前分支的完整任务线快照（不能手写阶段，一条最多 8 条任务线）；resolve 在收件人明确确认后用 accept/decline 处理任务线；list 查看通道和传讯。传讯只通过已建立的通道过界，不共享聊天、记忆或任务状态。收件人必须在自己的线确认：AI 用 `round open`，人类用主输入框。只有接受才执行 contact merge：只改收件人分支，保留发件人分支，不复制 notes/knownTo。Contact merge 终态优先于 active；终态互斥或收件人还有独有未完成阶段时写入冲突，交 DM 用 quest update 裁决。发件人必须明确同意分享完整任务线。',
         parameters: {
           type: 'object',
           properties: {
@@ -129,7 +132,7 @@
       type: 'function',
       function: {
         name: 'clock',
-        description: '管理进度时钟。action: list / set / delete。set 需要 name 和 value；max 默认 6，label 可选。时钟默认属于当前线；thread_id="global" 表示全局时钟。',
+        description: '管理进度时钟。action: list / set / delete。set 需要 name 和 value；max 默认 6，label 可选。时钟默认属于当前线；thread_id="global" 表示全局时钟。事件/进度时钟的数值是内部裁决状态；不要直接向玩家报 value/max 或分数，用可感知的迹象描述进度。',
         parameters: {
           type: 'object',
           properties: {
@@ -163,6 +166,39 @@
             level: { type: 'integer' },
             abilities: { type: 'object', description: 'create 时的六项属性' },
             controller: { type: 'string', enum: ['human', 'ai', 'dm'], description: 'create 时的控制者' }
+          },
+          required: ['action']
+        }
+      }
+    },
+  ];
+
+  const DM_TOOLS_TRAVEL = [
+    {
+      type: 'function',
+      function: {
+        name: 'travel',
+        description: '管理队伍的长途旅行。start 创建行程；安全旅行无遭遇检查、资源暂停衰减，24h+ 主线走时间跳跃；不安全旅行每 2h 做隐藏遭遇检查，并每 6 小时旅行时间设置一个全员决策点。决策点会暂停旅行，DM 必须广播沿途情况、用 `round open`（mode:"travel"）询问所有未回复角色、并请人类回复；所有回应到齐前不能 resume/stop。旅途中要休息/守夜必须先 stop，再用 thread wait。到达由系统结算地点；不要用 tick 推旅行。',
+        parameters: {
+          type: 'object',
+          properties: {
+            action: { type: 'string', enum: ['start', 'status', 'stop', 'resume', 'cancel'] },
+            thread_id: { type: 'string', description: '目标线 id；默认当前线' },
+            to: { type: 'string', description: '目的地' },
+            route_id: { type: 'string', description: 'world/routes 中的路线 id；省略时用 duration_minutes' },
+            duration_minutes: { type: 'integer', minimum: 30, maximum: 43200, description: 'DM 自由路线的旅行时长' },
+            danger: { type: 'string', enum: ['safe', 'unsafe'], description: 'safe 需要 self_sufficient；unsafe 做 2h 检查' },
+            leg_minutes: { type: 'integer', minimum: 30, maximum: 240, description: '遭遇检查间隔，默认 120' },
+            encounter_chance: { type: 'integer', minimum: 0, maximum: 100, description: '每个 2h 检查的触发概率' },
+            checkin_minutes: { type: 'integer', minimum: 0, maximum: 720, description: '全员决策点间隔，默认 360；0=auto' },
+            camp_at_night: { type: 'boolean', description: '不安全旅行跨夜时创建决策点；默认 true' },
+            auto_continue: { type: 'boolean', description: 'true 时跳过 6 小时例行决策点；遭遇/补给仍暂停' },
+            waypoints: { type: 'array', description: '路线停靠点；stop:true 时创建决策点', items: { type: 'object' } },
+            self_sufficient: { type: 'boolean', description: '安全旅行必须 true' },
+            supplies: { type: 'string', description: '补给描述，给 DM/玩家看' },
+            reason: { type: 'string' },
+            note: { type: 'string' },
+            force: { type: 'boolean', description: 'resume 时允许低资源强行赶路' }
           },
           required: ['action']
         }

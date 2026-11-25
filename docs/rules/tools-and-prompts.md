@@ -5,16 +5,20 @@
 > **Prompt 源文件**：`DM_PROTOCOL` / `WORLD_DM_PROTOCOL` 的正文在 `prompts/dm-protocol.md`、`prompts/world-dm-protocol.md`；编辑后跑 `node --test test/prompt-externalization.test.mjs`。
 > 来源：原 `AGENTS.md` 第 4 节 工具/提示词改动检查；规则正文与迁出前的 bullet 一致，路径按 allowlist 更新。
 
-- 新工具：`web/js/core/50-tool-dispatch.js` 的 `executeTool` + `web/js/core/70-schema-core.js`–`76-schema-index.js` 的 `DM_TOOLS` schema + test。物品/背包改动只走 `inventory` 工具；跨地点转移必须由 DM 拒绝。
+- 新工具：`web/js/core/50-tool-dispatch.js` 的 `executeTool` + `web/js/core/70-schema-core.js`–`76-schema-index.js` 的 `DM_TOOLS` schema + test。物品/背包改动只走 `inventory` 工具；跨地点转移必须由 DM 拒绝。旅行走 `travel` 工具（schema 在 `71-schema-social.js` 的 `DM_TOOLS_TRAVEL`，18/19 切片实现）；不要用 `set_scene`/`tick` 代替旅程状态机。
 - 掷骰结果的成功/失败/大成功/大失败由 core 的 `rollOutcome` 硬编码计算，UI 不得依赖 DM 复述；`roll_dice` 可传 `dc`，未传时从 reason 解析 `DC n`。自然 20/1 只是桌面提示，正式自动效果仍按规则和 DM 裁决。
 - 掷骰前声明的失败后果必须在同一线叙述中兑现（水声、暴露、损坏、时间流逝、警报等）；`roll_dice` 失败时会在工具结果里附加 DM-only 提醒，不能只写 NPC 的后续反应而跳过失败本身。该提醒不进入玩家 UI。
-- `narrate` 是 DM1 的 mid-turn 可见叙述工具：检定结果出来后、AI 玩家反应之前，用它把可感知的直接后果发到当前线，再 `call_player` / `ask_party`。每回合最多 3 条，只写当前线、只写世界/NPC，不写 AI 的决定或台词；世界 DM 不使用此工具。
+- `narrate` 是 DM1 的 mid-turn 可见叙述工具：检定结果出来后、AI 玩家反应之前，用它把可感知的直接后果发到当前线，再 `round open`。每回合最多 3 条，只写当前线、只写世界/NPC，不写 AI 的决定或台词；世界 DM 不使用此工具。
 - 玩家不可感知的随机判定必须用 `roll_dice` 的 `secret: true`：人数、随机表、隐藏 NPC 的反应、埋伏、暗门、天气、幕后事件等。`secret` 不生成聊天 roll 卡，只写入审计数据并把结果返回给 DM；骰子弹窗、公开掷骰计数和 `rolls.jsonl` 导出都必须过滤 `secret`。公开的是角色主动做的检定，不是幕后生成的事实。**玩家侧栏暂不显示“骰子记录”入口**；恢复前必须按人类当前线和 witnesses 过滤，不能列出支线公开掷骰或全局计数。
 - 保持骰子记录结构兼容（见 `SYNCING.md`）。
 - 保持存档兼容 `campaign.json`；web 额外元数据放 game 对象。
 - 玩家 prompt 绝不能包含 `dm/` 秘密、完整 campaign、其他角色卡。加测试。
-- DM prompt 改动后检查：七条不可违反规则、`call_player` 信息隔离、工具名/参数完整、上下文 token 可控。
+- DM prompt 改动后检查：七条不可违反规则、`round` / `TARGET` 信息隔离、工具名/参数完整、上下文 token 可控。
 - DM prompt 必须保持“稳定块 → `PROMPT_CACHE_MARKER` → 动态块”的顺序。稳定块放 DM 协议、运行说明、内容索引、按需冒险材料、战役笔记和文本工具目录；动态块放状态摘要、时钟、分线、pending/计划、队伍和 session 日志。不要把每回合都变的时间戳或完整状态树放回稳定块。
 - 冒险内容默认按需检索：`buildContentBrief` 只注入屏风、开场、分线记录、后台事件和当前地点/队伍/任务相关章节；其余内容必须留在内容索引里，由 `search_content` / `read_content` 读取。`contentInjection="full"` 只是显式的全量回退。
 - 上下文预算由 app 的 `makeTurnContext` 执行：估算 system + 历史 + 工具 schema + 本轮消息，超出时按内容预算 → 历史 → 精简模式 → 历史 4 条的顺序降级；如果仍然超出，UI 必须显示“仍超出”。不要静默超预算。
 - API 适配器改动后检查：OpenAI 工具调用、Anthropic tool_use/tool_result、代理、超时/重试、CORS 错误提示。
+- 生存资源工具目录必须动态注入：`dmToolsFor(game)` 在关闭时返回原 `DM_TOOLS`，开启时才追加 `survival` 并给 `tick`/`thread`/`inventory`/`request_time_skip` 补字段；`textToolCatalog(tools)` 接收目录。DM 动态块只在开启时加入生存表，玩家 prompt 只给自己的值，World DM（DM2）序列化 `campaign` 时去掉 `rules`。`thread` 的 `wait` 描述必须说明中档/长档、`interruptAt`、`continue` 和 `self_sufficient`；`wait` 中断提示带 `continue-wait` 按钮。详见 [`survival.md`](survival.md) 与 [`threads.md`](threads.md)。
+- API 用量按角色累计在 `game.usage`：`dm`（DM1）、`worldDm`（DM2）、`player`（AI 玩家）以及专家角色；字段含 prompt/completion/total/cachedPromptTokens/calls。旧存档没有历史用量；不要把消息长度估算当精确值。
+- `round open` 的 `question` 可选；DM 的叙述和问题如实发布，不要由系统追加“你做什么”追问。`question` 只用于 AI/轮次提示，不自动补文案。
+- `round open` 的 `scene` 是本轮共享叙事：app 会把它作为 DM 自然语言消息发给玩家，AI 也收到同一段（`meta.roundScene` 仅用于去重；它是正常 DM 消息，会进入 DM 历史）。DM 要用自然语言写，不写 HP/风险清单/系统指令/“请各自说明”；玩家与 AI 看到的信息必须一致。玩家聊天会剥掉开头的日期/时间/地点/天气状态行，这些由顶端状态面板显示；AI prompt 保留完整 scene 上下文。

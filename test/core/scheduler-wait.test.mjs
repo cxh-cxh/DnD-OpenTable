@@ -247,7 +247,7 @@ test('wait: a sleeping player does not block an AI wake before the player until'
   assert.equal(DnD.mainFrontierClock(game).minute, 480, 'the frontier is still the player until');
 });
 
-test('wait: call_player rejects and ask_party skips waiting AI', () => {
+test('wait: round open excludes waiting characters', () => {
   const game = threadGame();
   addAi(game, 'nera', 'Nera');
   const main = game.state.threads.find((thread) => thread.kind === 'main');
@@ -259,29 +259,15 @@ test('wait: call_player rejects and ask_party skips waiting AI', () => {
     advance_minutes: 60
   }, { content: CONTENT });
 
-  let res = DnD.executeTool(game, 'call_player', { character_id: 'mira', scene: '有人敲门' }, { content: CONTENT });
+  let res = DnD.executeTool(game, 'round', { action: 'open', scene: '有人敲门', mode: 'travel', character_ids: ['mira'] }, { content: CONTENT });
   assert.equal(res.ok, false);
-  assert.match(res.result, /waiting until/);
+  assert.match(res.result, /checkpoint|participant/i);
 
-  res = DnD.executeTool(game, 'call_player', { character_id: 'nera', scene: '有人敲门' }, { content: CONTENT });
+  res = DnD.executeTool(game, 'round', { action: 'open', scene: '有人敲门' }, { content: CONTENT });
   assert.equal(res.ok, true);
-  assert.equal(res.deferred.characterId, 'nera');
-
-  res = DnD.executeTool(game, 'ask_party', {
-    character_ids: ['mira'],
-    mode: 'declare',
-    scene: '有人敲门'
-  }, { content: CONTENT });
-  assert.equal(res.ok, false);
-  assert.match(res.result, /no active AI/);
-
-  res = DnD.executeTool(game, 'ask_party', {
-    mode: 'declare',
-    scene: '有人敲门'
-  }, { content: CONTENT });
-  assert.equal(res.ok, true);
-  assert.equal(res.deferred.ids.join(','), 'nera');
-  assert.match(res.deferred.skipped.join('、'), /Mira/);
+  assert.equal(res.deferred.type, 'round');
+  assert.ok(res.deferred.payload.ids.includes('nera'));
+  assert.equal(res.deferred.payload.ids.includes('mira'), false);
 });
 
 test('wait: move, split, merge and close clear the moved character waits', () => {

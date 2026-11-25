@@ -28,9 +28,13 @@
     abort: null,
     headless: null,
     waitHeartbeat: false,
+    travelCheckpointRunning: false,
     cycleRunning: false,
     lastTurnAborted: false,
     lastContextUsage: null,
+    composerMode: 'talk',
+    roundJobs: null,
+    roundJobsGameId: '',
     saveTimer: null,
     savedAt: null,
     saveStorage: '',
@@ -79,7 +83,8 @@
     adaptBusy: false,
     adaptJob: null,
     adaptAdaptingId: '',
-    adaptReturn: false
+    adaptReturn: false,
+    adaptSurvival: false
   };
 
   /* ------------------------------------------------------------------ */
@@ -92,7 +97,7 @@
   const DEFAULT_ASSIGNMENTS = {
     dm: { providerId: '', model: '', temperature: 0.85, maxTokens: 1800, toolMode: 'auto' },
     worldDm: { providerId: '', model: '', temperature: 0.55, maxTokens: 2200, toolMode: 'auto' },
-    player: { providerId: '', model: '', temperature: 0.95, maxTokens: 420 },
+    player: { providerId: '', model: '', temperature: 0.8, maxTokens: 1600 },
     scenario: { providerId: '', model: '', temperature: 0.7, maxTokens: 24000, timeoutMs: 600000 },
     character: { providerId: '', model: '', temperature: 0.8, maxTokens: 4096, timeoutMs: 300000 },
     adapt: { providerId: '', model: '', temperature: 0.6, maxTokens: 4096, timeoutMs: 300000 }
@@ -105,7 +110,6 @@
     historyLimit: 40,
     historyBudgetChars: 30000,
     maxToolIterations: 14,
-    maxPlayerCallsPerTurn: 4,
     maxWorldToolIterations: 8,
     worldTurnEveryBeats: 4,
     sideLineCycles: true,
@@ -181,7 +185,6 @@
     s.historyLimit = DnD.clamp(DnD.intOr(s.historyLimit, 40), 4, 200);
     s.historyBudgetChars = DnD.clamp(DnD.intOr(s.historyBudgetChars, 30000), 4000, 200000);
     s.maxToolIterations = DnD.clamp(DnD.intOr(s.maxToolIterations, 14), 2, 40);
-    s.maxPlayerCallsPerTurn = DnD.clamp(DnD.intOr(s.maxPlayerCallsPerTurn, 4), 0, 12);
     s.maxWorldToolIterations = DnD.clamp(DnD.intOr(s.maxWorldToolIterations, 8), 1, 20);
     s.worldTurnEveryBeats = DnD.clamp(DnD.intOr(s.worldTurnEveryBeats, 4), 1, 20);
     s.sideLineCycles = s.sideLineCycles !== false;
@@ -587,10 +590,14 @@
     Store.setActive(activeKey);
     APP.saveError = null;
     APP.saveStorage = info.storage;
+    resetRoundRuntimeForGame();
     ensureActiveCharacter();
     closeAllModals();
     closeSidebar();
+    APP.composerDrafts = { talk: '', action: '' };
+    APP.composerMode = (game.chat || []).some((m) => m.role === 'dm') ? 'action' : 'talk';
     renderAll();
+    await resumeOpenRounds();
     return true;
   }
 

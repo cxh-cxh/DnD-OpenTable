@@ -99,13 +99,17 @@
     record.decisionReason = truncate(String(args.reason || ''), 1000);
     game.state.world.beat = Math.max(0, intOr(game.state.world.beat, 0)) + 1;
     syncWorldToMainThread(game);
+    const survival = applyTimeSkipOutcome(game, record, actual);
     appendWorldLog(game, {
       kind: 'time-skip',
       summary: `${record.status === 'modified' ? '时间跳跃被中断/修改' : '时间跳跃完成'}：${record.summary}`,
       tags: ['time-skip', record.status]
     });
     touchGame(game);
-    return toolResult(true, `time skip ${record.status}: ${worldClockText(record.from)} → ${worldClockText(actual)}\n${record.summary}`);
+    const survivalText = survival.recoveries.length
+      ? `；生存补充：${survival.recoveries.map((entry) => `${game.characters[entry.characterId]?.name || entry.characterId}（饱腹 +${Math.round(entry.satiety)}，精力 +${Math.round(entry.energy)}）`).join('、')}`
+      : '';
+    return toolResult(true, `time skip ${record.status}: ${worldClockText(record.from)} → ${worldClockText(actual)}\n${record.summary}${survivalText}`, survivalEnabled(game) ? { survival } : {});
   }
 
   function toolWorldSetWeather(game, args) {

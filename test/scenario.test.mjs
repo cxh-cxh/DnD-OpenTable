@@ -176,6 +176,17 @@ test('scenario: built-in packages expand content files and stay built-in', async
   assert.match(full.files['dm/orlane.md'], /Upstream village/);
 });
 
+test('scenario: built-in packages with inline files validate', () => {
+  const { DnD } = loadScenario();
+  const dir = path.join(ROOT, 'scenarios');
+  for (const name of fs.readdirSync(dir).filter((value) => value.endsWith('.json'))) {
+    const raw = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+    if (!raw.files || !Object.keys(raw.files).length) continue;
+    const result = DnD.Scenario.validate(raw);
+    assert.equal(result.ok, true, `${name}: ${result.problems.join(' ')}`);
+  }
+});
+
 test('scenario: validate requires an adventure file and parses agent sentinels', () => {
   const { DnD } = loadScenario();
   const ok = DnD.Scenario.validate(sampleScenario());
@@ -332,6 +343,182 @@ test('scenario: worldSeed pre-fills World files and links NPCs', () => {
   const before = Object.keys(game.worldFs.files).length;
   DnD.ensureGame(game);
   assert.equal(Object.keys(game.worldFs.files).length, before);
+});
+
+test('scenario: worldSeed routes seed route files', () => {
+  const { DnD } = loadScenario();
+  const scenario = DnD.Scenario.normalize(sampleScenario({
+    worldSeed: {
+      routes: [{
+        id: 'mirewatch-bell-tower',
+        title: 'Mirewatch Bell Road',
+        summary: 'A day of mud and stones.',
+        aliases: ['bell road'],
+        body: '## Mirewatch Bell Road\n\nA day of mud, stones and old waymarks.',
+        meta: {
+          from: 'Mirewatch',
+          to: 'Bell Tower',
+          minutes: 600,
+          danger: 'unsafe',
+          encounterChance: 15,
+          waypoints: [{ atTravelMinute: 360, name: 'Old Bridge', stop: true }]
+        }
+      }]
+    }
+  }));
+  assert.equal(scenario.worldSeed.routes.length, 1);
+  assert.equal(scenario.worldSeed.routes[0].kind, 'route');
+  assert.equal(scenario.worldSeed.routes[0].meta.from, 'Mirewatch');
+
+  const game = DnD.Scenario.toGame(scenario);
+  assert.ok(DnD.worldFileByPath(game, 'world/routes/mirewatch-bell-tower.md'));
+  const route = DnD.worldFindRoute(game, 'mirewatch-bell-tower', 'main');
+  assert.ok(route);
+  assert.equal(route.meta.minutes, 600);
+  assert.equal(route.meta.waypoints[0].name, 'Old Bridge');
+  assert.match(DnD.Scenario.systemPrompt(), /"routes"/);
+  assert.match(DnD.Scenario.systemPrompt(), /waypoints/);
+  assert.match(DnD.Scenario.systemPrompt(), /checkinMinutes/);
+  assert.match(DnD.Scenario.systemPrompt(), /120/);
+});
+
+test('scenario: five-days-post-road route chain is coherent', () => {
+  const { DnD } = loadScenario();
+  const file = path.join(ROOT, 'scenarios', 'five-days-post-road.json');
+  const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const result = DnD.Scenario.validate(raw);
+  assert.equal(result.ok, true, result.problems.join(' '));
+
+  const s = result.scenario;
+  assert.equal(s.start.currentLocation, '铜砧镇');
+  assert.equal(s.start.timeOfDay, 'dawn');
+  assert.match(s.start.inWorldDate, /丰获月 3 日/);
+  assert.equal(s.worldSeed.routes.length, 3);
+
+  const routes = s.worldSeed.routes.map((route) => route.meta);
+  assert.deepEqual(routes.map((route) => [route.from, route.to]), [
+    ['铜砧镇', '灰桅驿站'],
+    ['灰桅驿站', '断牙隘口'],
+    ['断牙隘口', '银炉城']
+  ]);
+  assert.deepEqual(routes.map((route) => route.minutes), [600, 600, 600]);
+  assert.deepEqual(routes.map((route) => route.danger), ['unsafe', 'unsafe', 'unsafe']);
+  assert.deepEqual(routes.map((route) => route.waypoints[0].atTravelMinute), [360, 480, 480]);
+  assert.deepEqual(routes.map((route) => route.checkinMinutes), [360, 360, 480]);
+  assert.match(s.seed.quests[0].objective, /7 日 18:00/);
+
+  const game = DnD.Scenario.toGame(s);
+  for (const route of s.worldSeed.routes) {
+    assert.ok(DnD.worldFindLocation(game, route.meta.from, 'main'), `missing from location: ${route.meta.from}`);
+    assert.ok(DnD.worldFindLocation(game, route.meta.to, 'main'), `missing to location: ${route.meta.to}`);
+  }
+
+  const playerFiles = [
+    ...Object.entries(s.files)
+      .filter(([name]) => name.startsWith('players/'))
+      .map(([, body]) => body),
+    ...s.worldSeed.handouts.map((handout) => handout.body)
+  ].join('\n');
+  assert.doesNotMatch(playerFiles, /【秘密】|DM-only|真相是/);
+  assert.doesNotMatch(playerFiles, /三名|3 名|三人/);
+  assert.doesNotMatch(s.start.opening, /你们三|三名冒险者|三名角色/);
+});
+
+test('scenario: five-days-post-road seeds routes and starts travel', () => {
+  const { DnD } = loadScenario();
+  const file = path.join(ROOT, 'scenarios', 'five-days-post-road.json');
+  const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const game = DnD.Scenario.toGame(raw);
+
+  const pc = DnD.newCharacter('pc', { name: 'Test Walker', class: 'Fighter', level: 1 });
+  game.characters.pc = pc;
+  game.players.pc = { controller: 'human', enabled: false, api: null };
+  game.state.party.push('pc');
+  DnD.ensureThreads(game);
+  const main = DnD.mainThreadOf(game);
+
+  assert.ok(DnD.worldFindRoute(game, 'copper-anvil-grey-sail', main.id));
+  const res = DnD.executeTool(game, 'travel', {
+    action: 'start',
+    to: '灰桅驿站',
+    route_id: 'copper-anvil-grey-sail',
+    encounter_chance: 0
+  });
+  assert.equal(res.ok, true);
+  const journey = DnD.journeyForThread(game, main.id);
+  assert.equal(journey.remainingMinutes, 600);
+  assert.equal(journey.danger, 'unsafe');
+  assert.equal(journey.waypoints[0].name, '白蜡溪浅滩');
+
+  let out;
+  for (let i = 0; i < 4; i++) {
+    const active = DnD.journeyForThread(game, main.id);
+    main.clock = { day: active.nextCheckpointAt.day, minute: active.nextCheckpointAt.minute };
+    DnD.syncWorldToMainThread(game);
+    out = DnD.settleTravelCheckpoint(game, main, active);
+    if (out.mode !== 'continue') break;
+  }
+  assert.equal(out.mode, 'checkin');
+  assert.equal(journey.travelElapsedMinutes, 360);
+  assert.equal(journey.checkpoint.reasons.includes('waypoint'), true);
+});
+
+test('scenario: five-days-post-road planned checkpoints match route metadata', () => {
+  const { DnD } = loadScenario();
+  const file = path.join(ROOT, 'scenarios', 'five-days-post-road.json');
+  const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const expected = {
+    'copper-anvil-grey-sail': [360],
+    'grey-sail-broken-tooth': [360, 480],
+    'broken-tooth-silverforge': [480]
+  };
+
+  for (const route of raw.worldSeed.routes) {
+    const game = DnD.Scenario.toGame(raw);
+    const pc = DnD.newCharacter('pc', { name: 'Test Walker', class: 'Fighter', level: 1 });
+    game.characters.pc = pc;
+    game.players.pc = { controller: 'human', enabled: false, api: null };
+    game.state.party.push('pc');
+    game.state.world.currentLocation = route.meta.from;
+    DnD.ensureThreads(game);
+    const main = DnD.mainThreadOf(game);
+    main.location = route.meta.from;
+
+    const start = DnD.executeTool(game, 'travel', {
+      action: 'start',
+      to: route.meta.to,
+      route_id: route.id,
+      encounter_chance: 0
+    });
+    assert.equal(start.ok, true, `${route.id}: ${start.result}`);
+
+    const pauses = [];
+    for (let i = 0; i < 10; i++) {
+      const journey = DnD.journeyForThread(game, main.id);
+      if (!journey || journey.status === 'arrived') break;
+      main.clock = { day: journey.nextCheckpointAt.day, minute: journey.nextCheckpointAt.minute };
+      DnD.syncWorldToMainThread(game);
+      const out = DnD.settleTravelCheckpoint(game, main, journey);
+      if (out.mode === 'checkin') {
+        pauses.push(journey.travelElapsedMinutes);
+        const resume = DnD.executeTool(game, 'travel', {
+          action: 'resume',
+          force: true,
+          note: 'test continue'
+        });
+        assert.equal(resume.ok, true, `${route.id} resume: ${resume.result}`);
+      } else if (out.mode === 'arrive') {
+        break;
+      } else if (out.mode === 'pause') {
+        assert.fail(`${route.id} paused unexpectedly: ${out.reason}`);
+      }
+    }
+    assert.deepEqual(pauses, expected[route.id], route.id);
+    const finalJourney = DnD.journeyForThread(game, main.id);
+    assert.equal(finalJourney.status, 'arrived', route.id);
+    assert.equal(finalJourney.remainingMinutes, 0, route.id);
+    assert.equal(main.location, route.meta.to, route.id);
+  }
 });
 
 test('scenario: worldSeed budget constants and limits', () => {

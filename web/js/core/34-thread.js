@@ -26,7 +26,7 @@
   function normalizeLastWake(raw, clock) {
     if (!isPlainObject(raw)) return null;
     return {
-      reason: ['until', 'interrupt', 'merge', 'close', 'extend', 'move', 'split', 'clear'].includes(raw.reason) ? raw.reason : 'until',
+      reason: ['until', 'interrupt', 'survival', 'travel-event', 'travel-supplies', 'travel-checkin', 'travel-arrive', 'merge', 'close', 'extend', 'move', 'split', 'clear'].includes(raw.reason) ? raw.reason : 'until',
       at: normalizeThreadClock(raw.at, clock),
       activity: oneLine(raw.activity, 240),
       note: oneLine(raw.note, 300),
@@ -93,14 +93,49 @@
     const fallback = normalizeThreadClock(fallbackClock, { day: 1, minute: 480 });
     const startedAt = normalizeThreadClock(raw.startedAt || raw.at || fallback, fallback);
     const until = normalizeThreadClock(raw.until, startedAt);
-    if (diffWorldClock(startedAt, until) <= 0) return null;
+    const duration = diffWorldClock(startedAt, until);
+    if (duration <= 0) return null;
+    const totalMinutes = raw.totalMinutes == null ? duration : clamp(intOr(raw.totalMinutes, duration), 1, 100000);
+    const selfSufficient = raw.selfSufficient === true;
+    const inferredTier = duration >= LONG_SKIP_MINUTES ? 'long' : 'medium';
+    const tier = ['medium', 'long'].includes(raw.tier) ? raw.tier : inferredTier;
+    const survivalMode = ['normal', 'paused'].includes(raw.survivalMode)
+      ? raw.survivalMode
+      : (tier === 'long' && selfSufficient ? 'paused' : 'normal');
+    const satietyRecovery = raw.satietyRecovery == null ? 0 : clamp(numberOr(raw.satietyRecovery, 0), 0, SURVIVAL_MAX);
+    const energyRecovery = raw.energyRecovery == null
+      ? (raw.rest ? survivalRestEnergy(raw.rest, totalMinutes) : 0)
+      : clamp(numberOr(raw.energyRecovery, 0), 0, SURVIVAL_MAX);
+    const recoveryTotal = isPlainObject(raw.recoveryTotal)
+      ? {
+          satiety: clamp(numberOr(raw.recoveryTotal.satiety, satietyRecovery), 0, SURVIVAL_MAX),
+          energy: clamp(numberOr(raw.recoveryTotal.energy, energyRecovery), 0, SURVIVAL_MAX)
+        }
+      : { satiety: satietyRecovery, energy: energyRecovery };
+    const recoveryApplied = isPlainObject(raw.recoveryApplied)
+      ? {
+          satiety: clamp(numberOr(raw.recoveryApplied.satiety, 0), 0, SURVIVAL_MAX),
+          energy: clamp(numberOr(raw.recoveryApplied.energy, 0), 0, SURVIVAL_MAX)
+        }
+      : { satiety: 0, energy: 0 };
     return {
       activity,
       until,
       startedAt,
       reason: oneLine(raw.reason, 240),
       interruptible: raw.interruptible !== false,
-      reading: normalizeReadingWait(raw.reading)
+      rest: ['short', 'long'].includes(raw.rest) ? raw.rest : '',
+      satietyRecovery: raw.satietyRecovery == null ? null : satietyRecovery,
+      energyRecovery: raw.energyRecovery == null ? null : energyRecovery,
+      reading: normalizeReadingWait(raw.reading),
+      tier,
+      selfSufficient,
+      survivalMode,
+      totalMinutes,
+      recoveryTotal,
+      recoveryApplied,
+      interruptAt: isPlainObject(raw.interruptAt) ? normalizeThreadClock(raw.interruptAt, startedAt) : null,
+      travel: isPlainObject(raw.travel) ? { journeyId: oneLine(raw.travel.journeyId, 80) } : null
     };
   }
 
@@ -112,6 +147,72 @@
       if (!id) continue;
       const wait = normalizeCharacterWait(value);
       if (wait) out[id] = wait;
+    }
+    return out;
+  }
+
+  function normalizePausedWait(raw, fallbackClock) {
+    if (!isPlainObject(raw)) return null;
+    const activity = oneLine(raw.activity || raw.text, 240);
+    if (!activity) return null;
+    const fallback = normalizeThreadClock(fallbackClock, { day: 1, minute: 480 });
+    const remaining = clamp(intOr(raw.remainingMinutes, 0), 1, 100000);
+    const totalMinutes = clamp(intOr(raw.totalMinutes, remaining), remaining, 100000);
+    const tier = ['medium', 'long'].includes(raw.tier)
+      ? raw.tier
+      : (totalMinutes >= LONG_SKIP_MINUTES ? 'long' : 'medium');
+    const selfSufficient = raw.selfSufficient === true;
+    const survivalMode = ['normal', 'paused'].includes(raw.survivalMode)
+      ? raw.survivalMode
+      : (tier === 'long' && selfSufficient ? 'paused' : 'normal');
+    return {
+      activity,
+      tier,
+      selfSufficient,
+      survivalMode,
+      totalMinutes,
+      remainingMinutes: remaining,
+      plannedUntil: isPlainObject(raw.plannedUntil) ? normalizeThreadClock(raw.plannedUntil, fallback) : null,
+      reason: oneLine(raw.reason, 240),
+      note: oneLine(raw.note, 300),
+      interruptible: raw.interruptible !== false,
+      rest: ['short', 'long'].includes(raw.rest) ? raw.rest : '',
+      satietyRecovery: clamp(numberOr(raw.satietyRecovery, 0), 0, SURVIVAL_MAX),
+      energyRecovery: clamp(numberOr(raw.energyRecovery, 0), 0, SURVIVAL_MAX),
+      recoveryTotal: isPlainObject(raw.recoveryTotal)
+        ? {
+            satiety: clamp(numberOr(raw.recoveryTotal.satiety, 0), 0, SURVIVAL_MAX),
+            energy: clamp(numberOr(raw.recoveryTotal.energy, 0), 0, SURVIVAL_MAX)
+          }
+        : {
+            satiety: clamp(numberOr(raw.satietyRecovery, 0), 0, SURVIVAL_MAX),
+            energy: clamp(raw.energyRecovery == null && raw.rest
+              ? survivalRestEnergy(raw.rest, totalMinutes)
+              : numberOr(raw.energyRecovery, 0), 0, SURVIVAL_MAX)
+          },
+      recoveryApplied: isPlainObject(raw.recoveryApplied)
+        ? {
+            satiety: clamp(numberOr(raw.recoveryApplied.satiety, 0), 0, SURVIVAL_MAX),
+            energy: clamp(numberOr(raw.recoveryApplied.energy, 0), 0, SURVIVAL_MAX)
+          }
+        : { satiety: 0, energy: 0 },
+      pausedAt: isPlainObject(raw.pausedAt) ? normalizeThreadClock(raw.pausedAt, fallback) : fallback,
+      journeyId: oneLine(raw.journeyId, 80),
+      updatedAt: oneLine(raw.updatedAt, 40) || nowIso()
+    };
+  }
+
+  function normalizePausedWaits(raw, game) {
+    const out = {};
+    if (!isPlainObject(raw)) return out;
+    const worldClock = normalizeThreadClock(worldClockSnapshot(game?.state?.world), { day: 1, minute: 480 });
+    for (const [key, value] of Object.entries(raw)) {
+      const id = oneLine(key, 80);
+      if (!id || !game?.characters?.[id]) continue;
+      const fallback = characterThread(game, id)?.clock || mainThreadOf(game)?.clock || worldClock;
+      const paused = normalizePausedWait(value, fallback);
+      if (paused) out[id] = paused;
+      if (Object.keys(out).length >= MAX_PAUSED_WAITS) break;
     }
     return out;
   }
@@ -145,12 +246,15 @@
       beat: Math.max(0, intOr(source.beat, intOr(fb.beat, 0))),
       summary: truncate(String(source.summary || ''), 2000),
       pending: normalizePending(source.pending),
+      round: normalizeRound(source.round, clock),
       wait: normalizeWait(source.wait, clock),
       lastWake: normalizeLastWake(source.lastWake, clock),
       lastCycleId: Math.max(0, intOr(source.lastCycleId, 0)),
       skipPending: !!source.skipPending,
       parentId: oneLine(source.parentId, 80),
       mergedInto: oneLine(source.mergedInto, 80),
+      pendingMergeInto: oneLine(source.pendingMergeInto, 80),
+      pendingArrivals: uniqueStrings(source.pendingArrivals, 24, 80),
       createdAt: oneLine(source.createdAt, 40) || nowIso(),
       updatedAt: oneLine(source.updatedAt, 40) || nowIso()
     };
@@ -167,6 +271,21 @@
       if (out.length >= 24) break;
     }
     return out;
+  }
+
+  function clearThreadArrivals(game, threadId, characterIds) {
+    const thread = threadById(game, threadId);
+    if (!thread || !Array.isArray(thread.pendingArrivals) || !thread.pendingArrivals.length) return 0;
+    const only = Array.isArray(characterIds) ? new Set(uniqueStrings(characterIds, 24, 80)) : null;
+    const before = thread.pendingArrivals.length;
+    thread.pendingArrivals = only
+      ? thread.pendingArrivals.filter((id) => !only.has(id))
+      : [];
+    const count = before - thread.pendingArrivals.length;
+    if (!count) return 0;
+    thread.updatedAt = nowIso();
+    touchGame(game);
+    return count;
   }
 
   function normalizeCycle(raw) {
@@ -300,6 +419,35 @@
       : { day: game.state.world.day, minute: game.state.world.minute };
   }
 
+  function playerThreadOf(game) {
+    const activeId = oneLine(game.activeCharacterId, 80);
+    if (!activeId) return mainThreadOf(game);
+    const thread = (game.state.threads || []).find((entry) => (
+      entry.status !== 'closed' && entry.present.includes(activeId)
+    ));
+    return thread || mainThreadOf(game);
+  }
+
+  function playerThreadId(game) {
+    return playerThreadOf(game)?.id || '';
+  }
+
+  function schedulerThreads(game) {
+    const playerId = playerThreadId(game);
+    return (game.state.threads || []).filter((thread) => (
+      thread.status !== 'closed'
+      && thread.id !== playerId
+      && (thread.present || []).length
+    ));
+  }
+
+  function waitEffectiveUntil(wait) {
+    if (!wait) return null;
+    if (wait.travel) return wait.until;
+    if (wait.interruptAt && diffWorldClock(wait.interruptAt, wait.until) > 0) return wait.interruptAt;
+    return wait.until;
+  }
+
   function characterWait(game, characterId) {
     const id = oneLine(characterId, 80);
     return id ? game?.waits?.[id] || null : null;
@@ -334,7 +482,7 @@
   function nextCharacterWake(game, thread) {
     let earliest = null;
     for (const id of waitingCharacterIds(game, thread)) {
-      const until = game.waits[id].until;
+      const until = waitEffectiveUntil(game.waits[id]);
       if (!earliest || diffWorldClock(until, earliest) > 0) earliest = until;
     }
     return earliest ? { day: earliest.day, minute: earliest.minute } : null;
@@ -352,7 +500,7 @@
       if (game.players?.[id]?.controller !== 'human') continue;
       const wait = game.waits?.[id];
       if (!wait) continue;
-      if (!earliest || diffWorldClock(wait.until, earliest.until) > 0) earliest = { characterId: id, ...wait };
+      if (!earliest || diffWorldClock(waitEffectiveUntil(wait), waitEffectiveUntil(earliest)) > 0) earliest = { characterId: id, ...wait };
     }
     return earliest;
   }
@@ -361,8 +509,53 @@
     const main = mainThreadOf(game);
     if (!main) return { day: game.state.world.day, minute: game.state.world.minute };
     const humanWait = mainHumanWait(game);
-    if (humanWait) return { day: humanWait.until.day, minute: humanWait.until.minute };
+    if (humanWait) return { day: waitEffectiveUntil(humanWait).day, minute: waitEffectiveUntil(humanWait).minute };
     return { day: main.clock.day, minute: main.clock.minute };
+  }
+
+  function earliestLineThread(game) {
+    const playerId = playerThreadId(game);
+    const threads = (game.state.threads || []).filter((thread) => (
+      thread.status !== 'closed' && (thread.present || []).length
+    ));
+    if (!threads.length) return null;
+    const effectiveClock = (thread) => (
+      thread.id === playerId ? mainFrontierClock(game) : thread.clock
+    );
+    threads.sort((a, b) => {
+      const byTime = diffWorldClock(effectiveClock(b), effectiveClock(a));
+      if (byTime) return byTime;
+      if (a.id === playerId) return -1;
+      if (b.id === playerId) return 1;
+      return a.id.localeCompare(b.id);
+    });
+    return threads[0];
+  }
+
+  // A line with an unresolved round is the only line that may advance. This is
+  // the system-level enforcement of the round protocol:
+  // open -> resolve -> schedule -> open(scheduled).
+  function openRoundThread(game) {
+    const playerId = playerThreadId(game);
+    const open = (game.state.threads || []).filter((thread) => (
+      thread.status !== 'closed'
+      && (thread.present || []).length
+      && thread.round
+      && ['declare', 'review'].includes(thread.round.phase)
+    ));
+    if (!open.length) return null;
+    open.sort((a, b) => {
+      if (a.id === playerId) return -1;
+      if (b.id === playerId) return 1;
+      const byTime = diffWorldClock(b.clock, a.clock);
+      if (byTime) return byTime;
+      return String(a.id).localeCompare(String(b.id));
+    });
+    return open[0];
+  }
+
+  function scheduledLineThread(game) {
+    return openRoundThread(game) || earliestLineThread(game);
   }
 
   function sideThreads(game) {

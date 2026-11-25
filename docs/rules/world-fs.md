@@ -9,4 +9,4 @@
 - prompt 只注入 campaign card、world manifest、working set、recent changes 和 session 尾部；不要重新引入 `buildContentBrief` 默认路径、完整 campaignNotes/dmNotes/worldBrief/worldEvents/session 日志。
 - `world_write` 不能写 `world/` 之外，不能改 `state.npcs`/`state.books`/`state.quests` 机械字段；`npc` 创建/更新时由系统双写文件。
 - `scope: 'thread'` 文件只对对应线可见；`visibility: 'dm'` / `secret: true` 不进入玩家 UI；玩家世界资料只显示 campaign notes、campaign card 和 handouts。
-- 剧本包可选 `worldSeed`：开局只补缺失的 locations / npcs / factions / books / lore / handouts 文件；不预填 events/session；同名文件不覆盖。
+- 剧本包可选 `worldSeed`：开局只补缺失的 locations / routes / npcs / factions / books / lore / handouts 文件；不预填 events/session；同名文件不覆盖。

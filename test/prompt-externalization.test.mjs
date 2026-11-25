@@ -53,7 +53,7 @@ test('prompts: stable prefix hash stays fixed', () => {
   const prompt = DnD.buildDMSystemPrompt({
     game: sampleGame(),
     content: CONTENT,
-    settings: { contextMode: 'standard', contentInjection: 'retrieval', maxPlayerCallsPerTurn: 4 }
+    settings: { contextMode: 'standard', contentInjection: 'retrieval' }
   });
   const [stable] = prompt.split(DnD.PROMPT_CACHE_MARKER);
   const hash = crypto.createHash('sha256').update(stable).digest('hex');

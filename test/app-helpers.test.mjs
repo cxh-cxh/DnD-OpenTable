@@ -33,3 +33,332 @@ test('app helpers: shared expert workshop helpers live in 25-expert-workshop.js'
   assert.match(files['54-character-wizard.js'], /setJobStatus\('#characterJobStatus'/);
   assert.match(files['40-scenario.js'], /appendAgentChatMessage\('#scenarioChatLog'/);
 });
+
+test('app helpers: DM turns settle survival and use the dynamic tool catalog', () => {
+  const source = files['30-turn.js'];
+  assert.match(source, /settleAllSurvival\(APP\.game\)/);
+  assert.match(source, /dmToolsFor\(APP\.game\)/);
+  assert.doesNotMatch(source, /DnD\.DM_TOOLS/);
+});
+
+test('app helpers: survival setup controls exist and are wired', () => {
+  assert.match(files['60-adapt.js'], /adaptSurvival/);
+  assert.match(files['60-adapt.js'], /id="adaptSurvival"/);
+  assert.match(files['80-settings.js'], /setting-survival/);
+  assert.match(files['20-actions.js'], /adaptSurvival/);
+});
+
+test('app helpers: travel card and checkpoint orchestration exist', () => {
+  assert.match(files['10-render.js'], /travelCardHtml/);
+  assert.match(files['30-turn.js'], /runTravelCheckpointTurn/);
+  assert.match(files['30-turn.js'], /runTravelArrivalTurn/);
+  assert.match(files['30-turn.js'], /APP\.headless = travelThread\.id/);
+  assert.doesNotMatch(files['31-round.js'], /markTravelCheckpoint/);
+});
+
+test('app helpers: wait interruption offers a continue button', () => {
+  assert.match(files['10-render.js'], /continue-wait/);
+  assert.match(files['20-actions.js'], /case 'continue-wait'/);
+});
+
+test('app helpers: round manager owns async declarations and auto resolve', () => {
+  const source = files['31-round.js'];
+  assert.ok(source, '31-round.js is missing');
+  assert.match(source, /function startRound\(/);
+  assert.match(source, /function submitRoundAction\(/);
+  assert.match(source, /function maybeAutoResolveRound\(/);
+  assert.match(source, /roundCanAutoResolve/);
+  assert.match(source, /Promise\.allSettled/);
+  assert.match(source, /roundSummary/);
+  assert.match(source, /roundBeginEdit/);
+
+  const index = fs.readFileSync(path.join(ROOT, 'web', 'index.html'), 'utf8');
+  assert.match(index, /id="roundStrip"/);
+  assert.match(index, /data-composer-mode="talk"/);
+  assert.match(index, /data-composer-mode="action"/);
+});
+
+test('app helpers: all table talk goes to the DM as a table-talk turn', () => {
+  const actions = files['20-actions.js'];
+  assert.match(actions, /talkTurn = true/);
+  assert.doesNotMatch(actions, /replyAddressedAi\(lineId\)/);
+  assert.match(actions, /runDMTurn\(\{ tableTalk: true \}\)/);
+  assert.match(actions, /else \{\s*await runDMTurn\(\);/s);
+  assert.match(actions, /startPendingOpen\(lineId\)/);
+  assert.match(files['31-round.js'], /active\.id === pending\.roundId/);
+
+  const turn = files['30-turn.js'];
+  assert.match(turn, /const tableTalk = !!opts\.tableTalk/);
+  assert.match(turn, /tableTalkBlockedTool/);
+  assert.match(turn, /tableTalk: tableTalk && !metaLock/);
+  assert.match(turn, /tableTalkQueue/);
+  assert.match(turn, /deferred\?\.type === 'tableTalk'/);
+  assert.match(turn, /runTableTalkRequests\(/);
+
+  const party = files['33-party-turn.js'];
+  assert.match(party, /function runTableTalkRequests/);
+  assert.match(party, /mode: 'talk'/);
+  assert.match(party, /sceneLabel/);
+  assert.match(files['31-round.js'], /sceneLabel: `DM 对/);
+  assert.match(party, /function applyTableTalkAction/);
+  assert.match(party, /applyTableTalkAction\(threadId, id/);
+  assert.match(files['99-boot.js'], /runTableTalkRequests/);
+  assert.doesNotMatch(files['99-boot.js'], /replyAddressedAi:/);
+  const actionBody = party.slice(
+    party.indexOf('function applyTableTalkAction'),
+    party.indexOf('async function runTableTalkRequests')
+  );
+  assert.doesNotMatch(actionBody, /maybeAutoResolveRound/);
+});
+
+test('app helpers: review puts resolve first and clears stale resolve notices', () => {
+  const round = files['31-round.js'];
+  const turn = files['30-turn.js'];
+  assert.match(round, /\[审查回合 — 必须结算\]/);
+  assert.match(round, /不要问“你做什么？”/);
+  assert.match(round, /final review must call round resolve|最终审查必须调用 round resolve/);
+  assert.match(turn, /clearRoundResolveNotice\(APP\.game/);
+  assert.match(turn, /pruneStaleRoundResolveNotices\(APP\.game/);
+});
+
+test('app helpers: earlier side rounds run before the main next round', () => {
+  const actions = files['20-actions.js'];
+  const round = files['31-round.js'];
+  assert.match(actions, /function resolveEarlierSideLines/);
+  assert.match(actions, /DnD\.scheduledLineThread/);
+  assert.match(round, /let pendingOpen = result\?\.ok \? runtime\.pendingOpen : null/);
+  assert.match(round, /if \(APP\.settings\.sideLineCycles !== false\) await runSideLineCycle\(\)/);
+  assert.match(round, /if \(pendingAllowed\)/);
+  assert.match(round, /scheduledNow = DnD\.scheduledLineThread\(game\)/);
+  assert.match(round, /runSideLineCycle\(\)\.catch/);
+  assert.match(round, /scheduled = DnD\.scheduledLineThread\(game\)/);
+  assert.ok(
+    round.indexOf('await runSideLineCycle()') < round.indexOf('await startRound(pendingOpen)'),
+    'side cycle must run before the pending main round starts'
+  );
+});
+
+test('app helpers: arrival hints are consumed after a DM turn', () => {
+  assert.match(files['30-turn.js'], /arrivalIdsAtStart/);
+  assert.match(files['30-turn.js'], /DnD\.clearThreadArrivals\(APP\.game, turnThreadId, arrivalIdsAtStart\)/);
+});
+
+test('app helpers: side-line progress and stuck review recovery are visible', () => {
+  const turn = files['30-turn.js'];
+  const round = files['31-round.js'];
+  assert.match(turn, /正在推进支线/);
+  assert.match(turn, /DM 正在审查本轮/);
+  assert.match(round, /runningSince = Date\.now\(\)/);
+  assert.match(round, /stale review|stale round runtime/);
+  assert.match(round, /roundCanAutoResolve\(game, thread\.id\)/);
+  assert.match(round, /正在重试/);
+  assert.match(round, /await runSideLineCycle\(\)/);
+  assert.match(files['10-render.js'], /其他线：/);
+  assert.match(files['10-render.js'], /schedulerThreads/);
+  assert.match(files['10-render.js'], /round-side/);
+  assert.match(turn, /DnD\.schedulerThreads/);
+  const party = files['33-party-turn.js'];
+  assert.match(party, /function advanceSideThreadRound/);
+  assert.match(party, /roundCanAutoResolve\(game, thread\.id\)/);
+  assert.match(party, /startRoundReview\(round\)/);
+  assert.match(turn, /advanceSideThreadRound\(thread\)/);
+  assert.match(turn, /roundResult === 'handled'/);
+  assert.match(turn, /pendingRounds/);
+  assert.match(turn, /advanceSideThreadRound\(live\)/);
+  assert.match(turn, /scheduledLineThread\(APP\.game\)/);
+  assert.match(round, /scheduledLineThread\(game\)/);
+  assert.match(round, /scheduledId = DnD\.scheduledLineThread\(game\)/);
+  assert.match(round, /thread\.id !== scheduledId\) continue/);
+  assert.match(round, /pendingAllowed/);
+  assert.match(party, /function maybeOpenScheduledPlayerRound/);
+  assert.match(party, /function openScheduledPlayerRound/);
+  assert.match(party, /openingNext/);
+  assert.match(party, /openNextRound: true/);
+  assert.match(party, /下一轮开场 — 只开轮/);
+  assert.match(round, /maybeOpenScheduledPlayerRound\(\)/);
+  assert.match(turn, /maybeOpenScheduledPlayerRound\(\)/);
+  assert.match(turn, /limits\.openNextRound/);
+  assert.match(turn, /DM 正在写下一轮开场/);
+});
+
+test('app helpers: review sends participant equipment to the DM, not a keyword check', () => {
+  const round = files['31-round.js'];
+  const party = files['33-party-turn.js'];
+  assert.match(round, /roundEquipmentSummary\(game, threadId\)/);
+  assert.match(round, /\[装备核对\]/);
+  assert.match(round, /character show/);
+  assert.match(round, /查阅、阅读、观察/);
+  assert.match(round, /实际看到、读到/);
+  assert.doesNotMatch(round, /equipmentViolation/);
+  assert.doesNotMatch(party, /equipmentViolation/);
+  assert.doesNotMatch(party, /EQUIPMENT_ALIAS/);
+});
+
+test('app helpers: AI player calls are serialized per character', () => {
+  const round = files['31-round.js'];
+  assert.match(round, /function playerCallLockKey/);
+  assert.match(round, /APP\.playerCallLocks/);
+  assert.match(round, /APP\.playerCallLocks\.has\(/);
+  assert.match(round, /APP\.playerCallLocks\.delete\(/);
+  assert.match(round, /resetRoundRuntimeForGame[\s\S]*playerCallLocks/);
+  assert.match(files['30-turn.js'], /ask_players 只在桌边交谈回合可用/);
+});
+
+test('app helpers: meta text in action mode is rerouted to table talk, not a round action', () => {
+  const actions = files['20-actions.js'];
+  assert.match(actions, /DnD\.isMetaQuestion\(text, \{\}, \{ explicit: true \}\)/);
+  assert.match(actions, /submitTableTalk\(text, true\)/);
+  assert.match(actions, /本轮行动尚未提交/);
+
+  const party = files['33-party-turn.js'];
+  assert.match(party, /function pruneStaleRoundResolveNotices/);
+  assert.match(party, /clearRoundResolveNotice\(game, roundId\)/);
+});
+
+test('app helpers: round reject returns invalid actions to pending/re-poll', () => {
+  const round = files['31-round.js'];
+  assert.match(round, /function handleRoundRejections/);
+  assert.match(round, /runtime\.pendingReject/);
+  assert.match(round, /round\.rejections/);
+  assert.match(round, /Promise\.allSettled\(aiRejections/);
+  assert.match(round, /你准备「/);
+  assert.match(round, /做什么？/);
+  assert.doesNotMatch(round, /【本轮行动审查】|以下行动未通过/);
+
+  const turn = files['30-turn.js'];
+  assert.match(turn, /d\.action === 'reject'/);
+
+  const render = files['10-render.js'];
+  assert.match(render, /DM 退回了你的行动/);
+  assert.match(render, /myRejection/);
+  assert.match(render, /roundRejectNotice|rejections\.length/);
+});
+
+test('app helpers: danger warnings can be confirmed or adjusted', () => {
+  const round = files['31-round.js'];
+  assert.match(round, /function handleRoundWarnings/);
+  assert.match(round, /function confirmRoundWarning/);
+  assert.match(round, /round\.warnings/);
+  assert.match(round, /confirmed: action === warning\.originalAction/);
+
+  const render = files['10-render.js'];
+  assert.match(render, /DM 提醒/);
+  assert.match(render, /round-confirm/);
+  assert.match(render, /round-adjust/);
+
+  const actions = files['20-actions.js'];
+  assert.match(actions, /case 'round-confirm'/);
+  assert.match(actions, /case 'round-adjust'/);
+});
+
+test('app helpers: review handles a conflict and a rejection from the same turn', () => {
+  const round = files['31-round.js'];
+  assert.match(round, /const hadConflict = !!\(current\.conflict && current\.conflictTarget\)/);
+  assert.match(round, /if \(current\.conflict && current\.conflictTarget\) \{/);
+  assert.match(round, /if \(current\.rejections\?\.length\) await handleRoundRejections/);
+});
+
+test('app helpers: resolved rounds auto-open the next round', () => {
+  const round = files['31-round.js'];
+  assert.match(round, /function maybeOpenNextRound/);
+  assert.match(round, /maybeOpenNextRound\(threadId, current\)/);
+  assert.match(round, /live\.mode === 'travel'/);
+  assert.match(round, /roundCanAct\(game, humanId\)/);
+  assert.match(round, /auto-open|自动开下一轮/i);
+});
+
+test('app helpers: AI declarations have a watchdog and stale-payload recovery', () => {
+  const round = files['31-round.js'];
+  assert.match(round, /function scheduleAiWatchdog/);
+  assert.match(round, /function callPlayerWithTimeout/);
+  assert.match(round, /AI_DECLARE_TIMEOUT_MS/);
+  assert.match(round, /runtime\.aiWatchdog/);
+  assert.match(round, /stale payload/);
+  assert.match(round, /thinking\.length && !hasNotices && thread\.id === scheduledId/);
+  assert.match(round, /thread\.id !== scheduledId\) continue/);
+  assert.match(round, /function fallbackThinkingAi/);
+  assert.match(round, /fallbackThinkingAi\(game, threadId\)/);
+
+  const turn = files['30-turn.js'];
+  assert.match(turn, /scheduleAiWatchdog\(d\.payload\?\.threadId\)/);
+  assert.match(files['33-party-turn.js'], /callPlayerWithTimeout/);
+});
+
+test('app helpers: stuck AI declarations can be retried manually', () => {
+  const round = files['31-round.js'];
+  assert.match(round, /function startRoundReconciler/);
+  assert.match(round, /function reconcileStuckRounds/);
+  assert.match(round, /visibilitychange/);
+  assert.match(round, /runtime\.runningSince/);
+  assert.match(round, /runtime\.runId !== runId/);
+  const party = files['33-party-turn.js'];
+  assert.match(round, /function fallbackThinkingAi/);
+  assert.match(party, /function ensureRoundSceneNarration/);
+  assert.match(party, /const scene = String\(round\?\.scene \|\| ''\)\.trim\(\)/);
+  assert.match(round, /ensureRoundSceneNarration\(game, threadId, round\)/);
+  assert.match(round, /ensureRoundSceneNarration\(game, thread\.id, round\)/);
+  assert.match(party, /roundScene: true/);
+  assert.match(round, /callPlayerWithTimeout\(target, payload\.text/);
+  assert.match(round, /callPlayerWithTimeout\(target, rejection\.text/);
+  assert.match(round, /callPlayerWithTimeout\(target, warning\.text/);
+  assert.match(round, /startRound failed/);
+
+  const actions = files['20-actions.js'];
+  assert.match(actions, /case 'round-retry-ai'/);
+  assert.match(actions, /重新询问 AI 玩家/);
+
+  const render = files['10-render.js'];
+  assert.match(render, /AI 还没有表态/);
+  assert.match(render, /round-retry-ai/);
+});
+
+test('app helpers: player actions auto-open a round when none is active', () => {
+  const actions = files['20-actions.js'];
+  assert.match(actions, /!activeRound && APP\.composerMode === 'action'/);
+  assert.match(actions, /DnD\.finalizeMainWait\(APP\.game\)/);
+  assert.match(actions, /DnD\.roundCanAct\(APP\.game, charId\)/);
+  assert.match(actions, /DnD\.roundOpen\(APP\.game, lineId/);
+  assert.match(actions, /startRound\(\{/);
+
+  const render = files['10-render.js'];
+  assert.match(render, /开始行动/);
+  assert.match(render, /const actionMode = APP\.composerMode === 'action'/);
+  assert.match(render, /round\.phase !== 'closed' && round\.phase !== 'resolved'/);
+
+  const round = files['31-round.js'];
+  assert.match(round, /current\.phase === 'resolved'/);
+});
+
+test('app helpers: review requires round resolve and leaves a boundary', () => {
+  const source = files['31-round.js'];
+  assert.match(source, /current\.phase === 'resolved'/);
+  assert.match(source, /round resolve/);
+  assert.doesNotMatch(source, /DnD\.roundResolve\(game, threadId\);\s*\n\s*DnD\.roundClose\(game, threadId\);/);
+
+  const turn = files['30-turn.js'];
+  assert.match(turn, /时间只在 round 结算时推进/);
+  assert.match(turn, /name === 'tick'/);
+  assert.match(turn, /heartbeat:.*!opts\.roundReview/);
+  assert.match(source, /result\?\.busy/);
+  assert.match(source, /round\.phase === 'review' && round\.reference/);
+  assert.match(source, /roundReviewNotice/);
+});
+
+test('app helpers: round messages are chat rows with an action badge', () => {
+  const source = files['10-render.js'];
+  assert.match(source, /function renderRoundUi\(/);
+  assert.match(source, /function roundStripHtml\(/);
+  assert.match(source, /badge-action/);
+  assert.match(source, /msg-player-action/);
+});
+
+
+test('app helpers: survival bars are gated and shared', () => {
+  assert.match(files['10-render.js'], /function survivalBarsHtml/);
+  assert.match(files['10-render.js'], /survivalEnabled/);
+  assert.match(files['82-sheet.js'], /survivalBarsHtml/);
+  assert.match(files['50-character-library.js'], /showSurvivalEffects/);
+  const css = fs.readFileSync(path.join(ROOT, 'web', 'css', 'app.css'), 'utf8');
+  assert.match(css, /\.survival-bars/);
+  assert.match(css, /\.survival-fill\.danger/);
+});

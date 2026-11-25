@@ -15,6 +15,17 @@
         problems.push(`time skip ${skip.id} has an invalid status`);
       }
     }
+    for (const journey of Object.values(game.journeys || {})) {
+      if (!['traveling', 'paused', 'arrived', 'cancelled'].includes(journey.status)) {
+        problems.push(`journey ${journey.id} has an invalid status`);
+      }
+      if (journey.remainingMinutes < 0 || journey.remainingMinutes > TRAVEL_MAX_DURATION) {
+        problems.push(`journey ${journey.id} has an invalid remaining time`);
+      }
+      if (!threadById(game, journey.threadId)) {
+        problems.push(`journey ${journey.id} points at a missing thread`);
+      }
+    }
     return problems;
   }
 
@@ -29,7 +40,10 @@
       memories: deepClone(game.memories || []),
       readings: deepClone(game.readings || {}),
       plans: deepClone(game.plans || {}),
+      survival: deepClone(game.survival || {}),
       waits: deepClone(game.waits || {}),
+      pausedWaits: deepClone(game.pausedWaits || {}),
+      journeys: deepClone(game.journeys || {}),
       lastWakes: deepClone(game.lastWakes || {}),
       worldLog: deepClone(game.worldLog || []),
       worldLogSeq: intOr(game.worldLogSeq, 0),
@@ -62,6 +76,8 @@
     game.readings = normalizeReadings(b.readings, game.characters, game.state.books);
     game.plans = normalizePlans(b.plans);
     game.waits = normalizeWaits(b.waits);
+    game.pausedWaits = normalizePausedWaits(b.pausedWaits, game);
+    game.journeys = normalizeJourneys(b.journeys, game);
     game.lastWakes = normalizeLastWakes(b.lastWakes);
     game.worldLog = normalizeWorldLog(b.worldLog, b.worldLogSeq);
     game.worldLogSeq = Math.max(intOr(b.worldLogSeq, 0), ...game.worldLog.map((entry) => intOr(entry.seq, 0)), 0);
@@ -79,6 +95,7 @@
     ensureWorldFs(game);
     game.activeCharacterId = b.activeCharacterId || game.activeCharacterId;
     ensureThreads(game);
+    game.survival = normalizeSurvivalState(b.survival, game);
     touchGame(game);
     return game;
   }

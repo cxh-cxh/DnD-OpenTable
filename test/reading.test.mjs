@@ -769,7 +769,7 @@ test('reading: failed completion and resolved discoveries emit reading events', 
     minutes: 10,
     check: { ability: 'int', dc: 40, timing: 'completion', scope: 'group', fail: { progress_minutes: 0, result: '没读懂' } }
   });
-  startBook(game, { character_ids: ['kael'], source: 'item', item_id: item.id, session_minutes: 10 });
+  startBook(game, { character_ids: ['kael'], source: 'item', item_id: item.id, session_minutes: 10, check_result: 'failure' });
   main.clock = at(1, 610);
   DnD.wakeDueWaits(game, main);
   assert.ok(game.chat.some((m) => m.role === 'reading' && m.meta?.kind === 'failed' && (m.witnesses || []).includes('kael')));

@@ -429,6 +429,8 @@
       humanId: human?.character.id || '',
       characters: attached.map((x) => ({ id: x.character.id, controller: x.controller, sourceId: x.card.id }))
     };
+    DnD.ensureThreads(game);
+    DnD.setSurvivalEnabled(game, !!opts.survival);
     return game;
   }
 

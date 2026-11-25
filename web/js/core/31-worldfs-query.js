@@ -179,6 +179,25 @@
     };
   }
 
+  function worldFindRoute(game, name, threadId) {
+    const wanted = String(name || '').trim().toLowerCase();
+    if (!wanted) return null;
+    const files = Object.values(game?.worldFs?.files || {})
+      .filter((file) => file.kind === 'route' && worldVisibleToThread(file, worldThreadId(game, threadId)));
+    const slug = slugify(wanted);
+    const exact = files.find((file) => {
+      const id = String(file.meta?.id || file.path.split('/').pop().replace(/\.md$/i, '')).toLowerCase();
+      const aliases = file.aliases.map((value) => String(value).toLowerCase());
+      const from = String(file.meta?.from || '').toLowerCase();
+      const to = String(file.meta?.to || '').toLowerCase();
+      return id === wanted || aliases.includes(wanted)
+        || String(file.title || '').toLowerCase() === wanted
+        || from === wanted || to === wanted;
+    });
+    if (exact) return exact;
+    return files.find((file) => slugify(file.title) === slug || slugify(file.path.split('/').pop().replace(/\.md$/i, '')) === slug) || null;
+  }
+
   function worldFindLocation(game, name, threadId) {
     const wanted = String(name || '').trim().toLowerCase();
     if (!wanted) return null;

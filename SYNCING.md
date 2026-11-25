@@ -102,7 +102,7 @@ node tools/mock-server.mjs 8899   # 可选
 
 1. 载入示例战役。
 2. 让 DM 开场：应触发 `roll_dice`（mock）或正常叙述。
-3. 发送 `PLAYERTEST`（mock）：DM 应 `call_player`，AI 玩家消息出现，DM 继续结算。
+3. 发送 `PLAYERTEST`（mock）：DM 应 `round open`，AI 玩家消息出现，DM 在审查回合继续结算。
 4. 手动掷骰、打开角色卡、导出存档、导入存档。
 5. 刷新页面：IndexedDB 恢复。
 

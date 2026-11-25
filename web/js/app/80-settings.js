@@ -57,8 +57,8 @@
             </div>
             <div class="field">
               <label>AI 启用</label>
-              <label class="checkbox"><input type="checkbox" data-player-enabled="${attr(id)}" ${p.enabled ? 'checked' : ''}> 允许 DM 用 call_player 询问</label>
-              <div class="hint">${p.controller === 'ai' ? (ready ? `使用：${esc(assignmentLabel(DnD.playerProfile(APP.game, id, APP.settings)))}` : '玩家默认模型未配置；可在“API 配置”页绑定供应商。') : '只有 AI 玩家会被 call_player。'}</div>
+              <label class="checkbox"><input type="checkbox" data-player-enabled="${attr(id)}" ${p.enabled ? 'checked' : ''}> 允许 DM 在回合中询问</label>
+              <div class="hint">${p.controller === 'ai' ? (ready ? `使用：${esc(assignmentLabel(DnD.playerProfile(APP.game, id, APP.settings)))}` : '玩家默认模型未配置；可在“API 配置”页绑定供应商。') : '只有 AI 玩家会进入回合询问。'}</div>
             </div>
           </div>
           ${p.controller === 'ai' ? `
@@ -92,7 +92,7 @@
 
     return `
       ${modelDatalistHtml('player-model-list')}
-      <div class="section-sub">人类玩家由主聊天控制；AI 玩家由 DM 通过 <span class="mono">call_player</span> 询问；DM 同伴由 DM 直接扮演。AI 玩家默认继承“玩家默认模型”，也可以在这里单独指定。供应商和 DM/玩家默认绑定在 <button class="link-btn" type="button" data-action="open-api">API 配置</button> 页。</div>
+      <div class="section-sub">人类玩家由主聊天控制；AI 玩家由 DM 通过 <span class="mono">round</span> 回合询问；DM 同伴由 DM 直接扮演。AI 玩家默认继承“玩家默认模型”，也可以在这里单独指定。供应商和 DM/玩家默认绑定在 <button class="link-btn" type="button" data-action="open-api">API 配置</button> 页。</div>
       <div class="character-list">${rows}</div>
       <div class="form-actions"><button class="btn" type="button" data-action="add-character">＋ 添加角色</button><button class="btn" type="button" data-action="open-character">👤 角色库</button><button class="btn" type="button" data-action="import-character">导入角色 JSON</button><button class="btn btn-primary" type="button" data-action="save-settings">保存角色设置</button></div>
     `;
@@ -133,10 +133,6 @@
           <input class="input" type="number" min="2" max="40" id="setting-maxIterations" value="${APP.settings.maxToolIterations}">
         </div>
         <div class="field">
-          <label>每次输入的玩家调用上限</label>
-          <input class="input" type="number" min="0" max="12" id="setting-maxPlayerCalls" value="${APP.settings.maxPlayerCallsPerTurn}">
-        </div>
-        <div class="field">
           <label>世界回合间隔（beat）</label>
           <input class="input" type="number" min="1" max="20" id="setting-worldTurnBeats" value="${APP.settings.worldTurnEveryBeats}">
           <div class="hint">DM2 默认每 N 个 beat 推进一次；跨日、时钟填满和长时间跳跃也会触发。</div>
@@ -171,6 +167,10 @@
         </div>
         <div class="field span-2">
           <label class="checkbox"><input type="checkbox" id="setting-sideLineCycles" ${APP.settings.sideLineCycles ? 'checked' : ''}> 启用时间线循环（最早事件优先 → 支线/主线等待心跳）</label>
+        </div>
+        <div class="field span-2">
+          <label class="checkbox"><input type="checkbox" id="setting-survival" ${DnD.survivalEnabled(APP.game) ? 'checked' : ''} ${DnD.campaignHasStarted(APP.game) ? 'disabled' : ''}> 启用生存资源（饱腹 / 精力）</label>
+          <div class="hint">${DnD.campaignHasStarted(APP.game) ? '开局时已锁定。' : '按游戏时间衰减；食物/休息补充；低值后果由 DM 裁决。'}</div>
         </div>
         <div class="field span-2">
           <label class="checkbox"><input type="checkbox" id="setting-showDice" ${APP.settings.showDiceBreakdown ? 'checked' : ''}> 在骰子卡上显示逐颗骰子明细</label>
@@ -234,8 +234,6 @@
     if (historyLimit) APP.settings.historyLimit = DnD.clamp(DnD.intOr(historyLimit, 40), 4, 200);
     const maxIter = $('#setting-maxIterations')?.value;
     if (maxIter) APP.settings.maxToolIterations = DnD.clamp(DnD.intOr(maxIter, 14), 2, 40);
-    const maxCalls = $('#setting-maxPlayerCalls')?.value;
-    if (maxCalls !== undefined && maxCalls !== '') APP.settings.maxPlayerCallsPerTurn = DnD.clamp(DnD.intOr(maxCalls, 4), 0, 12);
     const worldBeats = $('#setting-worldTurnBeats')?.value;
     if (worldBeats !== undefined && worldBeats !== '') APP.settings.worldTurnEveryBeats = DnD.clamp(DnD.intOr(worldBeats, 4), 1, 20);
     const sideLead = $('#setting-sideLineMaxLead')?.value;
@@ -252,6 +250,10 @@
     if (sideCycles) APP.settings.sideLineCycles = sideCycles.checked;
     const showDice = $('#setting-showDice');
     if (showDice) APP.settings.showDiceBreakdown = showDice.checked;
+    const survivalToggle = $('#setting-survival');
+    if (survivalToggle && !survivalToggle.disabled && APP.game) {
+      DnD.setSurvivalEnabled(APP.game, survivalToggle.checked);
+    }
 
     persistSettings();
     applyTheme();

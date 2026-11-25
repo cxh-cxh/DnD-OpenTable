@@ -5,13 +5,15 @@
     const { game, content, settings, textMode } = options || {};
     const w = game.state.world;
     const clock = worldClockSnapshot(w);
+    const campaignForWorld = deepClone(game.state.campaign);
+    delete campaignForWorld.rules;
     const lines = [];
     lines.push(WORLD_DM_PROTOCOL);
     lines.push('');
     lines.push('# 当前世界状态');
     lines.push('```json');
     lines.push(JSON.stringify({
-      campaign: game.state.campaign,
+      campaign: campaignForWorld,
       world: {
         ...clock,
         currentLocation: w.currentLocation,

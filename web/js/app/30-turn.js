@@ -24,22 +24,30 @@
   }
 
   async function runDMTurn(options) {
-    if (!APP.game) return;
+    if (!APP.game) return { ok: false, reason: 'no-game' };
     const opts = options || {};
-    if (APP.busy && !opts.headless) {
+    if (APP.busy && !opts.headless && !opts.internal) {
       toast('DM 正在说话，等这一回合结束');
-      return;
+      return { ok: false, busy: true };
     }
     if (!dmReady()) {
       openApiScreen();
       toast('先配置 DM 模型', 'bad');
-      return;
+      return { ok: false, reason: 'no-dm' };
     }
     const turnThreadId = opts.headless
       ? (opts.threadId || APP.game.state.activeThreadId || 'main')
       : playerViewThreadId(APP.game);
+    DnD.settleAllSurvival(APP.game);
     if (!opts.headless) APP.game.state.activeThreadId = turnThreadId;
     const turnThread = DnD.threadById(APP.game, turnThreadId);
+    if (turnThread) DnD.settleTravelDue(APP.game, turnThread);
+    // Only arrivals that were already visible when this turn's prompt was
+    // built may be consumed at turn end. A merge/move that happens inside the
+    // turn adds new arrivals that must survive to the next round.
+    const arrivalIdsAtStart = Array.isArray(turnThread?.pendingArrivals)
+      ? Array.from(new Set(turnThread.pendingArrivals)).slice(0, 24)
+      : [];
     if (turnThread && !opts.headless) {
       // A normal turn that starts after a wait expired must show the wake in
       // this prompt instead of leaving the character parked until the next cycle.
@@ -51,15 +59,17 @@
       }
       DnD.wakeDueWaits(APP.game, turnThread);
     }
-    const hintState = (!opts.headless && !opts.kickoff)
+    const hintState = (!opts.headless && !opts.kickoff && !opts.openNextRound && !opts.travelCheckpoint && !opts.travelArrival)
       ? DnD.buildTurnHintState(APP.game, turnThreadId)
       : { metaLock: false, metaHint: '' };
     const metaLock = hintState.metaLock;
     const metaHint = hintState.metaHint;
+    const tableTalk = !!opts.tableTalk;
     // A meta / status question must not trigger new deliveries or world events.
-    const delivered = metaHint ? [] : DnD.deliverDueDispatches(APP.game, { threadId: turnThreadId });
+    // Table talk is also free: it is not an action and must not advance the world.
+    const delivered = (metaHint || tableTalk) ? [] : DnD.deliverDueDispatches(APP.game, { threadId: turnThreadId });
     if (delivered.length && !opts.headless) renderChat({ forceScroll: true });
-    const turnHints = (!opts.headless && !opts.kickoff)
+    const turnHints = (!opts.headless && !opts.kickoff && !opts.openNextRound && !tableTalk)
       ? DnD.buildTurnHints(APP.game, turnThreadId, {
         humanId: APP.game.activeCharacterId || activeHumanId(),
         offerHumanId: activeHumanId(),
@@ -71,21 +81,36 @@
     if (!profile) {
       openApiScreen();
       toast('DM 绑定的供应商不存在，请重新选择', 'bad');
-      return;
+      return { ok: false, reason: 'no-profile' };
     }
     let mode = profile.toolMode === 'text' ? 'text' : 'native';
-    const limits = { playerCalls: opts.playerCalls || 0, worldTurns: 0, timeSkips: 0, narrations: 0, meta: metaLock };
+    const limits = {
+      worldTurns: 0,
+      timeSkips: 0,
+      narrations: 0,
+      meta: metaLock,
+      tableTalk: tableTalk && !metaLock,
+      tableTalkQueue: [],
+      openNextRound: !!opts.openNextRound
+    };
     const controller = new AbortController();
     APP.abort = controller;
     APP.waitHeartbeat = !!opts.waitHeartbeat;
-    setBusy(true, 'DM 正在思考…');
+    const busyLabel = opts.openNextRound
+      ? 'DM 正在写下一轮开场…'
+      : opts.roundReview
+        ? 'DM 正在审查本轮…'
+        : (opts.headless && turnThread)
+          ? `DM 正在推进支线「${turnThread.name}」…`
+          : 'DM 正在思考…';
+    setBusy(true, busyLabel);
 
     const turnContent = contentForGame(APP.game);
     let budgetWarned = false;
     const makeTurnContext = (textMode) => {
       const base = { ...APP.settings };
       const limit = DnD.clamp(DnD.intOr(base.contextBudgetTokens, 32000), 8000, 200000);
-      const tools = textMode ? null : DnD.DM_TOOLS;
+      const tools = textMode ? null : DnD.dmToolsFor(APP.game);
       const toolTokens = tools ? DnD.API.estimateTokens(JSON.stringify(tools)) : 0;
       const extraTokens = (opts.extraUserMessage ? DnD.API.estimateTokens(opts.extraUserMessage) : 0)
         + (turnHints ? DnD.API.estimateTokens(turnHints) : 0);
@@ -100,9 +125,10 @@
           content: turnContent,
           settings,
           textMode,
-          heartbeat: !!opts.headless && !opts.waitHeartbeat,
+          heartbeat: !!opts.headless && !opts.waitHeartbeat && !opts.roundReview,
           waitHeartbeat: !!opts.waitHeartbeat,
-          meta: !!metaHint
+          meta: !!metaHint,
+          tableTalk
         });
         history = DnD.buildDMHistory(APP.game, settings, { threadId: turnThreadId });
         tokens = DnD.API.estimateTokens(system)
@@ -140,9 +166,10 @@
           content: turnContent,
           settings,
           textMode,
-          heartbeat: !!opts.headless && !opts.waitHeartbeat,
+          heartbeat: !!opts.headless && !opts.waitHeartbeat && !opts.roundReview,
           waitHeartbeat: !!opts.waitHeartbeat,
-          meta: !!metaHint
+          meta: !!metaHint,
+          tableTalk
         });
         history = DnD.buildDMHistory(APP.game, settings, { threadId: turnThreadId });
         tokens = DnD.API.estimateTokens(system)
@@ -195,7 +222,7 @@
         let result;
         try {
           result = await DnD.API.chat(profile, apiMessages, {
-            tools: mode === 'native' ? DnD.DM_TOOLS : null,
+            tools: mode === 'native' ? DnD.dmToolsFor(APP.game) : null,
             signal: controller.signal
           });
         } catch (err) {
@@ -220,11 +247,11 @@
           }
           throw err;
         }
+        DnD.addApiUsage(APP.game, 'dm', result.usage);
 
         if (mode === 'native') {
           if (result.toolCalls?.length) {
-            apiMessages.push({ role: 'assistant', content: result.content || null, tool_calls: result.toolCalls });
-            for (const call of result.toolCalls) {
+            apiMessages.push({ role: 'assistant', content: result.content || null, tool_calls: result.toolCalls });            for (const call of result.toolCalls) {
               const toolResult = await runToolCall(call, limits);
               apiMessages.push({ role: 'tool', tool_call_id: call.id, content: toolResult });
             }
@@ -275,6 +302,7 @@
                 : '[系统] 本回合工具轮次已经用完。请不要再调用任何工具，只用文字叙述当前已经发生的结果；如果需要玩家行动，把场景停在安全点并问“你做什么？”。'
             }
           ], { tools: null, signal: controller.signal });
+          DnD.addApiUsage(APP.game, 'dm', closing.usage);
           finalText = DnD.stripReasoningText(closing.content || '')
             .replace(/```(?:dnd-tool|tool)\s*\n[\s\S]*?```/gi, '')
             .replace(/<dnd-tool>[\s\S]*?<\/dnd-tool>/gi, '')
@@ -293,6 +321,7 @@
           meta: { model: profile.model, heartbeat: !!opts.headless, closing: true }
         });
       } else {
+        turnFailed = true;
         DnD.pushChat(APP.game, {
           role: 'error',
           threadId: turnThreadId,
@@ -305,10 +334,46 @@
         });
       }
 
+      if (!turnFailed && !APP.lastTurnAborted && limits.tableTalkQueue.length) {
+        await runTableTalkRequests(turnThreadId, limits.tableTalkQueue, controller.signal);
+      }
+
+      const liveRound = DnD.roundForThread(APP.game, turnThreadId);
+      if (liveRound?.phase === 'resolved') {
+        clearRoundResolveNotice(APP.game, liveRound.id);
+      }
+      pruneStaleRoundResolveNotices(APP.game);
+      if (!metaHint && !tableTalk) DnD.clearThreadArrivals(APP.game, turnThreadId, arrivalIdsAtStart);
+
+      if (!roundRuntime(turnThreadId).reviewing && roundRuntime(turnThreadId).pendingOpen) {
+        const roundJob = roundRuntime(turnThreadId);
+        const pending = roundJob.pendingOpen;
+        roundJob.pendingOpen = null;
+        startRound(pending).catch((err) => {
+          console.error(err);
+          toast(`回合开启失败：${DnD.API.friendlyError(err).split('\n')[0]}`, 'bad');
+        });
+      } else {
+        const roundJob = roundRuntime(turnThreadId);
+        if (!roundJob.reviewing && roundJob.pendingReference) {
+          const pending = roundJob.pendingReference;
+          roundJob.pendingReference = null;
+          handleRoundReference(pending)
+            .then(() => maybeAutoResolveRound(turnThreadId))
+            .catch((err) => toast(`定向回应失败：${DnD.API.friendlyError(err).split('\n')[0]}`, 'bad'));
+        } else if (!roundJob.reviewing && roundJob.pendingConflict) {
+          const pending = roundJob.pendingConflict;
+          roundJob.pendingConflict = null;
+          handleRoundConflict(pending)
+            .then(() => maybeAutoResolveRound(turnThreadId))
+            .catch((err) => toast(`冲突调整失败：${DnD.API.friendlyError(err).split('\n')[0]}`, 'bad'));
+        }
+      }
+
       // Safety net: if a tick was scheduled but not resolved inside the tool loop,
       // run the world turn once before releasing the table. Headless side turns
       // never own the world turn; the main line does.
-      if (!opts.headless && !metaHint && !controller.signal.aborted && APP.game.worldTurnDue?.due && limits.worldTurns === 0) {
+      if (!opts.headless && !opts.openNextRound && !metaHint && !tableTalk && !controller.signal.aborted && APP.game.worldTurnDue?.due && limits.worldTurns === 0) {
         setBusyLabel('世界状态推进…');
         const world = await runWorldTurn({
           reason: APP.game.worldTurnDue.reasons.join('、'),
@@ -359,8 +424,51 @@
     // Meta / status / recap questions must not advance any clock or wake a
     // side line: the DM prompt already forbids tick/rolls/AI calls for them,
     // and the automatic side cycle has the same rule.
-    if (!opts.headless && opts.cycle !== false && !turnFailed && !APP.lastTurnAborted && !metaHint) {
+    if (!opts.headless && opts.cycle !== false && !turnFailed && !APP.lastTurnAborted && !metaHint && !tableTalk) {
       await runSideLineCycle();
+    }
+    return {
+      ok: !turnFailed && !APP.lastTurnAborted,
+      aborted: !!APP.lastTurnAborted,
+      failed: turnFailed
+    };
+  }
+
+  async function runTravelCheckpointTurn(threadId) {
+    if (!APP.game || APP.travelCheckpointRunning) return;
+    const thread = DnD.threadById(APP.game, threadId);
+    const journey = thread ? DnD.journeyForThread(APP.game, thread.id) : null;
+    if (!journey?.checkpoint) return;
+    APP.travelCheckpointRunning = true;
+    try {
+      await runDMTurn({
+        threadId: thread.id,
+        internal: true,
+        travelCheckpoint: true,
+        cycle: false,
+        extraUserMessage: DnD.buildTravelCheckpointMessage(APP.game, journey)
+      });
+    } finally {
+      APP.travelCheckpointRunning = false;
+    }
+  }
+
+  async function runTravelArrivalTurn(threadId) {
+    if (!APP.game || APP.travelCheckpointRunning) return;
+    const thread = DnD.threadById(APP.game, threadId);
+    const journey = thread ? DnD.journeyForThread(APP.game, thread.id) : null;
+    if (!journey || journey.status !== 'arrived') return;
+    APP.travelCheckpointRunning = true;
+    try {
+      await runDMTurn({
+        threadId: thread.id,
+        internal: true,
+        travelArrival: true,
+        cycle: false,
+        extraUserMessage: `【抵达】${journey.from} → ${journey.to}。请用 narrate 写到达场景，并询问玩家下一步。`
+      });
+    } finally {
+      APP.travelCheckpointRunning = false;
     }
   }
 
@@ -383,13 +491,19 @@
       settleMainWait();
       return;
     }
+    const scheduled = DnD.scheduledLineThread(APP.game);
+    if (!scheduled || scheduled.id === playerViewThreadId(APP.game)) {
+      settleMainWait();
+      return;
+    }
 
     // A newly created side line skips exactly one cycle attempt. Consume the
     // flag even when no cycle starts, otherwise a single new side line would
     // never become eligible. Sides created during this cycle keep skipPending
     // and are picked up next turn.
+    const skipScheduled = !!scheduled.skipPending;
     let skipChanged = false;
-    for (const thread of DnD.sideThreads(APP.game)) {
+    for (const thread of DnD.schedulerThreads(APP.game)) {
       if (!thread.skipPending) continue;
       thread.skipPending = false;
       thread.updatedAt = DnD.nowIso();
@@ -398,6 +512,10 @@
     if (skipChanged) {
       DnD.touchGame(APP.game);
       scheduleSave();
+    }
+    if (skipScheduled) {
+      settleMainWait();
+      return;
     }
 
     const readyAiIds = () => DnD.aiPlayers(APP.game).filter((id) => (
@@ -409,13 +527,16 @@
       return {
         settings: APP.settings,
         readyAiIds: ready,
-        eligibleIds: DnD.sideThreads(APP.game)
+        eligibleIds: DnD.schedulerThreads(APP.game)
           .filter((thread) => thread.present.some((id) => readySet.has(id)))
           .map((thread) => thread.id)
       };
     };
-    if (!DnD.nextLineEvent(APP.game, {
+    const hasOpenRound = scheduled.round && ['declare', 'review'].includes(scheduled.round.phase);
+    if (!hasOpenRound && !DnD.nextLineEvent(APP.game, {
       ...cycleOptions(),
+      sidesOnly: true,
+      eligibleIds: [scheduled.id],
       seen: [],
       exclude: [],
       exhausted: []
@@ -433,15 +554,83 @@
     APP.cycleRunning = true;
     setBusy(true, '推进时间线…');
     try {
+      const pendingRounds = [scheduled]
+        .filter((thread) => thread.round && ['declare', 'review'].includes(thread.round.phase));
+      for (const thread of pendingRounds) {
+        if (APP.lastTurnAborted) break;
+        const live = DnD.threadById(APP.game, thread.id);
+        if (!live || live.status === 'closed') continue;
+        const previousThread = APP.game.state.activeThreadId;
+        APP.game.state.activeThreadId = live.id;
+        APP.headless = live.id;
+        APP.waitHeartbeat = false;
+        setBusyLabel(`正在推进支线「${live.name}」…`);
+        try {
+          const roundResult = await advanceSideThreadRound(live);
+          processed.push(live.id);
+          seen.add(live.id);
+          if (roundResult === 'busy') excluded.add(live.id);
+        } finally {
+          APP.headless = null;
+          APP.waitHeartbeat = false;
+          APP.game.state.activeThreadId = previousThread;
+        }
+        await saveGameNow().catch((e) => toast(`时间线保存失败：${e.message}`, 'bad'));
+      }
+
       for (let step = 0; step < DnD.MAX_SIDE_SCHEDULER_STEPS; step++) {
         if (APP.lastTurnAborted) break;
+        // Re-schedule after every resolve. Only the line that is currently
+        // scheduled may advance; ties go to the player line, so a side line
+        // that has caught up stops instead of opening another round.
+        const scheduledNow = DnD.scheduledLineThread(APP.game);
+        if (!scheduledNow || scheduledNow.id === playerViewThreadId(APP.game)) break;
         const next = DnD.nextLineEvent(APP.game, {
           ...cycleOptions(),
+          sidesOnly: true,
+          eligibleIds: [scheduledNow.id],
           exclude: [...excluded],
           exhausted: [...exhausted],
           seen: [...seen]
         });
         if (!next) break;
+        if (next.kind === 'travel') {
+          const travelThread = DnD.threadById(APP.game, next.thread.id);
+          const journey = DnD.journeyForThread(APP.game, next.thread.id);
+          if (!travelThread || !journey) {
+            excluded.add(next.thread.id);
+            continue;
+          }
+          const result = DnD.settleTravelCheckpoint(APP.game, travelThread, journey);
+          processed.push(travelThread.id);
+          seen.add(travelThread.id);
+          if (result.mode === 'continue') continue;
+          if (travelThread.id === playerViewThreadId(APP.game)) {
+            await saveGameNow().catch(() => {});
+            if (result.mode === 'arrive') await runTravelArrivalTurn(travelThread.id);
+            else await runTravelCheckpointTurn(travelThread.id);
+          } else {
+            const previousThread = APP.game.state.activeThreadId;
+            APP.game.state.activeThreadId = travelThread.id;
+            APP.headless = travelThread.id;
+            APP.waitHeartbeat = false;
+            try {
+              await runDMTurn({
+                threadId: travelThread.id,
+                headless: true,
+                heartbeat: true,
+                cycle: false,
+                keepBusy: true,
+                extraUserMessage: DnD.buildTravelCheckpointMessage(APP.game, journey)
+              });
+            } finally {
+              APP.headless = null;
+              APP.waitHeartbeat = false;
+              APP.game.state.activeThreadId = previousThread;
+            }
+          }
+          continue;
+        }
         if (next.kind === 'main-end') {
           settleMainWait();
           seen.add(next.thread.id);
@@ -452,7 +641,7 @@
           excluded.add(next.thread.id);
           continue;
         }
-        const isMain = thread.kind === 'main';
+        const isMain = thread.id === playerViewThreadId(APP.game);
         const beforeClock = { day: thread.clock.day, minute: thread.clock.minute };
         const beforeWaitIds = new Set(DnD.waitingCharacterIds(APP.game, thread));
         processed.push(thread.id);
@@ -461,6 +650,18 @@
         APP.headless = thread.id;
         APP.waitHeartbeat = isMain;
         DnD.setCyclePhase(APP.game, 'side');
+
+        if (!isMain) {
+          const roundResult = await advanceSideThreadRound(thread);
+          if (roundResult === 'handled' || roundResult === 'busy') {
+            if (roundResult === 'busy') excluded.add(thread.id);
+            APP.headless = null;
+            APP.waitHeartbeat = false;
+            APP.game.state.activeThreadId = prevThread;
+            await saveGameNow().catch((e) => toast(`时间线保存失败：${e.message}`, 'bad'));
+            continue;
+          }
+        }
 
         if (next.kind === 'wake' || next.kind === 'main-wake') {
           const earliest = DnD.nextCharacterWake(APP.game, thread);
@@ -547,6 +748,11 @@
       APP.game.state.activeThreadId = prevThread;
       APP.cycleRunning = false;
       setBusy(false);
+      // A side cycle may have ended with the player line scheduled and still
+      // at a resolved boundary. That happens when the main review's own
+      // runSideLineCycle call returned early because another cycle was already
+      // running. Open the player's next round now that scheduling is stable.
+      maybeOpenScheduledPlayerRound();
       renderLive({ forceScroll: true });
       await saveGameNow().catch((e) => toast(`保存失败：${e.message}`, 'bad'));
       flushItemIconQueue();
@@ -557,7 +763,7 @@
     const name = call.function?.name || call.name || '';
     // A headless side heartbeat must never continue on the human line after
     // the side was merged/closed by one of its own tool calls. Stop instead of
-    // letting later tick/narrate/call_player calls leak into the main line.
+    // letting later tick/narrate/round calls leak into the main line.
     if (APP.headless) {
       const headlessThread = DnD.threadById(APP.game, APP.headless);
       if (!headlessThread || headlessThread.status === 'closed') {
@@ -567,17 +773,45 @@
     const parsedArgs = parseToolArguments(call);
     if (parsedArgs.error) return `ERROR: ${name} 的参数不是合法 JSON：${parsedArgs.error.message}`;
     const args = parsedArgs.args;
+    if (limits.openNextRound) {
+      if (name === 'tick' || name === 'request_time_skip') {
+        return 'ERROR: 本轮只写下一轮开场，不推进时间。直接调用 round open。';
+      }
+      if (name === 'round') {
+        const action = ['open', 'status', 'reference', 'conflict', 'reject', 'warn', 'close', 'resolve'].includes(args?.action)
+          ? args.action
+          : 'open';
+        if (!['open', 'status', 'close'].includes(action)) {
+          return 'ERROR: 本轮只允许 round open/status/close；上一轮已经结算，不要再 resolve/reference/conflict/reject/warn。';
+        }
+      }
+    }
     if (limits.meta) {
       const blocked = DnD.metaBlockedTool(name, args);
       if (blocked) {
         return `ERROR: 本轮是 meta / 现状问题，系统已锁定 ${blocked}。只回答已有状态；不要重试，不要推进时间、掷骰、调用 AI 或修改任何状态。`;
       }
+    } else if (limits.tableTalk) {
+      const blocked = DnD.tableTalkBlockedTool(name, args);
+      if (blocked) {
+        return `ERROR: 本轮是桌边交谈，不是行动；系统已锁定 ${blocked}。只回答/转问/拒绝回答，不要推进时间、掷骰、结算本轮或修改状态。`;
+      }
+    }
+    if (name === 'ask_players' && !limits.tableTalk) {
+      return 'ERROR: ask_players 只在桌边交谈回合可用；行动轮请用 round open / round reference。';
     }
     if (name === 'narrate') {
       if (limits.narrations >= 3) {
         return 'ERROR: 本回合 narrate 已达上限（3 次）。把剩余内容留到最终叙述，不要再拆成更多中间段落。';
       }
       limits.narrations++;
+    }
+
+    if (name === 'tick' || name === 'request_time_skip') {
+      const roundThread = DnD.threadById(APP.game, APP.headless || APP.game.state.activeThreadId);
+      if (roundThread?.round && ['declare', 'review'].includes(roundThread.round.phase)) {
+        return 'ERROR: 时间只在 round 结算时推进；请用 round 的 resolve 动作（duration_minutes），不要直接 tick / request_time_skip。';
+      }
     }
 
     const res = DnD.executeTool(APP.game, name, args, {
@@ -587,74 +821,36 @@
       headlessThreadId: APP.headless || '',
       waitHeartbeat: !!APP.waitHeartbeat
     });
+    if (res.deferred?.type === 'tableTalk') {
+      limits.tableTalkQueue.push(res.deferred.payload);
+      return `${res.result} 本回合结束后系统会逐个调用他们。`;
+    }
     if (res.narrated || res.questEvent) renderLive({ forceScroll: true });
 
-    if (res.deferred?.type === 'call_player') {
+    if (res.deferred?.type === 'round') {
       const d = res.deferred;
-      const ch = APP.game.characters[d.characterId];
-      if (limits.playerCalls >= APP.settings.maxPlayerCallsPerTurn) {
-        return `ERROR: 本回合 call_player 已达上限（${APP.settings.maxPlayerCallsPerTurn} 次）。不要再召唤玩家；把场景停在安全点，让玩家自己继续。`;
+      const runtime = roundRuntime(d.payload?.threadId);
+      if (d.action === 'open') {
+        runtime.pendingOpen = d.payload;
+        scheduleAiWatchdog(d.payload?.threadId);
+        return '本轮已开启；系统会收集玩家/AI 宣言，等全员确认后再叫你审查/结算。本回合结束，不要再开启另一轮。';
       }
-      limits.playerCalls++;
-      setBusyLabel(`${ch?.name || d.characterId} 正在考虑行动…`);
-      try {
-        const text = await callPlayerAgent(d.characterId, d.scene, d.private, d.threadId);
-        const visibility = d.private
-          ? '是私密的，玩家看不到这条回应'
-          : '已经在桌面显示为 SAY/DO 两段';
-        return `call_player ${d.characterId} 的回应${visibility}（INTENT 只给你裁决，不要展示给玩家）：\n${text}\n\n不要复述这段 SAY/DO，也不要用该角色名开头总结；${d.private ? '只写人类能感知的结果，' : ''}直接从环境、NPC 和掷骰结果继续。`;
-      } catch (e) {
-        const friendly = DnD.API.friendlyError(e);
-        DnD.pushChat(APP.game, {
-          role: 'error',
-          author: 'system',
-          text: `${ch?.name || d.characterId} 的玩家暂时无法回应`,
-          meta: { detail: friendly, retry: false }
-        });
-        return `ERROR: ${ch?.name || d.characterId} 的玩家无法回应（${friendly.split('\n')[0]}）。不要替他/她行动；把场景停在安全点，等待玩家。`;
-      } finally {
-        setBusyLabel('DM 正在思考…');
+      if (d.action === 'reference') {
+        runtime.pendingReference = d.payload;
+        return '定向 re-poll 已排队；本回合结束，不要现在结算。';
       }
-    }
-
-    if (res.deferred?.type === 'ask_party') {
-      const d = res.deferred;
-      const max = APP.settings.maxPlayerCallsPerTurn;
-      const remaining = Math.max(0, max - limits.playerCalls);
-      if (!remaining) {
-        return `ERROR: 本回合询问玩家的次数已达上限（${max}）。不要再召唤玩家；把场景停在安全点。`;
+      if (d.action === 'conflict') {
+        runtime.pendingConflict = d.payload;
+        return '冲突已重开；本回合结束，等目标调整。';
       }
-      const ids = (d.ids || []).slice(0, remaining);
-      limits.playerCalls += ids.length;
-      const lines = [];
-      for (const id of ids) {
-        const ch = APP.game.characters[id];
-        setBusyLabel(`${ch?.name || id} 正在考虑行动…`);
-        try {
-          const text = await callPlayerAgent(id, d.scene, d.private, d.threadId, {
-            mode: d.mode,
-            question: d.question,
-            options: d.options
-          });
-          lines.push(`【${ch?.name || id}】\n${text}`);
-        } catch (e) {
-          const friendly = DnD.API.friendlyError(e);
-          DnD.pushChat(APP.game, {
-            role: 'error',
-            author: 'system',
-            threadId: d.threadId,
-            text: `${ch?.name || id} 的玩家暂时无法回应`,
-            meta: { detail: friendly, retry: false }
-          });
-          lines.push(`【${ch?.name || id}】无法回应（${friendly.split('\n')[0]}）`);
-        }
+      if (d.action === 'reject') {
+        runtime.pendingReject = true;
+        return '行动已退回；系统会重新轮询被退回的 AI，人类玩家会重新提交。请在最终文本中列出被退回角色的原行动和原因。';
       }
-      setBusyLabel('DM 正在思考…');
-      const dropped = (d.ids || []).length - ids.length;
-      return `ask_party（${d.mode}）的回应${d.private ? '是私密的，玩家看不到' : '已经在桌面逐人显示'}（INTENT 只给你裁决，不要展示给玩家）：\n${lines.join('\n\n')}`
-        + (d.skipped?.length ? `\n\n以下等待中的角色已被跳过：${d.skipped.join('、')}。不要叫醒他们或替他们行动；需要时先 thread wake。` : '')
-        + (dropped > 0 ? `\n\n还有 ${dropped} 名 AI 因本回合询问上限未回应；不要替他们行动。` : '')
-        + `\n\n不要复述这些 SAY/DO / CHOICE，也不要用角色名开头总结；${d.private ? '只写人类能感知的结果，' : ''}直接从环境、NPC 和掷骰结果继续。`;
+      if (d.action === 'warn') {
+        runtime.pendingWarn = true;
+        return '危险警告已发出；人类会确认或调整，AI 会重新决定。请在最终文本中用对话语气说清后果并问“你仍然要这么做吗？”。';
+      }
     }
 
     if (res.deferred?.type === 'tick') {
@@ -690,8 +886,14 @@
       }
       limits.timeSkips++;
       if (typeof confirm === 'function') {
+        const kind = d.request.kind || 'time-skip';
+        const prefix = kind === 'travel'
+          ? '队伍将在这段时间旅行'
+          : kind === 'wait'
+            ? '角色将在这段时间停留/休息（自给自足）'
+            : '世界时间将跳过';
         const ok = confirm(
-          `世界时间将跳过：${DnD.worldClockText(d.request.from)} → ${DnD.worldClockText(d.request.to)}\n\n`
+          `${prefix}：${DnD.worldClockText(d.request.from)} → ${DnD.worldClockText(d.request.to)}\n\n`
           + `原因：${d.request.reason || '未说明'}\n\n`
           + '同意让世界推进这段时间吗？'
         );
@@ -756,6 +958,7 @@
 
   async function callPlayerAgent(characterId, scene, isPrivate, threadId, ask) {
     const game = APP.game;
+    DnD.settleAllSurvival(game);
     const ch = game.characters[characterId];
     if (!ch) throw new Error(`角色不存在：${characterId}`);
     const p = game.players[characterId];
@@ -784,9 +987,10 @@
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const result = await DnD.API.chat(profile, messages, {
         tools: null,
-        signal: APP.abort?.signal,
+        signal: ask?.signal || APP.abort?.signal,
         maxTokens: profile.maxTokens || 420
       });
+      DnD.addApiUsage(game, 'player', result.usage);
       lastRaw = String(result.content || '').trim();
       let candidate = DnD.stripReasoningText(lastRaw);
       candidate = candidate.replace(/^```(?:[a-zA-Z-]+)?\s*\n([\s\S]*?)```$/m, '$1').trim();
@@ -812,6 +1016,10 @@
     if (!text) {
       const fallback = DnD.stripReasoningText(lastRaw).trim();
       if (!fallback) throw new Error('玩家模型没有返回可读的 SAY/DO');
+      const fallbackReply = DnD.parsePlayerReply(fallback, { mode: ask?.mode });
+      if (!fallbackReply.say && !fallbackReply.do && ask?.mode !== 'decision') {
+        throw new Error('玩家模型只返回了 INTENT/TARGET，没有可显示的 SAY/DO');
+      }
       console.warn(`player ${characterId}: showing raw output after ${maxAttempts} attempts`);
       DnD.pushChat(game, {
         role: 'ai-player',
@@ -823,20 +1031,23 @@
           model: profile.model,
           private: !!isPrivate,
           askMode: ask?.mode || '',
-          say: '',
-          do: '',
-          intent: '',
-          choice: '',
-          reason: '',
+          say: fallbackReply.say || '',
+          do: fallbackReply.do || '',
+          intent: fallbackReply.intent || '',
+          choice: fallbackReply.choice || '',
+          reason: fallbackReply.reason || '',
           raw: true,
           parseFailed: true
         }
       });
       scheduleSave();
       renderLive();
-      return fallback;
+      return ask?.returnParsed ? { text: fallback, reply: fallbackReply } : fallback;
     }
     const reply = DnD.parsePlayerReply(text, { mode: ask?.mode });
+    if (!reply.say && !reply.do && ask?.mode !== 'decision') {
+      throw new Error('玩家模型只返回了 INTENT/TARGET，没有可显示的 SAY/DO');
+    }
     const displayText = (reply.say || reply.do)
       ? [reply.say, reply.do].filter(Boolean).join('\n\n')
       : (reply.display || text);
@@ -875,6 +1086,6 @@
     });
     scheduleSave();
     renderLive();
-    return text;
+    return ask?.returnParsed ? { text, reply } : text;
   }
 

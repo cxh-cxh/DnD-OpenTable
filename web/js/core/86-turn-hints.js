@@ -1,48 +1,80 @@
-  function lastAddressedAi(game, threadId) {
+  function lastAddressedAis(game, threadId) {
     const thread = DnD.threadById(game, threadId)
       || (game.state.threads || []).find((entry) => entry.id === threadId);
-    if (!thread) return null;
+    if (!thread) return [];
     const ais = (thread.present || []).filter((id) => {
       const player = game.players[id];
       return player?.controller === 'ai' && player.enabled && !!game.characters[id];
     });
-    if (!ais.length) return null;
-    const cues = ['向', '对', '跟', '让', '叫', '问', '告诉', '说', '打招呼', '打手势', '示意', '暗示', '看', '盯', '递给', '交给'];
+    if (!ais.length) return [];
+    const cues = ['向', '对', '跟', '让', '叫', '问', '告诉', '说', '帮', '请', '求', '拜托', '请求', '麻烦', '打招呼', '打手势', '示意', '暗示', '看', '盯', '递给', '交给'];
+    const collectiveAddress = /(?:和|跟|对|向|同)\s*(?:队友|同伴|队伍|全队|大家|大伙|各位|伙计们|你们)(?:们)?\s*(?:说|讲|问|喊|聊|商量|交代|提醒|谈)|^\s*(?:队友|同伴|队伍|全队|大家|大伙|各位|伙计们|你们)(?:们)?\s*[，,：:、]|\b(?:tell|ask|talk to|speak to)\s+(?:the\s+)?(?:team|party|everyone|guys|companions)\b/i;
     const addressed = (message) => {
       const raw = String(message.text || '');
       const text = raw.toLowerCase();
       const compact = text.replace(/\s+/g, '');
+      const trimmed = raw.trim();
+      const talk = message.meta?.mode === 'talk' || message.meta?.ooc;
+      if (talk && collectiveAddress.test(raw)) return ais.slice();
       const hasCue = cues.some((cue) => raw.includes(cue))
-        || /\b(ask|tell|wave|signal|gesture|greet|look|nod|point|give|hand)\b/i.test(raw);
-      if (!hasCue) return '';
-      return ais.find((id) => {
+        || /\b(ask|tell|wave|signal|gesture|greet|look|nod|point|give|hand|help)\b/i.test(raw);
+      const startsWithAis = ais.filter((id) => {
+        const name = String(game.characters[id]?.name || '').toLowerCase();
+        const lower = trimmed.toLowerCase();
+        return (name && lower.startsWith(name))
+          || lower.startsWith(id.toLowerCase());
+      });
+      const named = ais.filter((id) => {
         const name = String(game.characters[id]?.name || '').toLowerCase();
         const nameCompact = name.replace(/\s+/g, '');
         return (name && text.includes(name))
           || text.includes(id.toLowerCase())
           || (nameCompact && compact.includes(nameCompact));
-      }) || '';
+      });
+      if (startsWithAis.length) {
+        if (!hasCue) return startsWithAis;
+        return startsWithAis.concat(named.filter((id) => !startsWithAis.includes(id)));
+      }
+      if (!hasCue) return [];
+      return named;
     };
     const chat = game.chat || [];
     for (let i = chat.length - 1; i >= 0; i--) {
       const message = chat[i];
       if (message.role !== 'player' || (message.threadId || '') !== threadId) continue;
-      const hit = addressed(message);
-      if (!hit) continue;
-      const name = game.characters[hit]?.name || hit;
-      const answered = chat.slice(i + 1).some((entry) => entry.role === 'ai-player'
-        && (entry.threadId || '') === threadId
-        && (entry.author === name || entry.meta?.characterId === hit));
-      if (answered) return null;
-      return { id: hit, name, text: String(message.text || ''), ts: message.ts };
+      const hits = addressed(message);
+      if (!hits.length) continue;
+      const unanswered = hits.filter((id) => {
+        const name = game.characters[id]?.name || id;
+        return !chat.slice(i + 1).some((entry) => entry.role === 'ai-player'
+          && (entry.threadId || '') === threadId
+          && (entry.author === name || entry.meta?.characterId === id));
+      });
+      if (!unanswered.length) return [];
+      return unanswered.map((id) => ({
+        id,
+        name: game.characters[id]?.name || id,
+        text: String(message.text || ''),
+        ts: message.ts
+      }));
     }
-    return null;
+    return [];
+  }
+
+  function lastAddressedAi(game, threadId) {
+    return lastAddressedAis(game, threadId)[0] || null;
   }
 
   function directAiAddressHint(game, threadId) {
     const hit = lastAddressedAi(game, threadId);
     if (!hit) return '';
-    return `[系统提示] 玩家最近一次直接指向 AI 玩家 ${hit.name}（${hit.id}）的动作还没有得到该角色的 SAY/DO 回应。如果该角色在场，必须先调用 \`call_player\` / \`ask_party\` 让该角色自己回应；不要替该角色写动作、表情、手势、台词或“没出声”。玩家动作的具体含义没有说明时，先问玩家，或让该角色自己理解。`;
+    const round = roundForThread(game, threadId);
+    const action = round && round.phase === 'review'
+      ? `用 \`round reference\`（from: 人类角色 id，to: ${hit.id}）`
+      : round && round.phase === 'declare'
+        ? '本轮宣言还在收集中；等系统进入审查后再用 `round reference`，不要现在 open 第二轮'
+        : '`round open`';
+    return `[系统提示] 玩家最近一次直接指向 AI 玩家 ${hit.name}（${hit.id}）的动作还没有得到该角色的 SAY/DO 回应。如果该角色在场，必须先${action}让该角色自己回应；不要替该角色写动作、表情、手势、台词或“没出声”。玩家动作的具体含义没有说明时，先问玩家，或让该角色自己理解。`;
   }
 
   function aiKnowledgeHint(game, threadId) {
@@ -55,9 +87,9 @@
       /把.{0,30}(?:告诉|说给|讲给)/
     ].some((pattern) => pattern.test(raw));
     if (shares) {
-      return `[系统提示] 玩家正在向 AI 玩家 ${hit.name} 明确分享信息。call_player 的 scene 只能加入玩家在这条消息里实际说出的主线事实；不要补充其他主线细节、其他线过程或玩家未说出口的话。${hit.name} 的 memory 也只能记录这些被明确告知的事实。`;
+      return `[系统提示] 玩家正在向 AI 玩家 ${hit.name} 明确分享信息。\`round open\` 的 scene 只能加入玩家在这条消息里实际说出的主线事实；不要补充其他主线细节、其他线过程或玩家未说出口的话。${hit.name} 的 memory 也只能记录这些被明确告知的事实。`;
     }
-    return `[系统提示] ${hit.name} 没有被明确告知主线发生了什么。call_player 的 scene 只能包含它此刻能感知到的东西；不要概括主线私聊、其他线过程、玩家未说出口的话，也不要用“某某告诉了你”补全。它只能回答自己亲历的支线；如果要它知道主线，玩家必须先在主线里说出来。`;
+    return `[系统提示] ${hit.name} 没有被明确告知主线发生了什么。\`round open\` 的 scene 只能包含它此刻能感知到的东西；不要概括主线私聊、其他线过程、玩家未说出口的话，也不要用“某某告诉了你”补全。它只能回答自己亲历的支线；如果要它知道主线，玩家必须先在主线里说出来。`;
   }
 
   function lastPlayerMessage(game, threadId) {
@@ -68,8 +100,11 @@
   function metaQuestionHint(game, threadId, options) {
     const lastPlayer = lastPlayerMessage(game, threadId);
     if (!lastPlayer) return '';
+    // A round action is reviewed as an action, even when its text looks meta.
+    // The review turn must stay able to call round resolve.
+    if (lastPlayer.meta?.mode === 'action') return '';
     if (!DnD.isMetaQuestion(lastPlayer.text, lastPlayer.meta)) return '';
-    const hint = '[系统提示] 玩家在询问 meta / 当前状态，不是角色行动。只回答该人类角色当前线能感知/已知的信息；不要读取、汇总或复述其他线的摘要、位置、计划、掷骰或过程。不要调用 tick、roll_dice、call_player / ask_party，也不要推进时间、触发检定或新增世界事件。';
+    const hint = '[系统提示] 玩家在询问 meta / 当前状态，不是角色行动。只回答该人类角色当前线能感知/已知的信息；不要读取、汇总或复述其他线的摘要、位置、计划、掷骰或过程。不要调用 tick、roll_dice、`round open`，也不要推进时间、触发检定或新增世界事件。';
     return options?.locked
       ? `${hint}这些工具和任何状态修改在本轮会被系统拒绝。`
       : hint;
@@ -90,7 +125,7 @@
     if (!lastPlayer || lastPlayer.meta?.ooc) return '';
     const raw = String(lastPlayer.text || '').trim();
     if (!DnD.sceneTransitionIntent(raw)) return '';
-    return '[系统提示] 玩家这句话是在移动到新地点。先 `set_scene` 更新当前线地点，再用 `narrate` 写清到达后的地点、光线、声音、气味、在场者和第一眼威胁；然后才 call_player / ask_party。不要让 AI 的 SAY/DO 成为玩家在新场景看到的第一条内容。';
+    return '[系统提示] 玩家这句话是在移动到新地点。先 `set_scene` 更新当前线地点，再用 `narrate` 写清到达后的地点、光线、声音、气味、在场者和第一眼威胁；然后才 `round open`。不要让 AI 的 SAY/DO 成为玩家在新场景看到的第一条内容。';
   }
 
   function crossLineContactHint(game, threadId) {
@@ -189,10 +224,11 @@
 
   function buildTurnHintState(game, threadId) {
     const lastPlayer = lastPlayerMessage(game, threadId);
-    const metaLock = lastPlayer
+    const roundAction = lastPlayer?.meta?.mode === 'action';
+    const metaLock = lastPlayer && !roundAction
       ? DnD.isMetaQuestion(lastPlayer.text, lastPlayer.meta, { explicit: true })
       : false;
-    const metaHint = metaQuestionHint(game, threadId, { locked: metaLock });
+    const metaHint = roundAction ? '' : metaQuestionHint(game, threadId, { locked: metaLock });
     return { metaLock, metaHint };
   }
 

@@ -244,7 +244,7 @@ test('prompts: world fs replaces brief, campaign notes and full session log', ()
   game.sessions[0].content = 'OLD_HEAD_SENTINEL\n' + 'x'.repeat(3000) + '\nTAIL_SENTINEL';
   DnD.worldWrite(game, { path: 'world/npcs/misha.md', kind: 'npc', title: 'Misha', summary: 'Guard', body: 'BODY_SECRET' });
   DnD.worldPin(game, { path: 'world/npcs/misha.md', threadId: game.state.activeThreadId });
-  const prompt = DnD.buildDMSystemPrompt({ game, content: { files: { 'dm/screen.md': 'SCREEN_TEXT', 'dm/adventure.md': 'ADVENTURE_TEXT' } }, settings: { contextMode: 'standard', contentInjection: 'retrieval', maxPlayerCallsPerTurn: 4 } });
+  const prompt = DnD.buildDMSystemPrompt({ game, content: { files: { 'dm/screen.md': 'SCREEN_TEXT', 'dm/adventure.md': 'ADVENTURE_TEXT' } }, settings: { contextMode: 'standard', contentInjection: 'retrieval' } });
   assert.match(prompt, /# World 文件索引/);
   assert.match(prompt, /world\/npcs\/misha.md/);
   assert.match(prompt, /SCREEN_TEXT/);

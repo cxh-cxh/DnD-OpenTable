@@ -85,6 +85,34 @@ test('turn-hints: lastAddressedAi detects and clears a direct AI address', () =>
   assert.equal(DnD.lastAddressedAi(game, mainThread(game).id), null);
 });
 
+test('turn-hints: lastAddressedAi detects name-first help requests', () => {
+  const game = threadGame();
+  addAi(game, 'maro', 'Maro Vey', 'Bard');
+  say(game, 'Maro，帮我把箭取下来。');
+  assert.equal(DnD.lastAddressedAi(game, mainThread(game).id)?.id, 'maro');
+});
+
+test('turn-hints: lastAddressedAis returns every unanswered AI named in one message', () => {
+  const game = threadGame();
+  addAi(game, 'aelira', 'Aelira Duskmere', 'Wizard');
+  addAi(game, 'maro', 'Maro Vey', 'Bard');
+  say(game, 'Aelira，Maro，我在前面探路，你们在后面跟着，不要暴露。');
+  const hits = DnD.lastAddressedAis(game, mainThread(game).id);
+  assert.deepEqual(Array.from(hits, (hit) => hit.id).sort(), ['aelira', 'maro']);
+  aiReply(game, 'Aelira Duskmere', '好，我跟着。');
+  const remaining = DnD.lastAddressedAis(game, mainThread(game).id);
+  assert.deepEqual(Array.from(remaining, (hit) => hit.id), ['maro']);
+});
+
+test('turn-hints: lastAddressedAis treats a collective 队友 address as every present AI', () => {
+  const game = threadGame();
+  addAi(game, 'aelira', 'Aelira Duskmere', 'Wizard');
+  addAi(game, 'maro', 'Maro Vey', 'Bard');
+  say(game, '和队友说，我有盔甲，我先进去和他们交涉，情况不对我发信号，你们行动。', { mode: 'talk' });
+  const hits = DnD.lastAddressedAis(game, mainThread(game).id);
+  assert.deepEqual(Array.from(hits, (hit) => hit.id).sort(), ['aelira', 'maro', 'mira']);
+});
+
 test('turn-hints: aiKnowledgeHint distinguishes explicit sharing', () => {
   const shared = threadGame();
   say(shared, '告诉 Mira 门口有人。');
@@ -104,6 +132,28 @@ test('turn-hints: metaQuestionHint covers locked and unlocked', () => {
 
   const locked = DnD.metaQuestionHint(game, mainThread(game).id, { locked: true });
   assert.match(locked, /会被系统拒绝/);
+});
+
+test('turn-hints: DM-addressed background questions and OOC table talk lock meta tools', () => {
+  const game = threadGame();
+  say(game, 'DM，介绍一下故事背景，以及我们3人的背景。', { mode: 'talk' });
+  const state = DnD.buildTurnHintState(game, mainThread(game).id);
+  assert.equal(state.metaLock, true);
+  assert.match(state.metaHint, /meta/);
+
+  const ooc = threadGame();
+  say(ooc, '我想问一个和剧情无关的问题。', { mode: 'talk', ooc: true });
+  const oocState = DnD.buildTurnHintState(ooc, mainThread(ooc).id);
+  assert.equal(oocState.metaLock, true);
+  assert.ok(oocState.metaHint);
+});
+
+test('turn-hints: a meta-looking round action cannot hard-lock the review turn', () => {
+  const game = threadGame();
+  say(game, 'DM，介绍一下故事背景，以及我们3人的背景。', { mode: 'action', roundId: 'round_1' });
+  const state = DnD.buildTurnHintState(game, mainThread(game).id);
+  assert.equal(state.metaLock, false);
+  assert.equal(state.metaHint, '');
 });
 
 test('turn-hints: threadIsolationHint names the current line and hides other summaries', () => {

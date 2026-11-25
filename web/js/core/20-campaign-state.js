@@ -112,6 +112,10 @@
     c.campaign.createdAt = c.campaign.createdAt || nowIso();
     c.campaign.updatedAt = c.campaign.updatedAt || nowIso();
     c.campaign.lastPlayed = c.campaign.lastPlayed || null;
+    c.campaign.rules = isPlainObject(c.campaign.rules) ? c.campaign.rules : {};
+    const survivalRules = normalizeSurvivalRules(c.campaign.rules.survival);
+    if (survivalRules) c.campaign.rules.survival = survivalRules;
+    else delete c.campaign.rules.survival;
     c.session = isPlainObject(c.session) ? c.session : {};
     c.session.number = Math.max(1, intOr(c.session.number, 1));
     c.session.title = c.session.title || 'Session 1';
@@ -174,8 +178,9 @@
     return problems;
   }
 
-  function compactState(state) {
+  function compactState(state, options) {
     const c = ensureCampaign(state);
+    const focusThreadId = oneLine(options?.threadId, 80);
     return {
       campaign: c.campaign,
       session: c.session,
@@ -222,6 +227,8 @@
       || focusPresent.has(dispatch.fromCharacterId)
       || focusPresent.has(dispatch.toCharacterId);
     const waits = isPlainObject(options?.waits) ? options.waits : {};
+    const pausedWaits = isPlainObject(options?.pausedWaits) ? options.pausedWaits : {};
+    const journeys = isPlainObject(options?.journeys) ? options.journeys : {};
     const lastWakes = isPlainObject(options?.lastWakes) ? options.lastWakes : {};
     const characterName = (id) => options?.characters?.[id]?.name || id;
     return {
@@ -253,7 +260,21 @@
           activity: wait.activity,
           until: wait.until,
           reason: wait.reason,
-          interruptible: wait.interruptible
+          interruptible: wait.interruptible,
+          tier: wait.tier,
+          survivalMode: wait.survivalMode,
+          interruptAt: wait.interruptAt,
+          travel: wait.travel || null
+        }])),
+      pausedWaits: Object.fromEntries(Object.entries(pausedWaits)
+        .filter(([id]) => inFocusParty(id))
+        .map(([id, paused]) => [id, {
+          character: characterName(id),
+          activity: paused.activity,
+          remainingMinutes: paused.remainingMinutes,
+          tier: paused.tier,
+          reason: paused.reason,
+          note: paused.note
         }])),
       lastWakes: Object.fromEntries(Object.entries(lastWakes)
         .filter(([id]) => inFocusParty(id))
@@ -264,6 +285,29 @@
           activity: wake.activity,
           note: wake.note
         }])),
+      journey: (() => {
+        const journey = focusThreadId ? journeys[focusThreadId] : null;
+        if (!journey) return null;
+        return {
+          from: journey.from,
+          to: journey.to,
+          status: journey.status,
+          remainingMinutes: journey.remainingMinutes,
+          eta: journey.eta,
+          danger: journey.danger,
+          selfSufficient: journey.selfSufficient,
+          pauseReason: journey.pauseReason,
+          nextCheckpointAt: journey.nextCheckpointAt,
+          checkinMinutes: journey.checkinMinutes,
+          travelMinutesSinceDecision: journey.travelMinutesSinceDecision,
+          checkpoint: journey.checkpoint
+            ? {
+                reasons: journey.checkpoint.reasons,
+                roundCount: journey.checkpoint.roundCount || 0
+              }
+            : null
+        };
+      })(),
       quests: c.quests.filter((q) => inFocusThread(q.threadId) && (q.status === 'active' || q.status === 'offered' || q.pendingMerge)).map((q) => {
         const progress = questProgress(q);
         return {
@@ -435,6 +479,8 @@
       readings: {},
       plans: {},
       waits: {},
+      pausedWaits: {},
+      journeys: {},
       lastWakes: {},
       worldLog: [],
       worldLogSeq: 0,
@@ -512,6 +558,8 @@
       if (!g.characters[id]) delete g.players[id];
     }
     g.waits = normalizeWaits(game?.waits);
+    g.pausedWaits = normalizePausedWaits(game?.pausedWaits, g);
+    g.journeys = normalizeJourneys(game?.journeys, g);
     g.lastWakes = normalizeLastWakes(game?.lastWakes);
     for (const id of Object.keys(g.waits)) {
       if (!g.characters[id]) delete g.waits[id];
@@ -565,6 +613,7 @@
       g.activeCharacterId = humans[0] || Object.keys(g.characters)[0] || '';
     }
     ensureThreads(g);
+    g.survival = normalizeSurvivalState(g.survival, g);
     autoMergePendingQuests(g);
     deliverDueDispatches(g);
     if (g.state.cycle) g.state.cycle = null;
@@ -596,4 +645,40 @@
     game.updatedAt = nowIso();
     game.state.campaign.updatedAt = game.updatedAt;
     return game;
+  }
+
+  function addApiUsage(game, role, usage) {
+    if (!game || !isPlainObject(usage)) return null;
+    const promptTokens = Math.max(0, intOr(
+      usage.prompt_tokens ?? usage.input_tokens ?? usage.promptTokens,
+      0
+    ));
+    const completionTokens = Math.max(0, intOr(
+      usage.completion_tokens ?? usage.output_tokens ?? usage.completionTokens,
+      0
+    ));
+    const totalTokens = Math.max(0, intOr(
+      usage.total_tokens ?? usage.totalTokens,
+      promptTokens + completionTokens
+    ));
+    if (!promptTokens && !completionTokens && !totalTokens) return null;
+    const key = ['dm', 'worldDm', 'player', 'scenario', 'character', 'adapt'].includes(role)
+      ? role
+      : 'other';
+    game.usage = isPlainObject(game.usage) ? game.usage : {};
+    const entry = isPlainObject(game.usage[key])
+      ? game.usage[key]
+      : { promptTokens: 0, completionTokens: 0, totalTokens: 0, cachedPromptTokens: 0, calls: 0 };
+    entry.promptTokens += promptTokens;
+    entry.completionTokens += completionTokens;
+    entry.totalTokens += totalTokens;
+    entry.cachedPromptTokens += Math.max(0, intOr(
+      usage.prompt_cache_hit_tokens ?? usage.prompt_tokens_details?.cached_tokens,
+      0
+    ));
+    entry.calls += 1;
+    entry.updatedAt = nowIso();
+    game.usage[key] = entry;
+    touchGame(game);
+    return entry;
   }

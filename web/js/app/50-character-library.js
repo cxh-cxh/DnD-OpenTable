@@ -141,6 +141,11 @@
       const equipped = item.equipped ? '<span class="inventory-equipped">已装备</span>' : '';
       const quantity = (item.quantity || 1) > 1 ? `<span class="inventory-qty">×${item.quantity}</span>` : '';
       const tags = (item.tags || []).filter((tag) => tag !== (DnD.ITEM_SLOT_LABELS[item.slot] || ''));
+      const effects = [];
+      if (o.showSurvivalEffects) {
+        if (item.satiety) effects.push(`饱腹 +${item.satiety}`);
+        if (item.energy) effects.push(`精力 +${item.energy}`);
+      }
       const updates = item.updates || [];
       const preview = item.description ? DnD.truncate(String(item.description).replace(/\s+/g, ' ').trim(), 90) : '';
       const multilineDescription = /\n/.test(item.description || '');
@@ -184,6 +189,7 @@
               ${slot}
               ${equipped}
               ${tags.length ? `<span class="inventory-tags">${tags.map((t) => `<span class="inventory-tag">${esc(t)}</span>`).join('')}</span>` : ''}
+              ${effects.length ? effects.map((effect) => `<span class="item-effect">${esc(effect)}</span>`).join('') : ''}
               ${updates.length ? `<span class="inventory-updated">${updates.length} 条补充</span>` : ''}
               <span class="inventory-expand"><span class="inventory-chev">▸</span>详情</span>
             </div>
@@ -233,7 +239,11 @@
       attacks,
       spells,
       inventory: ch.inventory || [],
-      inventoryHtml: inventoryItemsHtml(ch.inventory, { characterId: ch.id, showReading: opts.showReading === true }),
+      inventoryHtml: inventoryItemsHtml(ch.inventory, {
+        characterId: ch.id,
+        showReading: opts.showReading === true,
+        showSurvivalEffects: DnD.survivalEnabled(opts.game)
+      }),
       features: (ch.features || []).length ? ch.features.map((f) => `<li>${esc(f)}</li>`).join('') : '<li class="faint">无</li>',
       personality: [ch.personality?.traits, ch.personality?.ideals, ch.personality?.bonds, ch.personality?.flaws].filter(Boolean)
     };

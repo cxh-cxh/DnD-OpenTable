@@ -1,4 +1,4 @@
-// Slice: 内容工具、场景、手札、叙述、call_player / ask_party. Part of the concatenated core bundle; shared IIFE scope. Rules: docs/rules/players.md
+// Slice: 内容工具、场景、手札、叙述、round. Part of the concatenated core bundle; shared IIFE scope. Rules: docs/rules/players.md
   function toolReadContent(game, args, ctx) {
     const res = readContent(ctx.content, args.path, args);
     return toolResult(true, `[${res.path} — lines ${res.startLine}-${res.startLine + res.text.split('\n').length - 1} of ${res.totalLines}]\n${res.text}`);
@@ -103,80 +103,206 @@
     });
   }
 
-  function toolCallPlayer(game, args) {
-    const id = slugify(args.character_id || args.id || '');
-    const ch = game.characters[id];
-    if (!ch) throw new Error(`character not found: ${id}`);
-    const p = game.players[id] || { controller: 'dm', enabled: false };
-    if (p.controller === 'human') throw new Error(`${ch.name} is controlled by the human player. Address the human in the main chat; do not act for them.`);
-    if (p.controller === 'dm') throw new Error(`${ch.name} is a DM-controlled NPC; narrate their actions directly, no call_player needed.`);
-    if (!p.enabled) throw new Error(`${ch.name} is an AI player but is currently disabled. Do not act for them; ask the table to enable them.`);
+  function toolAskPlayers(game, args, ctx) {
+    const a = isPlainObject(args) ? args : {};
     const thread = activeThread(game);
-    if (thread && !thread.present.includes(id) && !characterThread(game, id)) {
-      thread.present.push(id);
+    const threadId = ctx?.headlessThreadId || ctx?.threadId || thread?.id || game.state.activeThreadId || 'main';
+    const current = threadById(game, threadId);
+    if (!current) throw new Error('ask_players needs an active thread');
+    const round = roundForThread(game, threadId);
+    if (round?.phase === 'review') {
+      throw new Error('ask_players is not available during round review; use round reference');
     }
-    if (thread && !thread.present.includes(id)) {
-      throw new Error(`${ch.name} is not in the current line (${thread.name}); use the thread tool to move them or wait for their line`);
+    if (round?.reference || round?.conflict || round?.rejections?.length || round?.warnings?.length) {
+      throw new Error('ask_players requires clearing the open reference/conflict/rejection/warning first');
     }
-    const wait = game.waits?.[id];
-    if (wait) {
-      throw new Error(`${ch.name} is waiting until ${worldClockText(wait.until)} (${wait.activity}); use thread wake first or let another active AI act`);
+    const rawTargets = Array.isArray(a.targets) ? a.targets : [a.targets];
+    const requested = uniqueStrings(rawTargets, 6, 80);
+    if (!requested.length) throw new Error('ask_players requires at least one target');
+    const accepted = [];
+    const skipped = [];
+    for (const id of requested) {
+      const ch = game.characters?.[id];
+      const player = game.players?.[id];
+      if (!ch) {
+        skipped.push(`${id}：角色不存在`);
+        continue;
+      }
+      if (player?.controller !== 'ai') {
+        skipped.push(`${id}：不是 AI 玩家`);
+        continue;
+      }
+      if (!player.enabled) {
+        skipped.push(`${id}：AI 未启用`);
+        continue;
+      }
+      if (!(current.present || []).includes(id)) {
+        skipped.push(`${id}：不在当前线`);
+        continue;
+      }
+      const entry = round?.participants?.find((value) => value.id === id);
+      if (entry?.status === 'thinking') {
+        skipped.push(`${id}：正在提交本轮行动`);
+        continue;
+      }
+      if (!roundCanAct(game, id)) {
+        skipped.push(`${id}：无法回应（等待/昏迷/休息等）`);
+        continue;
+      }
+      accepted.push(id);
     }
-    const scene = String(args.scene || '').trim();
-    if (!scene) throw new Error('scene is required; describe only what this character can perceive');
-    return toolResult(true, '', {
+    if (!accepted.length) {
+      throw new Error(`ask_players 没有可回应的目标：${skipped.join('；')}`);
+    }
+    const text = String(a.text || '').trim().slice(0, 1200);
+    const names = accepted.map((id) => `${game.characters[id]?.name || id}（${id}）`).join('、');
+    const note = `已请 ${names} 在桌边回应${skipped.length ? `；跳过：${skipped.join('；')}` : ''}。本回合结束后系统会逐个调用他们。`;
+    return toolResult(true, note, {
       deferred: {
-        type: 'call_player',
-        characterId: id,
-        threadId: thread?.id || '',
-        scene,
-        private: !!args.private
+        type: 'tableTalk',
+        payload: { threadId, targets: accepted, text }
       }
     });
   }
 
-  function toolAskParty(game, args) {
-    const mode = ['decision', 'declare', 'spotlight'].includes(args.mode) ? args.mode : 'declare';
+  function toolRound(game, args, ctx) {
+    const a = isPlainObject(args) ? args : {};
+    const action = ['open', 'status', 'reference', 'conflict', 'reject', 'warn', 'close', 'resolve'].includes(a.action) ? a.action : 'open';
     const thread = activeThread(game);
-    const requested = uniqueStrings(args.character_ids, 12, 80);
-    let ids = requested.length
-      ? requested
-      : aiPlayers(game).filter((id) => game.players[id]?.enabled && (!thread || thread.present.includes(id)));
-    ids = ids.filter((id) => game.characters[id]);
-    const skipped = ids.filter((id) => !!game.waits?.[id]);
-    ids = ids.filter((id) => !game.waits?.[id]);
-    if (!ids.length) {
-      const names = skipped.map((id) => `${game.characters[id]?.name || id}（至 ${worldClockText(game.waits[id].until)}）`).join('、');
-      throw new Error(names
-        ? `ask_party has no active AI: waiting characters ${names}; use thread wake first`
-        : 'ask_party needs at least one AI player in the current line');
+    const threadId = ctx?.headlessThreadId || ctx?.threadId || thread?.id || game.state.activeThreadId || 'main';
+    if (action === 'status') {
+      return toolResult(true, roundSummary(game, threadId) || 'no active round');
     }
-    if (mode === 'spotlight') ids = ids.slice(0, 1);
-    for (const id of ids) {
-      const ch = game.characters[id];
-      const p = game.players[id] || {};
-      if (p.controller !== 'ai') throw new Error(`${ch.name} is not an AI player; ask_party only addresses AI players`);
-      if (!p.enabled) throw new Error(`${ch.name} is an AI player but is currently disabled`);
-      if (thread && !thread.present.includes(id)) {
-        throw new Error(`${ch.name} is not in the current line (${thread.name}); use thread to move them or wait for their line`);
+    if (action === 'resolve') {
+      const round = roundForThread(game, threadId);
+      if (!round) throw new Error('no round is open');
+      if (round.phase !== 'review') throw new Error('round resolve is only available during review');
+      if (round.reference || round.conflict || (round.rejections && round.rejections.length) || (round.warnings && round.warnings.length)) {
+        throw new Error('round resolve requires clearing the open reference/conflict/rejection/warning first');
       }
+      const minutes = clamp(intOr(a.duration_minutes, 1), 1, 1440);
+      const summary = oneLine(`第 ${round.number} 轮结算（耗时 ${minutes} 分钟）${a.note ? `：${a.note}` : ''}`, 500);
+      let tickResult;
+      try {
+        tickResult = toolTick(game, { advance_minutes: minutes, summary }, { ...(ctx || {}), waitHeartbeat: true, roundResolve: true });
+      } catch (e) {
+        throw new Error(`round resolve failed (${minutes} minutes): ${e.message}. Use a shorter duration, wake a waiting character, or use downtime/time skip.`);
+      }
+      const resolved = roundResolve(game, threadId, { durationMinutes: minutes, note: a.note });
+      const result = toolResult(true, `${tickResult.result}\nround ${round.number} resolved; thread topology unlocked until the next round`, {
+        round: resolved,
+        tick: tickResult
+      });
+      if (tickResult.deferred) result.deferred = tickResult.deferred;
+      return result;
     }
-    const scene = String(args.scene || '').trim();
-    const question = String(args.question || '').trim();
-    if (!scene && !question) throw new Error('ask_party requires scene or question');
-    if (mode === 'decision' && !question) throw new Error('decision mode requires a question');
-    const skippedNames = skipped.map((id) => `${game.characters[id]?.name || id}（至 ${worldClockText(game.waits[id].until)}）`);
-    return toolResult(true, skippedNames.length ? `skipped waiting characters: ${skippedNames.join('、')}` : '', {
+    if (action === 'close') {
+      const current = roundForThread(game, threadId);
+      if (!current) return toolResult(true, 'no active round');
+      if (!['resolved', 'closed'].includes(current.phase)) {
+        throw new Error('round close is only available after round resolve; use round resolve(duration_minutes) to finish the review first');
+      }
+      const closed = roundClose(game, threadId);
+      return toolResult(true, closed ? `round closed: ${closed.id}` : 'no active round');
+    }
+    if (action === 'reference') {
+      const from = oneLine(a.from, 80);
+      const to = oneLine(a.to, 80);
+      if (!from || !to) throw new Error('round reference requires from and to');
+      const round = roundReference(game, threadId, from, to, a.text);
+      return toolResult(true, `re-poll queued: ${from} → ${to}`, {
+        deferred: {
+          type: 'round',
+          action: 'reference',
+          payload: { threadId, roundId: round.id, from, to, text: String(a.text || '') }
+        }
+      });
+    }
+    if (action === 'conflict') {
+      const target = oneLine(a.target, 80);
+      const text = String(a.text || '').trim();
+      if (!text) throw new Error('round conflict requires text');
+      const round = roundConflict(game, threadId, text, target);
+      return toolResult(true, `conflict reopened${target ? `: ${target}` : ''}`, {
+        deferred: {
+          type: 'round',
+          action: 'conflict',
+          payload: { threadId, roundId: round.id, target, text }
+        }
+      });
+    }
+    if (action === 'reject') {
+      const target = oneLine(a.target, 80);
+      const text = String(a.text || '').trim();
+      if (!text) throw new Error('round reject requires text');
+      const round = roundReject(game, threadId, text, target);
+      const entry = round.participants.find((value) => value.id === target);
+      const next = entry?.controller === 'human'
+        ? 'the human will submit a new action'
+        : 'the system will re-poll this AI';
+      return toolResult(true, `action rejected: ${target}; ${next}. List the rejected action and your reason in the final text.`, {
+        deferred: {
+          type: 'round',
+          action: 'reject',
+          payload: { threadId, roundId: round.id, target, text }
+        }
+      });
+    }
+    if (action === 'warn') {
+      const target = oneLine(a.target, 80);
+      const text = String(a.text || '').trim();
+      if (!text) throw new Error('round warn requires text');
+      const round = roundWarn(game, threadId, text, target);
+      return toolResult(true, `warning sent: ${target}; wait for confirmation.`, {
+        deferred: {
+          type: 'round',
+          action: 'warn',
+          payload: { threadId, roundId: round.id, target, text }
+        }
+      });
+    }
+    const pendingMerges = pendingMergeSources(game, threadId);
+    if (pendingMerges.length) {
+      throw new Error(`pending thread merge: ${pendingMerges.map((thread) => `${thread.name} (${thread.id})`).join('、')}; call thread merge before round open`);
+    }
+    const scene = String(a.scene || '').trim();
+    const question = String(a.question || '').trim();
+    if (!scene && !question) throw new Error('round open requires scene or question');
+    const options = uniqueStrings(a.options, 8, 200);
+    const mode = a.mode === 'travel' ? 'travel' : 'explore';
+    const round = roundOpen(game, threadId, {
+      scene,
+      question,
+      options,
+      mode,
+      dmActions: a.dm_actions
+    });
+    if (scene) {
+      pushChat(game, {
+        role: 'dm',
+        author: 'DM',
+        threadId,
+        text: scene,
+        meta: { roundId: round.id, roundScene: true }
+      });
+    }
+    const actual = round.participants.map((entry) => entry.id);
+    const names = actual.map((id) => `${game.characters?.[id]?.name || id}（${id}）`).join('、');
+    const note = `${mode === 'travel' ? 'travel' : 'party'} round: ${names}`;
+    return toolResult(true, note, {
       deferred: {
-        type: 'ask_party',
-        mode,
-        ids,
-        threadId: thread?.id || '',
-        scene,
-        question,
-        options: uniqueStrings(args.options, 8, 200),
-        private: !!args.private,
-        skipped: skippedNames
+        type: 'round',
+        action: 'open',
+        payload: {
+          threadId,
+          roundId: round.id,
+          scene,
+          question,
+          options,
+          mode,
+          ids: round.participants.map((entry) => entry.id),
+          source: String(a.source || '')
+        }
       }
     });
   }

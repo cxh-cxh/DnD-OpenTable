@@ -16,6 +16,53 @@
     `;
   }
 
+  function survivalBarsHtml(game, characterId, options) {
+    if (!DnD.survivalEnabled(game)) return '';
+    const summary = DnD.survivalEntrySummary(game, characterId);
+    if (!summary) return '';
+    const detailed = options?.detailed === true;
+    const row = (key, label) => {
+      const value = summary[key];
+      const max = summary[key + 'Max'] || 100;
+      const pct = max ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
+      const tone = summary[key + 'Tone'] || 'ok';
+      const duration = summary[key + 'ZeroMinutes'] || summary[key + 'LowMinutes'];
+      const valueText = detailed
+        ? `${value}/${max} ${summary[key + 'Label'] || ''}${duration ? ` · ${DnD.survivalDurationText(duration)}` : ''}`
+        : String(value);
+      return `<div class="survival-row"><span class="survival-row-label">${esc(label)}</span><div class="survival-bar"><div class="survival-fill ${attr(tone)}" style="width:${pct}%"></div></div><span class="survival-value">${esc(valueText)}</span></div>`;
+    };
+    return `<div class="survival-bars${detailed ? ' detailed' : ''}">${row('satiety', '饱腹')}${row('energy', '精力')}</div>`;
+  }
+
+  function travelCardHtml(game, thread) {
+    const journey = thread ? DnD.journeyForThread(game, thread.id) : null;
+    if (!journey) return '';
+    const checkpoint = journey.checkpoint;
+    const waiting = checkpoint
+      ? `决策点 · 已进行 ${checkpoint.roundCount || 0} 轮`
+      : '';
+    const status = journey.status === 'traveling'
+      ? `赶路中 · 下一遭遇检查 ${journey.nextCheckpointAt ? DnD.worldClockText(journey.nextCheckpointAt) : '—'}`
+      : journey.status === 'paused'
+        ? `暂停${journey.pauseReason ? `：${journey.pauseReason}` : ''} · 剩余 ${DnD.survivalDurationText(journey.remainingMinutes)}`
+        : journey.status === 'cancelled'
+          ? `已取消 ${journey.from} → ${journey.to}`
+          : `已到达 ${journey.to}`;
+    return `
+      <div class="side-section travel-card">
+        <div class="side-head"><h2 class="side-title">旅行</h2><span class="party-sub">${esc(journey.from)} → ${esc(journey.to)}</span></div>
+        <div class="side-body">
+          <div class="party-sub">${esc(status)}</div>
+          ${waiting ? `<div class="party-sub">${esc(waiting)}</div>` : ''}
+          <div class="msg-actions">
+            <button class="btn btn-xs btn-ghost" data-action="travel-fill" data-text="继续赶路">继续赶路</button>
+            <button class="btn btn-xs btn-ghost" data-action="travel-fill" data-text="在路边扎营">停下扎营</button>
+          </div>
+        </div>
+      </div>`;
+  }
+
   function renderSidebar() {
     const game = APP.game;
     if (!game) return;
@@ -55,6 +102,7 @@
             <div class="party-sub">${esc(ch.race)} ${esc(ch.class)} ${ch.level} · AC ${ch.combat.ac}</div>
             <div class="hpbar"><div class="hpbar-fill ${hpClass(hp.current, hp.max)}" style="width:${pct}%"></div></div>
             <div class="hp-meta"><span>HP ${hp.current}/${hp.max}${hp.temp ? ` (+${hp.temp})` : ''}</span><span>${p.controller === 'ai' ? (p.enabled ? 'AI 开启' : 'AI 暂停') : controllerLabel(p.controller)}</span></div>
+            ${survivalBarsHtml(game, id)}
             ${conditions.length ? `<div class="cond">${conditions.map((c) => `<span class="cond-tag">${esc(c)}</span>`).join('')}</div>` : ''}
           </div>
         </div>`;
@@ -110,6 +158,7 @@
         <div class="side-head"><h2 class="side-title">队伍 · ${ids.length}</h2>${DnD.campaignHasStarted(game) ? '' : '<button class="icon-btn" data-action="add-character" title="添加角色" aria-label="添加角色">＋</button>'}</div>
         <div class="side-body">${party || '<div class="empty">还没有角色</div>'}</div>
       </div>
+      ${travelCardHtml(game, thread)}
       <div class="side-section">
         <div class="side-head"><h2 class="side-title">任务${questLog.active.length ? ` · ${questLog.active.length}` : ''}</h2><button class="icon-btn" data-action="open-quests" title="任务详情" aria-label="任务详情">≡</button></div>
         <div class="side-body">${quests}${questLog.offered.length ? `<button class="btn btn-xs btn-ghost" data-action="open-quests" data-tab="offered">待决定 ${questLog.offered.length}</button>` : ''}${questLog.archived.length ? `<button class="btn btn-xs btn-ghost" data-action="open-quests" data-tab="archive">已归档 ${questLog.archived.length}</button>` : ''}</div>
@@ -210,9 +259,184 @@
     }
   }
 
+  function roundStatusLabel(entry) {
+    switch (entry.status) {
+      case 'pending': return '未行动';
+      case 'thinking': return '思考中';
+      case 'declared': return '已宣言';
+      case 'submitted': return '已提交';
+      case 'referenced': return '待回应';
+      case 'timeout': return '超时回退';
+      case 'excluded': return '不参与';
+      case 'resolved': return '已结算';
+      default: return entry.status || '';
+    }
+  }
+
+  function roundStripHtml(round, thread) {
+    const game = APP.game;
+    const title = round.mode === 'travel'
+      ? `旅行决策点 · 第 ${round.number} 轮`
+      : `第 ${round.number} 轮 · 探索 / 社交`;
+    const sub = round.phase === 'resolved' ? '本轮已结算' : '公开宣言 · 桌边交谈与行动分开';
+    const acted = round.participants.filter((entry) => ['declared', 'submitted', 'timeout', 'resolved'].includes(entry.status));
+    const total = round.participants.filter((entry) => entry.status !== 'excluded').length;
+    const pct = total ? Math.round((acted.length / total) * 100) : 0;
+    const pending = round.participants.filter((entry) => !['declared', 'submitted', 'timeout', 'resolved', 'excluded'].includes(entry.status));
+    const chips = round.participants.map((entry) => {
+      const name = game.characters?.[entry.id]?.name || entry.id;
+      return `<span class="round-chip ${entry.status}"><span class="round-dot"></span>${esc(name)} · ${esc(roundStatusLabel(entry))}</span>`;
+    }).join('');
+    const pendingText = round.phase === 'resolved'
+      ? '本轮已结算'
+      : pending.length
+        ? `等待：${pending.map((entry) => game.characters?.[entry.id]?.name || entry.id).join('、')}`
+        : '行动已齐，DM 正在审查…';
+    const sideLines = DnD.schedulerThreads(game).filter((entry) => entry.status !== 'closed' && (entry.present || []).length);
+    const sideText = sideLines.length
+      ? `其他线：${sideLines.map((entry) => `${entry.name}（${DnD.worldClockText(entry.clock)}${APP.headless === entry.id ? '，推进中' : ''}）`).join('、')}`
+      : '';
+    return `
+      <div class="round-strip-head">
+        <div>
+          <div class="round-strip-kicker">本轮状态</div>
+          <div class="round-strip-title">${esc(title)}</div>
+          <div class="round-strip-sub">${esc(sub)}</div>
+        </div>
+        <div class="round-strip-clock">${esc(DnD.worldClockText(thread.clock))}</div>
+      </div>
+      <div class="round-chips">${chips}</div>
+      <div class="round-progress"><span style="width:${pct}%"></span></div>
+      <div class="round-pending">${esc(pendingText)}</div>
+      ${sideText ? `<div class="round-pending round-side">${esc(sideText)}</div>` : ''}`;
+  }
+
+  function setComposerModeUi(round) {
+    const input = $('#input');
+    const send = $('#btnSend');
+    const modes = $('#composerModes');
+    if (!input || !send || !modes) return;
+    const actionMode = APP.composerMode === 'action';
+    modes.querySelectorAll('[data-composer-mode]').forEach((button) => {
+      button.classList.toggle('active', button.dataset.composerMode === (actionMode ? 'action' : 'talk'));
+    });
+    if (actionMode) {
+      input.placeholder = round ? '本轮行动：写清你要做什么…' : '写你要做的事；发送后开启一轮…';
+      send.textContent = round ? '提交行动' : '开始行动';
+    } else {
+      input.placeholder = '桌边交谈、台词，或勾 OOC 问 DM 一个场外问题…';
+      send.textContent = '发送';
+    }
+    const human = round ? roundHumanEntry(round) : null;
+    const editing = round ? roundRuntime(round.threadId).editing : false;
+    if (actionMode && round && human && human.status === 'submitted' && !editing) {
+      input.disabled = true;
+      send.textContent = '已提交';
+      send.disabled = true;
+    } else {
+      input.disabled = false;
+      send.disabled = !!APP.busy;
+    }
+    const existingEdit = modes.querySelector('[data-round-edit]');
+    if (round && human && human.status === 'submitted' && !editing) {
+      if (!existingEdit) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'composer-mode';
+        button.dataset.roundEdit = '1';
+        button.textContent = '调整行动';
+        modes.appendChild(button);
+      }
+    } else if (existingEdit) {
+      existingEdit.remove();
+    }
+  }
+
+  function renderRoundUi() {
+    const game = APP.game;
+    if (!game) return;
+    const thread = DnD.threadById(game, playerViewThreadId(game)) || DnD.activeThread(game);
+    const round = thread?.round;
+    const strip = $('#roundStrip');
+    const modes = $('#composerModes');
+    const notice = $('#roundNotice');
+    if (!strip || !modes || !notice) return;
+    const active = round && round.phase !== 'closed' && round.phase !== 'resolved';
+    strip.classList.toggle('hidden', !active);
+    if (!active) {
+      strip.innerHTML = '';
+      modes.classList.remove('hidden');
+      notice.classList.add('hidden');
+      notice.innerHTML = '';
+      setComposerModeUi(null);
+      return;
+    }
+    strip.innerHTML = roundStripHtml(round, thread);
+    const human = roundHumanEntry(round);
+    const canActRound = round.phase === 'declare' || round.phase === 'review';
+    modes.classList.toggle('hidden', !human || !canActRound);
+    if (!human || !canActRound) APP.composerMode = 'talk';
+    const ref = round.reference;
+    const conflict = round.conflict;
+    const rejections = Array.isArray(round.rejections) ? round.rejections : [];
+    const warnings = Array.isArray(round.warnings) ? round.warnings : [];
+    const myRejection = human ? rejections.find((entry) => entry.target === human.id) : null;
+    const myWarning = human ? warnings.find((entry) => entry.target === human.id) : null;
+    const needsHuman = canActRound && human && (
+      human.status === 'referenced'
+      || (ref && ref.to === human.id)
+      || (conflict && round.conflictTarget === human.id)
+      || myRejection
+      || myWarning
+    );
+    if (needsHuman) APP.composerMode = 'action';
+    setComposerModeUi(round);
+    if (canActRound && ref && human && ref.to === human.id) {
+      notice.className = 'round-notice';
+      const from = game.characters?.[ref.from]?.name || ref.from;
+      notice.innerHTML = `<div class="round-notice-title">${esc(from)} 请求你回应</div><div>${esc(ref.text)}</div>`;
+    } else if (canActRound && conflict && human && round.conflictTarget === human.id) {
+      notice.className = 'round-notice conflict';
+      notice.innerHTML = `<div class="round-notice-title">DM 发现冲突</div><div>${esc(conflict)}</div>`;
+    } else if (canActRound && myWarning) {
+      notice.className = 'round-notice warning';
+      const actionLine = myWarning.originalAction
+        ? `<div class="tiny">你准备「${esc(myWarning.originalAction)}」。</div>`
+        : '';
+      notice.innerHTML = `<div class="round-notice-title">DM 提醒</div><div>${esc(myWarning.text)}</div>${actionLine}<div class="round-notice-actions"><button class="btn btn-xs" type="button" data-action="round-confirm">仍然执行</button><button class="btn btn-ghost btn-xs" type="button" data-action="round-adjust">调整行动</button></div>`;
+    } else if (canActRound && myRejection) {
+      notice.className = 'round-notice conflict';
+      const otherCount = rejections.length - 1;
+      notice.innerHTML = `<div class="round-notice-title">DM 退回了你的行动</div><div>${esc(myRejection.text)}</div><div class="tiny">本轮仍未行动；请提交一个有效行动。${otherCount > 0 ? `另有 ${otherCount} 个行动被退回，详见 DM 审查。` : ''}</div>`;
+    } else if (canActRound && human && round.participants.some((entry) => entry.controller === 'ai' && entry.status === 'thinking')) {
+      const runtime = roundRuntime(round.threadId);
+      const stale = !runtime.running || !runtime.runningSince || (Date.now() - runtime.runningSince > 30000);
+      if (stale) {
+        notice.className = 'round-notice';
+        notice.innerHTML = `<div class="round-notice-title">AI 还没有表态</div><div>${runtime.lastStartError ? esc(runtime.lastStartError) : '没有检测到进行中的 AI 请求。'}</div><div class="round-notice-actions"><button class="btn btn-xs" type="button" data-action="round-retry-ai">重试 AI</button></div>`;
+      } else {
+        notice.className = 'round-notice hidden';
+        notice.innerHTML = '';
+      }
+    } else {
+      notice.className = 'round-notice hidden';
+      notice.innerHTML = '';
+    }
+    const status = $('#turnStatus');
+    if (status && !APP.busy) {
+      if (round.phase === 'resolved') status.textContent = '本轮已结算';
+      else if (human?.status === 'submitted') status.textContent = '已提交';
+      else if (human?.status === 'referenced') status.textContent = '待回应';
+      else if (myWarning) status.textContent = '待确认';
+      else if (human) status.textContent = '等待你的行动';
+      else status.textContent = '';
+    }
+  }
+
   function renderChat(options) {
     const game = APP.game;
     if (!game) return;
+    renderRoundUi();
     const scroller = $('#chatScroll');
     const atBottom = isNearBottom(scroller, 180);
     const oldTop = scroller.scrollTop;
@@ -287,7 +511,10 @@
 
   function messageHtml(game, m) {
     if (m.role === 'system') {
-      return `<div class="msg msg-system" data-msg-id="${attr(m.id)}"><div class="sys">${esc(m.text)}</div></div>`;
+      const waitAction = m.meta?.waitInterrupted
+        ? `<div class="msg-actions"><button class="btn btn-xs btn-ghost" data-action="continue-wait" data-character-id="${attr(m.meta.characterId || '')}">继续等待</button></div>`
+        : '';
+      return `<div class="msg msg-system" data-msg-id="${attr(m.id)}"><div class="sys">${esc(m.text)}</div>${waitAction}</div>`;
     }
     if (m.role === 'inventory') return inventoryMessageHtml(m);
     if (m.role === 'reading') return readingMessageHtml(m);
@@ -329,9 +556,11 @@
 
     const isPlayer = m.role === 'player';
     const isAi = m.role === 'ai-player';
+    const isAction = isPlayer && m.meta?.mode === 'action';
     const ch = game.characters[m.characterId];
     const name = ch?.name || m.author || (isAi ? 'AI 玩家' : isPlayer ? '玩家' : 'DM');
     const avatar = isPlayer || isAi ? initials(name) : 'DM';
+    const actionBadge = isAction ? '<span class="badge badge-action">ACTION</span>' : '';
     const badge = isAi ? '<span class="badge badge-ai">AI</span>' : isPlayer && m.meta?.ooc ? '<span class="ooc-badge">OOC</span>' : '';
     const privateBadge = isAi && m.meta?.private ? '<span class="private-badge">私密</span>' : '';
     const say = isAi ? String(m.meta?.say || '').trim() : '';
@@ -344,10 +573,10 @@
       : body;
     if (isPlayer || isAi) {
       return `
-        <div class="msg ${isPlayer ? 'msg-player' : 'msg-ai'}" data-msg-id="${attr(m.id)}">
+        <div class="msg ${isPlayer ? 'msg-player' : 'msg-ai'}${isAction ? ' msg-player-action' : ''}" data-msg-id="${attr(m.id)}">
           <div class="msg-avatar">${esc(avatar)}</div>
           <div class="msg-main">
-            <div class="msg-head">${badge}${privateBadge}<span class="msg-author">${esc(name)}</span><span class="msg-time">${formatMsgTime(m.ts)}</span>${isAi && m.meta?.model ? `<span class="tiny faint">· ${esc(m.meta.model)}</span>` : ''}</div>
+            <div class="msg-head">${badge}${actionBadge}${privateBadge}<span class="msg-author">${esc(name)}</span><span class="msg-time">${formatMsgTime(m.ts)}</span>${isAi && m.meta?.model ? `<span class="tiny faint">· ${esc(m.meta.model)}</span>` : ''}</div>
             ${safeBody}
             <div class="msg-actions"><button class="btn btn-xs btn-ghost" data-action="copy-message" data-msg-id="${attr(m.id)}">复制</button></div>
           </div>
@@ -589,6 +818,7 @@
     renderSidebar();
     renderChat(options);
     syncBusyUi();
+    renderRoundUi();
   }
 
   /* ------------------------------------------------------------------ */

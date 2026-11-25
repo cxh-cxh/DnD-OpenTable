@@ -19,6 +19,21 @@ const CONTENT = {
 
 const { sampleGame, threadGame, at } = createFixtures(DnD);
 
+test('prompts: short notes are not books', () => {
+  assert.match(DnD.DM_PROTOCOL, /短内容/);
+  assert.match(DnD.DM_PROTOCOL, /纸条/);
+  assert.match(DnD.DM_PROTOCOL, /book start/);
+  const game = sampleGame();
+  const prompt = DnD.buildDMSystemPrompt({
+    game,
+    content: CONTENT,
+    settings: { contextMode: 'standard', contentInjection: 'retrieval' }
+  });
+  assert.match(prompt, /短内容不是书/);
+  const bookTool = DnD.DM_TOOLS.find((tool) => tool.function?.name === 'book');
+  assert.match(bookTool.function.description, /短内容/);
+});
+
 test('player bindings reference providers and models, never keys', () => {
   const game = sampleGame();
   game.players.kael = {
@@ -50,7 +65,6 @@ test('prompts: settings and provider metadata never include api keys', () => {
     content: CONTENT,
     settings: {
       contextMode: 'standard',
-      maxPlayerCallsPerTurn: 4,
       assignments: { dm: { providerId: 'prov_1', model: 'model-a' }, player: { providerId: 'prov_1', model: 'model-b' } }
     }
   });
@@ -83,6 +97,11 @@ test('prompts: meta questions are detected for status, recap and DM-addressed te
     '问问DM',
     'DM，现在队伍在哪',
     'DM，现在是什么情况',
+    'DM，介绍一下故事背景，以及我们3人的背景',
+    'DM，我们三人是谁',
+    'DM，我们是谁？',
+    'DM，我的角色卡是什么',
+    'DM，现在我要推门吗',
     '向DM提问：之前发生了什么',
     '（非行动）我想确认一下时间',
     '用地图描述一下',
@@ -106,8 +125,7 @@ test('prompts: meta questions are detected for status, recap and DM-addressed te
   assert.equal(DnD.isMetaQuestion('随便聊聊', { ooc: true }), true);
 
   assert.equal(DnD.metaBlockedTool('tick', {}), 'tick');
-  assert.equal(DnD.metaBlockedTool('call_player', {}), 'call_player');
-  assert.equal(DnD.metaBlockedTool('ask_party', {}), 'ask_party');
+  assert.equal(DnD.metaBlockedTool('round', {}), 'round');
   assert.equal(DnD.metaBlockedTool('thread', { action: 'move' }), 'thread');
   assert.equal(DnD.metaBlockedTool('thread', { action: 'list' }), 'thread');
   assert.equal(DnD.metaBlockedTool('contact', { action: 'list' }), 'contact');
@@ -115,6 +133,125 @@ test('prompts: meta questions are detected for status, recap and DM-addressed te
   assert.equal(DnD.metaBlockedTool('inventory', { action: 'list' }), '');
   assert.equal(DnD.metaBlockedTool('read_content', {}), '');
   assert.equal(DnD.metaBlockedTool('get_state', {}), 'get_state');
+
+  assert.equal(DnD.tableTalkBlockedTool('round', { action: 'open' }), '');
+  assert.equal(DnD.tableTalkBlockedTool('round', { action: 'status' }), '');
+  assert.equal(DnD.tableTalkBlockedTool('round', { action: 'resolve' }), 'round');
+  assert.equal(DnD.tableTalkBlockedTool('tick', {}), 'tick');
+  assert.equal(DnD.tableTalkBlockedTool('roll_dice', {}), 'roll_dice');
+  assert.equal(DnD.tableTalkBlockedTool('inventory', { action: 'list' }), '');
+  assert.equal(DnD.tableTalkBlockedTool('inventory', { action: 'equip' }), 'inventory equip');
+});
+
+test('prompts: table-talk turns let the DM answer, ask the table, or refuse without advancing state', () => {
+  const game = sampleGame();
+  const prompt = DnD.buildDMSystemPrompt({ game, content: CONTENT, settings: {}, tableTalk: true });
+  assert.match(prompt, /本轮是桌边交谈/);
+  assert.match(prompt, /直接回答/);
+  assert.match(prompt, /拒绝回答/);
+  assert.match(prompt, /不要推进时间/);
+  assert.match(prompt, /队友\/同伴\/大家\/你们/);
+});
+
+test('prompts: table-talk AI replies are conversational, not action declarations', () => {
+  const game = threadGame();
+  const user = DnD.buildPlayerUserMessage({
+    game,
+    char: game.characters.kael,
+    scene: 'Aelira，Maro，我在前面探路，你们在后面跟着，不要暴露。',
+    characterId: 'kael',
+    threadId: 'main',
+    ask: { mode: 'talk' }
+  });
+  assert.match(user, /桌边交谈，不是行动轮/);
+  assert.match(user, /不要移动、调查、战斗/);
+  assert.match(user, /可以修改你本轮尚未结算的行动/);
+  assert.match(user, /ACTION:/);
+  assert.match(user, /只输出 SAY/);
+  assert.doesNotMatch(user, /现在轮到你.*行动/);
+  assert.doesNotMatch(user, /INTENT 必须写/);
+});
+
+test('prompts: AI player scenes name the speaker before the text', () => {
+  const game = threadGame();
+  const user = DnD.buildPlayerUserMessage({
+    game,
+    char: game.characters.mira,
+    scene: '我有盔甲，我先进去。',
+    characterId: 'mira',
+    threadId: 'main',
+    ask: { mode: 'talk', sceneLabel: 'Torvald 对你们说；其中“我”指 Torvald' }
+  });
+  assert.match(user, /## 当前场景（Torvald 对你们说/);
+});
+
+test('prompts: AI player only uses equipment on the character sheet', () => {
+  const game = threadGame();
+  const prompt = DnD.buildPlayerSystemPrompt({
+    game,
+    char: game.characters.mira,
+    content: CONTENT,
+    characterId: 'mira'
+  });
+  assert.match(prompt, /只使用你角色卡 Attacks \/ Inventory \/ Spells/);
+  assert.match(prompt, /未列出的物品不属于你/);
+  assert.match(prompt, /不要因为 scene 或最近公开事件里别人拿着某物/);
+  assert.match(prompt, /如果 scene 或 DM 叙述提到你拿着角色卡上没有的装备/);
+});
+
+test('prompts: DM does not assign human equipment to AI players', () => {
+  const game = threadGame();
+  const prompt = DnD.buildDMSystemPrompt({ game, content: CONTENT, settings: {} });
+  assert.match(prompt, /叙述 AI 玩家时只用其角色卡/);
+  assert.match(prompt, /不要把人类角色的武器\/装备写给 AI/);
+});
+
+test('prompts: pending merges and arrivals are surfaced to the DM', () => {
+  const game = threadGame();
+  const main = game.state.threads.find((thread) => thread.kind === 'main');
+  main.pendingArrivals = ['mira'];
+  game.state.threads.push(DnD.normalizeThread({
+    id: 'side-merge',
+    name: '北巷',
+    kind: 'side',
+    location: 'North Alley',
+    present: [],
+    clock: main.clock,
+    pendingMergeInto: main.id
+  }));
+  const prompt = DnD.buildDMSystemPrompt({ game, content: CONTENT, settings: {} });
+  assert.match(prompt, /待汇合/);
+  assert.match(prompt, /thread merge/);
+  assert.match(prompt, /汇合到达/);
+  assert.match(prompt, /Mira/);
+});
+
+test('prompts: DM keeps event clocks internal but time/location public', () => {
+  const game = threadGame();
+  const prompt = DnD.buildDMSystemPrompt({ game, content: CONTENT, settings: {} });
+  assert.match(prompt, /事件时钟/);
+  assert.match(prompt, /不要直接复述数字/);
+  assert.match(prompt, /0\/4/);
+  assert.match(prompt, /时间、日期、地点、天气是公开信息/);
+  assert.match(prompt, /round open.*scene.*可以写清时间/);
+  assert.match(prompt, /顶部状态栏/);
+});
+
+test('prompts: DM reviews actions against the equipment sheet', () => {
+  const game = threadGame();
+  const prompt = DnD.buildDMSystemPrompt({ game, content: CONTENT, settings: {} });
+  assert.match(prompt, /审查任何角色的行动时/);
+  assert.match(prompt, /\[装备核对\]/);
+  assert.match(prompt, /角色卡 Attacks\/Inventory 里/);
+});
+
+test('prompts: table talk asks players within one line, without distance limits', () => {
+  const game = threadGame();
+  const prompt = DnD.buildDMSystemPrompt({ game, content: CONTENT, settings: {}, tableTalk: true });
+  assert.match(prompt, /同一分线内/);
+  assert.match(prompt, /不受角色距离/);
+  assert.match(prompt, /不要用“她听不见/);
+  assert.match(prompt, /不同分线不能直接交流/);
 });
 
 test('prompts: retrieval content stays on demand, full injection includes secrets, player never gets them', () => {
@@ -123,7 +260,7 @@ test('prompts: retrieval content stays on demand, full injection includes secret
   const dmPrompt = DnD.buildDMSystemPrompt({
     game,
     content: CONTENT,
-    settings: { contextMode: 'standard', maxPlayerCallsPerTurn: 4, contentInjection: 'retrieval' }
+    settings: { contextMode: 'standard', contentInjection: 'retrieval' }
   });
   assert.match(dmPrompt, /# 内容索引/);
   assert.match(dmPrompt, /dm\/orlane-secrets\.md/);
@@ -131,7 +268,7 @@ test('prompts: retrieval content stays on demand, full injection includes secret
   assert.match(dmPrompt, /SCREEN_TEXT/);
   assert.doesNotMatch(dmPrompt, /ADVENTURE_TEXT/);
   assert.match(dmPrompt, /Kael/);
-  assert.match(dmPrompt, /call_player/);
+  assert.match(dmPrompt, /round open/);
 
   const fullPrompt = DnD.buildDMSystemPrompt({
     game,
@@ -352,6 +489,11 @@ test('player reply: SAY/DO are displayed in two paragraphs and INTENT stays priv
   assert.match(combat.do, /ACTION: 推门/);
   assert.doesNotMatch(combat.do, /BONUS/);
 
+  const targeted = DnD.parsePlayerReply('SAY: 你举灯。\nDO: 我指向门口。\nTARGET: kael\nINTENT: 让他先走。');
+  assert.equal(targeted.target, 'kael');
+  assert.doesNotMatch(targeted.do, /TARGET/);
+  assert.doesNotMatch(targeted.display, /TARGET/);
+
   const vote = DnD.parsePlayerReply('CHOICE: 北巷\nREASON: 更安全。', { mode: 'decision' });
   assert.equal(vote.choice, '北巷');
   assert.equal(vote.reason, '更安全。');
@@ -389,7 +531,7 @@ test('player prompt: requires a concrete plan in INTENT and accepts PLAN as an a
     threadId: 'main'
   });
   assert.match(prompt, /每次回复都必须给出 INTENT/);
-  assert.match(prompt, /2–5 句/);
+  assert.match(prompt, /2–3 句/);
   assert.match(prompt, /目标、步骤、风险\/退路/);
   assert.match(prompt, /## 扮演与语气/);
   assert.match(prompt, /可以开玩笑/);

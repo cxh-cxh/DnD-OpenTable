@@ -1,7 +1,7 @@
-# AGENTS.md — DnD Open Table 开发协议
+# AGENTS.md — 开发协议
 
-> 面向在这个仓库里工作的 coding agent。先读 `README.md`、`CONTRIBUTING.md`、`SYNCING.md`。
-> 这是**开发**协议，不是游戏里的 DM 协议。游戏 DM 协议在 `web/js/core/80-protocols.js` 的 `DM_PROTOCOL`。
+> 面向本仓库的 coding agent；先读 `README.md`、`CONTRIBUTING.md`、`SYNCING.md`。
+> 这是开发协议，不是游戏 DM 协议；游戏协议见 `web/js/core/80-protocols.js` 的 `DM_PROTOCOL`。
 
 ## 0. 硬性边界
 
@@ -13,13 +13,13 @@
 6. **文件库 API 仅限本机。** `/api/library/*` 只接受 loopback（不受 `DND_ALLOW_REMOTE=1` 放宽），写入必须经过 id 校验和 `library/<kind>/` 路径沙箱；不得把 API key、`config/providers.json`、`.env` 或真实玩家隐私写进 `library/`。`library/` 是用户数据，不进入 `dist/`，也不被静态服务。
 7. **存档文件 API 仅限本机。** `/api/saves/*` 同样只接受 loopback（`DND_ALLOW_REMOTE=1` 不放宽）并经过 `saves/` 相对路径沙箱；`saves/` 已 gitignore，是用户数据，不进入 `dist/`、不被静态服务，也不要提交个人战役。
 
-## 0.1 三层架构原则（系统 / DM / 玩家）
+## 0.1 三层架构原则
 
 这是整个项目的硬性原则，所有功能都必须遵守：
 
 1. **系统层以 hard code 为主，维护一致的游戏机制。** 规则、状态转换、时间与进度、资源消耗、随机判定、存档规范化、信息隔离都由 `web/js/core/` 等系统代码实现；系统不解析自然语言，不做“看起来像某个动作”的猜测。示例：阅读的时长、进度累计、语言校验、检定/豁免、固定效果和物品转交后的可见性都必须由系统结算，不能靠 DM 记忆或叙述维持。
 2. **DM 层是灵活的 agent，也是玩家/AI 与系统之间的唯一桥梁。** DM 理解自由输入、判断可行性、决定谁参与、叙述后果，并把这些决定翻译成 `book` / `inventory` / `thread` / `character` 等工具调用。DM 可以做世界内的合理裁量，但不能绕过系统工具直接改状态。
-3. **玩家/AI 层是自由输入，不直接接触系统层。** AI 玩家没有工具 schema，只能通过 SAY/DO/INTENT 表达意图；需要 AI 决定时必须先 `call_player` / `ask_party`，再由 DM 调用系统工具。人类玩家同样只通过对话框行动，不直接调用工具。
+3. **玩家/AI 层是自由输入，不直接接触系统层。** AI 玩家没有工具 schema，只能通过 SAY/DO/INTENT 表达意图；需要 AI 决定时必须先 `round open`，再由 DM 调用系统工具。人类玩家同样只通过对话框行动，不直接调用工具。
 4. **UI 只展示和预填，不是系统入口。** 背包、角色卡、书籍卡等界面可以显示系统状态，也可以把一句自然语言填入输入框；但不得自动发送、不得直接开始阅读/装备/接受任务，也不得直接修改进度、完成状态、结果或发现内容。
 5. **覆盖必须显式且可审计。** 系统默认按硬规则自动结算；DM 只有在特殊情况下才能用 `force`、`check_result`、`save_result` 等参数覆盖，并应带 `note`。系统仍做合法性校验并记录审计，不因覆盖而放弃一致性。
 6. **禁止的捷径**：玩家/AI 直接调用系统工具；UI 直接改游戏状态；DM 用 `set_state` 绕过 `book` / `inventory` / `thread` 等专用工具；把系统内部字段（如未揭示的 `discoveries.prompt`、其他角色的阅读进度）塞进玩家 prompt。
@@ -53,13 +53,13 @@ DnD-Open 是多 agent harness 的一个变体（DM1/DM2、专家 agent、AI 玩�
 | `web/js/scenario.js` | 剧本包 schema、剧本库、专家 prompt、PDF 提取、战役落盘；server 模式走文件库 |
 | `web/js/character.js` | 独立角色卡 schema、角色库、角色专家 prompt、校验/导入导出；server 模式走文件库 |
 | `web/js/adapt.js` | 第三级开局适配：剧本/角色/控制者评估、队伍建议、适配版角色 prompt |
-| `web/js/app/` | UI 组件源码：DOM、IndexedDB、设置、API/剧本/角色/开局适配页、回合编排、`call_player`、弹窗。文件按文件名顺序由 `build.mjs` 拼成一个 IIFE；中间文件不包自己的 IIFE |
+| `web/js/app/` | UI 组件源码：DOM、IndexedDB、设置、API/剧本/角色/适配页、回合编排、`round` 回合、弹窗。按文件名排序拼接为 IIFE；中间文件不自包 IIFE |
 | `prompts/` | 构建 prompt；见 `prompts/README.md` |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 三层架构与数据流、源码切片树、改什么读哪里、构建/测试命令 |
 | [`docs/rules/`](docs/rules/) | 按需读取的规则包；索引见第 4 节 |
 | `scenarios/` | 内置剧本元数据；`include` 在运行时从嵌入内容展开 |
-| `library/` | 用户数据：server 模式的 `characters/*.json`、`scenarios/*.json`，以及每个 kind 目录下的 `.initialized` 标记；不是构建产物，不被静态服务 |
-| `saves/` | 用户数据（gitignored）：server 模式的游戏存档 `**/*.json` 与迁移标记 `.initialized`；不是构建产物，不被静态服务 |
+| `library/` | 用户数据：server 模式的 `characters/*.json`、`scenarios/*.json` 与 `.initialized` 标记；不进入构建/静态服务 |
+| `saves/` | 用户数据（gitignored）：server 模式的 `**/*.json` 存档与 `.initialized` 标记；不进入构建/静态服务 |
 | `config/` | 本地 `providers.json`（gitignored）；示例与说明可提交 |
 | `build.mjs` | 内容 + 剧本 + UI → `dist/index.html` |
 | `server.mjs` | 静态服务 + `/api/config`、`/api/chat`、`/api/models`、`/api/search`、`/api/fetch`、`/api/proxy`、`/api/library`、`/api/saves` |
@@ -108,12 +108,14 @@ node tools/import-original.mjs ..\DnD\saves --out saves\imports\orlane.json
 |---|---|
 | World FS、world 文件工具、世界资料可见性、`worldSeed` | [`docs/rules/world-fs.md`](docs/rules/world-fs.md) |
 | 书籍、阅读进度、阅读检定、书卡 | [`docs/rules/reading.md`](docs/rules/reading.md) |
+| 生存资源 | [`docs/rules/survival.md`](docs/rules/survival.md) |
 | 工具/schema、DM prompt、内容检索、上下文预算、Markdown | [`docs/rules/tools-and-prompts.md`](docs/rules/tools-and-prompts.md) |
 | 三级架构、角色卡、开局适配、开局锁定 | [`docs/rules/characters-and-adaptation.md`](docs/rules/characters-and-adaptation.md) |
 | 背包、装备、图标、信息物品 | [`docs/rules/inventory.md`](docs/rules/inventory.md) |
-| AI 玩家记忆、SAY/DO、重试、`call_player` / `ask_party` | [`docs/rules/players.md`](docs/rules/players.md) |
+| AI 玩家记忆、SAY/DO、重试、`round` 回合 | [`docs/rules/players.md`](docs/rules/players.md) |
 | meta 回合、`world_brief`、工具轮次、世界时钟/时间跳跃、时钟同步、headless | [`docs/rules/turn-and-meta.md`](docs/rules/turn-and-meta.md) |
 | 分线、移动、汇合、等待、调度 | [`docs/rules/threads.md`](docs/rules/threads.md) |
+| 旅行、路线、决策点、扎营/守夜 | [`docs/rules/travel.md`](docs/rules/travel.md) |
 | 任务、分类、共享、跨线传讯 | [`docs/rules/quests-contacts.md`](docs/rules/quests-contacts.md) |
 | 角色/剧本文件库、迁移标记、只读回退、`/api/library` 安全 | [`docs/rules/library-files.md`](docs/rules/library-files.md) |
 | 本地存档文件、path 身份、迁移、回退恢复、自动保存接口 | [`docs/rules/save-files.md`](docs/rules/save-files.md) |

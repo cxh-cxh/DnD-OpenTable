@@ -36,7 +36,7 @@
     // A headless side-line turn still has to keep operating on its own line even
     // though the human line is the true `main` line. Without this, a thread
     // tool inside a side heartbeat would redirect every later tool call (tick,
-    // narrate, call_player) to the human line.
+    // narrate, round) to the human line.
     const keepActiveId = oneLine(options?.keepActiveThreadId, 80);
     const kept = keepActiveId
       ? threads.find((thread) => thread.id === keepActiveId && thread.status !== 'closed')
@@ -200,9 +200,29 @@
     }
     for (const thread of game.state.threads || []) {
       thread.present = thread.present.filter((id) => !ids.has(id));
+      const journey = journeyForThread(game, thread.id);
+      if (!journey || !['traveling', 'paused'].includes(journey.status)) continue;
+      const removed = journey.participantIds.filter((id) => ids.has(id));
+      if (!removed.length) continue;
+      journey.participantIds = journey.participantIds.filter((id) => !ids.has(id));
+      if (!journey.participantIds.length) {
+        journey.status = 'cancelled';
+        journey.checkpoint = null;
+        journey.nextCheckpointAt = null;
+        journey.eta = null;
+      } else if (journey.status === 'traveling') {
+        pauseJourney(game, thread, journey, {
+          at,
+          reason: 'interrupt',
+          reasons: ['interrupt'],
+          note: 'traveler left the line'
+        });
+      }
+      journey.updatedAt = nowIso();
     }
     const cleared = [];
     for (const id of ids) {
+      if (game.pausedWaits?.[id]) delete game.pausedWaits[id];
       if (!game.waits?.[id]) continue;
       const wake = clearCharacterWait(game, id, {
         reason: options?.reason || 'move',
@@ -228,6 +248,19 @@
     const target = threadById(game, threadId);
     if (!target || target.status === 'closed') throw new Error(`thread not found or closed: ${threadId}`);
     const ids = uniqueStrings(characterIds, 24, 80).filter((id) => game.characters[id]);
+    const targetJourney = journeyForThread(game, target.id);
+    if (targetJourney && ['traveling', 'paused'].includes(targetJourney.status)) {
+      throw new Error(`target line already has an active journey; finish or cancel it before moving characters in`);
+    }
+    const sourceJourneys = Object.values(game.journeys || {}).filter((journey) => (
+      journey.threadId !== target.id
+      && ['traveling', 'paused'].includes(journey.status)
+      && journey.participantIds.some((id) => ids.includes(id))
+    ));
+    const transfer = sourceJourneys.length === 1
+      && sourceJourneys[0].participantIds.every((id) => ids.includes(id))
+      ? sourceJourneys[0]
+      : null;
     removeCharactersFromThreads(game, ids, {
       reason: options?.reason || 'move',
       at: options?.at || target.clock,
@@ -236,9 +269,23 @@
       location: target.location,
       skipReadingInterrupt: !!options?.skipReadingInterrupt
     });
+    if (transfer) {
+      delete game.journeys[transfer.threadId];
+      transfer.threadId = target.id;
+      transfer.participantIds = ids.slice();
+      transfer.status = 'paused';
+      transfer.pauseReason = 'interrupt';
+      transfer.pausedAt = target.clock;
+      transfer.eta = null;
+      transfer.nextCheckpointAt = null;
+      transfer.checkpoint = null;
+      transfer.updatedAt = nowIso();
+      game.journeys[target.id] = transfer;
+    }
     for (const id of ids) {
       if (!target.present.includes(id)) target.present.push(id);
     }
+    target.pendingMergeInto = '';
     target.updatedAt = nowIso();
     return target;
   }

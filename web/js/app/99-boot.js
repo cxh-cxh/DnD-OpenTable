@@ -71,12 +71,17 @@
       save: () => saveGameNow(),
       render: () => renderAll(),
       runCycle: () => runSideLineCycle(),
-      runWorldTurn: (opts) => runWorldTurn(opts || {})
+      runWorldTurn: (opts) => runWorldTurn(opts || {}),
+      runDMTurn: (opts) => runDMTurn(opts || {}),
+      runTableTalkRequests: (threadId, requests, signal) => runTableTalkRequests(threadId || playerViewThreadId(APP.game), requests, signal),
+      startRound: (payload) => startRound(payload)
     };
   }
 
-  boot().catch((e) => {
-    console.error(e);
-    document.body.innerHTML = `<div style="padding:40px;font-family:sans-serif;color:#e9dfcd;background:#0d0c0a;min-height:100vh"><h1>启动失败</h1><pre>${esc(e.stack || e.message)}</pre></div>`;
-  });
+  boot()
+    .then(() => startRoundReconciler())
+    .catch((e) => {
+      console.error(e);
+      document.body.innerHTML = `<div style="padding:40px;font-family:sans-serif;color:#e9dfcd;background:#0d0c0a;min-height:100vh"><h1>启动失败</h1><pre>${esc(e.stack || e.message)}</pre></div>`;
+    });
 })();

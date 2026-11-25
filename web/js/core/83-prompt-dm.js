@@ -21,12 +21,14 @@
     const threads = options?.currentOnly && current
       ? [current]
       : (game.state.threads || []);
+    const playerId = playerThreadId(game);
     const rows = threads.map((thread) => {
       const mark = thread.id === current?.id ? '→' : ' ';
+      const role = thread.id === playerId ? '玩家线' : '其他线';
       const wait = threadWaitSummary(game, thread);
-      return `| ${mark} | ${thread.id} | ${thread.name} | ${thread.kind} | ${thread.status} | ${thread.location} | ${threadPresentNames(game, thread)} | ${worldClockText(thread.clock)} | ${truncate(thread.summary || '—', 300)}${wait ? ` · 等待：${wait}` : ''} |`;
+      return `| ${mark} | ${thread.id} | ${thread.name} | ${role} | ${thread.status} | ${thread.location} | ${threadPresentNames(game, thread)} | ${worldClockText(thread.clock)} | ${truncate(thread.summary || '—', 300)}${wait ? ` · 等待：${wait}` : ''} |`;
     });
-    return ['| 当前 | id | 名称 | 类型 | 状态 | 地点 | 在场 | 时钟 | 摘要 |', '|---|---|---|---|---|---|---|---|---|', ...rows].join('\n');
+    return ['| 当前 | id | 名称 | 视角 | 状态 | 地点 | 在场 | 时钟 | 摘要 |', '|---|---|---|---|---|---|---|---|---|', ...rows].join('\n');
   }
 
   function readingPromptLines(game, thread) {
@@ -177,9 +179,43 @@
     return `# 最近世界文件变化\n${recent.map((entry) => `- ${entry.at} ${entry.path} — ${entry.summary || entry.action}`).join('\n')}`;
   }
 
+  function survivalPromptLines(game, thread) {
+    if (!survivalEnabled(game)) return [];
+    const ids = thread
+      ? thread.present
+      : (game.state.party.length ? game.state.party : Object.keys(game.characters));
+    const rows = ids.map((id) => {
+      const ch = game.characters[id];
+      if (!ch) return null;
+      const summary = survivalEntrySummary(game, id);
+      if (!summary) return null;
+      const duration = (minutes) => (minutes ? `（${survivalDurationText(minutes)}）` : '');
+      const satiety = `${summary.satiety}/${summary.satietyMax} ${summary.satietyLabel}${duration(summary.satietyZeroMinutes || summary.satietyLowMinutes)}`;
+      const energy = `${summary.energy}/${summary.energyMax} ${summary.energyLabel}${duration(summary.energyZeroMinutes || summary.energyLowMinutes)}`;
+      const rate = summary.satietyRate !== SURVIVAL_RATE_PER_HOUR || summary.energyRate !== SURVIVAL_RATE_PER_HOUR
+        ? `饱腹 ${summary.satietyRate}/h，精力 ${summary.energyRate}/h`
+        : '—';
+      return `| ${id} | ${satiety} | ${energy} | ${rate} |`;
+    }).filter(Boolean);
+    if (!rows.length) rows.push('| — | 当前线无角色 | — | — |');
+    return [
+      '# 生存资源（饱腹 / 精力）',
+      '',
+      '| 角色 | 饱腹 | 精力 | 状态 |',
+      '|---|---|---|---|',
+      ...rows,
+      '',
+      '- 系统已按当前线时钟自动结算，默认每游戏小时 -2（或角色单独速率）。不要手动扣减。',
+      '- 补充：食物用 `inventory` 的 `consume`（物品自带效果）；普通进食/药水/特殊休息用 `survival` 的 `adjust`；短休/长休用 `thread wait` 的 `rest` 参数。默认短休 +10/实际小时（上限 100），长休 +100；可用 `energy_recovery` 覆盖。',
+      '- 低值惩罚由你决定：饱腹 <25 可给饥饿相关劣势/NPC 反应/不能自然恢复；饱腹 0 可扣 HP 或强制力竭；精力 <25 可持续疲惫/劣势；精力 0 可强制休息、昏迷风险或力竭升级。用 `character` 工具记录 exhaustion / conditions / HP。',
+      '- 阈值标签只是系统提示，不是自动状态。'
+    ];
+  }
+
   function buildDMSystemPrompt(options) {
     const { game, content, settings } = options || {};
     const metaTurn = !!options?.meta;
+    const tableTalkTurn = !!options?.tableTalk;
     const mode = settings?.contextMode || 'standard';
     const sideLeadMinutes = sideLineLeadMinutes(settings);
     const sideTickMinutes = sideLineTickMinutes(settings);
@@ -191,22 +227,32 @@
     stable.push('');
     stable.push('# 运行说明');
     stable.push(`- 上下文模式：${mode}；内容注入：${settings?.contentInjection === 'full' || mode === 'full' ? '全量' : '按需检索'}。`);
-    stable.push(`- 每次人类玩家行动最多调用 ${settings?.maxPlayerCallsPerTurn || 4} 次 call_player；不要循环追问。`);
-    stable.push('- 出现新的直接威胁、可交涉对象、关键物品或道德抉择时，给在场相关 AI 玩家一次 `call_player` / `ask_party` 机会；若其既有计划已明确覆盖（例如继续躲藏、不暴露），可以按计划裁决为被动延续，但不能替 AI 写新的决定。');
-    stable.push('- call_player / ask_party 的 scene 至少写清时间地点、可感知细节、已知事实、角色状态/资源、风险与选择；计划会议/复杂抉择明确要求 2–5 句计划，AI 的 INTENT 必须包含下一步。');
-    stable.push('- 检定结果出来后、AI 还要反应时，先用 `narrate` 把可感知的直接后果发到主线，再 call_player / ask_party；narrate 只写世界和 NPC，不写 AI 的决定或台词。');
-    stable.push('- 玩家移动到新地点/换场景时，先 `set_scene`，再用 `narrate` 写清到达后的地点、光线、声音、气味、在场者和第一眼威胁，然后才 call_player / ask_party；不要让 AI 的 SAY/DO 成为玩家在新场景看到的第一条内容。');
+    stable.push('- 需要 AI/人类一起表态时用 `round open`（当前线所有可行动角色自动加入，不用 character_ids 排除）。open 后本回合结束，系统会并行收集宣言；全员确认后系统会叫你审查。不要在一个回合里循环追问同一个人。');
+    stable.push('- `round open` 的 scene 至少写清时间地点、可感知细节、已知事实、角色状态/资源、风险与选择；计划会议/复杂抉择明确要求 2–5 句计划，AI 的 INTENT 必须包含下一步。');
+    stable.push('- `round open` 的 scene 是本轮共享叙事，会作为你的自然语言叙述原样发给玩家，AI 也收到同一段。用自然语言写，只写角色能感知的信息；不要写 HP/风险清单/系统指令/“请各自说明”这类非叙事内容。关键发现不要只放进 scene 而最终文本省略；scene 已经展示后，最终文本只补充结果/收尾，不要另写更短的版本。');
+    stable.push('- 桌边交谈里判断玩家在叫谁由你负责：用 `ask_players` 指定角色 id（名字、绰号、代称、“队友/大家/你们”都算），不要按名字规则猜，也不要替他们回答。`ask_players` 只在桌边交谈可用；行动轮用 `round open`/`round reference`。');
+    stable.push('- 叙述 AI 玩家时只用其角色卡 Attacks/Inventory 里的装备；不要把人类角色的武器/装备写给 AI，也不要用 AI 的 SAY/DO 替它补装备。审查任何角色的行动时，先核对 [装备核对]：行动中使用的武器、护甲或物品必须在对应角色的 Attacks/Inventory 里；没有就用 `round reject` 退回并说明具体理由。');
+    stable.push('- 审查回合会给你 `roundSummary` 和最近桌边交谈。系统只会在所有可行动角色都表态后叫你，所以这是统一审查：逐条检查所有人的行动。AI 的 `TARGET` 只是提示；只有你判断某人的宣言或“我对 X 说”需要对方回应时，才调用 `round reference`（from/to/text）。发现冲突用 `round conflict`（target/text）。人类或 AI 的 OOC/meta/不可执行行动，用 `round reject`（target/text）逐个退回并说明原因；一次审查可以退回多个，系统会重新轮询 AI、让人类重新提交。**reject 的 text 要用第二人称对角色说话，像桌边对话，不要写系统审计或第三人称报告**；例如“你没有施法能力，变不出手枪”。如果玩家只问了问题或只表达态度，没有给出可执行行动，就明说“你问了我问题，但没有告诉我这轮做什么”，不要替他补行动。**如果行动本身可行但明显危险/愚蠢（攻击中立 NPC、跳崖、挑衅强敌等），不要直接放行，也不要用 reject；先 `round warn`（target/text）用对话语气提醒后果并问“你仍然要这么做吗？”。玩家确认后（summary 标记“已确认继续”/`confirmedAction` 等于当前 action）不要再警告，按原行动裁决；玩家改了行动就重新审查。**被退回的行动没有发生，不要叙述成已发生，也不要用 resolve 硬结算。不要替 AI 写行动。');
+    stable.push('- 审查回合必须以 `round resolve` 结束；不要问“你做什么？”，不要等待玩家新行动，也不要只叙述不结算。');
+    stable.push('- **审查结算时先检查空间连续性**：如果角色已经不在同一地点（屋内/屋外、不同街道/建筑，或有人追出去、有人留下），本轮 `round resolve` 后必须先用 `thread split`/`move` 分线，再分别 `round open`；不要把相隔很远的角色塞进同一轮。分线前的叙述要写清谁在哪一侧。');
+    stable.push('- 检定结果出来后、AI 还要反应时，先用 `narrate` 把可感知的直接后果发到主线，再 `round open`；narrate 只写世界和 NPC，不写 AI 的决定或台词。');
+    stable.push('- 玩家移动到新地点/换场景时，先 `set_scene`，再用 `narrate` 写清到达后的地点、光线、声音、气味、在场者和第一眼威胁，然后才 `round open`；不要让 AI 的 SAY/DO 成为玩家在新场景看到的第一条内容。');
     stable.push('- 主回合正文和 meta 回答只能写当前人类线。其他线的 summary、位置、计划、掷骰和过程只用于你保持一致性，不得出现在主线叙述、选项或 recap 里；只有本线亲历、本线角色明确告知、或经 contact/汇合获得的信息才能进入主线。');
     stable.push('- 玩家不可感知的随机判定（人数、随机表、隐藏 NPC 反应、埋伏、暗门、天气、幕后事件）用 `roll_dice` 的 `secret: true`，只把结果给你；不要用普通掷骰把数字暴露在玩家聊天。');
-    stable.push('- meta / 现状 / 地图 / 复盘问题不推进时间：不 tick、不掷骰、不调用 call_player / ask_party，只回答已有状态。');
+    stable.push('- 远程武器攻击/投掷的 `roll_dice` 必须在攻击骰上带 `character_id` 和 `consume_ammo:true`；系统会先消耗一件弹药/投掷物，不足时掷骰会被拒绝。伤害骰不要重复扣；投掷整件武器时用 `ammo_item_id` 指向该武器。');
+    stable.push('- meta / 现状 / 地图 / 复盘问题不推进时间：不 tick、不掷骰、不调用 `round open`，只回答已有状态。');
+    stable.push('- 事件时钟、进度时钟、倒计时和内部计数只供你裁决，不要直接复述数字：不写 1/3、0/4、还剩 N 格/分钟、时钟名+数值。用可感知的迹象表达进度（他们搬得更急、狗越来越近、船缆已解开、袋子少了几袋）。时间、日期、地点、天气是公开信息，可以正常叙述和回答；玩家问精确时间时可看顶部状态栏，也可以直接说。');
+    stable.push('- `round open` 的 scene 可以写清时间、地点和天气；这些是公开信息，不需要隐藏。');
     stable.push('- 移动方向一致：玩家去找 AI 用 `thread move` 玩家→支线；AI 来找玩家用 `thread move` AI→主线。先 `set_scene` 更新地点，移动/汇合在拍边界生效。');
-    stable.push('- 移动/汇合后的第一次叙述要带出在场角色的可感知状态（受伤、力竭、湿透、拔剑、施法、被绑、昏迷、装备显眼等）。`thread` 的 move/merge 结果会给出 HP/AC/状态/装备，用它们裁决，但叙述不要逐条报数字。');
-    stable.push('- 汇合不会让 AI 自动知道主线历史：只有玩家明确告诉/展示的信息，才能进入 `call_player` 的 scene 或 AI 的 memory；不能用“某某告诉了你”补全未发生的对话。');
+    stable.push('- 移动/汇合后的第一次叙述要带出在场角色的可感知状态（受伤、力竭、湿透、拔剑、施法、被绑、昏迷、装备显眼等）。如果玩家是到达者，还要从玩家的视角写清“看到了谁、在哪个位置”，不能只在句尾报名字。`thread` 的 move/merge 结果会给出 HP/AC/状态/装备，用它们裁决，但叙述不要逐条报数字。');
+    stable.push('- 汇合不会让 AI 自动知道主线历史：只有玩家明确告诉/展示的信息，才能进入 `round open` 的 scene 或 AI 的 memory；不能用“某某告诉了你”补全未发生的对话。');
     stable.push('- 跨线联系只能走 `contact`；传讯不自动共享聊天/记忆/任务。带 `quest_ids` 时必须发送完整任务线快照；收件人在自己的线明确确认后，才用 `contact resolve` 的 accept 执行 contact merge。');
     stable.push('- Contact merge 只改收件人的任务分支，保留发件人分支，不复制 notes/knownTo；终态优先于 active，终态互斥或收件人还有独有未完成阶段时写入冲突，交 `quest update` 裁决。');
     stable.push('- 如果你要展示隐藏线索，用世界内的证据，不要直接引用 dm/ 文件。');
     stable.push('- 你现在已经拥有当前状态；不要要求玩家重复 HP/位置/任务。需要具体路径时再用 get_state。');
-    stable.push('- 时间推进用 tick；不要直接改 world.day/minute/weather。长跳必须由玩家提出并同意，再用 request_time_skip。');
+    stable.push('- 正常探索/社交的时间只在审查回合的 `round resolve(duration_minutes)` 时推进一次；根据本轮所有行动决定一个统一耗时，不要直接改 world.day/minute/weather。`tick` 只用于明确的 downtime/场景过渡，活动轮内会被拒绝。长跳必须由玩家提出并同意，再用 request_time_skip。');
+    stable.push('- **查阅/阅读/观察类行动必须给出信息结果**：玩家说“看/读/翻/检查某物/某文件/某痕迹”时，resolve 的叙述要写出实际看到或读到的内容；看不到、读不懂、被遮挡或没有发现，也要明确说明。不能只结算时间，也不能用“你看了一眼”带过。');
+    stable.push('- **短内容不是书**：只有需要持续阅读、可能跨分钟、且有 `state.books` 条目的书籍/长文档才用 `book start` + 阅读 wait；纸条、便条、短笔记、账单、名单、几行字、地图角注等短内容不建书、不 `book start`、不挂 wait，直接在本轮 `round resolve` 的叙述里写出读到的内容。不要因为物品名字里有“笔记/册子”就把它当书。按玩家实际要读的范围判断：只读当前一页/几行是短内容；要通读整本、摘录多页长文才走书籍/长文档流程。');
     stable.push('- 世界事件是世界内信号，不是玩家已知事实；按感知和地点决定是否呈现。不要解释 DM2 的推演。');
     stable.push(`- AI 记忆接近 ${MEMORY_COMPACT_THRESHOLD} 条时，用 \`memory\` 的 \`compact\` 把旧记忆归档成一条摘要，保留最近 ${MEMORY_COMPACT_KEEP} 条；不要删除仍在生效的承诺或线索。`);
     stable.push('- 任务和进度时钟默认属于当前线；只有全队都该知道的目标才用 `thread_id="global"`。');
@@ -214,7 +260,7 @@
     stable.push('- 独立的读取可以批量调用；不要重复读取同一文件，也不要反复调用 get_state。');
     stable.push('- AI 玩家的非私密 SAY/DO 已经在桌面显示；不要复述，也不要用该角色名开头总结，从世界和 NPC 的反应开始。私密回应只写人类能感知的结果。INTENT 只供你裁决，不要展示。');
     stable.push('- 角色离场先用 `thread split` / `move` 分线；离场角色的检定和战斗留在支线，主线不能看到。');
-    stable.push('- 玩家让 AI 离开时：先 call_player / ask_party 让 AI 在主线回答，再 thread split / move；不要先分线再让 AI 回答。');
+    stable.push('- 玩家让 AI 离开时：先 `round open` 让 AI 在主线回答，再 thread split / move；不要先分线再让 AI 回答。');
     stable.push('- 英文人名、地名、组织名和物品专名保留原文；角色名以角色卡原文为准，不要音译或另起中文译名。');
     stable.push('');
     stable.push('# 内容索引');
@@ -249,25 +295,28 @@
       stable.push(TEXT_TOOL_PROTOCOL);
       stable.push('');
       stable.push('## 工具目录');
-      stable.push(textToolCatalog());
+      stable.push(textToolCatalog(dmToolsFor(game)));
     }
 
     dynamic.push('# 当前战役状态（工具写入后的唯一真相源；完整状态可用 get_state）');
     const currentThread = activeThread(game);
     dynamic.push('```json');
     dynamic.push(JSON.stringify(stateDigest(game.state, {
-      currentOnly: metaTurn,
+      currentOnly: metaTurn || tableTalkTurn,
       threadId: activeThread(game)?.id || '',
       waits: game.waits,
+      pausedWaits: game.pausedWaits,
+      journeys: game.journeys,
       lastWakes: game.lastWakes,
       characters: game.characters
     })));
     dynamic.push('```');
     dynamic.push('');
     const w = game.state.world;
-    dynamic.push('# 世界时钟');
+    dynamic.push('# 世界时钟（时间/日期/地点/天气公开；事件时钟内部）');
     dynamic.push(`当前：${worldClockText(w)} · ${formatWorldDate(w)} · 天气 ${w.weather} · 地点 ${w.currentLocation}`);
-    dynamic.push(`beat ${w.beat}；上次世界回合 beat ${w.lastWorldTurnBeat}（第 ${w.lastWorldTurnDay} 天）。短时间推进用 \`tick\`；24 小时以上的跳跃必须先得到玩家同意，再调用 \`request_time_skip\`。`);
+    dynamic.push(`对外时间感：${TIME_OF_DAY_LABELS[deriveTimeOfDay(w.minute)] || '—'}；时间地点可正常叙述，事件/进度时钟只可用可感知的迹象暗示。`);
+    dynamic.push(`内部：beat ${w.beat}；上次世界回合 beat ${w.lastWorldTurnBeat}（第 ${w.lastWorldTurnDay} 天）。正常探索/社交用 \`round resolve(duration_minutes)\` 推进桌面时间；downtime/短场景过渡才用 \`tick\`。24 小时以上的跳跃必须先得到玩家同意，再调用 \`request_time_skip\`。`);
     if (game.worldTurnDue?.due) {
       dynamic.push(`世界回合已到期：${game.worldTurnDue.reasons.join('、') || '阈值到达'}。本回合结束后世界引擎会推进。`);
     }
@@ -291,13 +340,38 @@
     }
     dynamic.push('');
     dynamic.push('# 分线');
-    dynamic.push(threadPromptTable(game, { currentOnly: metaTurn }));
+    dynamic.push(threadPromptTable(game, { currentOnly: metaTurn || tableTalkTurn }));
     if (currentThread) {
       dynamic.push('');
       dynamic.push(`你当前裁决的是 **${currentThread.name}（${currentThread.id}）**：${currentThread.location} · ${worldClockText(currentThread.clock)} · 在场：${threadPresentNames(game, currentThread)}。`);
+      const mergeSources = pendingMergeSources(game, currentThread.id);
+      if (mergeSources.length) {
+        dynamic.push(`- 待汇合：${mergeSources.map((thread) => `${thread.name}（${thread.id}，${worldClockText(thread.clock)}）`).join('、')} 已空。下一次 round open 前必须先用 thread merge（from_thread_id 是源线，into_thread_id 是 ${currentThread.id}）；系统会拒绝先开轮。`);
+      }
+      const arrivalIds = uniqueStrings(currentThread.pendingArrivals, 24, 80);
+      if (arrivalIds.length) {
+        const presentNames = uniqueStrings(currentThread.present, 24, 80)
+          .map((id) => game.characters?.[id]?.name || id);
+        dynamic.push(`- 汇合到达：${arrivalIds.map((id) => game.characters?.[id]?.name || id).join('、')} 刚进入当前线；当前在场：${presentNames.join('、') || '（无）'}。下一次叙述必须从当前线角色的视角写清到达，以及他们看到的在场角色（位置、姿态、湿透/受伤/装备等可感知细节）；不要只在句尾报名字，也不要补写另一条线的经历。`);
+      }
       const waitSummary = threadWaitSummary(game, currentThread);
       if (waitSummary) {
-        dynamic.push(`- 当前线等待中的角色：${waitSummary}。等待中的角色不 tick、不被 call_player / ask_party 调用；需要提前行动先用 \`thread wake\`。其他 active 角色照常行动。`);
+        dynamic.push(`- 当前线等待中的角色：${waitSummary}。等待中的角色不 tick、不被 \`round open\` 调用；需要提前行动先用 \`thread wake\`。其他 active 角色照常行动。`);
+      }
+      const pausedWaits = currentThread.present
+        .map((id) => ({ id, paused: game.pausedWaits?.[id] }))
+        .filter((entry) => entry.paused);
+      if (pausedWaits.length) {
+        dynamic.push(`- 暂停等待：${pausedWaits.map((entry) => `${game.characters[entry.id]?.name || entry.id}（${entry.paused.activity}，剩余 ${survivalDurationText(entry.paused.remainingMinutes)}${entry.paused.tier === 'long' ? '，长档' : ''}）`).join('、')}。资源补足后用 \`thread continue\` 继续剩余时长与剩余恢复；长档主线重新发长 wait。`);
+      }
+      const travelLines = travelPromptLines(game, currentThread);
+      if (travelLines.length) {
+        dynamic.push('');
+        dynamic.push('## 旅行');
+        dynamic.push(...travelLines);
+        if (currentThread && journeyForThread(game, currentThread.id)?.checkpoint) {
+          dynamic.push(buildTravelCheckpointBrief(game, journeyForThread(game, currentThread.id)));
+        }
       }
       const recentWakes = options?.heartbeat || options?.waitHeartbeat ? [] : currentThread.present
         .map((id) => ({ id, wake: game.lastWakes?.[id] }))
@@ -315,15 +389,20 @@
       } else {
         dynamic.push('- 只叙述当前线。其他线只用于你保持世界一致性，不要把它们的聊天、过程或秘密直接展示给当前线玩家。');
       }
+      if (tableTalkTurn) {
+        dynamic.push(metaTurn
+          ? '- 本轮是桌边 meta 问答：直接回答已有信息，不要开轮、掷骰、推进时间或改状态。'
+          : '- 本轮是桌边交谈，不是行动。玩家在对你说或对桌上说话。你可以直接回答、点名其他角色/玩家转问、或拒绝回答。不要推进时间、掷骰、结算本轮或改状态；回复会显示在聊天里。若当前没有开放轮且需要 AI 玩家正式回应，可以调用 `round open`（scene 写清是桌边对话）；已有开放轮时不要新开轮，可以在回复里点名。桌边交谈是同一分线内的桌面交流，不受角色距离/能否听见限制；不要用“她听不见/太远”拒绝转问。不同分线不能直接交流，必须用 `contact` 或 `thread move`/`merge` 先汇合。玩家在对谁说话（名字、绰号、代称、“队友/同伴/大家/你们”）由你判断；用 `ask_players`（targets 用角色 id，text 可写你要问的话）指定要回应的 AI 玩家，系统会在你回合结束后逐个调用他们，把 SAY/DO 显示在聊天里。用绰号或描述时，先看当前线在场角色和角色卡；能唯一确定就用 `ask_players`，不能确定就问玩家。不要按名字规则猜，不要替他们写反应。桌边交谈不是行动：玩家在桌边交谈里说的命令/计划/“我在前面探路”不能被当成本轮行动执行；不要叙述他们按此移动、到达、检定、战斗或触发后果。只回应对话/态度/问题；要执行就提示用行动卡。AI 的桌边回复默认只是对话；如果 AI 用 ACTION 修改了本轮行动，那是对本轮宣言的修订，仍等 `round resolve` 结算，不是立即执行。');
+      }
       dynamic.push('- **meta/现状/复盘也只按当前线回答**：其他线的 summary、位置、计划、掷骰和过程只用于你保持一致性，不要写成“你知道的人”或主线 recap。只有本线亲历、本线角色明确告知、或经 contact/汇合获得的信息才能进入主线。');
       dynamic.push('- 拆分/汇合/移动角色必须用 `thread` 工具；同一角色只能属于一条线。');
-      dynamic.push('- `call_player` 只能叫当前线在场的 AI；其他线的 AI 由那条线的 DM 处理。');
-      dynamic.push('- 需要多人同时表态时用 `ask_party`；只有一个人行动时用 `call_player`。');
+      dynamic.push('- `round open` 只能包含当前线在场的角色；其他线的 AI 由那条线的 DM 处理。');
+      dynamic.push('- 需要表态时用 `round open`；当前线所有可行动角色自动加入，不用 character_ids 排除。');
       dynamic.push('- 支线对主线的影响在下一拍开场交付；当前回合不要替其他线行动。');
       if (currentThread.kind !== 'main') {
         const frontier = mainFrontierClock(game);
         const humanWait = mainHumanWait(game);
-        dynamic.push(`- 这是支线：世界前沿${humanWait ? `（主线玩家等待至 ${worldClockText(frontier)}）` : ''}是 ${worldClockText(frontier)}。落后时可以追到前沿；从同刻起单次 tick 最多 ${sideTickMinutes} 分钟，最多领先 ${sideLeadMinutes} 分钟。更长的休息/阅读/赶路用 \`thread wait\`，到期前不要反复 tick。`);
+        dynamic.push(`- 这是支线：世界前沿${humanWait ? `（主线玩家等待至 ${worldClockText(frontier)}）` : ''}是 ${worldClockText(frontier)}。普通 tick 落后时可以追到前沿；从同刻起单次 tick 最多 ${sideTickMinutes} 分钟，最多领先 ${sideLeadMinutes} 分钟。\`round resolve\` 按本轮行动的实际时长推进，可以越过当前主线时钟，之后由系统重新调度。更长的休息/阅读/赶路用 \`thread wait\`，到期前不要反复 tick。`);
       }
       const pending = (currentThread.pending || []).filter((entry) => entry.status !== 'resolved');
       if (pending.length) {
@@ -348,7 +427,7 @@
             .filter((snapshot) => snapshot.confirmation === 'pending')
             .map((snapshot) => `${snapshot.title}【${QUEST_CATEGORY_LABELS[inferQuestCategory(snapshot)] || '主线'}】（${QUEST_STATUS_LABELS[snapshot.status] || snapshot.status}）`)
             .join('、');
-          dynamic.push(`- ${dispatch.id}: ${from} → ${contactCharacterName(game, dispatch.toCharacterId)}；${quests}。${dispatch.stale ? '发送后发件线已更新，提醒收件人这是旧快照。' : ''}先问收件人是否更新；AI 用 call_player/ask_party，人类用主输入框。只有明确确认后才用 contact resolve accept。`);
+          dynamic.push(`- ${dispatch.id}: ${from} → ${contactCharacterName(game, dispatch.toCharacterId)}；${quests}。${dispatch.stale ? '发送后发件线已更新，提醒收件人这是旧快照。' : ''}先问收件人是否更新；AI 用 \`round open\`，人类用主输入框。只有明确确认后才用 contact resolve accept。`);
         }
       }
       const plans = plansForThread(game, currentThread.id).filter((plan) => currentThread.present.includes(plan.characterId));
@@ -372,9 +451,9 @@
         }
         dynamic.push(`可行动 AI：${activeAi.length ? activeAi.map((id) => `${game.characters[id]?.name || id}（${id}）`).join('、') : '无'}。`);
         if (waitingAi.length) {
-          dynamic.push(`等待中的 AI：${waitingAi.map((id) => `${game.characters[id]?.name || id}（至 ${worldClockText(game.waits[id].until)}：${game.waits[id].activity}）`).join('、')}。不要 call_player / ask_party 他们；需要时先 \`thread wake\`。`);
+          dynamic.push(`等待中的 AI：${waitingAi.map((id) => `${game.characters[id]?.name || id}（至 ${worldClockText(game.waits[id].until)}：${game.waits[id].activity}）`).join('、')}。不要 \`round open\` 他们；需要时先 \`thread wake\`。`);
         }
-        dynamic.push('1. 只推进一个节拍，让 active AI 通过 `ask_party` / `call_player` 自主决定；');
+        dynamic.push('1. 只推进一个节拍，让 active AI 通过 `round open` 自主决定；');
         dynamic.push('2. 玩家在同一线但不参与；可以描写 AI 对休息中的玩家说话/观察，但不能要求玩家回应；');
         dynamic.push('3. 时间推进用 `tick`，但不能超过玩家 wait 的结束时间；');
         dynamic.push('4. 结尾**必须调用 `thread summarize`** 更新 2–4 句摘要；有后续行动时写 `pending`。');
@@ -384,9 +463,9 @@
         dynamic.push('');
         dynamic.push('# 支线心跳回合');
         dynamic.push('这是无人类玩家的后台推进：玩家不在场，不能等待玩家输入。');
-        dynamic.push('1. 先处理当前线的 pending 与 AI 计划，让 AI 通过 `ask_party` / `call_player` 自主决定；等待中的角色不参与，需要时先 `thread wake`；');
+        dynamic.push('1. 先处理当前线的 pending 与 AI 计划，让 AI 通过 `round open` 自主决定；等待中的角色不参与，需要时先 `thread wake`；');
         dynamic.push('2. 只推进一个节拍，到“玩家/主线可能介入的点”就停；');
-        dynamic.push(`3. 时间推进用 \`tick\`：落后可追到主线；从主线同刻起单次最多 ${sideTickMinutes} 分钟，最多领先 ${sideLeadMinutes} 分钟；更长活动用 \`thread wait\`；`);
+        dynamic.push(`3. 时间推进用 \`round resolve(duration_minutes)\`，按行动实际耗时走；普通 \`tick\` 只用于 downtime/过渡，落后可追到主线，从主线同刻起单次最多 ${sideTickMinutes} 分钟、最多领先 ${sideLeadMinutes} 分钟；更长活动用 \`thread wait\`；`);
         dynamic.push('4. 结尾**必须调用 `thread summarize`** 更新 2–4 句摘要；有后续行动时写 `pending`，已处理的 pending 标记 resolved。');
         dynamic.push('输出 1–3 段可见叙述；不要写玩家对话，不要切到其他线，不要向任何玩家提问，也不要以“你做什么？”收尾。');
       }
@@ -401,6 +480,11 @@
     dynamic.push('');
     dynamic.push('# 队伍与控制者');
     dynamic.push(partyPromptTable(game, currentThread));
+    const survivalLines = survivalPromptLines(game, currentThread);
+    if (survivalLines.length) {
+      dynamic.push('');
+      dynamic.push(...survivalLines);
+    }
     const active = game.characters[game.activeCharacterId];
     if (active && currentThread && currentThread.present.includes(game.activeCharacterId)) {
       dynamic.push('');
@@ -412,14 +496,25 @@
     const waitingAis = presentAis.filter((id) => !!game.waits?.[id]);
     if (activeAis.length) {
       dynamic.push('');
-      dynamic.push(`当前线可调用的 AI 玩家：${activeAis.map((id) => `${game.characters[id]?.name || id}（${id}）`).join('、')}。单人要表态用 \`call_player\`；多人表决/同时声明用 \`ask_party\`。`);
+      dynamic.push(`当前线可调用的 AI 玩家：${activeAis.map((id) => `${game.characters[id]?.name || id}（${id}）`).join('、')}。需要表态时用 \`round open\`；全队自动加入。`);
     } else {
       dynamic.push('');
-      dynamic.push('当前线没有可调用的 active AI 玩家；不要调用 call_player 或 ask_party。');
+      dynamic.push('当前线没有可调用的 active AI 玩家；不要调用 `round open`。');
     }
     if (waitingAis.length) {
       dynamic.push('');
       dynamic.push(`当前线等待中的 AI 玩家：${waitingAis.map((id) => `${game.characters[id]?.name || id}（至 ${worldClockText(game.waits[id].until)}：${game.waits[id].activity}）`).join('、')}。不要调用他们；需要提前行动先用 \`thread wake\`。`);
+    }
+    const roundState = current?.round;
+    if (roundState && ['declare', 'review'].includes(roundState.phase)) {
+      const pending = roundState.participants
+        .filter((entry) => !['declared', 'submitted', 'timeout', 'excluded', 'resolved'].includes(entry.status));
+      const ref = roundState.reference
+        ? `；引用：${game.characters?.[roundState.reference.from]?.name || roundState.reference.from} → ${game.characters?.[roundState.reference.to]?.name || roundState.reference.to}`
+        : '';
+      const conflict = roundState.conflict ? `；冲突：${roundState.conflict}` : '';
+      dynamic.push('');
+      dynamic.push(`当前轮：第 ${roundState.number} 轮（${roundState.phase}）；等待：${pending.map((entry) => game.characters?.[entry.id]?.name || entry.id).join('、') || '无'}${ref}${conflict}。系统会在全员确认后叫你审查；不要重复 open。`);
     }
     const memoryCounts = aiPlayers(game)
       .filter((id) => !current || current.present.includes(id))

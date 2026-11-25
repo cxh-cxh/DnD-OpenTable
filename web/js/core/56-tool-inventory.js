@@ -4,14 +4,20 @@
     return /信息|地图|笔记|手札|密码|线索|信件|文书|日志/.test(tags) || /\n/.test(item.description || '');
   }
 
-  function inventoryLine(item) {
+  function inventoryLine(item, options) {
     const slot = item.slot ? ` [${ITEM_SLOT_LABELS[item.slot] || item.slot}]` : '';
     const tags = (item.tags || []).length ? ` [${item.tags.join(', ')}]` : '';
     const equipped = item.equipped ? ' (equipped)' : '';
+    const effects = [];
+    if (options?.showSurvivalEffects) {
+      if (item.satiety) effects.push(`饱腹 +${item.satiety}`);
+      if (item.energy) effects.push(`精力 +${item.energy}`);
+    }
+    const effectText = effects.length ? ` [${effects.join(', ')}]` : '';
     const description = item.description ? ` — ${item.description}` : '';
     const updates = (item.updates || []).map((update) => `\n  - [${UPDATE_KIND_LABELS[update.kind] || update.kind}] ${update.text}`).join('');
     const quantity = item.quantity > 1 ? ` ×${item.quantity}` : '';
-    return `- ${item.id} | ${item.name}${quantity}${slot}${equipped}${tags}${description}${updates}`;
+    return `- ${item.id} | ${item.name}${quantity}${slot}${equipped}${tags}${effectText}${description}${updates}`;
   }
 
   const INVENTORY_NOTICE_ICONS = {
@@ -88,7 +94,8 @@
         const ch = game.characters[id];
         if (!ch) return `${id}: missing character`;
         const items = ch.inventory || [];
-        return `${ch.id} (${ch.name}) — ${items.length} items\n${items.length ? items.map(inventoryLine).join('\n') : '  (empty)'}`;
+        const showSurvivalEffects = survivalEnabled(game);
+        return `${ch.id} (${ch.name}) — ${items.length} items\n${items.length ? items.map((item) => inventoryLine(item, { showSurvivalEffects })).join('\n') : '  (empty)'}`;
       }).join('\n\n'));
     }
 
@@ -129,7 +136,9 @@
         tags: args.tags ?? (book ? ['书籍', ...book.tags] : undefined),
         slot: args.slot,
         description: args.description ?? book?.description,
-        bookId: book?.id
+        bookId: book?.id,
+        satiety: args.satiety,
+        energy: args.energy
       });
       if (!item) throw new Error('name is required');
       const addedQuantity = quantityProvided ? quantity : item.quantity;
@@ -154,7 +163,7 @@
         characterId: ch.id,
         characterName: ch.name
       });
-      return toolResult(true, `added ${inventoryLine(stored)} to ${ch.name} (${ch.inventory.length} items)`);
+      return toolResult(true, `added ${inventoryLine(stored, { showSurvivalEffects: survivalEnabled(game) })} to ${ch.name} (${ch.inventory.length} items)`);
     }
 
     const item = findItem();
@@ -176,6 +185,8 @@
         item.slot = inferItemSlot(item.name, item.tags);
       }
       if (args.description !== undefined) item.description = normalizeItemDescription(args.description, MAX_ITEM_DESCRIPTION);
+      if (args.satiety !== undefined) item.satiety = normalizeItemSurvivalEffect(args.satiety);
+      if (args.energy !== undefined) item.energy = normalizeItemSurvivalEffect(args.energy);
       if (args.quantity !== undefined) {
         const quantity = Number(args.quantity);
         if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_ITEM_QUANTITY) {
@@ -207,7 +218,7 @@
         characterId: ch.id,
         characterName: ch.name
       });
-      return toolResult(true, `updated ${inventoryLine(item)} on ${ch.name}`);
+      return toolResult(true, `updated ${inventoryLine(item, { showSurvivalEffects: survivalEnabled(game) })} on ${ch.name}`);
     }
 
     if (action === 'annotate') {
@@ -269,6 +280,17 @@
         ch.inventory = (ch.inventory || []).filter((entry) => entry.id !== item.id);
       }
       syncEquipment(ch);
+      let survivalNote = '';
+      if (action === 'consume' && survivalEnabled(game) && (item.satiety || item.energy)) {
+        const recovery = recoverSurvival(game, ch.id, {
+          satiety: (item.satiety || 0) * count,
+          energy: (item.energy || 0) * count
+        }, survivalClockFor(game, ch.id));
+        refreshWaitInterruptAt(game, ch.id);
+        if (recovery && (recovery.satiety || recovery.energy)) {
+          survivalNote = `；饱腹 ${recovery.satiety >= 0 ? '+' : ''}${Math.round(recovery.satiety)}，精力 ${recovery.energy >= 0 ? '+' : ''}${Math.round(recovery.energy)}`;
+        }
+      }
       touchGame(game);
       pushInventoryChatEvent(game, {
         kind: action,
@@ -284,7 +306,7 @@
       const reason = args.reason ? ` (${args.reason})` : '';
       const countText = count > 1 ? ` ×${count}` : '';
       const left = remaining > 0 ? `${remaining} left` : `${ch.inventory.length} items left`;
-      return toolResult(true, `${verb} ${item.name}${countText} from ${ch.name}${reason}; ${left}`);
+      return toolResult(true, `${verb} ${item.name}${countText} from ${ch.name}${reason}; ${left}${survivalNote}`);
     }
 
     if (action === 'transfer') {

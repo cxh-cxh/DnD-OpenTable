@@ -152,7 +152,7 @@ DM 需要调用掷骰、状态、角色、任务等工具。绑定里有三种�
 
 | 来源 | 做法 |
 |---|---|
-| **内置** | `scenarios/*.json` 在构建时嵌入；当前内置 *The Reptile God of Orlane*，可直接使用或复制修改。 |
+| **内置** | `scenarios/*.json` 在构建时嵌入；当前内置 *The Reptile God of Orlane*、测试短团 *The Thieves of Thornbury*（3 名 1 级角色，单场）和旅行测试剧本《五日驿路》（三段驿路 + 交付后调查，通用队伍），可直接使用或复制修改。 |
 | **让 agent 原创** | 填写标题 / 前提 / 基调 / 等级 / session 数，剧本专家写出完整剧本包。 |
 | **从文件改编** | 上传 `.md` / `.txt` / `.pdf`；选择忠实改编或大幅改写。PDF 为尽力提取，扫描件/复杂 CJK 字体建议先转 Markdown。 |
 | **联网研究** | 需要本地服务模式。agent 通过 `/api/search` 和 `/api/fetch` 搜索公开资料、读取网页，并记录来源 URL；不会复制商业模组长段原文。 |
@@ -291,7 +291,7 @@ DM 需要调用掷骰、状态、角色、任务等工具。绑定里有三种�
 - 从角色库添加任意角色卡；也可以在这个页面手填、让角色专家创建或导入角色 JSON。
 - 每个角色可以指定控制者：
   - **玩家控制（主控）**：必须**有且仅有 1 名**；
-  - **AI 玩家（subagent）**：由 DM 通过 `call_player` 询问；
+  - **AI 玩家（subagent）**：由 DM 通过 `round` 询问；
   - **DM 同伴**：由 DM 直接扮演。
 - 把第二个角色设为玩家控制时，原来的主控会自动改为 AI，保证主控唯一。
 - 「开始冒险」会创建战役、加入全部角色，并把主控设为当前行动角色。
@@ -318,7 +318,7 @@ DM 需要调用掷骰、状态、角色、任务等工具。绑定里有三种�
 - 人类玩家由玩家自己记忆，不自动写入角色记忆。
 - DM 同伴由 DM 直接掌握，不单独写入角色记忆。
 - 记忆绑定当前 `game` 和 `characterId`，不跨局；新战役从空白开始。
-- AI 角色每次被 `call_player` 时会收到自己的局内记忆和 DM 提供的当前 scene。
+- AI 角色每次被 `round` 时会收到自己的局内记忆和 DM 提供的当前 scene。
 - AI 可以在回复中用 `<memory_json>` 提交 0–3 条记忆，记录观察、关系、承诺、线索、目标、情绪、摘要或意图。
 - DM 可以用 `memory` 工具 list / add / update / delete，纠正错误记忆、失忆、魔法篡改等。
 - 记忆不会显示在玩家 UI；人类玩家查看队友状态时看不到 AI 的私有记忆。DM 通过 `memory` 工具查看和管理。
@@ -331,14 +331,14 @@ DM 需要调用掷骰、状态、角色、任务等工具。绑定里有三种�
 
 世界状态分成两层：
 
-- **DM1（桌面 DM）**：面对玩家/AI，裁决当前场景。短时间推进用 `tick`；每个关键 beat 用 `log_event` 写 1–3 句结构化摘要。
+- **DM1（桌面 DM）**：面对玩家/AI，裁决当前场景。正常探索/社交在审查回合用 `round resolve(duration_minutes)` 推进一次时间；downtime/场景过渡才用 `tick`。每个关键 beat 用 `log_event` 写 1–3 句结构化摘要。
 - **DM2（世界引擎）**：不面对玩家，读世界日志，维护主时钟、天气、NPC 远行动、clocks、flags、世界事件和世界简报。
 
 核心规则：
 
 - 主时钟是 `world.day` + `world.minute`（0–1439）；`world.inWorldDate` 和 `world.timeOfDay` 只是显示层。
-- `tick` 只能向前；每次增加一个 `beat`，跨日或达到间隔时触发世界回合。默认每 4 个 beat 触发一次，可在设置里改。世界回合是后台状态结算，不是时间跳跃：它通常不移动桌面时钟，时间仍由 DM1 的 `tick` 推进。
-- meta / 现状 / 地图 / 复盘问题不推进时间：DM 不调用 `tick`、不掷骰、不询问 AI，只回答已有状态。系统会在显式 meta / OOC 回合跳过支线循环，并在运行时拒绝 `tick`、`roll_dice`、`call_player` / `ask_party`、`set_scene`、`narrate`、`log_event`、`get_state`、`thread`、`contact` 以及任务/背包/角色/计划/记忆等状态修改；内容检索和当前线的 `list` / `show` 仍可用。meta prompt 里的状态摘要和分线表也会过滤到当前线，不包含其他线的摘要、任务、NPC、时钟或传讯。常见写法（`问一下DM`、`DM，现在什么情况`、`复盘`、`现在几点`、OOC 勾选）都会识别，`DM，现在我要推门` 这种行动句不会误判。
+- `tick` 只能向前；每次增加一个 `beat`，跨日或达到间隔时触发世界回合。默认每 4 个 beat 触发一次，可在设置里改。世界回合是后台状态结算，不是时间跳跃：它通常不移动桌面时钟，时间仍由 DM1 的 `round resolve`（正常轮）或明确的 downtime `tick` 推进。
+- meta / 现状 / 地图 / 复盘问题不推进时间：DM 不调用 `tick`、不掷骰、不询问 AI，只回答已有状态。系统会在显式 meta / OOC 回合跳过支线循环，并在运行时拒绝 `tick`、`roll_dice`、`round open`、`set_scene`、`narrate`、`log_event`、`get_state`、`thread`、`contact` 以及任务/背包/角色/计划/记忆等状态修改；内容检索和当前线的 `list` / `show` 仍可用。meta prompt 里的状态摘要和分线表也会过滤到当前线，不包含其他线的摘要、任务、NPC、时钟或传讯。常见写法（`问一下DM`、`DM，现在什么情况`、`复盘`、`现在几点`、OOC 勾选）都会识别，`DM，现在我要推门` 这种行动句不会误判。
 - 世界回合以 `world_brief` 为终止动作；简报写入后回合立即结束，不会为了额外总结把已写入的世界状态丢掉。
 - DM1 不能直接写 `world.day/minute/beat/weather/timeOfDay`；`set_scene` 只改地点、区域和日期显示文本。
 - 24 小时以上的时间跳跃必须由玩家明确提出并同意，再由 DM1 调 `request_time_skip`，DM2 用 `time_skip_result` 批准、修改或拒绝。DM2 不能自行发起长时间跳跃。
@@ -404,7 +404,7 @@ DM prompt 分成**稳定块**和**动态块**：
 - 支线聊天、手札和系统消息对玩家不可见；汇合后玩家自己问 AI，AI 用自己的记忆回答，DM 只补充可见结果。汇合不会自动把主线历史塞给 AI：只有玩家明确告诉/展示的信息，才能进入 AI 的 scene 或 memory。
 - `thread merge` 会保留两条线中较晚的时钟，并把被关闭支线的时钟和地点对齐到汇合时间，同时在 `worldLog` 记录时间差。
 - 侧边栏会保留支线队友和 NPC 的名字，但它们的卡片是灰色、虚线、不可点击的，只显示“不在当前线”，不显示 HP、AC、状态、态度或位置。角色卡、背包和 NPC 详情仍然不能从这些灰色条目打开。
-- `set_scene`、`tick`、`log_event`、`call_player`、`ask_party`、`inventory`、`character`、`memory`、`plan` 和 `npc` 都按当前线作用域工作。主线不能直接改支线角色的 HP、背包或记忆。
+- `set_scene`、`tick`、`log_event`、`round`、`round open`、`inventory`、`character`、`memory`、`plan` 和 `npc` 都按当前线作用域工作。主线不能直接改支线角色的 HP、背包或记忆。
 - 任务和进度时钟默认属于当前线；只有全队都该知道的目标才用 `thread_id="global"`。侧栏只显示本线且玩家知情的目标；已归档任务在任务弹窗里查看。**进度时钟是 DM 内部信息，玩家侧栏和玩家界面不显示时钟。**
 - 主线的 `tick` 推进全局时钟；支线的 `tick` 只推进该线时钟。支线落后时可以一次追到主线；从主线同刻起单次最多推进 `sideLineMaxTick`（默认 60 分钟），且最多领先 `sideLineMaxLead`（默认 60 分钟）；不会触发世界回合。
 - **长时段活动用 `thread wait`**：登记 `activity` 和 `until`，线的时钟停在开始时间，调度器跳过它；到期、被 `thread wake`、merge 或 close 打断时，把时钟推到对应时间并跑一次唤醒心跳。等待期间不能用 `tick`。
@@ -416,7 +416,7 @@ DM prompt 分成**稳定块**和**动态块**：
 ### 任务
 
 - 任务分两类：**主线任务**（`category:"main"`）是剧本核心剧情线和队伍主要目标，一个剧本通常有多个串行主线；**支线任务**（`category:"side"`）是从 NPC 处获得的委托。NPC 委托写 `giver`，默认归为支线；主线任务即使有委托人也应显式写 `category:"main"`。侧栏和任务弹窗按“主线任务 / 支线任务”分组显示；主线使用金色强调，支线使用冰蓝色强调。
-- NPC 当面向人类发布任务时，DM 用 `quest add` 的 `offer:true` 记录 `giver` 和 `stages`。它不阻塞回合，只在聊天里生成任务卡；卡片的“接受 / 拒绝”按钮只把一句自然语言回复填进主输入框（不直接发送，也不直接改状态）。玩家通过同一个对话框发送后，DM 按实际表态用 `quest update` 设 active 或 declined。AI 仍然先 `call_player` / `ask_party` 决定，再直接 `add` 为 active 或 declined。
+- NPC 当面向人类发布任务时，DM 用 `quest add` 的 `offer:true` 记录 `giver` 和 `stages`。它不阻塞回合，只在聊天里生成任务卡；卡片的“接受 / 拒绝”按钮只把一句自然语言回复填进主输入框（不直接发送，也不直接改状态）。玩家通过同一个对话框发送后，DM 按实际表态用 `quest update` 设 active 或 declined。AI 仍然先 `round open` 决定，再直接 `add` 为 active 或 declined。
 - 没有 `stages` 的旧任务会自动变成单阶段。多目标任务用 `targets` + `{target}` 拆分，例如 `stages:"找到 {target}"` + `targets:"Ned Pike,Tomm Brack,Elias Crane"` 会生成 3 个**并行**子目标（可以任意顺序完成）；`stages` 也支持用 `|` 分隔。没有占位符时，第一个阶段会展开为“目标：A / B / C”。
 - `quest update` 用 `stage` + `stage_status` 推进单个阶段；最后一段完成会自动完成并归档，不需要额外调用。`done` / `fail` 直接归档；`notes` 只给 DM 看。
 - 任务发布、接受/拒绝、子目标完成/失败、新增子目标、任务完成/失败和支线任务共享都会在对话里生成特殊任务卡，类似检定卡；这些卡片按线程和知情角色过滤，AI 支线的私密任务不会出现在玩家聊天里。
@@ -429,7 +429,7 @@ DM prompt 分成**稳定块**和**动态块**：
 
 - 跨线联系只能通过 `contact` 工具。通道（link）定义两端、方向、即时/延迟/死信箱、隐私、保真度和成立条件；传讯（dispatch）是一次性的单向消息。传讯不会共享聊天、记忆、角色卡或位置。
 - `contact send` 可以带 `body`，也可以带 `quest_ids`。带任务线时，系统会从发件人当前分支生成**完整任务线快照**（主线/支线分类、全部阶段、状态、委托人、奖励）；不包含 `notes`、`knownTo`、`mergeConflicts` 等内部字段。一条传讯最多带 8 条任务线。
-- 任务线快照不会自动更新收件人。收件人必须在自己所在的线确认：AI 用 `call_player` / `ask_party`，人类用主输入框。只有明确接受后，DM 才调用 `contact resolve` 的 `accept`。
+- 任务线快照不会自动更新收件人。收件人必须在自己所在的线确认：AI 用 `round open`，人类用主输入框。只有明确接受后，DM 才调用 `contact resolve` 的 `accept`。
 - `contact merge` 是非破坏性的：只把快照合并进收件人的分支，发件人分支保留；不复制 `notes` / `knownTo`。阶段按文本并集和 `done > active > failed > pending` 合并；任务终态优先于 `active`，两边终态互斥或收件人还有独有未完成阶段时写入冲突，交 DM 用 `quest update` 裁决。
 - 收件人没有同 `rootId` 分支时不会自动创建任务；只展示完整任务线，需要接任务时由 DM 用 `quest add`。
 - 传讯卡按 `threadId + witnesses` 过滤：发件人和收件人各看到自己那一侧；发件线不会自动收到送达/阅读回执。收件人接受后，收件线生成“任务已更新（经传讯确认）”任务卡，AI 记忆写明这是传讯确认，不是分线汇合。
@@ -438,15 +438,15 @@ DM prompt 分成**稳定块**和**动态块**：
 
 每次主线 DM 回合结束后，如果存在开放 AI 分线、主线玩家在等待，或两者都有：
 
-1. **主线**：DM1 处理玩家行动，必要时推进 `tick`。
+1. **主线**：DM1 处理玩家行动；正常探索/社交在 `round resolve` 中推进时间，downtime 才用 `tick`。
 2. **选事件**：所有开放 AI 支线和主线等待事件按时间排序。支线有 active AI 时用自己的 `clock`；全员等待时用最早的 `wait.until`；主线玩家 wait 时，主线 AI 心跳用 `clock`，没有 active AI 但有人等待时用最早的 AI `wait.until`。取时间最早的事件（12:00 在 12:10 和 12:30 之前）。
 3. **软前沿**：如果主线当前时间（或玩家 wait 的 `until`）早于该支线事件，循环停止，等玩家输入。支线落后于前沿时可以追到前沿；同刻时可以跑一拍并最多领先 `sideLineMaxLead`。
-4. **心跳**：支线跑一次 headless DM1 回合，玩家不在场；主线玩家 wait 时跑一次 **主线等待心跳**，玩家在场但被动，只能让 AI 行动。两者都用 `ask_party`（decision / declare / spotlight）或 `call_player` 让 active AI 自己决定；等待中的角色不会被调用。
+4. **心跳**：支线跑一次 headless DM1 回合，玩家不在场；主线玩家 wait 时跑一次 **主线等待心跳**，玩家在场但被动，只能让 AI 行动。两者都用 `round open` 让 active AI 自己决定，并在审查回合 `round resolve`；等待中的角色不会被调用。
 5. **继续最早事件**：处理完一条后重新排序。如果它仍然是时间最早的线，就继续处理它（例如 A 12:00 只 tick 到 12:10，B 12:30，A 仍是下一条）；当它和另一条线同刻时，优先给本轮还没处理过的线。没有每轮支线条数上限；`finishCycle` 只给实际处理过的线写 `lastCycleId`。
 
 **wait 是角色级的**，不是整条线。`thread wait` 用 `character_ids` / `character_id` 指定休息、阅读或赶路的角色，`all_present:true` 让全队一起 wait。线时钟不前进，但同线其他 active 角色继续被心跳处理；轮值守夜就是典型场景：Aelira 睡到 02:00，Maro 守夜，Aelira 醒来后换 Maro 睡。
 
-等待中的角色不能 `tick`，也不能被 `call_player` / `ask_party` 调用；需要提前叫醒用 `thread wake`（可指定角色）。全员 wait 的线会停在最早的 `until`，到点自动唤醒并跑一次心跳。move / split / merge / close 会打断被移动角色的 wait，并记录 `lastWakes` 原因，避免跨线时钟漂移。
+等待中的角色不能 `tick`，也不能被 `round open` 调用；需要提前叫醒用 `thread wake`（可指定角色）。全员 wait 的线会停在最早的 `until`，到点自动唤醒并跑一次心跳。move / split / merge / close 会打断被移动角色的 wait，并记录 `lastWakes` 原因，避免跨线时钟漂移。
 
 **主线也可以 wait**：玩家声明在旅店休息/读日志时，DM 可以用 `thread wait` 挂起玩家角色。玩家 wait 期间，同线 AI 会收到主线等待心跳，支线也可以推进到 `until`；主线 `tick` 不能超过玩家的 `until`。随后主线时钟跳到 `until`，并生成一张“等待结束”时间提示。24 小时以上的主线长跳仍用 `request_time_skip`。
 
@@ -459,12 +459,12 @@ meta / 现状 / 复盘 / OOC 回合不跑调度：这类问题不推进时间、
 - AI 玩家的回复必须包含 `INTENT`（下一步计划/目的）；简单反应 1–3 句，计划会议、分析或复杂抉择可以写 2–5 句。计划场景要把目标、步骤和风险/退路讲给队伍听。
 - AI 玩家会按角色卡的 Personality / Notes / Background 说话：允许开玩笑、吐槽、嘴硬、抱怨、紧张或表现关心；情感表达不应牺牲 INTENT 的下一步计划。DM 不应把 AI 的回复要求成纯战术分析。
 - AI 玩家可以在回复末尾用 `<plan_json>{"goal":"...","next":"...","risks":"..."}</plan_json>` 更新自己的长期计划；计划只给 DM 和该 AI 看，不进入玩家 UI。
-- DM 调用 `call_player` / `ask_party` 时，scene 要写清时间地点、可感知细节、已知事实、角色状态/资源和眼前选择；计划会议要明确要求 AI 给出可执行计划，不能只问一句“你怎么办”。
+- DM 调用 `round open` 时，scene 要写清时间地点、可感知细节、已知事实、角色状态/资源和眼前选择；计划会议要明确要求 AI 给出可执行计划，不能只问一句“你怎么办”。
 - DM 可以用 `plan` 工具的 `list / set / clear` 纠错或推进计划。
 - 支线未结算的后果用 `thread` 的 `pending` 记录；支线心跳会先处理这些待办，完成后标记 resolved。
 - 长战役中，当 AI 记忆超过 80 条时，用 `memory` 的 `compact` 把旧记忆归档成一条摘要，保留最近 40 条左右。
 
-Mock API 支持 `SPLITTEST` / `JOINTEST` 测试拆线与汇合；任意主线消息也会触发支线心跳，mock 会走一遍 `ask_party → thread summarize/pending → 支线叙述`。`SETTEST` 和 `LONGSKIPTEST` 仍用于测试世界回合和长时间跳跃。
+Mock API 支持 `SPLITTEST` / `JOINTEST` 测试拆线与汇合；任意主线消息也会触发支线心跳，mock 会走一遍 `round open → thread summarize/pending → 支线叙述`。`SETTEST` 和 `LONGSKIPTEST` 仍用于测试世界回合和长时间跳跃。
 
 ---
 
@@ -487,8 +487,8 @@ Mock API 支持 `SPLITTEST` / `JOINTEST` 测试拆线与汇合；任意主线消
 - **主题**：设置 → 游戏 → 主题，可选「暗夜」「羊皮纸」「海雾灯塔（Greywater）」。海雾灯塔是冷海雾蓝绿 + 黄铜灯光的配色。
 - **让 DM 开场 / 回顾**：让 DM 按协议复述上次停在哪、当前目标、危险和资源。
 - **队友行动**：选择 AI 玩家，把当前 scene 发给他们；他们只拿到自己的角色卡和这段 scene。
-- DM 在回合中也可以主动调用 `call_player` 询问某个 AI 玩家。出现新的直接威胁、可交涉对象、关键物品或道德抉择时，DM 应给相关 AI 一次反应机会；只有该角色的既有 `plan` 已明确覆盖当前情况时，才可以按计划裁决为被动延续。
-- 检定结果出来后、AI 反应之前，DM 可以先用 `narrate` 把可感知的直接后果（水声、光、震动、NPC 动作）发到主线，再 `call_player` / `ask_party`。这样玩家会先看到失败/成功造成的结果，再看到 AI 的反应；`narrate` 只写世界和 NPC，不写 AI 的决定。
+- DM 在回合中也可以主动调用 `round` 询问某个 AI 玩家。出现新的直接威胁、可交涉对象、关键物品或道德抉择时，DM 应给相关 AI 一次反应机会；只有该角色的既有 `plan` 已明确覆盖当前情况时，才可以按计划裁决为被动延续。
+- 检定结果出来后、AI 反应之前，DM 可以先用 `narrate` 把可感知的直接后果（水声、光、震动、NPC 动作）发到主线，再 `round open`。这样玩家会先看到失败/成功造成的结果，再看到 AI 的反应；`narrate` 只写世界和 NPC，不写 AI 的决定。
 - AI 玩家的回复会拆成 **SAY** 和 **DO** 两个独立气泡，隐藏标签文本；`INTENT` 只给 DM 裁决，不显示在玩家 UI。DM 不再复述 AI 的台词或动作，只写世界、NPC、掷骰和后果。
 - 如果 AI 玩家只返回 reasoning、记忆/计划标签或空正文，系统会自动重试最多 2 次；仍没有可读正文但有原文时，直接把原文作为 AI 气泡显示（不拆分 SAY/DO），不会丢掉这次回应。
 - 英文人名、地名、组织名和物品专名保留原文，不音译、不翻译；角色名以角色卡原文为准。
@@ -501,7 +501,7 @@ Mock API 支持 `SPLITTEST` / `JOINTEST` 测试拆线与汇合；任意主线消
 控制者在**开局适配 / 建队阶段**确定，进入游戏后锁定，局内设置不再提供角色控制者修改：
 
 - **人类玩家**：有且仅有 1 名，由主聊天直接控制。
-- **AI 玩家（subagent）**：DM 通过 `call_player` 询问。玩家模型看不到 DM 秘密、其他角色卡或其他地点的过程。
+- **AI 玩家（subagent）**：DM 通过 `round` 询问。玩家模型看不到 DM 秘密、其他角色卡或其他地点的过程。
 - **DM 同伴**：由 DM 直接扮演，给建议和支援，不抢玩家决定。
 
 第一条 DM/玩家/AI 消息出现后，角色名单、控制者、当前行动角色都会锁定。局内“设置”只保留**游戏**和**关于**；侧栏不再提供添加角色，角色库也不能把新卡加入已开始的战役。模型绑定仍可以在「API 配置」页调整，不会改变控制者。
@@ -666,7 +666,9 @@ DnD-Open/
 │        ├─ 88-content.js
 │        └─ 99-boot.js
 ├─ scenarios/
-│  └─ reptile-god-of-orlane.json  # 内置剧本元数据 + 内容文件 include
+│  ├─ reptile-god-of-orlane.json  # 内置剧本元数据 + 内容文件 include
+│  ├─ thornbury-thieves.json      # 单场测试短团（内嵌文件与 worldSeed）
+│  └─ five-days-post-road.json    # 旅行测试剧本（三段路线、交付后调查）
 ├─ library/             # server 模式用户数据（characters/.initialized、scenarios/.initialized）
 ├─ saves/               # server 模式用户存档（gitignored；**/*.json、.initialized）
 ├─ config/
@@ -762,7 +764,7 @@ node tools/mock-server.mjs 8899   # 可选：端到端 mock API
 在 API 配置页的 DM 绑定里把工具模式改成「自动」或「文本」；换一个支持工具调用的模型；降低 temperature；检查 Base URL 是否指向 `/v1`。
 
 **Q：AI 玩家看到了不该看的秘密？**  
-检查 `call_player` 的 `scene` 是否只包含该角色能感知的信息。玩家 prompt 本身不含 `dm/` 内容。
+检查 `round` 的 `scene` 是否只包含该角色能感知的信息。玩家 prompt 本身不含 `dm/` 内容。
 
 **Q：能多人真人同桌吗？**  
 当前是单浏览器界面，可以把多个角色设为「人类玩家」并切换行动身份；真正的多浏览器同步不在 0.1 范围。

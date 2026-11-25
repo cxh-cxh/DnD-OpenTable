@@ -188,6 +188,11 @@
       /(?:问问|问一下|问一句|想问|请问|问)\s*(?:一下|一句|个问题)?\s*(?:dm|DM)/,
       /(?:向|对|跟)\s*(?:dm|DM)\s*(?:提问|问)/,
       /^\s*(?:dm|DM)\s*[，,：:、]?\s*(?:在吗|现在(?:是什么|是|什么|队伍|我们|情况|状态|时间|几点)|目前(?:是什么|是|什么|情况|状态|队伍)|当前(?:是什么|是|什么|情况|状态)|情况|状态|时间|几点|是否|复盘|回顾|总结|确认|地图)/,
+      /^\s*(?:dm|DM)\s*[，,：:、]?\s*(?:介绍|讲讲|讲一下|说说|说一下|解释|说明|描述|告诉我|给我讲|给我说|帮我(?:回顾|梳理|总结|复盘)|复盘|回顾|总结|梳理)/,
+      /^\s*(?:dm|DM)\s*[，,：:、]?\s*(?:我们|我|队伍|大家|他们|她们|这|那).{0,12}(?:是谁|都是谁|叫什么|是什么人|什么来头)/,
+      /(?:我们|队伍|大家|我)(?:这|那)?(?:三|两|几)?(?:个|人|位)?(?:是|叫|都是)(?:谁|什么名字|什么人)/,
+      /(?:角色卡|人物卡|角色背景|人物背景|人物设定|角色设定|模组背景|世界背景)/,
+      /^\s*(?:dm|DM)\s*[，,：:、]?\s*.*(?:[?？]|谁|什么|为什么|怎么|哪|吗|是否|多少|几时|几点|多久)/,
       /(?:现在|目前|当前)(?:是|有)?(?:什么|啥)(?:情况|状态)?/,
       /(?:什么情况|状态如何|状态怎么样|情况怎么样)/,
       /(?:描述一下|用地图|画个地图|给我画|地图描述|复盘|回顾|总结|梳理)/,
@@ -212,7 +217,7 @@
     const action = String(args?.action || 'list');
     if ([
       'roll_dice', 'get_state', 'set_state', 'log_event', 'tick', 'request_time_skip',
-      'new_session', 'backup', 'set_scene', 'narrate', 'call_player', 'ask_party',
+      'new_session', 'backup', 'set_scene', 'narrate', 'round', 'ask_players',
       'thread', 'contact'
     ].includes(name)) return name;
     const readOnly = {
@@ -227,6 +232,16 @@
     };
     if (readOnly[name] && !readOnly[name].includes(action)) return `${name} ${action}`;
     return '';
+  }
+
+  // Table talk is not an action, but the DM may open a round to ask the table
+  // for structured replies. Everything that advances time or mutates state is
+  // still locked; read-only lookups remain available.
+  function tableTalkBlockedTool(name, args) {
+    const action = String(args?.action || 'list');
+    if (name === 'ask_players') return '';
+    if (name === 'round') return ['open', 'status'].includes(action) ? '' : 'round';
+    return metaBlockedTool(name, args);
   }
 
   function uniqueStrings(list, maxItems, maxLen) {

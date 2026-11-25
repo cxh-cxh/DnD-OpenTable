@@ -14,8 +14,8 @@
 - 不需要工具时，正常用中文叙述，不要输出工具块。
 - 工具名、参数必须严格来自下面的目录；不要发明工具。`;
 
-  function textToolCatalog() {
-    return DM_TOOLS.map((t) => {
+  function textToolCatalog(tools) {
+    return (tools || DM_TOOLS).map((t) => {
       const f = t.function;
       const props = f.parameters?.properties || {};
       const params = Object.entries(props).map(([k, v]) => `${k}${v.type ? `:${v.type}` : ''}${v.enum ? `(${v.enum.join('|')})` : ''}`).join(', ');

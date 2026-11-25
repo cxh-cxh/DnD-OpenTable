@@ -76,7 +76,7 @@
       type: 'function',
       function: {
         name: 'narrate',
-        description: '在当前线的聊天中立即发送一条给玩家看的 DM 叙述。用于检定结果之后、AI 玩家反应之前，先交代所有人都能感知到的直接后果（声音、光、震动、气味、NPC 动作）。玩家移动到新地点时，也先用它写清到达后的地点、光线、声音、气味、在场者和第一眼威胁，再 call_player / ask_party；不要用 AI 的 SAY/DO 代替到达叙述。它不是最终总结，不会结束回合；之后仍要 call_player / ask_party 和最终叙述。不要写 AI 玩家的决定、台词或内心；普通连续叙述不要拆成多条。',
+        description: '在当前线的聊天中立即发送一条给玩家看的 DM 叙述。用于检定结果之后、AI 玩家反应之前，先交代所有人都能感知到的直接后果（声音、光、震动、气味、NPC 动作）。玩家移动到新地点时，也先用它写清到达后的地点、光线、声音、气味、在场者和第一眼威胁，再 `round open`；不要用 AI 的 SAY/DO 代替到达叙述。它不是最终总结，不会结束回合；之后仍要 `round open` 和最终叙述。不要写 AI 玩家的决定、台词或内心；普通连续叙述不要拆成多条。',
         parameters: {
           type: 'object',
           properties: {
@@ -89,35 +89,41 @@
     {
       type: 'function',
       function: {
-        name: 'call_player',
-        description: '询问一名 AI 玩家角色如何行动。scene 必须只包含该角色能感知到的信息；不要在这里泄露秘密、其他地点的过程或 DM 解释。scene 不能只写一句“你看到 X，怎么办？”：至少写清当前时间/地点、该角色看到/听到/闻到的具体细节、已知关键事实、自身状态/资源、眼前风险与选择；计划会议、分析或复杂抉择要明确要求角色给出 2–5 句计划（目标、步骤、风险/退路），并在 INTENT 里写下一步。scene 可以给角色留出情绪反应空间；允许角色开玩笑、抱怨、紧张、按性格顶嘴或拒绝，不要把 AI 压成纯战术分析。不要替 AI 玩家写 SAY/DO。人类玩家或 DM 同伴不需要调用。突发危险、新威胁、可交涉对象、关键物品或 NPC 直接对这名角色说话时，应主动调用，不要只在叙述里替他决定“没出声/跟着走”。如果这是玩家刚到达的新场景或刚出现的新对象，先用 `narrate` 写清到达与眼前情况，再调用本工具；不要让 AI 的 SAY/DO 成为玩家在新场景看到的第一条内容。汇合后，该角色不会自动知道主线历史；只有玩家在主线里明确告诉/展示的信息，才能写进 scene 或它的 memory，不能用“某某告诉了你”补全未发生的对话。',
+        name: 'round',
+        description: '管理当前线的行动轮。action=open：在场景叙述后开启一轮，默认包含当前线所有可行动角色（包括人类玩家），系统会并行收集宣言；本回合结束，等全员确认后系统再叫你审查。只有当前被调度到的线能开新轮：如果另一条分线还有未结算的 round，或本线还没轮到，系统会拒绝；被拒绝时直接结束叙述，不要重试。action=status：查看当前轮摘要。action=reference：只在审查回合使用；你读到某人的宣言或桌边话指向另一名角色时，由你决定触发一次定向 re-poll；系统会只重问被指代者。action=conflict：只在审查回合使用；你发现两个行动冲突时，指定需要调整的角色并重开其行动。action=reject：只在审查回合使用；任何人类或 AI 角色提交了 OOC/meta/不可执行的无效行动时，逐个退回该角色并说明原因；一次审查可以退回多个，系统会重问 AI 并让人类重新提交；不要用 resolve 硬结算无效行动。action=warn：只在审查回合使用；行动本身可行但明显危险/愚蠢时，先提醒后果并问玩家是否仍然执行；玩家确认后保留原行动，不要再用 warn 重复警告。action=resolve：审查回合结束时调用；根据本轮所有角色的行动决定一个统一的本轮耗时，系统会按这个时长推进本线时钟并进入结算边界；之后系统按最早线调度，只有被调度到的线才能 round open 下一轮。action=close：关闭当前轮。AI 的 TARGET 只是提示，是否 re-poll 由你判断。scene 只写当前线所有参与者能感知的信息；等待、昏迷、死亡、休息中的角色默认不参与。',
         parameters: {
           type: 'object',
           properties: {
-            character_id: { type: 'string', description: 'AI 玩家角色 id' },
-            scene: { type: 'string', description: '该角色看到/听到/知道的场景，以及轮到他行动' },
-            private: { type: 'boolean', description: '是否为私密场景；私密内容在桌面上默认折叠' }
+            action: { type: 'string', enum: ['open', 'status', 'reference', 'conflict', 'reject', 'warn', 'close', 'resolve'], description: 'open 开启；status 查看；reference 定向 re-poll；conflict 重开冲突方的行动；reject 退回无效行动并重新轮询；warn 提醒危险行动并等待确认；resolve 结算并推进一次时钟；close 仅在 resolve 后清理' },
+            scene: { type: 'string', description: 'open：本轮共享叙事，会作为 DM 自然语言叙述原样发给玩家和 AI；只写角色能感知的内容，不写 HP/风险清单/系统提示；问题/选项放 question/options。' },
+            question: { type: 'string', description: '本轮要回答的问题（可选）' },
+            options: { type: 'array', items: { type: 'string' }, description: '表决选项（可选，最多 8 个）' },
+            duration_minutes: { type: 'integer', minimum: 1, maximum: 1440, description: 'resolve：根据本轮所有行动决定一个统一的本轮耗时（分钟）。主线 1440 会走长跳限制；支线 round 按这个时长实际推进，不与主线时钟对齐。更长的休息/阅读/赶路用 thread wait。' },
+            note: { type: 'string', description: 'resolve：结算备注/耗时理由' },
+            mode: { type: 'string', enum: ['explore', 'travel'], description: '探索/社交或旅行决策；默认 explore' },
+            from: { type: 'string', description: 'reference：发起指向的角色 id' },
+            to: { type: 'string', description: 'reference：被指代、需要 re-poll 的角色 id' },
+            target: { type: 'string', description: 'conflict/reject/warn：必填，需要调整、退回或警告的角色 id' },
+            text: { type: 'string', description: 'reference/conflict/reject/warn：转给被指代者的话、冲突说明、退回原因或危险警告' },
+            dm_actions: { type: 'object', description: 'open：可选，DM 队友本轮的可见行动，按角色 id 映射到一句话' },
+            source: { type: 'string', description: '可选来源标记，例如 travel-checkpoint' }
           },
-          required: ['character_id', 'scene']
+          required: ['action']
         }
       }
     },
     {
       type: 'function',
       function: {
-        name: 'ask_party',
-        description: '同时向当前线的一名或多名 AI 玩家提问，用于队伍表决、同时声明行动或聚光灯。mode=decision 时给出问题/选项，AI 只选一个并给一句理由；declare 时每名 AI 同时声明 SAY/DO/INTENT；spotlight 只问第一个角色，其余人只能反应。scene 只能包含这些角色能感知的信息，不要泄露秘密或其他地点。scene 要写清时间/地点、可感知细节、已知事实、角色状态/资源和眼前选择；计划会议/复杂抉择要明确要求 2–5 句计划（目标、步骤、风险/退路），不要只问一句态度。突发危险或需要多人同时反应时，应主动调用，不要替 AI 玩家决定。如果这是玩家刚到达的新场景，先用 `narrate` 写清到达与眼前情况，再调用本工具。',
+        name: 'ask_players',
+        description: '桌边交谈中由你判断玩家在叫谁，并让这些 AI 玩家各自回应。targets 用角色 id；可附一句你要问他们的话。系统只校验在场/可回应，并在本回合结束后逐个调用；不会推进时间、掷骰或结算。',
         parameters: {
           type: 'object',
           properties: {
-            mode: { type: 'string', enum: ['decision', 'declare', 'spotlight'], description: '提问模式；默认 declare' },
-            character_ids: { type: 'array', items: { type: 'string' }, description: '要询问的 AI 角色 id；省略时询问当前线所有启用的 AI' },
-            scene: { type: 'string', description: '所有被询问者共同感知到的场景' },
-            question: { type: 'string', description: 'decision 模式下要表决的问题' },
-            options: { type: 'array', items: { type: 'string' }, description: 'decision 模式的选项，最多 8 个' },
-            private: { type: 'boolean', description: '是否为私密场景' }
+            targets: { type: 'array', items: { type: 'string' }, description: '要回应的角色 id（只限当前线在场、可行动的 AI 玩家；不同分线不能直接交流）' },
+            text: { type: 'string', description: '可选：你要问他们的话；省略时使用玩家最近的桌边消息' }
           },
-          required: ['mode']
+          required: ['targets']
         }
       }
     },

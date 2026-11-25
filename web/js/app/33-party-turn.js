@@ -80,7 +80,7 @@
         if (controller.signal.aborted) break;
         setBusyLabel(`${APP.game.characters[id]?.name || id} 正在考虑行动…`);
         try {
-          await callPlayerAgent(id, scene, isPrivate, APP.game.state.activeThreadId);
+          await callPlayerWithTimeout({ id }, scene, APP.game.state.activeThreadId, {}, isPrivate);
           success++;
         } catch (e) {
           DnD.pushChat(APP.game, {
@@ -101,6 +101,213 @@
     await runDMTurn({
       extraUserMessage: `[系统] 以下 AI 玩家已经根据上面的场景行动（见前面的玩家消息）。请按顺序结算并叙述结果，不要替他们追加行动，也不要重复询问同一个人。`
     });
+  }
+
+
+  function clearRoundResolveNotice(game, roundId) {
+    if (!game || !roundId) return false;
+    let changed = false;
+    for (let i = (game.chat || []).length - 1; i >= 0; i -= 1) {
+      const message = game.chat[i];
+      if (message.role === 'error' && message.meta?.roundReviewNotice && message.meta?.roundId === roundId) {
+        game.chat.splice(i, 1);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  function pruneStaleRoundResolveNotices(game) {
+    if (!game) return false;
+    const active = new Set((game.state.threads || [])
+      .map((thread) => thread.round?.id)
+      .filter(Boolean));
+    let changed = false;
+    for (let i = (game.chat || []).length - 1; i >= 0; i -= 1) {
+      const message = game.chat[i];
+      if (message.role === 'error' && message.meta?.roundReviewNotice && !active.has(message.meta.roundId)) {
+        game.chat.splice(i, 1);
+        changed = true;
+      }
+    }
+    if (changed) {
+      scheduleSave();
+      renderLive({ forceScroll: true });
+    }
+    return changed;
+  }
+
+  function ensureRoundSceneNarration(game, threadId, round) {
+    const scene = String(round?.scene || '').trim();
+    if (!scene) return false;
+    if ((game.chat || []).some((message) => (
+      message.meta?.roundScene && message.meta?.roundId === round.id
+    ))) return false;
+    const lastDm = [...(game.chat || [])].reverse()
+      .find((message) => message.role === 'dm'
+        && (message.threadId || 'main') === threadId
+        && !message.meta?.roundScene);
+    if (lastDm && String(lastDm.text || '').includes(scene)) return false;
+    DnD.pushChat(game, {
+      role: 'dm',
+      author: 'DM',
+      threadId,
+      text: scene,
+      meta: { roundId: round.id, roundScene: true }
+    });
+    return true;
+  }
+
+  function roundDeclarationPayload(reply) {
+    return {
+      status: 'declared',
+      talk: reply?.say || '',
+      action: reply?.do || reply?.display || '',
+      intent: reply?.intent || '',
+      target: reply?.target || ''
+    };
+  }
+
+  function applyTableTalkAction(threadId, characterId, rawReply) {
+    const game = APP.game;
+    const round = DnD.roundForThread(game, threadId);
+    if (!round || round.phase !== 'declare') return false;
+    const entry = round.participants.find((value) => value.id === characterId && value.controller === 'ai');
+    if (!entry || entry.status !== 'declared') return false;
+    const match = String(rawReply || '').match(/(?:^|\n)\s*ACTION\s*[:：]\s*([\s\S]*?)(?=\n\s*(?:SAY|DO|INTENT|TARGET|PLAN|MOVE|BONUS|ACTION)\s*[:：]|$)/i);
+    const action = match ? match[1].trim() : '';
+    if (!action || action === entry.action) return false;
+    DnD.roundDeclare(game, threadId, characterId, {
+      status: 'declared',
+      action,
+      revision: true
+    });
+    scheduleSave();
+    renderLive({ forceScroll: true });
+    return true;
+  }
+
+  async function advanceSideThreadRound(thread) {
+    const game = APP.game;
+    const round = thread?.round;
+    if (!game || !thread || !round || !['declare', 'review'].includes(round.phase)) return 'none';
+    const scheduled = DnD.scheduledLineThread(game);
+    if (!scheduled || scheduled.id !== thread.id) return 'none';
+    const runtime = roundRuntime(thread.id);
+    if (runtime.running) return 'busy';
+    if (round.phase === 'review' || DnD.roundCanAutoResolve(game, thread.id)) {
+      cancelAutoResolveRound(thread.id);
+      await startRoundReview(round);
+      return 'handled';
+    }
+    setBusyLabel(`正在收集支线「${thread.name}」的宣言…`);
+    await startRound({
+      threadId: thread.id,
+      roundId: round.id,
+      scene: round.scene,
+      question: round.question,
+      mode: round.mode,
+      ids: round.participants.map((entry) => entry.id)
+    });
+    const live = DnD.roundForThread(game, thread.id);
+    if (live && live.phase === 'declare' && DnD.roundCanAutoResolve(game, thread.id)) {
+      cancelAutoResolveRound(thread.id);
+      await startRoundReview(live);
+    }
+    return 'handled';
+  }
+
+  function maybeOpenScheduledPlayerRound() {
+    const game = APP.game;
+    if (!game || APP.busy || APP.cycleRunning) return false;
+    const scheduled = DnD.scheduledLineThread(game);
+    const playerId = playerViewThreadId(game);
+    if (!scheduled || scheduled.id !== playerId) return false;
+    if (DnD.openRoundThread(game)) return false;
+    const round = DnD.roundForThread(game, scheduled.id);
+    if (!round || round.phase !== 'resolved') return false;
+    const runtime = roundRuntime(scheduled.id);
+    if (runtime.openingNext) return false;
+    runtime.openingNext = true;
+    openScheduledPlayerRound(scheduled, round)
+      .catch((err) => console.error('scheduled player round opening failed', err))
+      .finally(() => {
+        runtime.openingNext = false;
+      });
+    return true;
+  }
+
+  async function openScheduledPlayerRound(thread, resolvedRound) {
+    const game = APP.game;
+    if (!game || !thread || !resolvedRound) return false;
+    if (!dmReady()) return maybeOpenNextRound(thread.id, resolvedRound);
+    const message = `[下一轮开场 — 只开轮]
+上一轮已经结算。当前调度到玩家线「${thread.name}」，时间 ${DnD.worldClockText(thread.clock)}，地点 ${thread.location || '未知'}。
+请写下一轮的开场 scene，并直接调用 round open（scene/question/mode）让玩家进入新场景。
+要求：
+- 开场要有新的可感知画面，承接上一轮结算后的时间、地点和在场状态；不要只重复上一轮的 resolve 文本。
+- 只写角色能感知的信息，不写系统字段、HP 或进度数字。
+- 不要推进时间（不要 tick / request_time_skip），不要调用 round resolve、round reject、round reference 或 round conflict。
+- 直接调用 round open，不要先用 narrate 重复同一段开场。
+- 如果这条线已经结束，调用 round close。`;
+    const result = await runDMTurn({
+      threadId: thread.id,
+      openNextRound: true,
+      cycle: false,
+      extraUserMessage: message
+    });
+    if (result?.busy || result?.aborted) return false;
+    const live = DnD.roundForThread(game, thread.id);
+    if (live && live.phase !== 'resolved') return true;
+    return maybeOpenNextRound(thread.id, resolvedRound);
+  }
+
+  async function runTableTalkRequests(threadId, requests, signal) {
+    const game = APP.game;
+    if (!game) return [];
+    const targets = new Map();
+    for (const request of Array.isArray(requests) ? requests : []) {
+      const text = String(request?.text || '').trim();
+      for (const id of Array.isArray(request?.targets) ? request.targets : []) {
+        if (!targets.has(id) || text) targets.set(id, text);
+      }
+    }
+    if (!targets.size) return [];
+    const fallback = String(DnD.lastPlayerMessage(game, threadId)?.text || '').trim();
+    const humanId = game.activeCharacterId || activeHumanId();
+    const humanName = game.characters[humanId]?.name || '人类玩家';
+    const valid = [];
+    for (const [id, text] of targets) {
+      if (!DnD.roundCanAct(game, id)) continue;
+      valid.push({ id, text: text || fallback });
+    }
+    if (!valid.length) return [];
+    const manageBusy = !APP.busy;
+    if (manageBusy) setBusy(true, `${valid.map((hit) => game.characters[hit.id]?.name || hit.id).join('、')} 正在回应…`);
+    const replied = [];
+    try {
+      for (const { id, text } of valid) {
+        if (signal?.aborted) break;
+        const name = game.characters[id]?.name || id;
+        setBusyLabel(`${name} 正在回应…`);
+        try {
+          const result = await callPlayerWithTimeout({ id }, text, threadId, {
+            mode: 'talk',
+            returnParsed: true,
+            sceneLabel: `${humanName} 对你们说；其中“我”指 ${humanName}，“你们”指你和队友`,
+            signal
+          });
+          applyTableTalkAction(threadId, id, result?.reply?.dm || '');
+          replied.push(id);
+        } catch (err) {
+          console.warn('table-talk AI reply failed', id, err);
+        }
+      }
+    } finally {
+      if (manageBusy) setBusy(false);
+    }
+    if (replied.length) maybeAutoResolveRound(threadId);
+    return replied;
   }
 
 

@@ -187,3 +187,16 @@ test('adapt: creates a scenario game with one human and configured companions', 
   assert.equal(game.meta.adaptation.humanId, 'kael');
   assert.equal(game.scenario.id, 'clockwork-marsh');
 });
+
+test('adapt: toGame enables survival only when requested', () => {
+  const { DnD } = loadAdapt();
+  const off = DnD.Adapt.toGame(sampleScenario(), [{ card: sampleCard(), controller: 'human' }]);
+  assert.equal(DnD.survivalEnabled(off), false);
+  assert.equal(Object.keys(off.survival).length, 0);
+
+  const on = DnD.Adapt.toGame(sampleScenario(), [{ card: sampleCard(), controller: 'human' }], { survival: true });
+  assert.equal(DnD.survivalEnabled(on), true);
+  assert.equal(Object.keys(on.survival).length, 1);
+  assert.equal(Object.values(on.survival)[0].satiety, 100);
+  assert.ok(DnD.characterThread(on, on.activeCharacterId), 'attached character joins a line');
+});

@@ -1,7 +1,49 @@
 // Slice: 掷骰、状态、日志、tick、时间跳、session、备份. Part of the concatenated core bundle; shared IIFE scope. Rules: docs/rules/tools-and-prompts.md
+  function findRollAmmo(game, args) {
+    if (args.consume_ammo !== true) return null;
+    const id = oneLine(args.character_id, 80);
+    if (!id) throw new Error('consume_ammo requires character_id');
+    const ch = characterById(game, id);
+    const wanted = oneLine(args.ammo_item_id, 80);
+    let item = wanted ? (ch.inventory || []).find((entry) => entry.id === wanted) : null;
+    if (wanted && !item) throw new Error(`ammo item not found: ${wanted}`);
+    if (!item) {
+      item = (ch.inventory || []).find((entry) => (entry.tags || [])
+        .some((tag) => ['ammunition', 'ammo'].includes(String(tag).toLowerCase())));
+    }
+    if (!item) throw new Error(`${ch.name} has no ammunition; the ranged attack cannot be made`);
+    const quantity = Math.trunc(Number(item.quantity) || 0);
+    if (quantity < 1) throw new Error(`${ch.name} has no ${item.name} left; the ranged attack cannot be made`);
+    return { ch, item };
+  }
+
+  function consumeRollAmmo(game, ammo) {
+    if (!ammo?.item || !ammo?.ch) return '';
+    const { ch, item } = ammo;
+    item.quantity = Math.max(0, Math.trunc(Number(item.quantity) || 0) - 1);
+    const remaining = item.quantity;
+    if (remaining <= 0) {
+      ch.inventory = (ch.inventory || []).filter((entry) => entry.id !== item.id);
+    }
+    const thread = activeThread(game);
+    pushInventoryChatEvent(game, {
+      kind: 'consume',
+      threadId: thread?.id || game.state.activeThreadId,
+      itemId: item.id,
+      itemName: item.name,
+      quantity: 1,
+      remaining,
+      characterId: ch.id,
+      characterName: ch.name
+    });
+    touchGame(game);
+    return `；消耗「${item.name}」×1（剩余 ${Math.max(0, remaining)}）`;
+  }
+
   function toolRollDice(game, args) {
     const expression = args.expression || args.expr || '1d20';
     const mode = args.mode || (args.adv ? 'advantage' : args.dis ? 'disadvantage' : 'normal');
+    const ammo = findRollAmmo(game, args);
     const record = rollDice(expression, {
       reason: args.reason || 'unspecified roll',
       mode,
@@ -10,13 +52,23 @@
       secret: args.secret
     });
     pushRoll(game, record, { secret: record.secret });
+    const ammoNote = consumeRollAmmo(game, ammo);
+    const reason = String(args.reason || '');
+    const ammoReminder = args.consume_ammo !== true
+      && !!oneLine(args.character_id, 80)
+      && /攻击|射击|射箭|投掷/.test(reason)
+      && !/伤害|damage/i.test(reason)
+      ? '\n[提醒] 这次掷骰看起来是远程攻击/投掷，但没有带 consume_ammo:true；如果确实是攻击骰，请立即用 inventory consume 补扣弹药/投掷物，下一次无弹药攻击会被拒绝。'
+      : '';
     const failed = record.results.some((result) => {
       const outcome = rollOutcome(record, result);
       return outcome.key === 'failure' || outcome.key === 'critical-failure';
     });
     const message = formatRollRecord(record)
+      + ammoNote
+      + ammoReminder
       + (record.secret ? '\n（幕后判定：结果只给你，没有显示在玩家聊天。不要把具体数值直接说给玩家，只叙述角色能感知到的结果。）' : '')
-      + (failed ? '\n[提醒] 这次检定失败。掷骰前声明的失败后果必须在本回合叙述中兑现（水声、暴露、损坏、时间流逝、警报等）；如果接下来还要让 AI 玩家反应，先调用 narrate 写出可感知的直接后果，再 call_player / ask_party。不要只写 NPC 的反应而跳过失败本身。' : '');
+      + (failed ? '\n[提醒] 这次检定失败。掷骰前声明的失败后果必须在本回合叙述中兑现（水声、暴露、损坏、时间流逝、警报等）；如果接下来还要让 AI 玩家反应，先调用 narrate 写出可感知的直接后果，再 `round open`。不要只写 NPC 的反应而跳过失败本身。' : '');
     return toolResult(true, message, { roll: record, secret: record.secret });
   }
 
@@ -34,6 +86,9 @@
     if (!parts.length) throw new Error('path required');
     if (parts[0] === 'books' || parts[0] === 'readings') {
       throw new Error('books and reading records are managed by the book tool; set_state cannot write them');
+    }
+    if (parts[0] === 'campaign' && parts[1] === 'rules') {
+      throw new Error('campaign rules are fixed at setup; use setSurvivalEnabled before the campaign starts');
     }
     if (parts[0] === 'world' && (parts.length === 1 || ['day', 'minute', 'beat', 'timeOfDay', 'weather', 'lastWorldTurnBeat', 'lastWorldTurnDay', 'nextWorldTurnBeat'].includes(parts[1]))) {
       throw new Error('world clock and weather are maintained by tick / DM2; use tick or request_time_skip');
@@ -82,6 +137,8 @@
   }
 
   function toolTick(game, args, ctx) {
+    const rest = args?.rest === undefined ? '' : String(args.rest);
+    if (rest && !['short', 'long'].includes(rest)) throw new Error('rest must be short or long');
     const thread = activeThread(game);
     // The main line is the table clock. If a world turn or time skip advanced
     // world time while the table was between turns, heal the gap before
@@ -111,7 +168,11 @@
     if (isMain && delta >= LONG_SKIP_MINUTES) {
       throw new Error('this is a long time skip (24 hours or more); confirm with the player and use request_time_skip');
     }
-    if (!isMain) {
+    if (!isMain && !ctx?.roundResolve) {
+      // Non-round side heartbeats pace themselves to the main frontier. A round
+      // resolve is different: it advances by the duration the DM chose for the
+      // actions in that round, even when that crosses the current main clock.
+      // The blocking scheduler then re-sorts lines and lets the earliest one run.
       const frontier = mainFrontierClock(game);
       const frontierAbs = clockToAbsolute(frontier);
       const fromAbs = clockToAbsolute(before);
@@ -120,7 +181,7 @@
       const maxTick = sideLineTickMinutes(ctx?.settings);
       if (fromAbs < frontierAbs) {
         // Catching up to already-elapsed frontier time is allowed; passing the
-        // frontier in the same tick would be a lead and needs a later heartbeat.
+        // frontier in a heartbeat would be a lead and needs a later event.
         if (targetAbs > frontierAbs) {
           throw new Error(`side lines can catch up to the main frontier (${worldClockText(frontier)}) but cannot pass it in the same tick; catch up first, then tick again`);
         }
@@ -144,6 +205,24 @@
       game.state.world.beat = Math.max(0, intOr(game.state.world.beat, 0)) + 1;
     }
     const wakeEvents = thread ? wakeDueWaits(game, thread) : [];
+    settleThreadSurvival(game, thread, target);
+    let survivalText = '';
+    if (rest && survivalEnabled(game)) {
+      const energy = args.energy_recovery !== undefined
+        ? clamp(numberOr(args.energy_recovery, 0), 0, SURVIVAL_MAX)
+        : survivalRestEnergy(rest, delta);
+      const satiety = args.satiety_recovery !== undefined
+        ? clamp(numberOr(args.satiety_recovery, 0), 0, SURVIVAL_MAX)
+        : 0;
+      const applied = [];
+      for (const id of activeIds) {
+        const recovery = recoverSurvival(game, id, { satiety, energy }, target);
+        if (recovery && (recovery.satiety || recovery.energy)) {
+          applied.push(`${game.characters[id]?.name || id}（饱腹 ${recovery.satiety >= 0 ? '+' : ''}${Math.round(recovery.satiety)}，精力 ${recovery.energy >= 0 ? '+' : ''}${Math.round(recovery.energy)}）`);
+        }
+      }
+      if (applied.length) survivalText = `；生存：${applied.join('、')}`;
+    }
 
     const every = clamp(intOr(ctx?.settings?.worldTurnEveryBeats, 4), 1, 20);
     const reasons = [];
@@ -173,7 +252,8 @@
     const name = thread ? `[${thread.name}] ` : '';
     const message = `${name}时间：第 ${before.day} 天 ${formatWorldClock(before)} → 第 ${after.day} 天 ${formatWorldClock(after)}`
       + (due ? `；世界回合到期（${reasons.join('、')}）` : '')
-      + (wakeEvents.length ? `；等待到期：${wakeEvents.map((wake) => `${game.characters[wake.characterId]?.name || wake.characterId}（${wake.activity}）`).join('、')}` : '');
+      + (wakeEvents.length ? `；等待到期：${wakeEvents.map((wake) => `${game.characters[wake.characterId]?.name || wake.characterId}（${wake.activity}）`).join('、')}` : '')
+      + survivalText;
     const result = toolResult(true, message, {
       clock: after,
       threadId: thread?.id || '',
@@ -183,6 +263,32 @@
     });
     if (due) result.deferred = { type: 'tick', reason: reasons.join('、'), clock: after, threadId: thread?.id || '' };
     return result;
+  }
+
+  function createTimeSkipRequest(game, options) {
+    const opts = options || {};
+    const from = worldClockSnapshot(opts.from || game.state.world);
+    const to = normalizeThreadClock(opts.to, from);
+    const request = normalizeTimeSkip({
+      requestedBy: opts.requestedBy || game.activeCharacterId,
+      from,
+      to,
+      reason: opts.reason,
+      activities: opts.activities,
+      conditions: opts.conditions,
+      kind: opts.kind || 'time-skip',
+      wait: opts.wait,
+      travel: opts.travel,
+      survivalMode: opts.survivalMode,
+      survivalUpkeep: opts.survivalUpkeep,
+      status: 'pending'
+    });
+    if (!request) return null;
+    game.timeSkips = normalizeTimeSkips(game.timeSkips);
+    game.timeSkips.push(request);
+    if (game.timeSkips.length > MAX_TIME_SKIPS) game.timeSkips.splice(0, game.timeSkips.length - MAX_TIME_SKIPS);
+    touchGame(game);
+    return request;
   }
 
   function toolRequestTimeSkip(game, args) {
@@ -208,6 +314,7 @@
       reason,
       activities: args.activities,
       conditions: args.conditions,
+      survivalUpkeep: survivalEnabled(game) ? normalizeSurvivalUpkeep(args.survival) : [],
       status: 'pending'
     });
     if (!request) throw new Error('could not create time skip request');

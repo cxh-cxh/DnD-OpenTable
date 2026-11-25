@@ -4,7 +4,7 @@
       type: 'function',
       function: {
         name: 'roll_dice',
-        description: '掷骰。所有随机性都必须通过这个工具：先攻、攻击、伤害、豁免、技能、随机表、天气、NPC 反应。支持 1d20+5、2d6+3、1d8+1d6+3、4d6dl1；优势/劣势只能用于单个 d20。公开检定会写入审计日志并显示给玩家；玩家不可感知的幕后判定必须用 secret: true，只把结果给你。掷骰属于当前线；角色离场后先用 thread split/move 分线，不能把支线检定掷在主线。不要心算或编造骰子。',
+        description: '掷骰。所有随机性都必须通过这个工具：先攻、攻击、伤害、豁免、技能、随机表、天气、NPC 反应。支持 1d20+5、2d6+3、1d8+1d6+3、4d6dl1；优势/劣势只能用于单个 d20。公开检定会写入审计日志并显示给玩家；玩家不可感知的幕后判定必须用 secret: true，只把结果给你。掷骰属于当前线；角色离场后先用 thread split/move 分线，不能把支线检定掷在主线。不要心算或编造骰子。远程武器攻击/投掷必须在攻击骰上带 character_id 和 consume_ammo:true；系统会先扣一件弹药/投掷物，不足时拒绝。',
         parameters: {
           type: 'object',
           properties: {
@@ -13,7 +13,10 @@
             dc: { type: 'integer', minimum: 1, maximum: 40, description: '可选 DC；系统会显示成功/失败，未传时从 reason 中解析 DC' },
             secret: { type: 'boolean', description: '幕后判定：只记录骰子和结果给你，不显示在玩家聊天。用于人数、随机表、隐藏 NPC 反应、埋伏、暗门、天气、幕后事件等玩家不可感知的随机性。' },
             mode: { type: 'string', enum: ['normal', 'advantage', 'disadvantage'], description: '优势/劣势；默认 normal' },
-            count: { type: 'integer', minimum: 1, maximum: 20, description: '重复次数，默认 1；多只怪物先攻可用' }
+            count: { type: 'integer', minimum: 1, maximum: 20, description: '重复次数，默认 1；多只怪物先攻可用' },
+            character_id: { type: 'string', description: '远程攻击/投掷的发起者角色 id；consume_ammo 时必填' },
+            consume_ammo: { type: 'boolean', description: '远程武器攻击或投掷时设为 true；系统会在掷骰前消耗一件弹药/投掷物，没有或不足时拒绝。伤害骰不要重复设置。' },
+            ammo_item_id: { type: 'string', description: '可选：指定要消耗的弹药/投掷物 id；省略时自动找第一件 ammunition 物品。投掷整件武器时指向该武器。' }
           },
           required: ['expression', 'reason']
         }

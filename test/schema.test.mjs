@@ -7,15 +7,15 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CORE = path.join(ROOT, 'web', 'js', 'core');
 
-const DM_NAMES = ['roll_dice', 'get_state', 'set_state', 'log_event', 'tick', 'request_time_skip', 'new_session', 'backup', 'quest', 'npc', 'thread', 'contact', 'clock', 'character', 'inventory', 'book', 'memory', 'plan', 'read_content', 'search_content', 'list_content', 'set_scene', 'show_handout', 'narrate', 'call_player', 'ask_party', 'world_index', 'world_lookup', 'world_read', 'world_search', 'world_write', 'world_append', 'world_archive', 'world_restore', 'world_pin', 'world_unpin'];
+const DM_NAMES = ['roll_dice', 'get_state', 'set_state', 'log_event', 'tick', 'request_time_skip', 'new_session', 'backup', 'quest', 'npc', 'thread', 'contact', 'clock', 'character', 'travel', 'inventory', 'book', 'memory', 'plan', 'read_content', 'search_content', 'list_content', 'set_scene', 'show_handout', 'narrate', 'round', 'ask_players', 'world_index', 'world_lookup', 'world_read', 'world_search', 'world_write', 'world_append', 'world_archive', 'world_restore', 'world_pin', 'world_unpin'];
 const WORLD_NAMES = ['world_snapshot', 'read_world_log', 'advance_time', 'time_skip_result', 'set_weather', 'npc_update', 'clock_update', 'flag_update', 'world_event', 'world_brief', 'roll_dice', 'read_content', 'search_content', 'list_content', 'world_index', 'world_lookup', 'world_read', 'world_search', 'world_write', 'world_append'];
 
 const DM_GROUPS = [
   { file: '70-schema-core.js', variable: 'DM_TOOLS_CORE', names: DM_NAMES.slice(0, 8) },
-  { file: '71-schema-social.js', variable: 'DM_TOOLS_SOCIAL', names: DM_NAMES.slice(8, 14) },
-  { file: '72-schema-campaign.js', variable: 'DM_TOOLS_CAMPAIGN', names: DM_NAMES.slice(14, 18) },
-  { file: '73-schema-scene.js', variable: 'DM_TOOLS_SCENE', names: DM_NAMES.slice(18, 26) },
-  { file: '74-schema-world.js', variable: 'DM_TOOLS_WORLD', names: DM_NAMES.slice(26) }
+  { file: '71-schema-social.js', variable: 'DM_TOOLS_SOCIAL', names: DM_NAMES.slice(8, 15) },
+  { file: '72-schema-campaign.js', variable: 'DM_TOOLS_CAMPAIGN', names: DM_NAMES.slice(15, 19) },
+  { file: '73-schema-scene.js', variable: 'DM_TOOLS_SCENE', names: DM_NAMES.slice(19, 27) },
+  { file: '74-schema-world.js', variable: 'DM_TOOLS_WORLD', names: DM_NAMES.slice(27) }
 ];
 
 function slice(name) {
@@ -39,7 +39,7 @@ test('schema: DM_TOOLS is split into domain slices', () => {
 test('schema: DM_TOOLS order is preserved across slices', () => {
   const names = DM_GROUPS.flatMap((group) => toolNames(slice(group.file)));
   assert.deepEqual(names, DM_NAMES);
-  assert.equal(names.length, 36);
+  assert.equal(names.length, 37);
 });
 
 test('schema: WORLD_TOOLS stays in 75-schema-world-dm2.js', () => {
@@ -52,7 +52,7 @@ test('schema: WORLD_TOOLS stays in 75-schema-world-dm2.js', () => {
 test('schema: DM_TOOLS index spreads domains in order', () => {
   const source = slice('76-schema-index.js').replace(/\s+/g, ' ');
   assert.ok(
-    source.includes('const DM_TOOLS = [...DM_TOOLS_CORE, ...DM_TOOLS_SOCIAL, ...DM_TOOLS_CAMPAIGN, ...DM_TOOLS_SCENE, ...DM_TOOLS_WORLD];'),
-    'DM_TOOLS spread order must be CORE, SOCIAL, CAMPAIGN, SCENE, WORLD'
+    source.includes('const DM_TOOLS = [...DM_TOOLS_CORE, ...DM_TOOLS_SOCIAL, ...DM_TOOLS_TRAVEL, ...DM_TOOLS_CAMPAIGN, ...DM_TOOLS_SCENE, ...DM_TOOLS_WORLD];'),
+    'DM_TOOLS spread order must be CORE, SOCIAL, TRAVEL, CAMPAIGN, SCENE, WORLD'
   );
 });

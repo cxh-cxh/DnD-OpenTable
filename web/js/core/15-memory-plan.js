@@ -110,7 +110,7 @@
     const raw = String(text == null ? '' : text).trim();
     const mode = options?.mode || '';
     const labels = {};
-    const re = /(^|[^A-Za-z])(SAY|DO|INTENT|PLAN|MOVE|ACTION|BONUS|CHOICE|REASON)\s*[:：]\s*/gi;
+    const re = /(^|[^A-Za-z])(SAY|DO|INTENT|PLAN|MOVE|ACTION|BONUS|CHOICE|REASON|TARGET)\s*[:：]\s*/gi;
     const matches = [];
     let match;
     while ((match = re.exec(raw))) {
@@ -129,7 +129,7 @@
       const parts = [];
       if (labels.CHOICE) parts.push(`**CHOICE**\n${labels.CHOICE}`);
       if (labels.REASON) parts.push(`**REASON**\n${labels.REASON}`);
-      return { mode, choice: labels.CHOICE || '', reason: labels.REASON || '', display: parts.join('\n\n'), dm: raw };
+      return { mode, choice: labels.CHOICE || '', reason: labels.REASON || '', target: labels.TARGET || '', display: parts.join('\n\n'), dm: raw };
     }
     const doParts = [];
     if (labels.DO) doParts.push(labels.DO);
@@ -138,7 +138,7 @@
     if (labels.BONUS && labels.BONUS.toLowerCase() !== 'none') doParts.push(`BONUS: ${labels.BONUS}`);
     const doText = doParts.join('\n');
     if (!labels.SAY && !doText && !intentText) {
-      return { mode, say: '', do: '', intent: '', display: raw, dm: raw };
+      return { mode, say: '', do: '', intent: '', target: labels.TARGET || '', display: raw, dm: raw };
     }
     const parts = [];
     if (labels.SAY) parts.push(`**SAY**\n${labels.SAY}`);
@@ -148,6 +148,7 @@
       say: labels.SAY || '',
       do: doText,
       intent: intentText,
+      target: labels.TARGET || '',
       display: parts.length ? parts.join('\n\n') : raw,
       dm: raw
     };

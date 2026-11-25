@@ -19,6 +19,15 @@ const CONTENT = {
 
 const { sampleGame, at } = createFixtures(DnD);
 
+test('world: normal world turns cannot advance the table clock', () => {
+  const game = sampleGame();
+  let res = DnD.executeWorldTool(game, 'advance_time', { advance_minutes: 60, reason: 'world turn' }, { content: CONTENT, worldTurn: true });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /not allowed in a normal world turn/);
+  res = DnD.executeWorldTool(game, 'advance_time', { advance_minutes: 60, reason: 'time skip' }, { content: CONTENT, worldTurn: true, timeSkip: true });
+  assert.equal(res.ok, true);
+});
+
 test('world: numeric clock normalizes legacy time-of-day and ticks forward', () => {
   const legacy = DnD.ensureCampaign({ world: { timeOfDay: 'dusk' }, campaign: {}, session: {} });
   assert.equal(legacy.world.day, 1);
@@ -250,7 +259,7 @@ test('world: DM1 cannot write the master clock or weather; DM2 tool set is isola
   const names = DnD.WORLD_TOOLS.map((t) => t.function.name);
   assert.ok(names.includes('time_skip_result'));
   assert.ok(names.includes('world_event'));
-  assert.equal(names.includes('call_player'), false);
+  assert.equal(names.includes('round'), false);
   assert.equal(names.includes('character'), false);
   assert.equal(names.includes('inventory'), false);
   assert.equal(names.includes('show_handout'), false);

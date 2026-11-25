@@ -131,6 +131,7 @@
         }
       : { traits: '', ideals: '', bonds: '', flaws: '' };
     ch.notes = ch.notes || '';
+    delete ch.survival;
     ch.senses = isPlainObject(ch.senses) ? { ...ch.senses } : {};
     if (!Number.isFinite(Number(ch.senses.passivePerception))) {
       ch.senses.passivePerception = 10 + characterSkillBonus(ch, 'perception');
@@ -170,6 +171,15 @@
     return `${ch.name} — ${ch.race} ${ch.class} ${ch.level} · HP ${hp.current}/${hp.max}${hp.temp ? ` (+${hp.temp})` : ''} · AC ${ch.combat?.ac ?? '?'} · 先攻 ${signed(ch.combat?.initiative ?? 0)}`;
   }
 
+  function survivalPlayerLines(game, characterId) {
+    const summary = survivalEntrySummary(game, characterId);
+    if (!summary) return [];
+    const duration = (minutes) => (minutes ? `，已持续 ${survivalDurationText(minutes)}` : '');
+    return [
+      `饱腹 ${summary.satiety}/${summary.satietyMax}（${summary.satietyLabel}${duration(summary.satietyZeroMinutes || summary.satietyLowMinutes)}） · 精力 ${summary.energy}/${summary.energyMax}（${summary.energyLabel}${duration(summary.energyZeroMinutes || summary.energyLowMinutes)}）`
+    ];
+  }
+
   function characterPacket(ch, options) {
     const abil = ch.abilities || {};
     const hp = ch.combat?.hp || { current: 0, max: 0, temp: 0 };
@@ -199,6 +209,12 @@
       const equipped = item.equipped ? ' [装备中]' : '';
       const quantity = item.quantity > 1 ? ` ×${item.quantity}` : '';
       const tags = item.tags?.length ? ` [${item.tags.join(', ')}]` : '';
+      const effects = [];
+      if (survivalEnabled(options?.game)) {
+        if (item.satiety) effects.push(`饱腹 +${item.satiety}`);
+        if (item.energy) effects.push(`精力 +${item.energy}`);
+      }
+      const effectText = effects.length ? ` [${effects.join(', ')}]` : '';
       const description = item.description
         ? ` — ${truncate(item.description, isInfoItem(item) ? MAX_ITEM_DESCRIPTION : 300)}`
         : '';
@@ -206,7 +222,7 @@
         const label = UPDATE_KIND_LABELS[update.kind] || update.kind;
         return `\n  - [${label}] ${truncate(update.text, isInfoItem(item) ? MAX_UPDATE_TEXT : 200)}`;
       }).join('');
-      return `- ${item.name}${quantity}${slot}${equipped}${tags}${description}${updates}`;
+      return `- ${item.name}${quantity}${slot}${equipped}${tags}${effectText}${description}${updates}`;
     }).join('\n');
     const lines = [];
     lines.push(`# ${(ch.name || ch.id).toUpperCase()} — ${ch.race || ''} ${ch.class || ''} ${ch.level || ''}`.trim());
@@ -232,6 +248,12 @@
     lines.push('');
     lines.push('## Conditions');
     lines.push(conditions.length ? conditions.join(', ') : 'none');
+    const survivalLines = survivalPlayerLines(options?.game, ch.id);
+    if (survivalLines.length) {
+      lines.push('');
+      lines.push('## 生存状态');
+      lines.push(...survivalLines);
+    }
     lines.push('');
     lines.push('## Personality');
     const p = ch.personality || {};
@@ -307,6 +329,7 @@
 
   function setCharacterPath(ch, path, value) {
     const parts = parsePath(path);
+    if (parts[0] === 'survival') throw new Error('survival values are stored in game.survival and must use the survival tool');
     if (parts.length === 1 && parts[0] === 'id') throw new Error('cannot change character id with set; create a new character instead');
     const old = setPath(ch, parts, value);
     if (parts.length === 1 && parts[0] === 'level') {

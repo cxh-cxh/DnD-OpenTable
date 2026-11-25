@@ -126,7 +126,7 @@ Passed:
 
 - plain connectivity and native tool calls
 - main DM turn with real tools
-- AI player `call_player` after raising `maxTokens` to 4000
+- AI player `round` declaration after raising `maxTokens` to 4000
 - DM2 long time skip and world brief
 - multi-line earliest-first scheduler / side heartbeat / tick cap / wait / wake / `finishCycle` / `lastCycleId`
 - OpenAI-compatible prefix cache hit (`cached_tokens: 2112`)
@@ -135,7 +135,7 @@ Passed:
 
 Still to verify:
 
-- `ask_party` decision / declare / spotlight with real models
+- `round open` / `round reference` / `round conflict` with real models
 - scenario / character / adaptation experts on OpenRouter
 - inventory / quest / clock / memory / plan tool calls chosen by real models
 - Anthropic explicit `cache_control` with a real Anthropic-compatible provider

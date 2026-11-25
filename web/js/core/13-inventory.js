@@ -18,6 +18,11 @@
     return Math.min(n, MAX_ITEM_QUANTITY);
   }
 
+  function normalizeItemSurvivalEffect(value) {
+    if (value === undefined || value === null || value === '') return 0;
+    return clamp(intOr(value, 0), 0, SURVIVAL_MAX);
+  }
+
   // Legacy saves often encode counts in the name ("20 bolts", "2 药水",
   // "20 支箭"). Migrate the unambiguous non-equipment forms once, then keep
   // quantity as the source of truth. Equipment names stay untouched because a
@@ -53,6 +58,8 @@
       String(item.name || '').toLowerCase(),
       tags,
       item.description || '',
+      item.satiety || 0,
+      item.energy || 0,
       updates
     ]);
   }
@@ -194,7 +201,9 @@
         equipped: false,
         description: '',
         updates: [],
-        bookId: ''
+        bookId: '',
+        satiety: 0,
+        energy: 0
       };
     }
     const item = isPlainObject(raw) ? raw : {};
@@ -217,7 +226,9 @@
       equipped: !!slot && !!item.equipped,
       description: normalizeItemDescription(item.description || item.desc || item.text || item.notes, MAX_ITEM_DESCRIPTION),
       updates: normalizeItemUpdates(item.updates || item.annotations),
-      bookId
+      bookId,
+      satiety: normalizeItemSurvivalEffect(item.satiety ?? item.survival?.satiety),
+      energy: normalizeItemSurvivalEffect(item.energy ?? item.survival?.energy)
     };
   }
 
@@ -252,7 +263,9 @@
         slot: old.slot || item.slot,
         equipped: old.equipped && (old.slot || item.slot),
         updates: Array.isArray(old.updates) ? old.updates : item.updates,
-        bookId: old.bookId || ''
+        bookId: old.bookId || '',
+        satiety: old.satiety ?? item.satiety ?? 0,
+        energy: old.energy ?? item.energy ?? 0
       };
     });
   }

@@ -249,7 +249,7 @@
         const human = activeHumans(game).find((characterId) => quest.knownTo.includes(characterId)
           && present.includes(characterId));
         if (!human) {
-          throw new Error('quest offer needs the human player in the current line; for AI, decide with call_player / ask_party first, then add the quest as active or declined');
+          throw new Error('quest offer needs the human player in the current line; for AI, decide with `round open` first, then add the quest as active or declined');
         }
       }
       const shared = args.share ? shareWithHumans(quest) : 0;

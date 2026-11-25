@@ -32,7 +32,7 @@
       type: 'function',
       function: {
         name: 'book',
-        description: '全局书籍与阅读。action: define / list / start / status / resolve。define 用 book 对象定义或更新作品；副本通过 inventory add 的 book_id 添加；start 创建角色级阅读 wait；resolve 补全 discoveries。详见 DM_PROTOCOL 的“书籍与阅读”。',
+        description: '全局书籍与阅读。只用于需要持续阅读、可能跨分钟、且有 state.books 条目的书籍/长文档；纸条、便条、短笔记、账单、名单、几行字、地图角注等短内容不要用本工具，直接在本轮 round resolve 叙述里写出内容。action: define / list / start / status / resolve。define 用 book 对象定义或更新作品；副本通过 inventory add 的 book_id 添加；start 创建角色级阅读 wait；resolve 补全 discoveries。详见 DM_PROTOCOL 的“书籍与阅读”。',
         parameters: {
           type: 'object',
           properties: {
@@ -74,7 +74,7 @@
       type: 'function',
       function: {
         name: 'memory',
-        description: '管理 AI 角色的局内记忆（绑定当前战役，不跨局）。action: list / add / update / delete / compact。只适用于 controller=ai 的角色；人类玩家和 DM 同伴不需要自动记忆。add 由 DM 写入客观观察、关系变化、承诺、线索或摘要；AI 玩家每次 call_player 也可以自行提交记忆。只能写入该角色亲历或被玩家明确告知的事；不得把主线私聊、其他线过程或玩家未说出口的话写进 AI 记忆。compact 用 summary 把旧记忆归档为一条摘要，并保留最近 keep 条（默认 40）。memory_id 用于 update/delete。',
+        description: '管理 AI 角色的局内记忆（绑定当前战役，不跨局）。action: list / add / update / delete / compact。只适用于 controller=ai 的角色；人类玩家和 DM 同伴不需要自动记忆。add 由 DM 写入客观观察、关系变化、承诺、线索或摘要；AI 玩家每次 `round` 宣言也可以自行提交记忆。只能写入该角色亲历或被玩家明确告知的事；不得把主线私聊、其他线过程或玩家未说出口的话写进 AI 记忆。compact 用 summary 把旧记忆归档为一条摘要，并保留最近 keep 条（默认 40）。memory_id 用于 update/delete。',
         parameters: {
           type: 'object',
           properties: {
@@ -96,7 +96,7 @@
       type: 'function',
       function: {
         name: 'plan',
-        description: '读取或修正 AI 玩家的当前计划（目标 + 下一步 + 风险/退路）。action: list / set / clear。计划按角色保存，只对 DM 和该 AI 可见，不进玩家 UI。AI 每次 call_player 也可以自行提交 <plan_json>；DM 用这个工具纠错或推进。',
+        description: '读取或修正 AI 玩家的当前计划（目标 + 下一步 + 风险/退路）。action: list / set / clear。计划按角色保存，只对 DM 和该 AI 可见，不进玩家 UI。AI 每次 `round` 宣言也可以自行提交 <plan_json>；DM 用这个工具纠错或推进。',
         parameters: {
           type: 'object',
           properties: {

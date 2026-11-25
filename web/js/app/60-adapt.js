@@ -278,6 +278,19 @@
         <div class="adapt-section">
           <div class="adapt-section-head">
             <div>
+              <div class="api-section-title">生存资源</div>
+              <div class="tiny faint">可选规则；关闭时 DM 不会看到饱腹/精力相关规则。</div>
+            </div>
+          </div>
+          <label class="checkbox">
+            <input type="checkbox" id="adaptSurvival" ${APP.adaptSurvival ? 'checked' : ''}>
+            启用生存资源（饱腹 / 精力）
+          </label>
+          <div class="hint">按游戏时间衰减；食物/休息补充；低值后果由 DM 裁决。</div>
+        </div>
+        <div class="adapt-section">
+          <div class="adapt-section-head">
+            <div>
               <div class="api-section-title">适配评估</div>
               <div class="tiny faint">剧本世界观、角色背景、等级、职业搭配与控制者构成</div>
             </div>
@@ -577,7 +590,8 @@
     const game = DnD.Adapt.toGame(scenario, APP.adaptTeam, {
       score: evaluation?.score,
       verdict: evaluation?.verdict,
-      forced
+      forced,
+      survival: APP.adaptSurvival
     });
     const humans = APP.adaptTeam.filter((e) => e.controller === 'human');
     DnD.pushChat(game, {
@@ -598,6 +612,7 @@
     APP.adaptError = '';
     APP.adaptBusy = false;
     APP.adaptAdaptingId = '';
+    APP.adaptSurvival = false;
     $('#adaptScreen')?.classList.add('hidden');
     closeAllModals();
     renderAll();

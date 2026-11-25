@@ -56,7 +56,7 @@ DnD-Open/
 │  ├─ index.html                 # 模板；__APP_CSS__ / __CORE_JS__ 占位符由 build 替换
 │  ├─ css/app.css                # 全部样式
 │  └─ js/
-│     ├─ core/                   # 53 个有序切片，共享一个 IIFE
+│     ├─ core/                   # 55 个有序切片，共享一个 IIFE
 │     │  ├─ 00-base.js           # IIFE 开头、VERSION、跨切片常量
 │     │  ├─ 05-utils.js          # 文本/对象/任务工具、meta 问题检测
 │     │  ├─ 06-time-utils.js     # 时钟/世界时间格式化与换算
@@ -68,6 +68,10 @@ DnD-Open/
 │     │  ├─ 13-inventory.js      # 物品、背包、装备同步
 │     │  ├─ 14-reading.js        # 语言、书籍、阅读记录
 │     │  ├─ 15-memory-plan.js    # AI 记忆、计划、玩家回复解析
+│     │  ├─ 16-survival.js       # 饱腹/精力状态、衰减、补充、阈值与提示
+│     │  ├─ 17-tool-survival.js  # survival 工具（list/adjust/set/rate）
+│     │  ├─ 18-travel.js         # journey、决策点、checkpoint、到达
+│     │  ├─ 19-tool-travel.js    # travel 工具
 │     │  ├─ 20-campaign-state.js # 状态路径、campaign、game
 │     │  ├─ 30-worldfs-store.js  # World FS 存储与写入
 │     │  ├─ 31-worldfs-query.js  # World FS 索引/搜索/读取
@@ -92,7 +96,7 @@ DnD-Open/
 │     │  ├─ 58-book-start.js     # bookStart
 │     │  ├─ 59-tool-book.js      # toolBook
 │     │  ├─ 60-tool-memory-plan.js
-│     │  ├─ 61-tool-scene.js     # 场景、narrate、call_player / ask_party
+│     │  ├─ 61-tool-scene.js     # 场景、narrate、round
 │     │  ├─ 62-tool-world.js     # DM2 世界工具
 │     │  ├─ 70-schema-core.js    # DM_TOOLS_CORE
 │     │  ├─ 71-schema-social.js  # DM_TOOLS_SOCIAL
@@ -183,7 +187,7 @@ DnD-Open/
 | 任务阶段、任务卡、分支合并 | `web/js/core/38-quest-merge.js`、`52-tool-quest.js` | `test/core/quests.test.mjs` |
 | 跨线传讯、任务快照、传讯确认 | `web/js/core/37-contact-normalize.js`、`39-contact.js`、`40-tool-contact.js` | `test/core/contact.test.mjs` |
 | 工具分派、工具结果封装 | `web/js/core/50-tool-dispatch.js` | `test/core/state-tools.test.mjs` |
-| 场景、narrate、call_player / ask_party、回合隐藏提示 | `web/js/core/61-tool-scene.js`、`web/js/core/86-turn-hints.js`、`web/js/app/30-turn.js` | `test/core/prompts.test.mjs`、`test/core/turn-hints.test.mjs` |
+| 场景、narrate、round、回合隐藏提示 | `web/js/core/61-tool-scene.js`、`web/js/core/86-turn-hints.js`、`web/js/app/30-turn.js`、`web/js/app/31-round.js` | `test/core/prompts.test.mjs`、`test/core/turn-hints.test.mjs` |
 | 新增/修改工具 schema | `web/js/core/70-schema-core.js` … `76-schema-index.js` | `test/schema.test.mjs` |
 | DM 协议、工具目录、缓存标记 | `web/js/core/80-protocols.js`、`83-prompt-dm.js` | `test/core/prompts.test.mjs` |
 | 按需内容检索、内容预算 | `web/js/core/81-content-brief.js`、`83-prompt-dm.js` | `test/core/prompts.test.mjs` |

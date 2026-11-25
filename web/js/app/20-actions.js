@@ -18,6 +18,29 @@
     });
   });
 
+  document.addEventListener('click', (e) => {
+    const mode = e.target.closest('[data-composer-mode]');
+    if (mode) {
+      const next = mode.dataset.composerMode === 'action' ? 'action' : 'talk';
+      if (next === APP.composerMode) return;
+      saveComposerDraft(APP.composerMode);
+      APP.composerMode = next;
+      const threadId = playerViewThreadId(APP.game);
+      const runtime = roundRuntime(threadId);
+      if (next === 'talk' && runtime.editing) {
+        runtime.editing = false;
+        maybeAutoResolveRound(threadId);
+      }
+      loadComposerDraft(next);
+      renderLive();
+      $('#input')?.focus();
+      return;
+    }
+    if (e.target.closest('[data-round-edit]')) {
+      roundBeginEdit();
+    }
+  });
+
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if (APP.busy) {
@@ -54,7 +77,7 @@
     console.warn('Unknown action', action);
   }
 
-  const GENERIC_ACTIONS = new Set(['modal-close', 'open-settings', 'reveal-spoiler', 'tab', 'copy-message', 'retry-dm', 'kickoff']);
+  const GENERIC_ACTIONS = new Set(['modal-close', 'open-settings', 'reveal-spoiler', 'tab', 'copy-message', 'retry-dm', 'round-confirm', 'round-adjust', 'round-retry-ai', 'kickoff', 'continue-wait', 'travel-fill']);
 
   async function handleGenericAction(action, el, event) {
     switch (action) {
@@ -94,9 +117,59 @@
       }
       case 'retry-dm':
         if (APP.busy) return toast('DM 正在处理中');
+        {
+          const round = activeRoundForUi();
+          if (round && round.phase === 'review') {
+            const runtime = roundRuntime(round.threadId);
+            runtime.reviewFailures = 0;
+            runtime.resolveFailures = 0;
+            toast('重试 DM 审查');
+            await startRoundReview(round);
+            return;
+          }
+        }
         toast('重试当前回合；已经执行过的工具不会回滚');
         await runDMTurn();
         return;
+      case 'round-confirm':
+        confirmRoundWarning();
+        return;
+      case 'round-adjust':
+        roundBeginEdit();
+        return;
+      case 'round-retry-ai': {
+        const round = activeRoundForUi();
+        if (!round) return;
+        const runtime = roundRuntime(round.threadId);
+        runtime.running = false;
+        runtime.runningSince = 0;
+        runtime.runId = (runtime.runId || 0) + 1;
+        runtime.lastStartError = '';
+        toast('重新询问 AI 玩家…');
+        await startRound({
+          threadId: round.threadId,
+          roundId: round.id,
+          scene: round.scene,
+          question: round.question,
+          mode: round.mode,
+          ids: round.participants.map((entry) => entry.id)
+        });
+        return;
+      }
+      case 'continue-wait': {
+        const input = $('#input');
+        if (!input) return;
+        input.value = '继续之前的等待';
+        input.focus();
+        return;
+      }
+      case 'travel-fill': {
+        const input = $('#input');
+        if (!input) return;
+        input.value = el.dataset.text || '继续赶路';
+        input.focus();
+        return;
+      }
       case 'kickoff':
         await kickoff();
         return;
@@ -148,6 +221,10 @@
       renderAdaptListOnly();
     });
     $('#adaptScreen')?.addEventListener('change', (e) => {
+      if (e.target?.id === 'adaptSurvival') {
+        APP.adaptSurvival = e.target.checked;
+        return;
+      }
       const id = e.target?.dataset?.adaptController;
       if (!id) return;
       setAdaptController(id, e.target.value);
@@ -162,10 +239,14 @@
       scheduleSave();
     });
     const input = $('#input');
-    input.addEventListener('input', autoResize);
+    input.addEventListener('input', () => {
+      saveComposerDraft(APP.composerMode);
+      autoResize();
+    });
     input.addEventListener('keydown', (e) => {
       if (e.isComposing) return;
       if (e.key === 'Enter' && !e.shiftKey) {
+        if (APP.composerMode === 'action' && !(e.ctrlKey || e.metaKey)) return;
         e.preventDefault();
         sendHumanMessage();
       }
@@ -196,6 +277,28 @@
     el.style.height = `${Math.min(220, el.scrollHeight)}px`;
   }
 
+  function composerDrafts() {
+    APP.composerDrafts = APP.composerDrafts || { talk: '', action: '' };
+    return APP.composerDrafts;
+  }
+
+  function loadComposerDraft(mode) {
+    const input = $('#input');
+    if (!input) return;
+    input.value = composerDrafts()[mode === 'action' ? 'action' : 'talk'] || '';
+    autoResize();
+  }
+
+  function saveComposerDraft(mode) {
+    const input = $('#input');
+    if (!input) return;
+    composerDrafts()[mode === 'action' ? 'action' : 'talk'] = input.value;
+  }
+
+  function clearComposerDraft(mode) {
+    composerDrafts()[mode === 'action' ? 'action' : 'talk'] = '';
+  }
+
   /* ------------------------------------------------------------------ */
   /* Sending / kickoff                                                  */
   /* ------------------------------------------------------------------ */
@@ -215,6 +318,19 @@
     if (!g) return 'main';
     const thread = g.activeCharacterId ? DnD.characterThread(g, g.activeCharacterId) : null;
     return thread?.id || g.state.activeThreadId || 'main';
+  }
+
+  async function resolveEarlierSideLines(threadId) {
+    const game = APP.game;
+    if (!game) return true;
+    const scheduled = DnD.scheduledLineThread(game);
+    const playerId = playerViewThreadId(game);
+    if (!scheduled || scheduled.id === playerId) return true;
+    toast(`当前调度的是分线「${scheduled.name}」；先等它跑完`);
+    if (!APP.busy) {
+      runSideLineCycle().catch((err) => console.error(err));
+    }
+    return false;
   }
 
   async function sendHumanMessage() {
@@ -237,6 +353,97 @@
     const ooc = $('#oocToggle').checked;
     const lineId = playerViewThreadId(APP.game);
     APP.game.state.activeThreadId = lineId;
+    const round = DnD.threadById(APP.game, lineId)?.round;
+    const activeRound = round && round.phase !== 'closed' && round.phase !== 'resolved';
+    APP.game.activeCharacterId = charId;
+    if (!activeRound && APP.composerMode === 'action' && !ooc) {
+      try { DnD.finalizeMainWait(APP.game); } catch { /* no main wait */ }
+      const currentThread = DnD.threadById(APP.game, lineId);
+      if (currentThread) DnD.wakeDueWaits(APP.game, currentThread);
+      if (!DnD.roundCanAct(APP.game, charId)) {
+        toast('你现在不能行动（等待/昏迷/休息中）；先处理当前状态，或切到「桌边交谈」', 'bad');
+        return;
+      }
+      if (!(await resolveEarlierSideLines(lineId))) return;
+      const lastDm = [...APP.game.chat].reverse()
+        .find((m) => m.role === 'dm' && (m.threadId || 'main') === lineId);
+      const journey = DnD.journeyForThread(APP.game, lineId);
+      const travel = journey && journey.status === 'paused' && journey.checkpoint;
+      let created;
+      try {
+        created = DnD.roundOpen(APP.game, lineId, {
+          scene: lastDm?.text || APP.game.scenario?.start?.opening || '',
+          mode: travel ? 'travel' : 'explore'
+        });
+      } catch (e) {
+        toast(`开启行动轮失败：${e.message}`, 'bad');
+        return;
+      }
+      if (!created.participants.some((entry) => entry.id === charId)) {
+        DnD.roundClose(APP.game, lineId);
+        toast('你现在不能进入本轮行动；先处理当前状态', 'bad');
+        return;
+      }
+      if (!submitRoundAction(text)) {
+        toast('当前不是你的行动轮；切到「桌边交谈」或等下一次询问', 'bad');
+        return;
+      }
+      clearComposerDraft('action');
+      input.value = '';
+      input.style.height = '';
+      $('#oocToggle').checked = false;
+      startRound({
+        threadId: lineId,
+        roundId: created.id,
+        scene: created.scene,
+        question: created.question || '',
+        options: created.options || [],
+        mode: created.mode,
+        ids: created.participants.map((entry) => entry.id)
+      }).catch((err) => {
+        console.error(err);
+        toast(`开启行动轮失败：${DnD.API.friendlyError(err).split('\n')[0]}`, 'bad');
+      });
+      return;
+    }
+    if (activeRound) {
+      let talkTurn = false;
+      if (APP.composerMode === 'action' && !ooc) {
+        const metaAction = DnD.isMetaQuestion(text, {}, { explicit: true });
+        if (metaAction && roundRuntime(lineId).editing) {
+          toast('这是 OOC/meta 问题，不是本轮行动；先提交一个实际行动，或切到「桌边交谈」再问。', 'bad');
+          return;
+        }
+        if (metaAction) {
+          submitTableTalk(text, true);
+          clearComposerDraft('action');
+          talkTurn = true;
+          toast('这是 OOC/meta 问题，已按桌边提问处理；本轮行动尚未提交。');
+        } else if (!(await resolveEarlierSideLines(lineId))) {
+          return;
+        } else if (!submitRoundAction(text)) {
+          toast('当前不是你的行动轮；切到「桌边交谈」或等下一次询问', 'bad');
+          return;
+        } else {
+          clearComposerDraft('action');
+        }
+      } else {
+        submitTableTalk(text, ooc);
+        clearComposerDraft('talk');
+        talkTurn = true;
+      }
+      input.value = '';
+      input.style.height = '';
+      $('#oocToggle').checked = false;
+      renderLive({ forceScroll: true });
+      if (talkTurn) {
+        await runDMTurn({ tableTalk: true });
+        await startPendingOpen(lineId);
+      }
+      return;
+    }
+    const tableTalk = APP.composerMode === 'talk' || ooc;
+    clearComposerDraft(APP.composerMode);
     DnD.pushChat(APP.game, {
       role: 'player',
       author: ch.name,
@@ -248,10 +455,14 @@
     input.value = '';
     input.style.height = '';
     $('#oocToggle').checked = false;
-    APP.game.activeCharacterId = charId;
     renderLive({ forceScroll: true });
     await saveGameNow().catch((e) => toast(`保存失败：${e.message}`, 'bad'));
-    await runDMTurn();
+    if (tableTalk) {
+      await runDMTurn({ tableTalk: true });
+      await startPendingOpen(lineId);
+    } else {
+      await runDMTurn();
+    }
   }
 
   async function kickoff() {

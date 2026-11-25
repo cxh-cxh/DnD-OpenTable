@@ -7,6 +7,28 @@
     return id;
   }
 
+  function pendingMergeSources(game, threadId) {
+    const target = oneLine(threadId, 80);
+    if (!target) return [];
+    return (game.state.threads || []).filter((thread) => (
+      thread.id !== target
+      && thread.status !== 'closed'
+      && thread.pendingMergeInto === target
+    ));
+  }
+
+  function assertThreadTopologyUnlocked(thread) {
+    if (thread?.round && ['declare', 'review'].includes(thread.round.phase)) {
+      throw new Error(`thread topology is locked during round ${thread.round.number} (${thread.round.phase}); resolve the round first`);
+    }
+  }
+
+  function assertRoundBoundary(thread, action) {
+    if (thread?.round && ['declare', 'review'].includes(thread.round.phase)) {
+      throw new Error(`cannot ${action} during round ${thread.round.number} (${thread.round.phase}); resolve the round first`);
+    }
+  }
+
   function threadPresenceStatus(game, thread) {
     const ids = uniqueStrings(thread?.present, 24, 80);
     if (!ids.length) return '（无人在场）';
@@ -18,7 +40,9 @@
       const exhaustion = Math.max(0, intOr(ch.combat?.exhaustion, 0));
       const equipped = (ch.inventory || []).filter((item) => item.equipped).map((item) => item.name).join('、');
       const controller = CONTROLLER_LABELS[game.players?.[id]?.controller] || '?';
-      return `- ${ch.name}（${id}，${controller}）：HP ${hp.current}/${hp.max}${hp.temp ? ` (+${hp.temp})` : ''}，AC ${ch.combat?.ac ?? '?'}，状态：${conditions}${exhaustion ? `，力竭 ${exhaustion}` : ''}${equipped ? `；装备：${equipped}` : ''}`;
+      const survival = survivalEntrySummary(game, id);
+      const survivalText = survival ? `，饱腹 ${survival.satiety}，精力 ${survival.energy}` : '';
+      return `- ${ch.name}（${id}，${controller}）：HP ${hp.current}/${hp.max}${hp.temp ? ` (+${hp.temp})` : ''}，AC ${ch.combat?.ac ?? '?'}，状态：${conditions}${exhaustion ? `，力竭 ${exhaustion}` : ''}${survivalText}${equipped ? `；装备：${equipped}` : ''}`;
     }).join('\n');
   }
 
@@ -28,6 +52,64 @@
       return `${game.characters[id]?.name || id} 至 ${worldClockText(wait.until)}（${wait.activity}${wait.interruptible === false ? '，不可打断' : ''}）`;
     });
     return parts.join('、');
+  }
+
+  function continueCharacterWait(game, characterId, options) {
+    const id = oneLine(characterId, 80);
+    if (!id || !game.characters?.[id]) throw new Error(`character not found: ${id || '(none)'}`);
+    if (game.waits?.[id]) throw new Error(`${game.characters[id].name || id} already has an active wait`);
+    const paused = game.pausedWaits?.[id];
+    if (!paused) throw new Error(`${game.characters[id].name || id} has no paused wait to continue`);
+    if (paused.journeyId) throw new Error('travel pauses must be resumed with the travel tool');
+    const line = options?.thread || characterThread(game, id);
+    const journey = line ? journeyForThread(game, line.id) : null;
+    if (journey?.status === 'traveling') throw new Error('队伍正在赶路；先 travel stop 再继续等待。');
+    if (journey?.checkpoint?.awaiting?.length) throw new Error('旅行决策点还在等待回应；先让所有 AI 和人类表态。');
+    if (paused.tier === 'long' && options?.thread?.kind === 'main') {
+      throw new Error('long main-line waits cannot be continued in place; start a new long wait');
+    }
+    const threshold = survivalLowThreshold(game);
+    const entry = ensureSurvivalEntry(game, id);
+    if (!options?.force && entry && (entry.satiety < threshold || entry.energy < threshold)) {
+      throw new Error(`${game.characters[id].name || id} is still low (satiety ${Math.round(entry.satiety)}, energy ${Math.round(entry.energy)}); eat or rest first, or pass force:true with a note`);
+    }
+    const thread = options?.thread || characterThread(game, id) || mainThreadOf(game);
+    if (!thread || !thread.present.includes(id)) throw new Error(`${game.characters[id].name || id} is not present in the current line`);
+    const at = normalizeThreadClock(thread.clock, thread.clock);
+    const until = addWorldMinutes(at, paused.remainingMinutes);
+    const wait = normalizeCharacterWait({
+      activity: paused.activity,
+      startedAt: at,
+      until,
+      reason: paused.reason,
+      interruptible: paused.interruptible,
+      rest: paused.rest,
+      satietyRecovery: paused.satietyRecovery,
+      energyRecovery: paused.energyRecovery,
+      tier: paused.tier,
+      selfSufficient: paused.selfSufficient,
+      survivalMode: paused.survivalMode,
+      totalMinutes: paused.remainingMinutes,
+      recoveryTotal: paused.recoveryTotal,
+      recoveryApplied: { satiety: 0, energy: 0 }
+    }, at);
+    if (!wait) throw new Error('could not rebuild the paused wait');
+    game.waits[id] = wait;
+    refreshWaitInterruptAt(game, id);
+    delete game.pausedWaits[id];
+    delete game.lastWakes[id];
+    if (options?.force && options?.note) {
+      appendWorldLog(game, {
+        kind: 'tick',
+        summary: `强制继续等待：${game.characters[id]?.name || id} — ${oneLine(options.note, 300)}`,
+        threadId: thread.id,
+        at,
+        location: thread.location,
+        tags: ['thread', 'wait', 'continue', 'force'],
+        secret: true
+      });
+    }
+    return { wait, paused };
   }
 
   function toolThread(game, args, ctx) {
@@ -56,9 +138,39 @@
       return toolResult(true, `[${thread.name}] summary updated`);
     }
 
+    if (action === 'continue') {
+      const thread = args.thread_id ? threadById(game, args.thread_id) : current;
+      if (!thread) throw new Error('thread not found');
+      assertRoundBoundary(thread, 'continue wait');
+      const requested = uniqueStrings([
+        ...(Array.isArray(args.character_ids) ? args.character_ids : []),
+        ...(args.character_id ? [args.character_id] : [])
+      ], 24, 80).filter((id) => game.characters[id]);
+      const targets = requested.length
+        ? requested
+        : thread.present.filter((id) => game.pausedWaits?.[id] && !game.waits?.[id]);
+      if (!targets.length) throw new Error(`[${thread.name}] has no paused waits to continue`);
+      const continued = [];
+      for (const id of targets) {
+        const result = continueCharacterWait(game, id, {
+          thread,
+          force: args.force === true,
+          note: args.note
+        });
+        continued.push({ characterId: id, ...result.wait });
+      }
+      thread.updatedAt = nowIso();
+      touchGame(game);
+      return toolResult(true, `[${thread.name}] continued wait for ${continued.map((wait) => `${game.characters[wait.characterId]?.name || wait.characterId}（至 ${worldClockText(wait.until)}）`).join('、')}`, {
+        waits: continued,
+        clock: thread.clock
+      });
+    }
+
     if (action === 'wait') {
       const thread = args.thread_id ? threadById(game, args.thread_id) : current;
       if (!thread) throw new Error('thread not found');
+      assertRoundBoundary(thread, 'start a wait');
       if (thread.status === 'closed') throw new Error(`thread is closed: ${thread.id}`);
       const present = uniqueStrings(thread.present, 24, 80);
       const requested = uniqueStrings([
@@ -72,6 +184,7 @@
       if (args.clear) {
         const targets = requested.length ? requested : present;
         const cleared = [];
+        const pausedCleared = [];
         for (const id of targets) {
           const wake = clearCharacterWait(game, id, {
             reason: 'clear',
@@ -79,8 +192,12 @@
             note: 'wait cleared'
           });
           if (wake) cleared.push(wake);
+          if (game.pausedWaits?.[id]) {
+            delete game.pausedWaits[id];
+            pausedCleared.push(id);
+          }
         }
-        if (!cleared.length) return toolResult(true, `[${thread.name}] no character waits to clear`);
+        if (!cleared.length && !pausedCleared.length) return toolResult(true, `[${thread.name}] no character waits to clear`);
         thread.updatedAt = nowIso();
         appendWorldLog(game, {
           kind: 'tick',
@@ -112,29 +229,85 @@
       }
       targets = uniqueStrings(targets, 24, 80);
       if (!targets.length) throw new Error(`wait needs at least one character in [${thread.name}]; pass character_ids or all_present`);
+      const blocked = targets.filter((id) => {
+        const line = characterThread(game, id);
+        const journey = line ? journeyForThread(game, line.id) : null;
+        if (!journey) return false;
+        return journey.status === 'traveling';
+      });
+      if (blocked.length) {
+        const line = characterThread(game, blocked[0]);
+        const journey = line ? journeyForThread(game, line.id) : null;
+        throw new Error(journey?.status === 'traveling'
+          ? '队伍正在赶路；先 travel stop 再休息/守夜。'
+          : `旅行决策点还在等待回应：${blocked.map((id) => game.characters[id]?.name || id).join('、')}。先让所有 AI 和人类表态，再继续。`);
+      }
       const activity = oneLine(args.activity || args.text || args.reason, 240);
       if (!activity) throw new Error('wait requires activity (what the character is doing)');
       const until = resolveWorldClockTarget(thread.clock, args || {});
       const duration = diffWorldClock(thread.clock, until);
       if (duration <= 0) throw new Error('wait must end after the line clock');
-      if (thread.kind === 'main' && duration >= LONG_SKIP_MINUTES) {
-        throw new Error('main-line waits of 24 hours or more must use request_time_skip');
+      const isLong = duration >= LONG_SKIP_MINUTES;
+      if (isLong && args.self_sufficient !== true) {
+        throw new Error('24 小时以上的等待需要自给自足（旅店/补给/庇护）；用更短的 wait，或先安排补给。');
+      }
+      const rest = ['short', 'long'].includes(args.rest) ? args.rest : '';
+      const satietyRecovery = args.satiety_recovery == null
+        ? null
+        : clamp(numberOr(args.satiety_recovery, 0), 0, SURVIVAL_MAX);
+      const energyRecovery = args.energy_recovery == null
+        ? (rest ? survivalRestEnergy(rest, duration) : null)
+        : clamp(numberOr(args.energy_recovery, 0), 0, SURVIVAL_MAX);
+      if (isLong) {
+        const active = targets.filter((id) => game.waits?.[id]);
+        if (active.length) throw new Error(`these characters already have an active wait: ${active.map((id) => game.characters[id]?.name || id).join('、')}`);
+      }
+      if (isLong && thread.kind === 'main') {
+        const request = createTimeSkipRequest(game, {
+          requestedBy: game.activeCharacterId,
+          from: thread.clock,
+          to: until,
+          reason: activity,
+          kind: 'wait',
+          survivalMode: 'paused',
+          wait: {
+            activity,
+            until,
+            rest,
+            satietyRecovery,
+            energyRecovery,
+            participants: targets
+          }
+        });
+        if (!request) throw new Error('could not create the long-wait time skip request');
+        touchGame(game);
+        return toolResult(true, `[${thread.name}] 长等待已提交给世界引擎：${activity}（${worldClockText(thread.clock)} → ${worldClockText(until)}）`, {
+          request,
+          deferred: { type: 'time_skip', timeSkipId: request.id, request }
+        });
       }
       const waits = [];
       for (const id of targets) {
         const existing = game.waits?.[id];
         if (existing?.reading) settleReadingWait(game, id, existing, thread.clock, 'interrupt');
+        if (existing) settleWaitSurvival(game, id, existing, thread.clock);
         const wait = normalizeCharacterWait({
           activity,
           until,
           reason: args.reason,
-          startedAt: existing?.startedAt || thread.clock,
-          interruptible: args.interruptible
+          startedAt: rest ? thread.clock : (existing?.startedAt || thread.clock),
+          interruptible: args.interruptible,
+          rest,
+          satietyRecovery,
+          energyRecovery,
+          tier: isLong ? 'long' : undefined,
+          selfSufficient: isLong ? true : false
         }, thread.clock);
         if (!wait) throw new Error(`could not create wait for ${game.characters[id]?.name || id}`);
         game.waits[id] = wait;
+        refreshWaitInterruptAt(game, id);
         delete game.lastWakes[id];
-        waits.push({ characterId: id, ...wait });
+        waits.push({ characterId: id, ...game.waits[id] });
       }
       thread.updatedAt = nowIso();
       appendWorldLog(game, {
@@ -156,6 +329,7 @@
     if (action === 'wake') {
       const thread = args.thread_id ? threadById(game, args.thread_id) : current;
       if (!thread) throw new Error('thread not found');
+      assertRoundBoundary(thread, 'wake a character');
       const present = uniqueStrings(thread.present, 24, 80);
       const requested = uniqueStrings([
         ...(Array.isArray(args.character_ids) ? args.character_ids : []),
@@ -240,12 +414,17 @@
         throw new Error('too many open threads (max 24)');
       }
       const base = current;
+      if (action === 'split') assertThreadTopologyUnlocked(base);
       const name = oneLine(args.name, 120) || (action === 'split' ? `${base?.name || '主线'} 分线` : '侧线');
       const id = uniqueThreadId(game, args.thread_id || name);
       let ids = uniqueStrings(args.character_ids, 24, 80).filter((characterId) => game.characters[characterId]);
       const sourceThreads = ids.length
         ? threads.filter((thread) => ids.some((characterId) => thread.present.includes(characterId)))
         : [];
+      if (action === 'create') {
+        assertThreadTopologyUnlocked(base);
+        for (const source of sourceThreads) assertThreadTopologyUnlocked(source);
+      }
       const latestClock = sourceThreads.reduce(
         (max, thread) => (diffWorldClock(thread.clock, max) > 0 ? thread.clock : max),
         base?.clock || worldClockSnapshot(game.state.world)
@@ -296,6 +475,7 @@
         tags: ['thread', action]
       });
       touchGame(game);
+      settleThreadSurvival(game, thread, thread.clock);
       return toolResult(true, `${action === 'split' ? 'split' : 'created'} [${thread.kind}] ${thread.id} — ${thread.name} @ ${thread.location}; 在场：${threadPresentNames(game, thread)}; 主线：${main.name} (${main.id})\n新线在场状态：\n${threadPresenceStatus(game, thread)}${questNotes.length ? `\n${questNotes.join('\n')}` : ''}`);
     }
 
@@ -306,6 +486,8 @@
       const ids = uniqueStrings(args.character_ids, 24, 80).filter((characterId) => game.characters[characterId]);
       if (!ids.length) throw new Error('move requires character_ids');
       const sources = threads.filter((thread) => thread.id !== target.id && ids.some((id) => thread.present.includes(id)));
+      assertThreadTopologyUnlocked(target);
+      for (const source of sources) assertThreadTopologyUnlocked(source);
       const latest = sources.reduce((max, thread) => (diffWorldClock(thread.clock, max) > 0 ? thread.clock : max), target.clock);
       const beforeClock = { day: target.clock.day, minute: target.clock.minute };
       const questNotes = [];
@@ -331,9 +513,25 @@
           tags: ['thread', 'move']
         });
       }
+      const movedNames = ids.map((id) => game.characters[id]?.name || id);
+      const sourceNames = sources.map((source) => source.name).filter(Boolean);
+      target.pendingArrivals = uniqueStrings([...(target.pendingArrivals || []), ...ids], 24, 80);
+      for (const source of sources) {
+        if ((source.present || []).length) continue;
+        source.pendingMergeInto = target.id;
+        source.updatedAt = nowIso();
+      }
+      pushChat(game, {
+        role: 'system',
+        threadId: target.id,
+        text: `汇合到达：${movedNames.join('、')}${sourceNames.length ? ` 从 ${sourceNames.join('、')}` : ''}来到 ${target.name}。`,
+        meta: { includeInHistory: true, threadArrival: true, characterIds: ids.slice() }
+      });
       const main = reconcile();
       touchGame(game);
-      return toolResult(true, `moved ${ids.join(', ')} to ${target.name} (${target.id}); 主线：${main.name} (${main.id})\n汇合后在场状态：\n${threadPresenceStatus(game, target)}${questNotes.length ? `\n${questNotes.join('\n')}` : ''}`);
+      settleThreadSurvival(game, target, target.clock);
+      const pendingSources = sources.filter((source) => source.pendingMergeInto === target.id).map((source) => source.name);
+      return toolResult(true, `moved ${ids.join(', ')} to ${target.name} (${target.id}); 主线：${main.name} (${main.id})\n汇合到达：${movedNames.join('、')}${pendingSources.length ? `\n待汇合：${pendingSources.join('、')} 已空；下一次 round open 前先 thread merge。` : ''}\n汇合后在场状态：\n${threadPresenceStatus(game, target)}${questNotes.length ? `\n${questNotes.join('\n')}` : ''}`);
     }
 
     if (action === 'merge') {
@@ -341,9 +539,34 @@
       const into = threadById(game, args.into_thread_id || args.thread_id || '');
       if (!from || !into) throw new Error('merge requires from_thread_id and into_thread_id');
       if (from.id === into.id) throw new Error('cannot merge a thread into itself');
+      assertThreadTopologyUnlocked(from);
+      assertThreadTopologyUnlocked(into);
       if (from.status === 'closed') throw new Error(`thread is already closed: ${from.id}`);
       if (into.status === 'closed') throw new Error(`target thread is closed: ${into.id}`);
+      const fromJourney = journeyForThread(game, from.id);
+      const intoJourney = journeyForThread(game, into.id);
+      const fromActive = fromJourney && ['traveling', 'paused'].includes(fromJourney.status);
+      const intoActive = intoJourney && ['traveling', 'paused'].includes(intoJourney.status);
+      if (fromActive && intoActive) throw new Error('both lines have active journeys; finish or cancel one before merging');
+      if (intoActive) throw new Error('target line already has an active journey; finish or cancel it before merging');
+      if (fromActive) {
+        delete game.journeys[from.id];
+        fromJourney.threadId = into.id;
+        fromJourney.participantIds = uniqueStrings([...fromJourney.participantIds, ...from.present, ...into.present], 24, 80);
+        fromJourney.status = 'paused';
+        fromJourney.pauseReason = 'interrupt';
+        fromJourney.pausedAt = from.clock;
+        fromJourney.eta = null;
+        fromJourney.nextCheckpointAt = null;
+        fromJourney.checkpoint = null;
+        fromJourney.updatedAt = nowIso();
+        game.journeys[into.id] = fromJourney;
+      }
+      const arrivals = uniqueStrings(from.present, 24, 80);
+      const arrivalNames = arrivals.map((id) => game.characters[id]?.name || id);
+      for (const id of from.present) delete game.pausedWaits?.[id];
       into.present = uniqueStrings([...into.present, ...from.present], 24, 80);
+      into.pendingArrivals = uniqueStrings([...(into.pendingArrivals || []), ...arrivals], 24, 80);
       const later = diffWorldClock(into.clock, from.clock) >= 0 ? from.clock : into.clock;
       const fromBefore = { day: from.clock.day, minute: from.clock.minute };
       const wakeNotes = [];
@@ -400,6 +623,8 @@
       from.present = [];
       from.status = 'closed';
       from.mergedInto = into.id;
+      from.pendingMergeInto = '';
+      into.pendingMergeInto = '';
       from.clock = { day: later.day, minute: later.minute };
       from.location = into.location;
       from.updatedAt = nowIso();
@@ -407,7 +632,7 @@
       pushChat(game, {
         role: 'system',
         threadId: into.id,
-        text: `${from.name} 与 ${into.name} 汇合。${wakeNotes.length ? `等待被打断：${wakeNotes.join('；')}。` : ''}`,
+        text: `${from.name} 与 ${into.name} 汇合。${arrivalNames.length ? `到达：${arrivalNames.join('、')}。` : ''}${wakeNotes.length ? `等待被打断：${wakeNotes.join('；')}。` : ''}`,
         meta: { includeInHistory: true }
       });
       const main = reconcile();
@@ -428,12 +653,15 @@
         const conflictText = report.conflicts.map((conflict) => `${conflict.stage}:${conflict.left}/${conflict.right}`).join('；');
         return `任务同步：${report.target.title}（${report.target.id}）${report.conflicts.length ? `；${report.conflicts.length} 处剧情冲突待 DM 裁决（${conflictText}）。用 quest update 处理` : '；分支已合并'}`;
       }).join('\n');
-      return toolResult(true, `merged ${from.name} (${from.id}) into ${into.name} (${into.id}); 主线：${main.name} (${main.id})\n汇合后在场状态：\n${threadPresenceStatus(game, into)}${wakeNotes.length ? `\n等待打断：${wakeNotes.join('；')}` : ''}${questNotes ? `\n${questNotes}` : ''}`);
+      settleThreadSurvival(game, into, into.clock);
+      return toolResult(true, `merged ${from.name} (${from.id}) into ${into.name} (${into.id}); 主线：${main.name} (${main.id})\n汇合到达：${arrivalNames.join('、') || '（无）'}\n汇合后在场状态：\n${threadPresenceStatus(game, into)}${wakeNotes.length ? `\n等待打断：${wakeNotes.join('；')}` : ''}${questNotes ? `\n${questNotes}` : ''}`);
     }
 
     if (action === 'close') {
       const target = threadById(game, args.thread_id || '');
       if (!target) throw new Error('close requires thread_id');
+      assertThreadTopologyUnlocked(target);
+      if (current && current.id !== target.id) assertThreadTopologyUnlocked(current);
       if (target.id === current?.id) throw new Error('cannot close the current main line; move the human character first');
       const returning = target.present.slice();
       const questNotes = [];
@@ -497,6 +725,7 @@
       target.status = 'closed';
       target.updatedAt = nowIso();
       const main = reconcile();
+      if (current) settleThreadSurvival(game, current, current.clock);
       appendWorldLog(game, {
         kind: 'world',
         summary: `关闭分线 ${target.name}（${target.id}）${clockAligned ? `；当前线时钟对齐到 ${worldClockText(target.clock)}` : ''}`,
@@ -527,10 +756,10 @@
         return !thread || !c.threadId || c.threadId === thread.id;
       });
       if (!names.length) return toolResult(true, 'no clocks for this line');
-      return toolResult(true, names.map((name) => {
+      return toolResult(true, `${names.map((name) => {
         const c = clocks[name];
         return `${name}: ${c.value}/${c.max}${c.label ? ` — ${c.label}` : ''}${c.threadId ? '' : ' [全局]'}`;
-      }).join('\n'));
+      }).join('\n')}\n（内部进度；对玩家只描述可感知的迹象，不要报数字。）`);
     }
     if (action === 'set') {
       const name = slugify(args.name || '');
@@ -545,7 +774,7 @@
       const clock = { value: clamp(value, 0, max), max, label: args.label || existing.label || name, threadId };
       game.state.clocks[name] = clock;
       touchGame(game);
-      return toolResult(true, `clock ${name}: ${clock.value}/${clock.max}${clock.label ? ` — ${clock.label}` : ''}${threadId ? ` [${threadId}]` : ' [全局]'}`);
+      return toolResult(true, `clock ${name}: ${clock.value}/${clock.max}${clock.label ? ` — ${clock.label}` : ''}${threadId ? ` [${threadId}]` : ' [全局]'}（内部进度；不要直接向玩家报数字。）`);
     }
     if (action === 'delete') {
       const name = slugify(args.name || '');

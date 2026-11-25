@@ -24,7 +24,7 @@ node tools/mock-server.mjs 8899
 
 - `Reply with the single word OK` → 测试连接
 - `ROLLTEST` → DM 原生 `roll_dice` 工具调用
-- `PLAYERTEST` → DM `call_player`，player mock 返回 SAY/DO
+- `PLAYERTEST` → DM `round open`，player mock 返回 SAY/DO
 - `TEXTTEST` → 文本工具协议（需把 DM 工具模式设为“文本”）
 
 ## 目录与边界
@@ -100,7 +100,7 @@ node --check server.mjs
 
 `web/js/core/` 和 `web/js/app/` 都由 `tools/bundles.mjs` 按文件名顺序拼接；不要逐个对切片跑 `node --check`，用 bundle 检查覆盖整包语法。
 
-测试覆盖：骰子解析/优势/keep-highest、角色派生数值、状态路径、工具写入、内容读取、玩家 prompt 隔离、Markdown XSS、导出/导入往返、API 适配器转换、服务端转发、供应商模板、配置脱敏、密钥擦除、剧本 schema/库/内容合并/无角色战役/PDF 提取、角色卡 schema/校验/库往返/跨战役复制/角色专家 prompt 隔离/回合解析、背包物品迁移/添加/转移/消耗/装备类型推断/装备与卸下/信息物品追加/多行地图保留、AI 局内记忆/记忆工具/跨局隔离/记忆归档、世界时钟/legacy 时段迁移/tick/beat 与世界回合阈值/长跳三级链/世界日志/事件/简报/NPC 场景锁/DM2 工具隔离/世界状态校验/世界备份恢复、分线迁移/主线识别/拆线/移动/汇合/目击过滤/线程时钟/跨线工具拒绝/分线备份导出/玩家信息栏灰显侧线角色与 NPC/支线 pending/ask_party/计划/AI 计划解析/循环 pre-tick 与 sync/支线 tick 上限/任务与时钟按线隔离/开局后角色与控制者锁定、prompt 稳定块与缓存标记/按需内容检索/全量注入回退/Anthropic 缓存块与 OpenAI 标记剥离、适配评估解析/唯一主控/玩家可见信息隔离/适配版卡生成/开局组队、文件库列表/写入/删除/迁移标记/路径穿越/大小上限/文件名 id/HTTP 路由与错误码/客户端适配器/首次迁移与部分失败重试/只读回退/刷新恢复、本地存档文件 list/get/put/delete/init/路径沙箱/大小与数量上限/wrapper 与裸 game/HTTP 路由与错误码/客户端适配器/file 模式 path 身份与重复 id/首次迁移/IndexedDB 恢复条目/回退与 4xx 硬错误/刷新恢复/`exportLocalSave` 保留 backups/`meta.savePath` 盖章与剥离/自动保存订阅。
+测试覆盖：骰子解析/优势/keep-highest、角色派生数值、状态路径、工具写入、内容读取、玩家 prompt 隔离、Markdown XSS、导出/导入往返、API 适配器转换、服务端转发、供应商模板、配置脱敏、密钥擦除、剧本 schema/库/内容合并/无角色战役/PDF 提取、角色卡 schema/校验/库往返/跨战役复制/角色专家 prompt 隔离/回合解析、背包物品迁移/添加/转移/消耗/装备类型推断/装备与卸下/信息物品追加/多行地图保留、AI 局内记忆/记忆工具/跨局隔离/记忆归档、世界时钟/legacy 时段迁移/tick/beat 与世界回合阈值/长跳三级链/世界日志/事件/简报/NPC 场景锁/DM2 工具隔离/世界状态校验/世界备份恢复、分线迁移/主线识别/拆线/移动/汇合/目击过滤/线程时钟/跨线工具拒绝/分线备份导出/玩家信息栏灰显侧线角色与 NPC/支线 pending/round/计划/AI 计划解析/循环 pre-tick 与 sync/支线 tick 上限/任务与时钟按线隔离/开局后角色与控制者锁定、prompt 稳定块与缓存标记/按需内容检索/全量注入回退/Anthropic 缓存块与 OpenAI 标记剥离、适配评估解析/唯一主控/玩家可见信息隔离/适配版卡生成/开局组队、文件库列表/写入/删除/迁移标记/路径穿越/大小上限/文件名 id/HTTP 路由与错误码/客户端适配器/首次迁移与部分失败重试/只读回退/刷新恢复、本地存档文件 list/get/put/delete/init/路径沙箱/大小与数量上限/wrapper 与裸 game/HTTP 路由与错误码/客户端适配器/file 模式 path 身份与重复 id/首次迁移/IndexedDB 恢复条目/回退与 4xx 硬错误/刷新恢复/`exportLocalSave` 保留 backups/`meta.savePath` 盖章与剥离/自动保存订阅。
 
 ## 内容同步
 

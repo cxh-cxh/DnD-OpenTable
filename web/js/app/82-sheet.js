@@ -12,7 +12,7 @@
     }
     const p = APP.game.players[id] || { controller: 'dm' };
     const showReading = p.controller === 'human' && id === activeHumanId();
-    const { hp, pct, attacks, spells, inventoryHtml, features, personality } = characterSheetData(ch, { showReading });
+    const { hp, pct, attacks, spells, inventoryHtml, features, personality } = characterSheetData(ch, { showReading, game: APP.game });
 
     openModal({
       title: ch.name,
@@ -28,6 +28,7 @@
           <div class="hpbar" style="width:160px"><div class="hpbar-fill ${hpClass(hp.current, hp.max)}" style="width:${pct}%"></div></div>
         </div>
         ${characterStatGridHtml(ch, hp)}
+        ${survivalBarsHtml(APP.game, id, { detailed: true })}
         ${characterAbilityGridHtml(ch)}
         <div class="sheet-section">
           <h3>技能</h3>
@@ -89,7 +90,7 @@
           <span class="tiny faint">${canRequest ? '装备/卸下按钮会把动作填入输入框，发送后由 DM 判断是否允许。' : '该角色由 AI/DM 控制，装备变更由 DM 裁决。'}</span>
         </div>
         ${equipped.length ? `<div class="inventory-equipped-summary"><b>装备中</b><span>${equipped.map((item) => `${esc(item.icon || '📦')} ${esc(item.name)}`).join('、')}</span></div>` : ''}
-        <ul class="inventory-list">${inventoryItemsHtml(items, { canRequest, characterId, showReading })}</ul>
+        <ul class="inventory-list">${inventoryItemsHtml(items, { canRequest, characterId, showReading, showSurvivalEffects: DnD.survivalEnabled(APP.game) })}</ul>
         <div class="notice">信息物品（笔记、密码、暗号）的内容写在描述里。要把物品交给同一场景中的角色/NPC，直接在对话里告诉 DM；DM 会判断双方位置和可行性。</div>
       `,
       footer: `<span class="tiny faint">装备类物品的加值/减值写在各物品描述里；只有同一场景中的角色或 NPC 能交接物品，装备/卸下也必须由 DM 确认。</span><span class="spacer"></span><button class="btn btn-ghost" type="button" data-action="modal-close">关闭</button>`

@@ -12,7 +12,7 @@
   const DnD = global.DnD || (global.DnD = {});
 
   const APP_NAME = 'DnD Open Table';
-  const VERSION = '0.32.1';
+  const VERSION = '0.34.0';
   const FORMAT_GAME = 'dnd-open-game';
   const FORMAT_SAVE = 'dnd-open-save';
 
@@ -197,10 +197,32 @@
   const MAX_WORLD_TURNS = 100;
   const MAX_TIME_SKIPS = 50;
   const LONG_SKIP_MINUTES = 1440;
+  const SURVIVAL_MAX = 100;
+  const SURVIVAL_RATE_PER_HOUR = 2;
+  const SURVIVAL_LOW_THRESHOLD = 25;
+  const SURVIVAL_SHORT_REST_PER_HOUR = 10;
+  const SURVIVAL_LONG_REST_ENERGY = 100;
+  const WAIT_INTERRUPT_GRACE_MINUTES = 30;
+  const MAX_PAUSED_WAITS = 24;
+  const TRAVEL_LEG_MINUTES = 120;
+  const TRAVEL_LEG_MIN = 30;
+  const TRAVEL_LEG_MAX = 240;
+  const TRAVEL_MIN_DURATION = 30;
+  const TRAVEL_MAX_DURATION = 43200;
+  const TRAVEL_DEFAULT_ENCOUNTER_CHANCE = 20;
+  const TRAVEL_DECISION_MINUTES = 360;
+  const TRAVEL_DECISION_MIN = 60;
+  const TRAVEL_DECISION_MAX = 720;
+  const TRAVEL_NIGHT_START_MINUTE = 1200;
+  const MAX_JOURNEYS = 8;
+  const MAX_JOURNEY_RECORDS = 24;
+  const MAX_JOURNEY_EVENTS = 20;
+  const MAX_TRAVEL_CHECKPOINT_RESPONSES = 24;
   const WORLD_FS_VERSION = 1;
-  const WORLD_KINDS = ['location', 'map', 'npc', 'faction', 'book', 'lore', 'quest', 'event', 'brief', 'note', 'handout', 'session'];
+  const WORLD_KINDS = ['location', 'route', 'map', 'npc', 'faction', 'book', 'lore', 'quest', 'event', 'brief', 'note', 'handout', 'session'];
   const WORLD_KIND_PREFIX = {
     location: 'world/locations/',
+    route: 'world/routes/',
     map: 'world/maps/',
     npc: 'world/npcs/',
     faction: 'world/factions/',

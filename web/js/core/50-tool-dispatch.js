@@ -37,9 +37,11 @@
           deliverDueDispatches(game);
           return result;
         }
+        case 'travel': return toolTravel(game, a, ctx);
         case 'contact': return toolContact(game, a);
         case 'clock': return toolClock(game, a);
         case 'character': return toolCharacter(game, a);
+        case 'survival': return toolSurvival(game, a);
         case 'book': return toolBook(game, a, ctx);
         case 'inventory': return toolInventory(game, a, ctx);
         case 'memory': return toolMemory(game, a);
@@ -92,8 +94,8 @@
         case 'set_scene': return toolSetScene(game, a);
         case 'show_handout': return toolShowHandout(game, a);
         case 'narrate': return toolNarrate(game, a, ctx);
-        case 'call_player': return toolCallPlayer(game, a);
-        case 'ask_party': return toolAskParty(game, a);
+        case 'round': return toolRound(game, a, ctx);
+        case 'ask_players': return toolAskPlayers(game, a, ctx);
         default: throw new Error(`unknown tool: ${name}`);
       }
     } catch (e) {
@@ -107,7 +109,11 @@
       switch (name) {
         case 'world_snapshot': return toolWorldSnapshot(game, a);
         case 'read_world_log': return toolWorldReadLog(game, a);
-        case 'advance_time': return toolWorldAdvanceTime(game, a);
+        case 'advance_time':
+          if (ctx?.worldTurn && !ctx?.timeSkip) {
+            throw new Error('advance_time is not allowed in a normal world turn; normal world turns must not move the table clock');
+          }
+          return toolWorldAdvanceTime(game, a);
         case 'time_skip_result': return toolWorldTimeSkipResult(game, a);
         case 'set_weather': return toolWorldSetWeather(game, a);
         case 'npc_update': return toolWorldNpcUpdate(game, a);

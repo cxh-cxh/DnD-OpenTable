@@ -26,7 +26,8 @@ Architecture overview and “change X → read Y” live in
 | `10-render.js` | Topbar, sidebar, chat, composer, start screen |
 | `20-actions.js` | Action router (`handleAction`), static bindings, send/kickoff, generic actions |
 | `25-expert-workshop.js` | Shared expert workshop helpers: chat rendering, job status, version stack, parsed agent replies |
-| `30-turn.js` | DM turn orchestration, `call_player`; hidden hints live in `core/86-turn-hints.js` |
+| `30-turn.js` | DM turn orchestration, deferred round open, AI player agent; hidden hints live in `core/86-turn-hints.js` |
+| `31-round.js` | Round manager: AI declarations, auto-review, `round reference`/`conflict` re-poll, timeout fallback |
 | `32-world-turn.js` | World DM (DM2) turn |
 | `33-party-turn.js` | Party decision turn |
 | `34-modals.js` | Generic modal helpers |

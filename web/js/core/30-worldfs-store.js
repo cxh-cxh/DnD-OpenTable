@@ -226,6 +226,7 @@
 
   const WORLD_SEED_DIRS = {
     location: 'locations',
+    route: 'routes',
     npc: 'npcs',
     faction: 'factions',
     book: 'books',
@@ -241,6 +242,7 @@
     const created = [];
     for (const [plural, kind] of Object.entries({
       locations: 'location',
+      routes: 'route',
       npcs: 'npc',
       factions: 'faction',
       books: 'book',

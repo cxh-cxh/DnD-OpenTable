@@ -118,6 +118,128 @@ test('threads: split, move, merge and main-line reconciliation', () => {
   assert.ok(game.chat.some((m) => m.role === 'system' && /汇合/.test(m.text)));
 });
 
+test('threads: earliestLineThread blocks later lines and prefers the player line on ties', () => {
+  const game = threadGame();
+  const main = game.state.threads.find((thread) => thread.kind === 'main');
+  DnD.executeTool(game, 'thread', {
+    action: 'split',
+    name: '北巷',
+    character_ids: ['mira'],
+    location: 'North Alley'
+  }, { content: CONTENT });
+  const side = game.state.threads.find((thread) => thread.name === '北巷');
+
+  side.clock = DnD.addWorldMinutes(main.clock, -10);
+  assert.equal(DnD.earliestLineThread(game)?.id, side.id);
+  side.clock = { ...main.clock };
+  assert.equal(DnD.earliestLineThread(game)?.id, main.id);
+  side.clock = DnD.addWorldMinutes(main.clock, 10);
+  assert.equal(DnD.earliestLineThread(game)?.id, main.id);
+});
+
+test('threads: an open round is scheduled before a side that is earlier on the clock', () => {
+  const game = threadGame();
+  const main = game.state.threads.find((thread) => thread.kind === 'main');
+  DnD.roundOpen(game, main.id, { scene: 'A door.' });
+  const side = DnD.normalizeThread({
+    id: 'side-early',
+    name: '北巷',
+    kind: 'side',
+    location: 'North Alley',
+    present: ['mira'],
+    clock: DnD.addWorldMinutes(main.clock, -10)
+  });
+  game.state.threads.push(side);
+
+  assert.equal(DnD.earliestLineThread(game)?.id, side.id);
+  assert.equal(DnD.openRoundThread(game)?.id, main.id);
+  assert.equal(DnD.scheduledLineThread(game)?.id, main.id);
+
+  DnD.roundResolve(game, main.id, { durationMinutes: 5 });
+  assert.equal(DnD.scheduledLineThread(game)?.id, side.id);
+});
+
+test('threads: scheduler treats every non-player line as equal regardless of kind', () => {
+  const game = threadGame();
+  const main = game.state.threads.find((thread) => thread.kind === 'main');
+  DnD.executeTool(game, 'thread', {
+    action: 'split',
+    name: '北巷',
+    character_ids: ['mira'],
+    location: 'North Alley'
+  }, { content: CONTENT });
+  const side = game.state.threads.find((thread) => thread.name === '北巷');
+  assert.equal(DnD.playerThreadId(game), main.id);
+  assert.deepEqual(Array.from(DnD.schedulerThreads(game), (thread) => thread.id), [side.id]);
+
+  main.kind = 'side';
+  side.kind = 'main';
+  assert.equal(DnD.playerThreadId(game), main.id);
+  assert.deepEqual(Array.from(DnD.schedulerThreads(game), (thread) => thread.id), [side.id]);
+});
+
+test('threads: moving the last character marks an empty source for merge and records arrivals', () => {
+  const game = threadGame();
+  const main = game.state.threads.find((thread) => thread.kind === 'main');
+  const split = DnD.executeTool(game, 'thread', {
+    action: 'split',
+    name: '北巷',
+    character_ids: ['mira'],
+    location: 'North Alley'
+  }, { content: CONTENT });
+  assert.equal(split.ok, true);
+  const side = game.state.threads.find((thread) => thread.name === '北巷');
+
+  const move = DnD.executeTool(game, 'thread', {
+    action: 'move',
+    thread_id: side.id,
+    character_ids: ['kael']
+  }, { content: CONTENT });
+  assert.equal(move.ok, true);
+  assert.match(move.result, /汇合到达/);
+  assert.match(move.result, /待汇合/);
+  assert.ok(side.pendingArrivals.includes('kael'));
+  assert.equal(main.pendingMergeInto, side.id);
+  assert.ok(game.chat.some((message) => (
+    message.role === 'system' && /汇合到达/.test(message.text) && /Kael/.test(message.text)
+  )));
+
+  const blocked = DnD.executeTool(game, 'round', {
+    action: 'open',
+    scene: 'A door.'
+  }, { threadId: side.id });
+  assert.equal(blocked.ok, false);
+  assert.match(blocked.result, /pending thread merge/);
+
+  const merge = DnD.executeTool(game, 'thread', {
+    action: 'merge',
+    from_thread_id: main.id,
+    into_thread_id: side.id
+  }, { content: CONTENT });
+  assert.equal(merge.ok, true);
+  assert.match(merge.result, /汇合到达/);
+  assert.ok(side.pendingArrivals.includes('kael'));
+  assert.equal(main.status, 'closed');
+
+  const opened = DnD.executeTool(game, 'round', {
+    action: 'open',
+    scene: 'A door.'
+  }, { threadId: side.id });
+  assert.equal(opened.ok, true);
+});
+
+test('threads: only arrivals delivered at turn start are consumed', () => {
+  const game = threadGame();
+  const main = game.state.threads.find((thread) => thread.kind === 'main');
+  main.pendingArrivals = ['kael', 'mira'];
+
+  assert.equal(DnD.clearThreadArrivals(game, main.id, ['kael']), 1);
+  assert.deepEqual(Array.from(main.pendingArrivals), ['mira']);
+
+  assert.equal(DnD.clearThreadArrivals(game, main.id), 1);
+  assert.deepEqual(Array.from(main.pendingArrivals), []);
+});
+
 test('threads: AI can join the player line and merge syncs the closed side clock', () => {
   const game = threadGame();
   const main = game.state.threads.find((thread) => thread.kind === 'main');
@@ -259,14 +381,19 @@ test('threads: scene, tick, chat and tools are scoped to the active line', () =>
   assert.doesNotMatch(game.sessions[0].content, /巷口观察/);
 
   game.state.activeThreadId = main.id;
-  res = DnD.executeTool(game, 'call_player', { character_id: 'mira', scene: 'main scene' }, { content: CONTENT });
+  // The side is earlier, so the main line cannot open a new round until the
+  // side is resolved. Move the side later to exercise the travel-round error.
+  side.clock = DnD.addWorldMinutes(main.clock, 30);
+  res = DnD.executeTool(game, 'round', { action: 'open', scene: 'main scene', mode: 'travel', character_ids: ['mira'] }, { content: CONTENT });
   assert.equal(res.ok, false);
-  assert.match(res.result, /current line/);
+  assert.match(res.result, /checkpoint|participant/i);
 
+  side.clock = DnD.addWorldMinutes(main.clock, -30);
   game.state.activeThreadId = side.id;
-  res = DnD.executeTool(game, 'call_player', { character_id: 'mira', scene: 'side scene' }, { content: CONTENT });
+  res = DnD.executeTool(game, 'round', { action: 'open', scene: 'side scene', character_ids: ['mira'] }, { content: CONTENT });
   assert.equal(res.ok, true);
-  assert.equal(res.deferred.threadId, side.id);
+  assert.equal(res.deferred.payload.threadId, side.id);
+  assert.ok(res.deferred.payload.ids.includes('mira'));
 
   game.state.activeThreadId = main.id;
   DnD.pushChat(game, { role: 'dm', threadId: main.id, text: 'main message' });
@@ -327,38 +454,122 @@ test('threads: player-facing party and NPC lists hide side-line entries', () => 
   assert.deepEqual(Array.from(DnD.visibleNpcs(game, side.id)).map((npc) => npc.id), ['jim', 'rumor']);
 });
 
-test('threads: ask_party defers multiple AI decisions and validates scope', () => {
+test('threads: round open defaults to the whole party and ignores explore subsets', () => {
   const game = threadGame();
-  let res = DnD.executeTool(game, 'ask_party', {
-    mode: 'decision',
+  let res = DnD.executeTool(game, 'round', {
+    action: 'open',
     character_ids: ['mira'],
     scene: 'The gate is closing.',
     question: 'Which road?',
     options: ['north', 'south']
   }, { content: CONTENT });
   assert.equal(res.ok, true);
-  assert.equal(res.deferred.type, 'ask_party');
-  assert.deepEqual(Array.from(res.deferred.ids), ['mira']);
-  assert.equal(res.deferred.mode, 'decision');
-  assert.deepEqual(Array.from(res.deferred.options), ['north', 'south']);
+  assert.equal(res.deferred.type, 'round');
+  assert.deepEqual(Array.from(res.deferred.payload.ids).sort(), ['kael', 'mira']);
+  assert.deepEqual(Array.from(res.deferred.payload.options), ['north', 'south']);
+  DnD.roundResolve(game, game.state.activeThreadId, { durationMinutes: 1 });
 
-  res = DnD.executeTool(game, 'ask_party', { mode: 'declare', scene: 'The gate is closing.' }, { content: CONTENT });
+  res = DnD.executeTool(game, 'round', {
+    action: 'open',
+    character_ids: ['mira'],
+    partial: true,
+    scene: 'A private word with Mira.'
+  }, { content: CONTENT });
   assert.equal(res.ok, true);
-  assert.deepEqual(Array.from(res.deferred.ids), ['mira']);
+  assert.deepEqual(Array.from(res.deferred.payload.ids).sort(), ['kael', 'mira']);
+  DnD.roundResolve(game, game.state.activeThreadId, { durationMinutes: 1 });
 
-  res = DnD.executeTool(game, 'ask_party', { mode: 'spotlight', character_ids: ['mira'], scene: 'You hear footsteps.' }, { content: CONTENT });
+  res = DnD.executeTool(game, 'round', { action: 'open', scene: 'The gate is closing.' }, { content: CONTENT });
   assert.equal(res.ok, true);
-  assert.equal(res.deferred.mode, 'spotlight');
-
-  res = DnD.executeTool(game, 'ask_party', { mode: 'declare', character_ids: ['kael'], scene: 'x' }, { content: CONTENT });
-  assert.equal(res.ok, false);
-  assert.match(res.result, /not an AI player/);
+  assert.deepEqual(Array.from(res.deferred.payload.ids).sort(), ['kael', 'mira']);
+  DnD.roundResolve(game, game.state.activeThreadId, { durationMinutes: 1 });
 
   DnD.executeTool(game, 'thread', { action: 'split', name: '北巷', character_ids: ['mira'], location: 'North Alley' }, { content: CONTENT });
   game.state.activeThreadId = game.state.threads.find((thread) => thread.kind === 'main').id;
-  res = DnD.executeTool(game, 'ask_party', { mode: 'declare', character_ids: ['mira'], scene: 'x' }, { content: CONTENT });
+  res = DnD.executeTool(game, 'round', { action: 'open', character_ids: ['mira'], scene: 'x' }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.deepEqual(Array.from(res.deferred.payload.ids), ['kael']);
+  DnD.roundResolve(game, game.state.activeThreadId, { durationMinutes: 1 });
+
+  res = DnD.executeTool(game, 'round', { action: 'open', mode: 'travel', character_ids: ['mira'], scene: 'x' }, { content: CONTENT });
   assert.equal(res.ok, false);
-  assert.match(res.result, /current line/);
+  assert.match(res.result, /checkpoint|participant/i);
+});
+
+test('threads: topology is locked during declare and review', () => {
+  const game = threadGame();
+  DnD.roundOpen(game, 'main', { scene: 'A door.' });
+  let res = DnD.executeTool(game, 'thread', {
+    action: 'split', name: '北巷', character_ids: ['mira'], location: 'North Alley'
+  }, { content: CONTENT });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /topology is locked/);
+  DnD.roundMarkReview(game, 'main');
+  res = DnD.executeTool(game, 'thread', {
+    action: 'split', name: '北巷', character_ids: ['mira'], location: 'North Alley'
+  }, { content: CONTENT });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /topology is locked/);
+  DnD.roundResolve(game, 'main', { durationMinutes: 1 });
+  res = DnD.executeTool(game, 'thread', {
+    action: 'split', name: '北巷', character_ids: ['mira'], location: 'North Alley'
+  }, { content: CONTENT });
+  assert.equal(res.ok, true);
+});
+
+test('threads: create with character ids is topology-locked during a round', () => {
+  const game = threadGame();
+  DnD.roundOpen(game, 'main', { scene: 'A door.' });
+  let res = DnD.executeTool(game, 'thread', {
+    action: 'create', name: 'Scout', character_ids: ['mira'], location: 'North Alley'
+  }, { content: CONTENT });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /topology is locked/);
+  assert.equal(game.state.threads.find((thread) => thread.kind === 'main').present.includes('mira'), true);
+  DnD.roundResolve(game, 'main', { durationMinutes: 1 });
+  res = DnD.executeTool(game, 'thread', {
+    action: 'create', name: 'Scout', character_ids: ['mira'], location: 'North Alley'
+  }, { content: CONTENT });
+  assert.equal(res.ok, true);
+});
+
+test('threads: move, merge and close are topology-locked during a round', () => {
+  for (const action of ['move', 'merge', 'close']) {
+    const game = threadGame();
+    DnD.executeTool(game, 'thread', {
+      action: 'create', name: 'Scout', character_ids: ['mira'], location: 'North Alley'
+    }, { content: CONTENT });
+    const main = game.state.threads.find((thread) => thread.kind === 'main');
+    const side = game.state.threads.find((thread) => thread.name === 'Scout');
+    game.state.activeThreadId = main.id;
+    DnD.roundOpen(game, 'main', { scene: 'A door.' });
+    let res;
+    if (action === 'move') {
+      res = DnD.executeTool(game, 'thread', { action: 'move', thread_id: main.id, character_ids: ['mira'] }, { content: CONTENT });
+    } else if (action === 'merge') {
+      res = DnD.executeTool(game, 'thread', { action: 'merge', from_thread_id: side.id, into_thread_id: main.id }, { content: CONTENT });
+    } else {
+      res = DnD.executeTool(game, 'thread', { action: 'close', thread_id: side.id }, { content: CONTENT });
+    }
+    assert.equal(res.ok, false, `${action} should be locked`);
+    assert.match(res.result, /topology is locked/, `${action} error`);
+  }
+});
+
+test('threads: a wait cannot start during a round', () => {
+  const game = threadGame();
+  const main = game.state.threads.find((thread) => thread.kind === 'main');
+  DnD.roundOpen(game, 'main', { scene: 'A door.' });
+  let res = DnD.executeTool(game, 'thread', {
+    action: 'wait', thread_id: main.id, character_ids: ['mira'], activity: 'reading', advance_minutes: 30
+  }, { content: CONTENT });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /cannot start a wait/);
+  DnD.roundResolve(game, 'main', { durationMinutes: 1 });
+  res = DnD.executeTool(game, 'thread', {
+    action: 'wait', thread_id: main.id, character_ids: ['mira'], activity: 'reading', advance_minutes: 30
+  }, { content: CONTENT });
+  assert.equal(res.ok, true);
 });
 
 test('threads: pending actions can be added, listed, resolved and cleared', () => {

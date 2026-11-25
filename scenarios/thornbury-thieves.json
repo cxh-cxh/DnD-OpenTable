@@ -1,0 +1,234 @@
+{
+  "format": "dnd-open-scenario",
+  "version": 1,
+  "id": "thornbury-thieves",
+  "title": "荆棘渡的盗贼",
+  "subtitle": "The Thieves of Thornbury — 3 名 1 级角色的单场追捕测试团",
+  "author": "DnD Open Table contributors",
+  "license": "CC-BY-4.0",
+  "sourceUrl": "",
+  "tags": [
+    "village",
+    "thieves",
+    "investigation",
+    "test",
+    "one-shot"
+  ],
+  "level": {
+    "min": 1,
+    "max": 1
+  },
+  "players": "3",
+  "sessions": "1",
+  "language": "中文",
+  "tone": "雨夜乡村追捕；调查、谈判和潜行都走得通，动刀也有真危险。NPC 有私心，不是等着被砍的木桩。",
+  "premise": "Thornbury 的村长悬赏追捕偷走圣徽和过冬麦种的寒鸦帮。但盗贼大多是被村长逼走的佃户，赃物也是他们逼村长开听证会的筹码。三名外来者要在雨夜结束前决定：替谁拿回什么。",
+  "contentWarnings": [
+    "盗窃",
+    "轻度暴力",
+    "乡村阶级冲突"
+  ],
+  "start": {
+    "currentLocation": "Thornbury — 断轮客栈 The Broken Wheel",
+    "region": "Gloomfen 西缘，Orlane 以东半天脚程",
+    "inWorldDate": "霜月 12 日，1147",
+    "timeOfDay": "傍晚",
+    "weather": "冷雨，泥泞",
+    "sessionTitle": "雨夜追赃",
+    "opening": "雨从 Gloomfen 的方向压过来，把 Thornbury 的土路踩成一锅冷粥。断轮客栈里只剩三张空桌、一炉快灭的火，和一个把账本抱在胸前的男人。\n\n“Torvald Rusk？”他看向你们三个，“还有 Aelira Duskmere 和 Maro Vey。Orlane 那边说你们能处理麻烦。”他把一张湿透的悬赏令推到桌上：三天前，一伙戴寒鸦羽毛的贼偷走了祠堂的银质圣徽和地窖里最后十二袋麦种。没有麦种，村里撑不过这个冬天。“找到赃物，或者找到他们的脑袋。三十枚金币，今晚之前。”\n\n客栈老板娘 Mira 在吧台后擦杯子，擦得比平时用力。磨坊学徒 Pell 坐在门边，靴子上全是泥，一直盯着自己的手。窗外，鸦塔山丘的方向亮了一下，又灭了。\n\nAlden 把三枚木牌排在桌上：集市、磨坊路、鸦塔。“我没时间陪你们猜。先查哪条？”"
+  },
+  "seed": {
+    "quests": [
+      {
+        "id": "the-stolen-tithe",
+        "title": "被盗的什一税",
+        "status": "active",
+        "objective": "找回银质圣徽和十二袋麦种，查明谁在利用这伙盗贼。",
+        "reward": "村议会承诺 30 gp 与一夜免费住宿",
+        "notes": "Alden 说盗贼是外来的寒鸦帮；村民的说法不太一样。"
+      }
+    ],
+    "npcs": [],
+    "books": [],
+    "clocks": {
+      "getaway": {
+        "label": "寒鸦帮转移赃物并离开",
+        "value": 0,
+        "max": 4
+      },
+      "panic": {
+        "label": "村民自行围攻磨坊",
+        "value": 0,
+        "max": 3
+      }
+    },
+    "flags": {
+      "ledgerFound": false,
+      "silverReturned": false,
+      "nessaDeal": false
+    },
+    "dmNotes": "测试剧本：验证 round open / reference / conflict、社交谈判、全队潜行和非致命收尾。不要把 Alden 的秘密直接告诉玩家；让线索自己说话。"
+  },
+  "worldSeed": {
+    "locations": [
+      {
+        "id": "thornbury",
+        "title": "Thornbury",
+        "summary": "Gloomfen 西缘的渡口村，约 140 人，靠麦田、渡船和木材过冬。",
+        "aliases": [
+          "荆棘渡"
+        ],
+        "tags": [
+          "village",
+          "gloomfen"
+        ],
+        "body": "# Thornbury\n\n雨、泥、湿木头和烟。南边是麦田，北边是鸦塔山丘，东边一条浅河通往 Orlane。村口有断轮客栈、祠堂、集市和磨坊路。入冬前最后一批粮船已经走了。\n\n村民对外来者客气，但一提到“寒鸦帮”就闭嘴。夜里村门关闭，沿河的石墙很矮。"
+      },
+      {
+        "id": "broken-wheel",
+        "title": "断轮客栈 The Broken Wheel",
+        "summary": "村口唯一还亮着灯的客栈；老板娘 Mira 知道所有闲话。",
+        "tags": [
+          "inn",
+          "thornbury"
+        ],
+        "body": "# The Broken Wheel\n\n两层木楼，门口挂着半只车轮。楼下是酒桌和炉火，楼上有三间空房。热汤 3 cp，麦酒 2 cp，房间 5 sp/晚。\n\nMira 不怕贼，怕 Alden。Pell 常坐在门边，靴子上全是泥。"
+      },
+      {
+        "id": "old-mill",
+        "title": "老磨坊 The Old Mill",
+        "summary": "废弃的河磨坊，寒鸦帮的藏身点；水轮还在转。",
+        "tags": [
+          "mill",
+          "hideout"
+        ],
+        "body": "# The Old Mill\n\n沿磨坊路向东 20 分钟。底层是磨盘、粮袋和一条通河的后门；二楼是仓库和 Nessa 的房间。水轮声很大，适合掩护潜行。\n\n银徽在二楼地板下的铁盒里，麦种在后门船上。"
+      },
+      {
+        "id": "watchtower-hill",
+        "title": "鸦塔山丘 Watchtower Hill",
+        "summary": "村后塌了半边的石塔，能俯看磨坊、河面和渡口。",
+        "tags": [
+          "hill",
+          "lookout"
+        ],
+        "body": "# Watchtower Hill\n\n村后小坡，一座塌了半边的石塔。能俯看老磨坊、河面和渡口。雨里磨坊的灯很清楚。\n\n塔顶是寒鸦帮的旧信号点；现在只剩一堆冷灰和一枚黄铜纽扣。"
+      }
+    ],
+    "npcs": [
+      {
+        "id": "alden-marr",
+        "title": "Alden Marr",
+        "summary": "Thornbury 的村长；体面、疲惫，把账本锁在祠堂侧室。",
+        "aliases": [
+          "村长"
+        ],
+        "tags": [
+          "thornbury",
+          "reeve"
+        ],
+        "body": "# Alden Marr\n\n五十多岁，灰发，外套永远干净。说话像在念公告，习惯用“村里”代替“我”。\n\n他坚持盗贼是外来的寒鸦帮，催队伍今晚就解决。被问到账本时会换话题。\n\n【秘密】他把今年的什一税翻了一倍，逼走了 Nessa 家和另外两户佃农，把多收的粮食记成“损耗”。他怕的不是贼，是贼开口。",
+        "meta": {
+          "npcId": "alden-marr",
+          "attitude": "neutral",
+          "location": "Thornbury — 祠堂"
+        }
+      },
+      {
+        "id": "nessa-grey",
+        "title": "Nessa Grey",
+        "summary": "寒鸦帮的头目；前佃户，灰斗篷，说话轻，刀很快。",
+        "aliases": [
+          "灰斗篷",
+          "Grey Nessa"
+        ],
+        "tags": [
+          "jackdaws",
+          "thief"
+        ],
+        "body": "# Nessa Grey\n\n三十岁上下，灰斗篷，帽檐插一根寒鸦羽。她不先动手，也不杀俘虏。她要的是听证会，不是血。\n\n【秘密】父亲是 Thornbury 的佃农，今年被 Alden 加税逼走。她偷银徽和麦种是为了逼村里开听证会；只要账本公开、三户债务取消，她愿意全部归还。",
+        "meta": {
+          "npcId": "nessa-grey",
+          "attitude": "hostile",
+          "location": "Old Mill"
+        }
+      },
+      {
+        "id": "pell",
+        "title": "Pell",
+        "summary": "断轮客栈门边的磨坊学徒，16 岁；哥哥 Tam 三天前失踪。",
+        "tags": [
+          "thornbury",
+          "witness"
+        ],
+        "body": "# Pell\n\n瘦，怕生，靴子上全是泥。给他一杯热汤或一句软话，他就会说 Tam 在磨坊路见过戴寒鸦羽的人。\n\n【秘密】Tam 不是被绑走的；他自愿跟寒鸦帮去帮忙，因为家里也欠 Alden 的钱。Pell 不敢说，怕村长把哥哥当贼。",
+        "meta": {
+          "npcId": "pell",
+          "attitude": "friendly",
+          "location": "Thornbury — 断轮客栈"
+        }
+      },
+      {
+        "id": "widow-sera",
+        "title": "Widow Sera",
+        "summary": "集市东角的旧货贩子，寒鸦帮的销赃人；嘴硬，胆小，记仇。",
+        "tags": [
+          "thornbury",
+          "fence"
+        ],
+        "body": "# Widow Sera\n\n五十多岁，手指上全是戒指，摊子上卖旧扣子、旧鞋和来路不明的银勺。她欠 Alden 三个月的摊位押金。\n\n【秘密】她替寒鸦帮销赃，但更怕 Alden。给她 5 gp 或答应替她讨回押金，她会说出 Nessa 的名字和老磨坊。",
+        "meta": {
+          "npcId": "widow-sera",
+          "attitude": "neutral",
+          "location": "Thornbury — 集市"
+        }
+      }
+    ],
+    "factions": [
+      {
+        "id": "jackdaws",
+        "title": "The Jackdaws（寒鸦帮）",
+        "summary": "由被逐佃户和流浪者组成的小团伙，戴黄铜寒鸦纽扣。",
+        "tags": [
+          "thieves",
+          "thornbury"
+        ],
+        "body": "# The Jackdaws\n\n六个人，大多是被 Alden 逼走的佃户和他们的孩子。戴黄铜寒鸦纽扣，用鸦塔的旧信号点联络。\n\n他们不是职业杀手。头目停手、哨兵半血或 Alden 被揭穿时，普通成员会逃或投降。"
+      }
+    ],
+    "lore": [
+      {
+        "id": "thornbury-tithe",
+        "title": "The Thornbury Tithe",
+        "summary": "Alden 把什一税翻倍，逼走三户佃农，把多收的粮食记成损耗。",
+        "tags": [
+          "secret",
+          "thornbury"
+        ],
+        "visibility": "dm",
+        "secret": true,
+        "body": "# The Thornbury Tithe\n\n今年的什一税翻了一倍。Nessa Grey 家、Pell/Tam 家和第三户佃农交不出，被收回田地和屋子。多收的粮食没有进祠堂的粮仓，而是记在 Alden 私账的“损耗”里。\n\nTam 从祠堂侧室偷出一页账本，藏在磨坊二楼地板下的铁盒里。这页纸能证明 Alden 多收了一倍税。Nessa 用它当谈判筹码，但她不识字，只知道这页纸很重要。"
+      }
+    ],
+    "handouts": [
+      {
+        "id": "wanted-notice",
+        "title": "悬赏：寒鸦帮",
+        "summary": "Alden 张贴在客栈和集市的悬赏令。",
+        "tags": [
+          "handout",
+          "thornbury"
+        ],
+        "visibility": "players",
+        "body": "# 悬赏：寒鸦帮\n\n以 Thornbury 村议会之名，征集以下失窃物与盗贼线索：\n\n- **银质圣徽**：祠堂正门遗失，约一臂长，刻三神纹。\n- **十二袋麦种**：地窖失窃，麻袋上有磨坊印记。\n- **首领**：一名灰斗篷女子，帽檐插寒鸦羽；同伙约六人，佩戴黄铜寒鸦纽扣。\n\n**赏金：30 枚金币。活捉优先，死人没有口供。**\n\n知情者请到断轮客栈找 Mira，或直接向村长 Alden Marr 报告。\n\n——Alden Marr，Thornbury 村长"
+      }
+    ]
+  },
+  "files": {
+    "dm/adventure.md": "# 荆棘渡的盗贼 — DM 速查\n\n> 测试用短团：3 名 1 级角色，约 2–3 小时，一次 session。\n> 推荐角色：Torvald Rusk（战士）、Aelira Duskmere（法师）、Maro Vey（吟游诗人）。开团时从角色库选这三人；换成其他 1 级角色只需要替换开场里的名字，线索不需要改。\n> 结构：客栈委托 → 三条线索选两条 → 老磨坊对峙 → 回村对质。\n> 本剧本专门测试 round 协议：需要全队表态时用 round open；审查阶段需要某人回应时用 round reference；两个行动冲突时用 round conflict。宣言阶段不要调用 reference/conflict，系统会拒绝。\n\n## 一句话前提\n\n雨夜里，Thornbury 的村长说一伙外来的寒鸦帮偷走了圣徽和过冬麦种；但村里的佃户低声说，偷东西的人只是被村长逼走的人。\n\n## 推荐角色与高光\n\n- **Torvald Rusk（战士）**：正面压制、搬银箱、在磨坊门口挡住增援。他的威吓可以让哨兵退让，但吓过头会把 Nessa 逼到鱼死网破。\n- **Aelira Duskmere（法师）**：detect magic 可确认圣徽真伪；investigation 能找到账页；sleep / grease 在磨坊混战里能改变局面。她的 sage 背景让她看得懂 Alden 的账。\n- **Maro Vey（吟游诗人）**：persuasion / deception 是谈判主线；他在集市和客栈能收集到最多闲话。让 Maro 先开口，通常比 Torvald 拔剑便宜。\n\n## 真相（DM 可见）\n\nAlden Marr 把今年的什一税翻了一倍，逼走了 Nessa Grey 一家和另外两户佃农，把多收的粮食记在自己账上。Nessa 带着被逐的人组成寒鸦帮，偷走祠堂银徽和十二袋麦种，不是为了卖钱，而是为了逼村里开听证会。她把银徽藏在磨坊，麦种也还在；只要 Alden 的账本曝光、三户的债被取消，她愿意全部归还。\n\n完整动机、磨坊地图、谈判条件和战斗数据见 dm/jackdaws.md。村庄公开信息见 dm/thornbury.md。\n\n## 节奏与时钟\n\n- **getaway 0/4**：每过一次值得注意的拖延（在集市吵太久、惊动哨兵、长休）加 1。满 4 时 Nessa 把麦种装上河船，准备离开；队伍可以在渡口追最后一次。\n- **panic 0/3**：村民知道磨坊位置后，每过一个场景加 1。满 3 时 Mira 带着火把和草叉包围磨坊，三方对峙，队伍必须阻止流血。\n- 线索只需要两条就能指向磨坊；如果玩家一条都没查，Pell 会自己跟上来，哭着说出哥哥 Tam 在磨坊（fail forward）。\n\n## 第一幕：断轮客栈\n\n**目标**：接下委托，选第一条线索。\n\nAlden 把三枚木牌排在桌上：集市、磨坊路、鸦塔。他坚持盗贼是“外来的寒鸦帮”，但 Mira 擦杯子的手停了一下，Pell 的靴子在桌下往后缩。\n\n- **Sense motive**：Insight DC 12 看出 Alden 在回避“账本”这个词；DC 15 看出他不是怕贼，是怕贼开口。\n- **Mira**（老板娘）：被问急了会说“Pell 的哥哥 Tam 三天前跟着他们走了，Alden 不让我们提”。她不会主动得罪村长。\n- **Pell**：16 岁，怕生。Persuasion DC 10 或给他一杯热汤，他就会说 Tam 在磨坊路见过戴寒鸦羽的人。\n- **桌边交谈**：如果玩家彼此商量，让他们说；不要替他们决定。需要全队表态时调用 round open，选项可以写“集市 / 磨坊路 / 鸦塔”，但允许他们分头或自创路线（分头会拆线，按分线规则各自结算）。\n\n**离开客栈**：雨更大，村口钟敲了七下。夜里村门关闭，但磨坊路沿着河，翻过低矮石墙就能出去。\n\n## 第二幕：三条线索（选两条）\n\n### A. 集市与寡妇 Sera\n\nSera 在收摊，卖旧扣子、旧鞋和来路不明的银勺。她是寒鸦帮的销赃人，但更怕 Alden。\n\n- **Persuasion DC 13**：她承认“灰斗篷”叫 Nessa，是老磨坊的人；寒鸦帮有六个人，不是外面来的。\n- **Intimidation DC 14**：同样得到位置，但她会记恨；之后 panic +1。\n- **Insight DC 12**：她不停看祠堂方向，说明她怕的是村长，不是贼。\n- **报酬**：给她 5 gp 或答应替她向 Alden 讨回被扣的摊位押金，她会额外说出“他们今晚在等一页纸”。\n- **失败**：她闭门不出；队伍仍可从 Pell 或鸦塔得到线索。若队伍威胁过头，她派小伙计去磨坊报信，getaway +1。\n\n### B. 磨坊路与老磨坊外围\n\n沿河走 20 分钟，能看见老磨坊的破风车。雨声盖住了脚步，但泥地很软。\n\n- **Perception DC 12**：发现磨坊二楼有灯，门口有一个披斗篷的哨兵。\n- **Investigation DC 12**：泥里有一枚黄铜纽扣，刻着寒鸦头；还有往磨坊拖粮袋的痕迹。\n- **Stealth DC 13（全队）**：接近到磨坊外墙不被发现。失败则哨兵吹哨，里面的人进入戒备；getaway +1，但 Nessa 仍愿意谈。\n- **哨兵**：一个 17 岁的 Jackdaw，叫 Wren。Torvald 的威吓（DC 12）能让他退开；Maro 的 Persuasion（DC 13）能让他相信队伍是来谈的。他不想打，只想拖时间。\n\n### C. 鸦塔山丘\n\n从村后小坡上去，能俯看老磨坊和河面。雨里灯光很清楚。\n\n- **Perception DC 12**：数出磨坊里外六个人、一条狗，二楼窗边有个被看守的年轻人（Tam）。\n- **Survival DC 13**：看出他们准备把粮袋搬上一条平底船；船藏在磨坊后的芦苇里。\n- **如果队伍在山上点灯或弄出火光**：磨坊哨兵发现，Stealth 后续带劣势；getaway +1。\n- **额外**：靠近磨坊后，Aelira 可以用 detect magic 看到二楼铁盒有微弱防护系灵光（Nessa 把银徽锁在里面，盒子有简单的 alarm 效果）。直接闯盒会触发响声。\n\n## 第三幕：老磨坊\n\n**目标**：拿到银徽和麦种，或者拿到能让 Alden 低头的证据。\n\n磨坊两层：底层是磨盘、粮袋和一条通河的后门；二楼是仓库和 Nessa 的房间，Tam 被安置在二楼窗边。水轮还在转，声音很大，适合掩护潜行，也适合掩盖争吵。\n\n- **Nessa Grey**：灰斗篷、短剑、说话很轻。她不先动手；她会问“你们是来抓贼，还是来听真话？”\n- **她的条件**：把 Alden 的账本带到村里公开，或者带 Alden 本人来磨坊；三户的债取消；她就归还银徽和麦种，带人离开。她不会先交银徽，因为那是唯一的筹码。\n- **账页**：二楼地板下的铁盒里有 Tam 偷出来的一页账本（Investigation DC 13 或 Nessa 主动交出）。这页纸能证明 Alden 多收了一倍什一税。\n- **谈判**：Persuasion DC 14 或拿出账页 + Insight DC 13，能让她同意“先放 Tam、先交一半麦种，剩下等听证会”。Deception 承诺空头支票：她 Insight +4 对抗，成功后她只交一半，失败则立刻翻脸。\n- **潜行**：全队 Stealth DC 13 摸上二楼，能先找到 Tam，让他别出声；搬走银箱需要两个人（或 Torvald 一个人慢慢搬，期间其他人掩护）。触发 alarm 会让 Nessa 带人堵楼梯。\n- **强攻**：见 dm/jackdaws.md 的战斗数据。Nessa 在 5 HP 以下会停手谈判；她的人士气不高，头目停手后剩下的人会逃。\n- **失败推进**：如果队伍被抓住，Nessa 不杀他们；她会把武器收走，要求他们“回去把 Alden 带来”。这比团灭更有用。\n\n## 第四幕：回村对质\n\n**目标**：在祠堂或集市把真相摆到台面上。\n\n- **公开账页**：Maro 的 Persuasion DC 13（有账页则 DC 10）能让村民停下来听；Aelira 可以指出账目和税册对不上。\n- **Alden 反扑**：他会说账页是伪造的，并叫两名雇来的打手。若队伍在集市/客栈帮过 Mira、Sera 或 Pell，至少有一个村民站出来作证，打手会犹豫。\n- **战斗**：Alden 的打手 AC 13，HP 16，spear +3 1d6+1；Alden 本人 AC 11，HP 9，dagger +1 1d4。打手倒下或 Alden 被抓住就结束。\n- **结局**：\n  - **公开真相**：Alden 被村议会停职，三户债务取消；Nessa 归还银徽和麦种；队伍得到 30 gp 和一枚银寒鸦挂坠（10 gp，Nessa 的谢礼）。\n  - **只拿回赃物**：银徽和麦种回村，但 Alden 继续当村长；Nessa 带人离开，冬天里三户佃农流亡。队伍得到 30 gp，没有挂坠。\n  - **动刀到底**：Nessa 的人逃散或倒下，麦种可能被烧/沉河；村里过冬困难，Alden 把责任推给“外来的贼”。队伍得到赏金，但 Thornbury 的气氛变冷。\n- **升级**：完成任意结局后，队伍可升到 2 级（如果使用里程碑）。\n\n## 战斗数据速查\n\n- **Jackdaw thug**（3）：AC 12，HP 11，scimitar +3 1d6+1；dagger +3 1d4+1（投掷 20/60）。\n- **Wren，哨兵**（1）：AC 13，HP 9，shortbow +4 1d6+2；匕首 +3 1d4+1。士气低，半血就跑。\n- **Nessa Grey**：AC 14，HP 27，rapier +4 1d8+2；dagger +4 1d4+2（投掷）；Cunning Action（每回合 bonus action 撤离/躲藏/冲刺）；Insight +4，Stealth +5，Deception +4。5 HP 以下停手。\n- **Mastiff**（1）：AC 12，HP 5，bite +3 1d6+1；被命令守后门。\n- **Alden 的打手**（2）：AC 13，HP 16，spear +3 1d6+1。\n\n## 状态记录（给 DM）\n\n- 拿到账页：把 flags.ledgerFound 设为 true。\n- Nessa 交还银徽：把 flags.silverReturned 设为 true。\n- 与 Nessa 达成交易：把 flags.nessaDeal 设为 true。\n- 结局后：用 quest update 把 the-stolen-tithe 设为 completed 或 failed；按结果调整 Alden 的态度/位置，并在世界日志里记一句。\n\n## 测试检查表\n\n- [ ] 第一幕客栈的“先查哪条”用 round open，三名角色都提交行动后才进入审查。\n- [ ] 有一名角色在桌边交谈里直接对另一名角色说话（例如“Maro，你去套 Sera 的话”），确认这句话进入 DM 审查上下文；DM 需要时用 round reference 触发定向回应。\n- [ ] 两名角色的行动冲突（例如 Torvald 要强攻、Maro 要谈判）时，DM 用 round conflict 让其中一人调整；不要自动替他们和解。\n- [ ] 潜行接近磨坊用一次全队检定；失败后仍能谈判，不把剧情锁死。\n- [ ] 拿到账页的路线和强攻路线都能收尾；不需要击杀 Nessa。\n- [ ] 如果队伍拖到 getaway 4，确认渡口追逐/谈判仍能结束故事。",
+    "dm/thornbury.md": "# Thornbury 村庄指南（DM 用）\n\n> 公开信息与 DM 备注混在一起；标了【秘密】的内容不要直接说给玩家。\n\n## 概览\n\nThornbury 是 Gloomfen 西缘的渡口村，约 140 人。南边是麦田，北边是鸦塔山丘，东边一条浅河通往 Orlane。村口有断轮客栈、祠堂、集市和磨坊路。入冬前最后一批粮船已经走了，村里现在只剩自己的口粮。\n\n**气氛**：雨、泥、湿木头、烟。白天还能听见磨坊方向的流水声；夜里只剩狗叫和祠堂的钟。村民对外来者客气，但一提到“寒鸦帮”就闭嘴。\n\n**权力**：\n- **Alden Marr**：村长，管税、管渡口、管祠堂账本。体面、疲惫、说话像在念公告。\n- **Mira**：断轮客栈老板娘，实际上的村中消息中心。她不怕贼，怕 Alden。\n- **Widow Sera**：集市旧货贩子，寒鸦帮的销赃人。嘴硬，胆小，记仇。\n- **Pell**：磨坊学徒，16 岁；哥哥 Tam 三天前失踪。\n\n**村规**：偷窃罚双倍；暴力关祠堂后院；杀人送石桥镇。夜里村门关闭，但沿河的石墙很矮。\n\n## 地点\n\n### 断轮客栈 The Broken Wheel\n两层木楼，门口挂着半只车轮。楼下是酒桌和炉火，楼上有三间空房。Mira 提供热汤（3 cp）、麦酒（2 cp）、房间（5 sp/晚）。Pell 常坐在门边。\n【秘密】Mira 知道 Tam 跟寒鸦帮走了；她不说，是因为 Alden 威胁要收回她的客栈执照。\n\n### 集市 Market Square\n雨棚下只剩几个摊位。Sera 的摊子在东角，卖旧扣子、旧鞋、银勺和“从城里来的”小玩意。她收赃，也放贷。\n【秘密】Sera 欠 Alden 三个月的摊位押金；她怕他，不怕 Nessa。\n\n### 磨坊路 Mill Road\n沿河向东 20 分钟到老磨坊。路窄，泥深，两边是芦苇和倒伏的麦秆。夜里能听见水轮。\n【秘密】磨坊后有一条窄水道，平底船藏在芦苇里；Nessa 准备用它运粮。\n\n### 鸦塔山丘 Watchtower Hill\n村后小坡，一座塌了半边的石塔。能俯看磨坊、河面和渡口。孩子们说塔里有鸦叫。\n【秘密】塔顶是寒鸦帮的旧信号点；现在只剩一堆冷灰和一枚黄铜纽扣。\n\n### 祠堂 Shrine of the Three\n村中唯一石砌建筑，供着三位本地小神。银质圣徽原本挂在正门，现在只剩一个空钉孔。Alden 的账本锁在侧室。\n【秘密】账本记录了今年翻倍的什一税和“损耗”；侧室钥匙在 Alden 脖子上。\n\n## 村民闲话（d6）\n\n1. “贼是从石桥镇来的。”——假。大多是本村被逐的佃户。\n2. “他们只要银器，不要粮食。”——假。麦种才是他们真正带走的。\n3. “Pell 的哥哥 Tam 跟贼走了。”——真。Tam 是被拉去帮忙的。\n4. “Alden 把账本看得比圣徽还紧。”——真。账本里有他的把柄。\n5. “老磨坊的轮子昨晚自己转了。”——真。寒鸦帮在用水轮掩护搬运。\n6. “寒鸦帮每人有一枚铜纽扣。”——半真。是黄铜，刻着寒鸦头。",
+    "dm/jackdaws.md": "# 寒鸦帮：真相与磨坊 Key（DM 专用）\n\n> 玩家不可见。包含 Nessa 的动机、磨坊地图、谈判条件、线索矩阵和战斗数据。\n\n## 真相\n\nNessa Grey 的父亲是 Thornbury 的佃农。今年 Alden 把什一税翻倍，Nessa 家交不出，被收回田地和磨坊边的屋子；另外两户也被赶走。Nessa 带着五个人（其中两个是被逐的家人；Tam 是来帮忙的）组成寒鸦帮，偷走祠堂银徽和十二袋麦种。她的目标不是卖钱，是逼村里开听证会。银徽藏在磨坊二楼铁盒里，麦种在后门船上；只要 Alden 的账本公开、三户债务取消，她愿意全部归还。\n\nTam（Pell 的哥哥）不是人质。他自愿跟去帮忙，因为家里也欠 Alden 的钱；但他开始害怕，想回家。Nessa 没有绑他，只让他待在二楼，别乱跑。\n\n## 磨坊地图\n\n        河\n   +------------+\n   | 后门 / 船  |\n   |  粮袋 水轮 |\n   |            |\n   | 磨盘  楼梯 |\n   |            |\n   | 正门  哨兵 |\n   +------------+\n        磨坊路\n\n- **底层**：磨盘、粮袋、水轮、正门。水轮声大，潜入时 Stealth 有 +2 环境加值（DM 裁定）。\n- **二楼**：仓库、Nessa 的房间、Tam 被安置的窗边。铁盒在地板下（Investigation DC 13）。\n- **后门**：通芦苇和藏船的水道。Mastiff 守在这里。\n\n## 守卫\n\n- 正门：Wren（年轻哨兵，不想打）。\n- 底层：2 名 Jackdaw thug。\n- 二楼：Nessa + 1 名 thug。\n- 后门：1 条 mastiff。\n- 如果哨兵吹哨：所有人戒备，Nessa 把 Tam 带到身边，但不伤害他；getaway +1。\n\n## 谈判\n\nNessa 的条件：\n1. 把 Alden 的账本带到村里公开，或者带 Alden 本人来磨坊。\n2. 村议会取消 Nessa、Pell/Tam 家和第三户的债。\n3. 她和手下安全离开，不再被追捕。\n\n她能让步的：\n- 先放 Tam。\n- 先交一半麦种（6 袋），剩下等听证会。\n- 交出账页副本。\n\n她不能让的：\n- 先交银徽。那是她唯一的筹码。\n- 空头承诺。她 Insight +4；队伍 Deception 失败，她立刻翻脸但不先动手。\n\n## 线索矩阵\n\n| 线索 | 得到的信息 | 失败/代价 |\n|---|---|---|\n| 集市 Sera | Nessa 的名字、六个人、老磨坊 | 威胁过头：panic +1 或 getaway +1 |\n| 磨坊外围 | 哨兵、黄铜纽扣、拖粮痕迹 | 被哨兵发现：里面戒备，getaway +1 |\n| 鸦塔 | 六个人、一条狗、Tam、藏船 | 点火/弄光：后续 Stealth 劣势，getaway +1 |\n| 客栈 Pell | Tam 跟寒鸦帮走了、磨坊路 | 需要耐心；吓唬孩子会让 Mira 反感 |\n\n两条线索足够找到磨坊。玩家如果直奔磨坊，也没问题；Nessa 会问他们“你们知道 Alden 做了什么吗？”\n\n## 时钟\n\n- **getaway 4/4**：Nessa 把麦种装上船，带 Tam 顺流去石桥镇。队伍可以在渡口追（Skill Challenge：Perception / Athletics / Persuasion 各一次，2 次成功就追上）；追不上则麦种和银徽都离开村子，Alden 把责任推给“外来的贼”。\n- **panic 3/3**：Mira 带村民包围磨坊。Nessa 拿银徽站在门口，双方都紧张。队伍必须在 3 轮内让一方放下火把：公开账页、说服 Mira、或让 Alden 到场。失败则斗殴爆发，1d4 村民和 2 名 Jackdaw 受伤，Nessa 趁乱带粮上船。\n\n## 战斗与士气\n\n- 寒鸦帮不是狂信徒。头目停手、哨兵半血、或 Alden 被揭穿时，普通成员会逃或投降。\n- Nessa 5 HP 以下停手，要求谈判；她不杀俘虏。\n- 村民（panic 时）：AC 10，HP 4，草叉 +2 1d6；他们不是敌人，别用致命伤害。\n\n## 结局\n\n- **公开真相**：Alden 停职，三户债务取消；Nessa 交还银徽和麦种，带人离开；队伍 30 gp + 银寒鸦挂坠。\n- **只拿赃物**：Nessa 交还东西但拒绝留下；Alden 继续掌权；三户流亡；队伍 30 gp。\n- **强攻**：Nessa 的人逃散；麦种可能被沉河或烧毁（DM 根据战斗轮次裁定）；Alden 把责任推给贼；队伍拿到赏金，但村里过冬艰难。\n- **加入寒鸦帮**（可选）：如果队伍决定帮 Nessa 对抗 Alden，把结局改成“村民听证会”，奖励相同，但 Thornbury 对队伍的态度变复杂。",
+    "players/party-recommendation.md": "# 推荐队伍\n\n本剧本按 3 名 1 级角色设计，推荐直接使用角色库中的：\n\n- **Torvald Rusk** — 人类战士，前排、威吓和搬运。\n- **Aelira Duskmere** — 高精灵法师，调查、detect magic 和控场。\n- **Maro Vey** — 半精灵吟游诗人，谈判、打听和分散注意。\n\n如果换人，保持“一个前排、一个施法/调查、一个社交”即可；开场按这三人的名字写，换人时替换开场中的名字，线索和战斗数值不需要改。",
+    "players/wanted-notice.md": "# 悬赏：寒鸦帮\n\n以 Thornbury 村议会之名，征集以下失窃物与盗贼线索：\n\n- **银质圣徽**：祠堂正门遗失，约一臂长，刻三神纹。\n- **十二袋麦种**：地窖失窃，麻袋上有磨坊印记。\n- **首领**：一名灰斗篷女子，帽檐插寒鸦羽；同伙约六人，佩戴黄铜寒鸦纽扣。\n\n**赏金：30 枚金币。活捉优先，死人没有口供。**\n\n知情者请到断轮客栈找 Mira，或直接向村长 Alden Marr 报告。\n\n——Alden Marr，Thornbury 村长"
+  }
+}

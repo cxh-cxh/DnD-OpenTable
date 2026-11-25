@@ -309,7 +309,7 @@
     const to = isPlainObject(s.to) ? s.to : null;
     if (!from || !to) return null;
     const status = ['pending', 'approved', 'modified', 'rejected'].includes(s.status) ? s.status : 'pending';
-    return {
+    const out = {
       id: oneLine(s.id, 80) || uid('skip'),
       requestedBy: oneLine(s.requestedBy, 80),
       from: {
@@ -341,8 +341,24 @@
         : null,
       summary: truncate(String(s.summary || ''), 2000),
       decisionReason: oneLine(s.decisionReason, 1000),
+      kind: ['time-skip', 'wait', 'travel'].includes(s.kind) ? s.kind : 'time-skip',
+      survivalMode: s.survivalMode === 'paused' ? 'paused' : 'normal',
+      wait: isPlainObject(s.wait)
+        ? {
+            activity: oneLine(s.wait.activity, 240),
+            until: isPlainObject(s.wait.until) ? normalizeThreadClock(s.wait.until, from) : null,
+            rest: ['short', 'long'].includes(s.wait.rest) ? s.wait.rest : '',
+            satietyRecovery: s.wait.satietyRecovery == null ? null : clamp(numberOr(s.wait.satietyRecovery, 0), 0, SURVIVAL_MAX),
+            energyRecovery: s.wait.energyRecovery == null ? null : clamp(numberOr(s.wait.energyRecovery, 0), 0, SURVIVAL_MAX),
+            participants: uniqueStrings(s.wait.participants, 24, 80)
+          }
+        : null,
+      travel: isPlainObject(s.travel) ? deepClone(s.travel) : null,
       createdAt: oneLine(s.createdAt, 40) || nowIso()
     };
+    const survivalUpkeep = normalizeSurvivalUpkeep(s.survivalUpkeep || s.survival);
+    if (survivalUpkeep.length) out.survivalUpkeep = survivalUpkeep;
+    return out;
   }
 
   function normalizeTimeSkips(raw) {

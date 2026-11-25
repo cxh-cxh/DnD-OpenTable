@@ -82,6 +82,64 @@ test('dice: secret rolls stay out of chat and the player export', () => {
   assert.equal(DnD.exportRollsJsonl(game).includes('走私者人数'), false);
 });
 
+test('dice: ranged attack consumes ammunition before rolling', () => {
+  const game = threadGame();
+  const ch = game.characters.kael;
+  ch.inventory = [
+    { id: 'item-bolts', name: 'bolts', quantity: 2, tags: ['ammunition'], equipped: false },
+    { id: 'item-axe', name: 'Handaxe', quantity: 1, tags: ['weapon', 'thrown'], equipped: false }
+  ];
+  const res = DnD.executeTool(game, 'roll_dice', {
+    expression: '1d20+4',
+    reason: 'Kael fires a light crossbow',
+    character_id: 'kael',
+    consume_ammo: true
+  }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(ch.inventory.find((item) => item.id === 'item-bolts').quantity, 1);
+  assert.match(res.result, /消耗「bolts」×1/);
+  const second = DnD.executeTool(game, 'roll_dice', {
+    expression: '1d20+4',
+    reason: 'Kael fires again',
+    character_id: 'kael',
+    consume_ammo: true
+  }, { content: CONTENT });
+  assert.equal(second.ok, true);
+  assert.equal(ch.inventory.some((item) => item.id === 'item-bolts'), false);
+  const before = game.rolls.length;
+  const empty = DnD.executeTool(game, 'roll_dice', {
+    expression: '1d20+4',
+    reason: 'Kael fires with no bolts',
+    character_id: 'kael',
+    consume_ammo: true
+  }, { content: CONTENT });
+  assert.equal(empty.ok, false);
+  assert.match(empty.result, /no ammunition/);
+  assert.equal(game.rolls.length, before);
+  const thrown = DnD.executeTool(game, 'roll_dice', {
+    expression: '1d20+4',
+    reason: 'Kael throws a handaxe',
+    character_id: 'kael',
+    consume_ammo: true,
+    ammo_item_id: 'item-axe'
+  }, { content: CONTENT });
+  assert.equal(thrown.ok, true);
+  assert.equal(ch.inventory.some((item) => item.id === 'item-axe'), false);
+});
+
+test('dice: a ranged-looking roll without consume_ammo gets a reminder', () => {
+  const game = threadGame();
+  game.characters.kael.inventory = [{ id: 'item-bolts', name: 'bolts', quantity: 3, tags: ['ammunition'], equipped: false }];
+  const res = DnD.executeTool(game, 'roll_dice', {
+    expression: '1d20+4',
+    reason: 'Kael 的轻弩攻击',
+    character_id: 'kael'
+  }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.match(res.result, /consume_ammo:true/);
+  assert.equal(game.characters.kael.inventory[0].quantity, 3);
+});
+
 test('dice: keep highest / drop lowest', () => {
   const seq = [1, 2, 3, 4];
   const r = DnD.rollDice('4d6dl1', { reason: 'stats', rng: () => seq.shift() });

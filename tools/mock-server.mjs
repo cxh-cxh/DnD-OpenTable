@@ -471,10 +471,24 @@ const server = http.createServer(async (req, res) => {
     out = reply('OK');
   } else if (/REDACTTEST/.test(userText)) {
     out = reply(`echo: ${req.headers.authorization || req.headers['x-api-key'] || 'none'}`);
+  } else if (hasTools && /\[第 \d+ 轮 review\]/.test(userText)) {
+    out = reply(null, [toolCall('round', { action: 'resolve', duration_minutes: 10, note: 'mock review' })]);
   } else if (hasTools && toolMessages.length === 0 && /ROLLTEST|开场|新战役|继续这场战役/.test(userText)) {
     out = reply(null, [toolCall('roll_dice', { expression: '1d20+5', reason: 'mock DM roll' })]);
+  } else if (hasTools && toolMessages.length === 0 && /ROUNDTEST/.test(userText)) {
+    out = reply(null, [toolCall('round', {
+      action: 'open',
+      scene: '测试场景：石门后传来金属摩擦声。Kael 顶着盾，Elowen 举弓。',
+      question: '你要做什么？',
+      mode: 'explore'
+    })]);
   } else if (hasTools && toolMessages.length === 0 && /PLAYERTEST/.test(userText)) {
-    out = reply(null, [toolCall('call_player', { character_id: 'maro', scene: 'The party stands at the edge of the market square. You hear a bell. What do you do?' })]);
+    const aiId = firstAiId(system) || 'maro';
+    out = reply(null, [toolCall('round', {
+      action: 'open',
+      character_ids: [aiId],
+      scene: 'The party stands at the edge of the market square. You hear a bell. What do you do?'
+    })]);
   } else if (hasTools && toolMessages.length === 0 && /SETTEST/.test(userText)) {
     out = reply(null, [toolCall('tick', { advance_minutes: 480, reason: 'mock SETTEST：时间推进八小时', summary: 'mock 时间推进。' })]);
   } else if (hasTools && toolMessages.length === 0 && /布兰.*(怎么样|状态|如何|在哪)/.test(userText)) {
@@ -506,8 +520,8 @@ const server = http.createServer(async (req, res) => {
     })]);
   } else if (hasTools && toolMessages.length === 0 && /【支线心跳/.test(userText)) {
     const aiId = firstAiId(system) || 'maro';
-    out = reply(null, [toolCall('ask_party', {
-      mode: 'decision',
+    out = reply(null, [toolCall('round', {
+      action: 'open',
       character_ids: [aiId],
       scene: '支线心跳：你们在另一个地点，主线暂时没有介入。眼前有一条刚出现的线索。',
       question: '现在要怎么做？',
@@ -515,16 +529,16 @@ const server = http.createServer(async (req, res) => {
     })]);
   } else if (hasTools && toolMessages.length === 0 && /THIEFTEST/.test(userText)) {
     const aiId = firstAiId(system) || 'maro';
-    out = reply(null, [toolCall('call_player', {
-      character_id: aiId,
-      private: true,
+    out = reply(null, [toolCall('round', {
+      action: 'open',
+      character_ids: [aiId],
       scene: '你在杂货铺后巷。独眼吉姆撬开玛尔塔的钱箱，抓出一袋银币。他抬头看见了你，转身逃进北巷。'
     })]);
   } else if (hasTools && toolMessages.length === 0 && /THIEFNEXT/.test(userText)) {
     const aiId = firstAiId(system) || 'maro';
-    out = reply(null, [toolCall('call_player', {
-      character_id: aiId,
-      private: true,
+    out = reply(null, [toolCall('round', {
+      action: 'open',
+      character_ids: [aiId],
       scene: '第二天上午，市场。独眼吉姆从人群里走过来，笑着跟你打招呼：“朋友，昨天没见过你。要不要一起喝一杯？”'
     })]);
   } else if (hasTools && toolMessages.length === 0 && /装备「([^」]+)」/.test(userText)) {
@@ -626,6 +640,8 @@ const server = http.createServer(async (req, res) => {
     }
   } else if (!hasTools && /TEXTTEST/.test(userText)) {
     out = reply('```dnd-tool\n{"tool":"roll_dice","args":{"expression":"1d8+2","reason":"text protocol test"}}\n```');
+  } else if (!hasTools && /\[第 \d+ 轮 review\]/.test(userText)) {
+    out = reply('```dnd-tool\n{"tool":"round","args":{"action":"resolve","duration_minutes":10,"note":"mock text review"}}\n```');
   } else if (!hasTools && /\[工具结果\]/.test(userText)) {
     out = reply(`DM（mock 文本工具）：结果已收到。\n\n${userText.slice(0, 400)}\n\n你做什么？`);
   } else if (toolMessages.length > 0) {

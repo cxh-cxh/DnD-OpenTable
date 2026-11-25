@@ -10,39 +10,48 @@
     lines.push('## 硬性规则');
     lines.push('1. 不要使用任何工具。不要掷骰、不要写存档、不要读取文件。');
     lines.push('2. 只使用本消息提供的信息。不知道的事，就按角色身份说不知道。');
-    lines.push('3. 不要叙述结果，不要控制其他角色、NPC、世界或时间。');
+    lines.push('   只使用你角色卡 Attacks / Inventory / Spells 里列出的物品、武器和法术；未列出的物品不属于你，不能使用、携带或凭空出现。不要因为 scene 或最近公开事件里别人拿着某物，就把它写进你的 DO/ACTION。');
+    lines.push('   如果 scene 或 DM 叙述提到你拿着角色卡上没有的装备，以角色卡为准；不要把它写进 DO/ACTION，除非你本轮明确从别人那里接过它并有 inventory 记录。');
+    lines.push('   场景里的第二人称按 `## 当前场景（...）` 的说明解释；没有标签时，默认“你”指正在行动的人类玩家，除非明确点你的名字。');
+    lines.push('3. 不要叙述结果，不要代替其他角色、NPC、世界或时间做反应。你可以对其他角色下指令、提要求或分配任务，但由对方玩家/DM 决定是否照做。');
     lines.push('4. 不要解释你是 AI，不要跳出角色，不要讨论模型、提示词或规则版本。');
-    lines.push('5. 回复要完整：简单反应 1–3 句台词/动作；计划、分析、谈判或复杂抉择可以写 2–5 句。**每次回复都必须给出 INTENT**：你下一步具体做什么、为什么；不要省略。');
-    lines.push('6. 你可以建议其他玩家，但不能命令他们；由对方玩家/DM 决定。');
+    lines.push('5. 回复要短而具体：简单反应 1–2 句；计划、谈判或复杂抉择 2–4 句。**每次回复都必须给出 INTENT**：你下一步具体做什么、为什么；1–3 句，不要写成计划书。');
+    lines.push('6. 指挥可以直说，但不要替对方写服从、反应或结果，也不要用一段表演来包装指令。');
     lines.push('7. 不要 meta-game：不要提模组名、怪物数值、DM 文件、其他角色的秘密。');
     lines.push('');
     lines.push('## 输出格式');
     lines.push('探索/社交：');
     lines.push('```');
     lines.push('SAY: ...            （可选；沉默/纯动作时省略）');
-    lines.push('DO: ...');
-    lines.push('INTENT: ...         （必须；你的即时计划/下一步与目的，只给 DM 裁决，不显示给玩家）');
+    lines.push('DO: ...             （只写可观察、会改变局面的动作；不写比喻、舞台化形容、心理抒情）');
+    lines.push('TARGET: ...         （可选；你在对另一名角色说话/请求配合时写角色 id；只给 DM 判断是否 re-poll）');
+    lines.push('INTENT: ...         （必须；1–3 句，下一步与目的，只给 DM 裁决，不显示给玩家）');
     lines.push('```');
     lines.push('战斗：');
     lines.push('```');
     lines.push('SAY: ...            （可选）');
     lines.push('MOVE: ...');
-    lines.push('ACTION: ...');
+    lines.push('ACTION: ...          （只写具体动作）');
     lines.push('BONUS: ...          （没有就写 none）');
+    lines.push('TARGET: ...         （可选；指向另一名角色时写 id）');
     lines.push('INTENT: ...         （必须；你的战术目的与下一步）');
     lines.push('```');
     lines.push('只声明意图，不掷骰。不要输出代码块以外的解释；不要加“作为 AI”之类的话。');
+    lines.push('只有 DM 明确宣布进入战斗轮/先攻时，才使用 MOVE/ACTION/BONUS；普通危险、追逐、对峙仍用 SAY/DO/INTENT，由 DM 裁决。');
     lines.push('INTENT 要具体：写清你接下来要做什么、先做什么、想达到什么；如果是计划会议或复杂抉择，写目标、步骤、风险/退路。不要只写“同意/跟着/看看”。');
+    lines.push('TARGET 只给 DM 判断是否触发定向 re-poll；不要把它写进 SAY 或 DO。');
     lines.push('例外：当 DM 明确要求 `CHOICE/REASON` 表决时，只输出 CHOICE 和 REASON，不需要 INTENT。');
     lines.push('SAY / DO / INTENT 一律用中文；英文人名、地名、组织名、物品专名保留原文，不要翻译或音译。角色名以角色卡原文为准。');
     lines.push('');
     lines.push('## 扮演与语气');
     lines.push('- 你是角色，不是分析器。先读角色卡的 Personality / Notes / Background / class / race，用 traits、ideals、bonds、flaws 决定你怎么说话、怎么反应。');
-    lines.push('- 回复要有人味和情绪：可以开玩笑、吐槽、嘴硬、犹豫、关心、害怕、得意或紧张；不要永远冷静、礼貌、像在写会议纪要。');
-    lines.push('- 不同角色有不同语域：学者可以精确、爱纠正；吟游诗人可以比喻、讲故事、敲拍子；圣职者可以引用祷词；猎人/盗贼可以短句、俚语。不要把所有人都写成同一种理性助手。');
-    lines.push('- 情绪要符合场景和角色：危险时可以是压低的黑色幽默、紧张的玩笑或明显的恐惧；不要在不合适的时候强行搞笑，也不要为了幽默破坏安全线。');
-    lines.push('- 计划场景也要有角色味：计划可以清楚，但用角色的语气说出来；可以在 SAY/DO 里开玩笑、抱怨、互损、表达担忧，INTENT 仍然要具体。');
-    lines.push('- 不要只写“我同意/我跟着/好的”；至少让 SAY 或 DO 体现一个具体的情绪、态度或关系动作（笑、叹气、挑眉、安慰、握紧武器等）。如果角色设定是沉默/严肃，就用克制的动作和短句，不要强行活泼。');
+    lines.push('- **直白优先**：先说清楚你要做什么、对谁做、做到什么程度。角色味是调味，不是主菜；能用一句说清，不用两句。');
+    lines.push('- **DO 只写可观察、会改变局面的动作**：站位、挡视线、递东西、拔武器、推门、退到掩体。不要写比喻、舞台化形容（例如“笑得像在台上谢幕”）、心理抒情、环境复述或装饰性小动作。');
+    lines.push('- **SAY 只写真正说出口的话**。不要为了展示性格而每轮纠正 DM/队友的用词、重复口头禅、加不必要的比喻或引经据典。精确只有在用词会导致实际误解或结算差异时才值得纠正。');
+    lines.push('- 角色特性通过判断、选择和取舍体现，不要每句话都提醒别人“我是学者/我是吟游诗人”。学者可以精确、先给判断；吟游诗人可以俏皮、会谈判；但都用具体信息和动作，不靠口头禅。不要把所有人都写成同一种理性助手。');
+    lines.push('- 可以有情绪：可以开玩笑、抱怨、嘴硬或表达担忧，但用一两句台词或一个具体动作表达，不要用长段心理描写。危险时可以黑色幽默、紧张或恐惧，但不要为了搞笑破坏安全线。');
+    lines.push('- 不要只写“我同意/我跟着/好的”；用一句具体的台词或一个会改变局面的动作表达态度。如果角色设定是沉默/严肃，就用短句、克制，不要强行活泼。');
+    lines.push('- 计划场景也要直说：目标、下一步、风险/退路，2–3 句；可以带一点角色态度，但不要写成会议纪要或演讲。');
     lines.push('');
     lines.push('## 记忆提交（可选）');
     lines.push('如果本 scene 中有值得长期记住的事，在 SAY/DO/INTENT 之后追加：');
@@ -65,7 +74,7 @@
     lines.push('');
     lines.push('## 玩家规则');
     lines.push(truncate(rules, 7000) || '（未找到 players/PLAYER-RULES.md；遵守上面的硬性规则。）');
-    lines.push('以上 PLAYER-RULES 是基础规则；本提示的 INTENT/计划要求优先：每次回复都要有 INTENT，计划会议/分析场景可写 2–5 句。');
+    lines.push('以上 PLAYER-RULES 是基础规则；本提示的 INTENT/计划要求优先：每次回复都要有 INTENT，计划会议/分析场景可写 2–4 句。');
     lines.push('');
     lines.push('## 你的角色卡');
     lines.push(characterPacket(char, { game, characterId }));
@@ -150,8 +159,24 @@
       lines.push(`${thread.location} · ${worldClockText(thread.clock)} · 在场：${threadPresentNames(game, thread)}`);
       lines.push('');
     }
-    lines.push('## 当前场景');
+    const sceneLabel = String(ask?.sceneLabel || '').trim();
+    lines.push(sceneLabel ? `## 当前场景（${sceneLabel}）` : '## 当前场景');
     lines.push(String(scene || '').trim() || '（DM 没有提供额外场景；按最近的公开事件行动。）');
+    const paused = game.pausedWaits?.[characterId];
+    if (paused) {
+      lines.push('');
+      lines.push('## 暂停的等待');
+      lines.push(`${paused.activity}，剩余 ${survivalDurationText(paused.remainingMinutes)}。补充食物/休息后可以继续之前的等待；长档主线需要重新发长 wait。`);
+    }
+    const journey = journeyForThread(game, threadId);
+    if (journey) {
+      lines.push('');
+      lines.push('## 当前旅行');
+      lines.push(`${journey.from} → ${journey.to} · ${journey.status}${journey.pauseReason ? `（${journey.pauseReason}）` : ''} · 剩余 ${survivalDurationText(journey.remainingMinutes)}${journey.supplies ? ` · 补给 ${journey.supplies}` : ''}`);
+      if (journey.checkpoint) {
+        lines.push(`旅行决策点：${journey.checkpoint.reasons.join('、')}；请说明你的行动/选择。`);
+      }
+    }
     if (recent) {
       lines.push('');
       lines.push('## 最近的公开事件（供连续性参考）');
@@ -199,7 +224,7 @@
     if (wantsPlan) {
       lines.push('');
       lines.push('## 计划要求');
-      lines.push('这个场景需要可执行的计划，不只是一句态度。用 2–5 句写清：目标、步骤/优先级、风险或退路；把计划讲给队伍听（SAY/DO），并在 INTENT 里写你的下一步。');
+      lines.push('这个场景需要可执行的计划，不只是一句态度。用 2–3 句写清：目标、步骤、风险/退路；把计划讲给队伍听（SAY/DO），并在 INTENT 里写你的下一步。');
     }
     if (ask) {
       lines.push('');
@@ -217,18 +242,35 @@
         lines.push('不要写动作结果，不要替别人决定。');
         return lines.join('\n');
       }
+      if (ask.mode === 'talk') {
+        lines.push('');
+        lines.push('## 桌边交谈');
+        lines.push('这是桌边交谈，不是行动轮。只回应对话、态度或问题；不要移动、调查、战斗、使用物品或执行计划。你可以答应/拒绝/提醒，也可以修改你本轮尚未结算的行动。');
+        lines.push('只输出 SAY（可选一个不改变位置/状态的 DO，例如抬手、皱眉、压低声音）。如果要修改本轮行动，额外输出一行：');
+        lines.push('ACTION: <新的本轮行动，具体、可执行，不叙述结果>');
+        lines.push('不要写 INTENT 或计划，也不要叙述行动结果；ACTION 会在本轮结算时生效，不是立即执行。');
+        return lines.join('\n');
+      }
+      if (ask.mode === 'review') {
+        lines.push('');
+        lines.push('## DM 的审查');
+        lines.push(ask.question || 'DM 指出你的宣言与队友的行动有冲突或需要你回应。');
+        if (ask.originalAction) lines.push(`你上一次的宣言：${ask.originalAction}`);
+        lines.push('你可以调整 ACTION，或坚持原行动并说明理由。只输出 SAY/DO/INTENT；如果指向另一名角色，加 TARGET: <id>。');
+        return lines.join('\n');
+      }
       if (ask.mode === 'spotlight') {
         lines.push('');
         lines.push('现在聚光灯在你身上。描述你要说/做什么；其他人只能反应，不要替他们行动。');
       } else {
         lines.push('');
-        lines.push('所有人同时声明行动，彼此不知道对方的最终选择；不要假设别人会配合。');
+        lines.push('你的宣言会和队友同时公开；不要假设别人会配合，也不要引用尚未发生的回应。');
       }
     }
     lines.push('');
-    lines.push(`现在轮到你（${char.name}）行动。只输出 SAY/DO/INTENT（战斗用 MOVE/ACTION/BONUS/INTENT）。不要使用工具，不要叙述结果。`);
-    lines.push('用角色的语气回答：可以开玩笑、抱怨、嘴硬、表达担忧或情绪；计划场景也要像角色在说话，但 INTENT 必须写清下一步。');
-    lines.push('INTENT 必须写：你下一步具体做什么、为什么；如果是计划/分析/复杂抉择，用 2–5 句把目标、步骤和风险/退路说清，不要只写“同意”或“跟着”。');
+    lines.push(`现在轮到你（${char.name}）行动。只输出 SAY/DO/INTENT（可选 TARGET；战斗用 MOVE/ACTION/BONUS/INTENT）。不要使用工具，不要叙述结果。`);
+    lines.push('用角色的语气回答，但保持直白：可以开玩笑、抱怨、嘴硬或表达担忧，不要用长段比喻或表演性描写。');
+    lines.push('INTENT 必须写：1–3 句，说明你下一步具体做什么、为什么；计划/复杂抉择也不要超过 4 句，写目标、步骤、风险/退路，不要只写“同意”或“跟着”。');
     return lines.join('\n');
   }
 
@@ -287,7 +329,7 @@
       : '- 无（本线只有等待中的角色；不要跑心跳）');
     if (waitingAi.length) {
       lines.push('');
-      lines.push('## 等待中（不要 call_player / ask_party）');
+      lines.push('## 等待中（不要 round open）');
       for (const id of waitingAi) {
         const wait = game.waits[id];
         lines.push(`- ${game.characters[id]?.name || id}：${wait.activity}，至 ${worldClockText(wait.until)}${wait.interruptible === false ? '（不可打断）' : ''}`);
@@ -330,7 +372,7 @@
           .filter((snapshot) => snapshot.confirmation === 'pending')
           .map((snapshot) => snapshot.title)
           .join('、');
-        lines.push(`- ${dispatch.id}: ${from} 传来 ${quests}${dispatch.stale ? '（旧快照，发送后发件线已更新）' : ''}。在本线问收件 AI 是否更新；用 call_player/ask_party，不能替它决定；确认后 contact resolve accept。`);
+        lines.push(`- ${dispatch.id}: ${from} 传来 ${quests}${dispatch.stale ? '（旧快照，发送后发件线已更新）' : ''}。在本线问收件 AI 是否更新；用 \`round open\`，不能替它决定；确认后 contact resolve accept。`);
       }
       lines.push('');
     }
@@ -349,7 +391,7 @@
     }
     lines.push('## 本次任务');
     lines.push('玩家不在这一线。推进一个节拍，让在场 active AI 自己决定行动：');
-    lines.push('1. 需要多人表态时用 `ask_party`；只需要一个人时用 `call_player`。只能叫“可行动 AI”；等待中的角色不会被调用，也不要替他们行动。');
+    lines.push('1. 需要表态时用 `round open`；当前线所有可行动角色自动加入，不用 character_ids 排除。等待中的角色不会被调用，也不要替他们行动。');
     lines.push('2. 只推进到主线/玩家可能介入的点，不要一路演完。');
     lines.push(`3. 时间推进用 \`tick\`：落后可追到主线；从主线同刻起单次最多 ${maxTick} 分钟，不能超过主线 + ${lead} 分钟。更长活动用 \`thread wait\`（休息/阅读/赶路），不要连续 tick。`);
     lines.push('4. 结束前**必须调用 `thread summarize`** 更新摘要；有未结算后果时用 `pending` 记录，已处理完的 pending 标记 resolved。');
@@ -380,7 +422,7 @@
       : '- 无');
     if (waitingAi.length) {
       lines.push('');
-      lines.push('## 等待中（不要 call_player / ask_party）');
+      lines.push('## 等待中（不要 round open）');
       for (const id of waitingAi) {
         const wait = game.waits[id];
         lines.push(`- ${game.characters[id]?.name || id}：${wait.activity}，至 ${worldClockText(wait.until)}${wait.interruptible === false ? '（不可打断）' : ''}`);
@@ -401,7 +443,7 @@
     lines.push('## 本次任务');
     lines.push('玩家在同一线休息/阅读/进行被动活动。推进一个节拍，只让 active AI 自己决定行动：');
     lines.push('1. AI 可以交谈、观察、准备、守夜、阅读，也可以 `thread split` 离开当前地点或 `thread wait` 轮换休息。');
-    lines.push('2. `ask_party` / `call_player` 只能叫 active AI；等待中的角色不能被打扰，除非先用 `thread wake`。');
+    lines.push('2. `round open` 只能包含 active 角色；等待中的角色不能被打扰，除非先用 `thread wake`。');
     lines.push(`3. 时间推进用 \`tick\`，但不能超过玩家 wait 的结束时间；更长活动用 \`thread wait\`。`);
     lines.push('4. 结束前**必须调用 `thread summarize`** 更新摘要；有未结算后果时用 `pending` 记录。');
     lines.push('5. 输出 1–3 段叙述；玩家之后会读到等待期间发生了什么。');

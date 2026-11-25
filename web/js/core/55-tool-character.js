@@ -13,16 +13,26 @@
       const ids = thread
         ? thread.present
         : (game.state.party.length ? game.state.party : Object.keys(game.characters));
-      return toolResult(true, ids.map((id) => {
+      const lines = ids.map((id) => {
         const ch = game.characters[id];
         if (!ch) return `${id}: missing sheet`;
         const p = game.players[id] || {};
-        return `${id}\t${ch.name}\t${ch.race} ${ch.class} ${ch.level}\tHP ${ch.combat.hp.current}/${ch.combat.hp.max}\tAC ${ch.combat.ac}\t${CONTROLLER_LABELS[p.controller] || '?'}`;
-      }).join('\n'));
+        settleCharacterSurvival(game, id, survivalClockFor(game, id));
+        const survival = survivalEntrySummary(game, id);
+        const survivalText = survival ? `\t饱腹 ${survival.satiety}\t精力 ${survival.energy}` : '';
+        return `${id}\t${ch.name}\t${ch.race} ${ch.class} ${ch.level}\tHP ${ch.combat.hp.current}/${ch.combat.hp.max}\tAC ${ch.combat.ac}\t${CONTROLLER_LABELS[p.controller] || '?'}${survivalText}`;
+      });
+      touchGame(game);
+      return toolResult(true, lines.join('\n'));
     }
     if (action === 'show') {
       const ch = characterById(game, args.id);
-      return toolResult(true, JSON.stringify(ch, null, 2));
+      settleCharacterSurvival(game, ch.id, survivalClockFor(game, ch.id));
+      const payload = deepClone(ch);
+      const survival = survivalEntrySummary(game, ch.id);
+      if (survival) payload.survival = survival;
+      touchGame(game);
+      return toolResult(true, JSON.stringify(payload, null, 2));
     }
     if (action === 'create') {
       if (campaignHasStarted(game)) {
@@ -43,6 +53,7 @@
         player: args.controller === 'ai' ? 'subagent' : args.controller === 'human' ? 'You' : ''
       });
       game.characters[ch.id] = ch;
+      ensureSurvivalEntry(game, ch.id);
       if (!game.state.party.includes(ch.id)) game.state.party.push(ch.id);
       game.players[ch.id] = {
         controller: ['human', 'ai', 'dm'].includes(args.controller) ? args.controller : 'dm',

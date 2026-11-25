@@ -142,25 +142,25 @@ test('tools: narrate sends a visible mid-turn DM message to the active thread', 
   assert.match(DnD.DM_PROTOCOL, /不要让 AI 的 SAY\/DO 成为玩家在新场景看到的第一条内容/);
   const narrateTool = DnD.DM_TOOLS.find((tool) => tool.function?.name === 'narrate');
   assert.match(narrateTool.function.description, /到达后的地点/);
-  const callPlayerTool = DnD.DM_TOOLS.find((tool) => tool.function?.name === 'call_player');
-  assert.match(callPlayerTool.function.description, /新场景/);
-  const askPartyTool = DnD.DM_TOOLS.find((tool) => tool.function?.name === 'ask_party');
-  assert.match(askPartyTool.function.description, /新场景/);
+  const roundTool = DnD.DM_TOOLS.find((tool) => tool.function?.name === 'round');
+  assert.match(roundTool.function.description, /开启一轮/);
+  assert.equal(DnD.DM_TOOLS.some((tool) => ['call_player', 'ask_party'].includes(tool.function?.name)), false);
 });
 
-test('tools: call_player is deferred for the app to execute', () => {
+test('tools: round open is deferred for the app to collect', () => {
   const game = sampleGame();
   game.players.kael = { controller: 'ai', enabled: true, api: null };
   game.characters.kael.player = 'Player A';
-  const res = DnD.executeTool(game, 'call_player', { character_id: 'kael', scene: 'You see a door.' }, { content: CONTENT });
+  let res = DnD.executeTool(game, 'round', { action: 'open', character_ids: ['kael'], scene: 'You see a door.' }, { content: CONTENT });
   assert.equal(res.ok, true);
-  assert.equal(res.deferred.type, 'call_player');
-  assert.equal(res.deferred.characterId, 'kael');
+  assert.equal(res.deferred.type, 'round');
+  assert.deepEqual(Array.from(res.deferred.payload.ids), ['kael']);
+  DnD.roundResolve(game, game.state.activeThreadId, { durationMinutes: 1 });
 
   game.players.kael.controller = 'human';
-  const rejected = DnD.executeTool(game, 'call_player', { character_id: 'kael', scene: 'x' }, { content: CONTENT });
-  assert.equal(rejected.ok, false);
-  assert.match(rejected.result, /human player/);
+  res = DnD.executeTool(game, 'round', { action: 'open', character_ids: ['kael'], scene: 'You see a door.' }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.deepEqual(Array.from(res.deferred.payload.ids), ['kael']);
 });
 
 test('backup: plans survive backup, restore and export', () => {

@@ -683,6 +683,7 @@
       enabled: controller === 'ai',
       api: null
     };
+    DnD.ensureSurvivalEntry(game, character.id);
     if (controller === 'human' && (!game.activeCharacterId || game.players[game.activeCharacterId]?.controller !== 'human')) {
       game.activeCharacterId = character.id;
     } else if (!game.activeCharacterId) {

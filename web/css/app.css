@@ -415,6 +415,45 @@ input[type="checkbox"] { accent-color: var(--gold); }
 /* Main / chat                                                      */
 /* ---------------------------------------------------------------- */
 .main { min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
+.round-strip {
+  width: min(940px, 100%); margin: 12px auto 0; padding: 10px 14px;
+  border: 1px solid var(--line-2); border-radius: 12px;
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  box-shadow: var(--shadow-soft); flex: 0 0 auto;
+}
+.round-strip-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.round-strip-kicker { font-family: var(--mono); font-size: 9px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--faint); }
+.round-strip-title { font-family: var(--serif); font-size: 16px; color: var(--ink); }
+.round-strip-sub { color: var(--muted); font-size: 11px; margin-top: 1px; }
+.round-strip-clock { font-family: var(--mono); font-size: 10px; color: var(--faint); white-space: nowrap; text-align: right; }
+.round-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
+.round-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); background: var(--bg-2); }
+.round-chip .round-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--faint); }
+.round-chip.declared { color: var(--moss); border-color: rgba(127, 154, 106, 0.35); }
+.round-chip.declared .round-dot { background: var(--moss); }
+.round-chip.submitted { color: var(--gold-2); border-color: rgba(201, 162, 39, 0.35); }
+.round-chip.submitted .round-dot { background: var(--gold); }
+.round-chip.thinking { color: var(--ice); border-color: rgba(127, 168, 186, 0.35); }
+.round-chip.thinking .round-dot { background: var(--ice); }
+.round-chip.referenced { color: var(--violet); border-color: rgba(169, 138, 201, 0.35); }
+.round-chip.referenced .round-dot { background: var(--violet); }
+.round-chip.timeout { color: var(--blood); border-color: rgba(177, 74, 63, 0.35); }
+.round-chip.timeout .round-dot { background: var(--blood); }
+.round-chip.excluded { opacity: 0.5; text-decoration: line-through; }
+.round-chip.resolved { color: var(--moss); }
+.round-progress { height: 3px; background: var(--bg); border-radius: 999px; overflow: hidden; margin-top: 7px; }
+.round-progress > span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--gold), var(--gold-2)); transition: width 0.25s; }
+.round-pending { color: var(--faint); font-size: 10px; margin-top: 4px; }
+.composer-modes { display: flex; gap: 3px; padding: 5px 9px 0; }
+.composer-mode { border: 1px solid var(--line); background: var(--bg-2); color: var(--muted); border-radius: 999px; padding: 3px 10px; font-size: 11px; }
+.composer-mode.active { background: var(--gold-dim); border-color: rgba(201, 162, 39, 0.35); color: var(--gold-2); }
+.round-notice { margin: 6px 9px 0; padding: 7px 10px; border: 1px solid rgba(169, 138, 201, 0.4); background: rgba(169, 138, 201, 0.1); border-radius: 9px; font-size: 11px; color: var(--ink-2); }
+.round-notice.conflict { border-color: rgba(207, 116, 75, 0.45); background: rgba(207, 116, 75, 0.1); }
+.round-notice.warning { border-color: rgba(214, 168, 76, 0.5); background: rgba(214, 168, 76, 0.12); }
+.round-notice-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.round-notice-title { color: var(--gold-2); font-weight: 600; margin-bottom: 2px; }
+.badge-action { color: var(--gold-2); border-color: rgba(201, 162, 39, 0.35); background: var(--gold-dim); }
+.msg-player-action .msg-body { border-color: rgba(201, 162, 39, 0.42); background: linear-gradient(180deg, rgba(201, 162, 39, 0.12), transparent), var(--panel-2); }
 .chat-scroll { flex: 1 1 auto; overflow-y: auto; scroll-behavior: smooth; }
 .chat { width: min(940px, 100%); margin: 0 auto; padding: 28px 28px 34px; display: flex; flex-direction: column; gap: 16px; }
 .chat-empty { min-height: 60vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; padding: 30px; }
@@ -1108,6 +1147,9 @@ details[open] > summary { margin-bottom: 9px; }
   .sidebar-scrim { position: fixed; inset: 56px 0 0; background: rgba(0, 0, 0, 0.5); z-index: 34; }
   .chat { padding: 18px 13px 22px; gap: 12px; }
   .composer-wrap { padding: 0 9px 10px; }
+  .round-strip { width: calc(100% - 18px); margin: 8px auto 0; padding: 8px 10px; }
+  .round-strip-title { font-size: 15px; }
+  .round-chips { gap: 3px; }
   .composer-input { min-height: 64px; }
   .msg-avatar { width: 29px; height: 29px; font-size: 12px; }
   .msg-main { max-width: calc(100% - 40px); }
@@ -1151,4 +1193,70 @@ details[open] > summary { margin-bottom: 9px; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+.survival-bars {
+  display: grid;
+  gap: 3px;
+  margin-top: 5px;
+}
+
+.survival-row {
+  display: grid;
+  grid-template-columns: 34px 1fr auto;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.survival-row-label {
+  white-space: nowrap;
+}
+
+.survival-bar {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.survival-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--moss);
+  transition: width 0.25s ease;
+}
+
+.survival-fill.warn { background: var(--ember); }
+.survival-fill.danger { background: var(--blood); }
+
+.survival-value {
+  min-width: 22px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.survival-bars.detailed {
+  margin: 6px 0 12px;
+  gap: 5px;
+}
+
+.survival-bars.detailed .survival-row {
+  grid-template-columns: 42px 1fr auto;
+  font-size: 12px;
+}
+
+.survival-bars.detailed .survival-bar { height: 8px; }
+.survival-bars.detailed .survival-value { min-width: 0; }
+
+.item-effect {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  color: var(--moss);
+  font-size: 10px;
+  white-space: nowrap;
 }
