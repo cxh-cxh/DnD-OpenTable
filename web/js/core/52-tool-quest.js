@@ -162,6 +162,9 @@
       q.knownTo = uniqueStrings([...(q.knownTo || []), ...humans], 80, 80);
       return q.knownTo.length - before;
     };
+    const normalizeSessions = (value) => Array.isArray(value)
+      ? uniqueStrings(value, 12, 80)
+      : (value == null ? [] : uniqueStrings(String(value).split(/[,，、|\s]+/), 12, 80));
     if (action === 'list') {
       const present = new Set(thread?.present || []);
       const visible = quests.filter((q) => !thread || !q.threadId || q.threadId === thread.id
@@ -210,6 +213,9 @@
       if (args.category !== undefined && !normalizeQuestCategory(args.category)) {
         throw new Error('category must be main or side');
       }
+      if (args.xpScope !== undefined && !XP_SCOPES.includes(args.xpScope)) {
+        throw new Error(`xpScope must be one of ${XP_SCOPES.join('/')}`);
+      }
       const targetList = normalizeQuestTargets(args.targets);
       const parallel = args.parallel === true || targetList.length > 0;
       const quest = {
@@ -233,6 +239,9 @@
         threadId,
         knownTo: knownToFor(threadId),
         source: args.source === 'player' ? 'player' : 'dm',
+        xp: Math.max(0, intOr(args.xp, 0)),
+        xpScope: XP_SCOPES.includes(args.xpScope) ? args.xpScope : 'party',
+        sessions: normalizeSessions(args.sessions),
         createdAt: nowIso(),
         updatedAt: nowIso(),
         offeredAt: offer ? nowIso() : null,
@@ -290,6 +299,12 @@
         if (!category) throw new Error('category must be main or side');
         q.category = category;
       }
+      if (args.xp !== undefined) q.xp = Math.max(0, intOr(args.xp, 0));
+      if (args.xpScope !== undefined) {
+        if (!XP_SCOPES.includes(args.xpScope)) throw new Error(`xpScope must be one of ${XP_SCOPES.join('/')}`);
+        q.xpScope = args.xpScope;
+      }
+      if (args.sessions !== undefined) q.sessions = normalizeSessions(args.sessions);
       if (args.stages !== undefined) {
         const previous = new Map(before.stages.map((stage) => [stage.text, stage.status]));
         const targetList = normalizeQuestTargets(args.targets);

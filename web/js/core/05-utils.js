@@ -429,7 +429,7 @@
         const stage = oneLine(conflict?.stage, 300);
         return {
           stage,
-          kind: ['stage', 'status', 'next', 'category'].includes(conflict?.kind)
+          kind: ['stage', 'status', 'next', 'category', 'reward'].includes(conflict?.kind)
             ? conflict.kind
             : (stage === '任务状态' ? 'status' : stage === '任务分类' ? 'category' : stage === '后续子目标' ? 'next' : 'stage'),
           left: oneLine(conflict?.left, 40),
@@ -438,6 +438,9 @@
         };
       })
       .filter((conflict) => conflict.stage);
+    q.xp = Math.max(0, intOr(q.xp, 0));
+    q.xpScope = XP_SCOPES.includes(q.xpScope) ? q.xpScope : 'party';
+    q.sessions = uniqueStrings(q.sessions, 12, 80);
     q.resolvedAt = ['active', 'offered'].includes(q.status)
       ? null
       : (oneLine(q.resolvedAt, 40) || q.updatedAt);

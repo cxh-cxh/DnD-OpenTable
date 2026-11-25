@@ -174,3 +174,55 @@ test('backup: plans survive backup, restore and export', () => {
   const imported = DnD.importSave(DnD.exportSave(game));
   assert.equal(imported.plans.mira.next, 'Wait for dawn');
 });
+
+test('state: new games carry session XP, claims, level-ups and quest rewards', () => {
+  const game = sampleGame();
+  assert.deepEqual(JSON.parse(JSON.stringify(game.state.session.xpAwarded)), {});
+  assert.equal(game.state.session.planId, '');
+  assert.deepEqual(Array.from(game.xpAwards), []);
+  assert.deepEqual(Array.from(game.levelUps), []);
+  assert.deepEqual(JSON.parse(JSON.stringify(game.sessionEventClaims)), {});
+  assert.deepEqual(JSON.parse(JSON.stringify(game.questXpClaims)), {});
+  const res = DnD.executeTool(game, 'quest', {
+    action: 'add',
+    title: 'Find Tam',
+    objective: 'Search the toll house',
+    xp: 150,
+    xpScope: 'party',
+    sessions: ['s1', 's2']
+  }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  const quest = game.state.quests.find((entry) => entry.id === 'find-tam');
+  assert.equal(quest.xp, 150);
+  assert.equal(quest.xpScope, 'party');
+  assert.deepEqual(Array.from(quest.sessions), ['s1', 's2']);
+});
+
+test('quests: merge preserves xp, xpScope and sessions', () => {
+  const game = threadGame();
+  const main = game.state.threads.find((thread) => thread.kind === 'main');
+  game.state.activeThreadId = main.id;
+  DnD.executeTool(game, 'quest', {
+    action: 'add', id: 'xp-job', title: 'XP Job', stages: 'A',
+    xp: 150, xpScope: 'party', sessions: ['s1']
+  }, { content: CONTENT });
+  DnD.executeTool(game, 'thread', {
+    action: 'split', name: '北巷', character_ids: ['mira'], location: 'North Alley'
+  }, { content: CONTENT });
+  const side = game.state.threads.find((thread) => thread.name === '北巷');
+  const mainQuest = game.state.quests.find((quest) => quest.id === 'xp-job');
+  const branch = game.state.quests.find((quest) => quest.threadId === side.id && quest.rootId === 'xp-job');
+  assert.ok(branch, 'split should fork the shared quest');
+  branch.xp = 100;
+  branch.sessions = ['s2'];
+  branch.xpScope = 'ids';
+  const res = DnD.executeTool(game, 'thread', {
+    action: 'merge', from_thread_id: side.id, into_thread_id: main.id
+  }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(game.state.quests.some((quest) => quest.id === branch.id), false);
+  assert.equal(mainQuest.xp, 150);
+  assert.equal(mainQuest.xpScope, 'party');
+  assert.deepEqual(Array.from(mainQuest.sessions), ['s1', 's2']);
+  assert.ok(mainQuest.mergeConflicts.some((conflict) => conflict.stage === '任务奖励'));
+});

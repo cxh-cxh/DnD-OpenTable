@@ -70,7 +70,11 @@
       session: {
         number: 1,
         title: opts.sessionTitle || 'Session 1',
-        log: 'sessions/001-session-1.md'
+        log: 'sessions/001-session-1.md',
+        planId: '',
+        summary: '',
+        xpAwarded: {},
+        startedAt: ts
       },
       world: {
         currentLocation: opts.currentLocation || 'The Crossroads',
@@ -120,6 +124,10 @@
     c.session.number = Math.max(1, intOr(c.session.number, 1));
     c.session.title = c.session.title || 'Session 1';
     c.session.log = c.session.log || `sessions/${String(c.session.number).padStart(3, '0')}-session.md`;
+    c.session.planId = oneLine(c.session.planId, 80);
+    c.session.summary = String(c.session.summary || '');
+    c.session.xpAwarded = isPlainObject(c.session.xpAwarded) ? c.session.xpAwarded : {};
+    c.session.startedAt = oneLine(c.session.startedAt, 40) || nowIso();
     c.world = isPlainObject(c.world) ? c.world : {};
     c.world.currentLocation = c.world.currentLocation || 'The Crossroads';
     c.world.region = c.world.region || '';
@@ -579,18 +587,32 @@
     g.timeSkips = normalizeTimeSkips(game?.timeSkips);
     g.worldTurnDue = normalizeWorldTurnDue(game?.worldTurnDue);
     g.rolls = Array.isArray(g.rolls) ? g.rolls.map(normalizeRoll) : [];
+    g.xpAwards = Array.isArray(g.xpAwards) ? g.xpAwards : [];
+    g.levelUps = Array.isArray(g.levelUps) ? g.levelUps : [];
+    g.sessionEventClaims = isPlainObject(g.sessionEventClaims) ? g.sessionEventClaims : {};
+    g.questXpClaims = isPlainObject(g.questXpClaims) ? g.questXpClaims : {};
     g.sessions = Array.isArray(g.sessions) && g.sessions.length
       ? g.sessions.map((s) => ({
           number: intOr(s.number, 1),
           title: s.title || `Session ${s.number || 1}`,
           file: s.file || '',
-          content: s.content || `# Session ${s.number} — ${s.title || ''}\n\n`
+          content: s.content || `# Session ${s.number} — ${s.title || ''}\n\n`,
+          planId: oneLine(s.planId, 80),
+          summary: String(s.summary || ''),
+          xpAwarded: isPlainObject(s.xpAwarded) ? s.xpAwarded : {},
+          startedAt: oneLine(s.startedAt, 40),
+          endedAt: oneLine(s.endedAt, 40)
         })).sort((a, b) => a.number - b.number)
       : [{
           number: g.state.session.number,
           title: g.state.session.title,
           file: '',
-          content: `# Session ${g.state.session.number} — ${g.state.session.title}\n\n`
+          content: `# Session ${g.state.session.number} — ${g.state.session.title}\n\n`,
+          planId: '',
+          summary: '',
+          xpAwarded: {},
+          startedAt: g.state.session.startedAt || '',
+          endedAt: ''
         }];
     g.campaignNotes = g.campaignNotes == null ? '' : String(g.campaignNotes);
     g.chat = Array.isArray(g.chat) ? g.chat : [];

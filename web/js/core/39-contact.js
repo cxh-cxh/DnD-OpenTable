@@ -128,6 +128,9 @@
       status: quest.status,
       stages,
       parallel: !!quest.parallel,
+      xp: quest.xp,
+      xpScope: quest.xpScope,
+      sessions: quest.sessions,
       snapshotAt: clock,
       sourceThreadId: thread?.id || quest.threadId || '',
       sourceThreadName: thread?.name || quest.threadId || '',
@@ -288,6 +291,9 @@
     if (!target.objective && snapshot.objective) target.objective = snapshot.objective;
     if (!target.giver && snapshot.giver) target.giver = snapshot.giver;
     if (!target.reward && snapshot.reward) target.reward = snapshot.reward;
+    if (!target.xp) target.xp = snapshot.xp;
+    if (!target.xpScope) target.xpScope = snapshot.xpScope || 'party';
+    target.sessions = uniqueStrings([...(target.sessions || []), ...(snapshot.sessions || [])], 12, 80);
     if (options?.acceptedBy) {
       target.knownTo = uniqueStrings([...(target.knownTo || []), options.acceptedBy], 80, 80);
     }

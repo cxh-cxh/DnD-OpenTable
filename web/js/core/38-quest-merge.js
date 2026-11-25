@@ -168,6 +168,20 @@
     if (!target.giver && source.giver) target.giver = source.giver;
     if (!target.reward && source.reward) target.reward = source.reward;
     if (!target.notes && source.notes) target.notes = source.notes;
+    // Quest XP: keep the target's reward when both branches define one; flag the
+    // divergence for DM review. Sessions union; xpScope keeps the target value.
+    if (target.xp && source.xp && intOr(target.xp, 0) !== intOr(source.xp, 0)) {
+      conflicts.push({
+        stage: '任务奖励',
+        kind: 'reward',
+        left: String(intOr(target.xp, 0)),
+        right: String(intOr(source.xp, 0)),
+        from: sourceThreadId
+      });
+    }
+    target.xp = target.xp || source.xp;
+    target.xpScope = target.xpScope || source.xpScope || 'party';
+    target.sessions = uniqueStrings([...(target.sessions || []), ...(source.sessions || [])], 12, 80);
     target.rootId = questRootId(target);
     target.mergedFrom = uniqueStrings([...(target.mergedFrom || []), source.id], 24, 160);
     const conflictKeys = new Set();

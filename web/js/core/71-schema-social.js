@@ -22,6 +22,9 @@
             stage_status: { type: 'string', enum: ['pending', 'active', 'done', 'failed'] },
             share: { type: 'boolean', description: '分享给当前线人类' },
             reward: { type: 'string' },
+            xp: { type: 'integer', minimum: 0, description: '任务完成奖励 XP（完成本身不自动发 XP，需在 round resolve / character xp 显式按 quest_id 领取）' },
+            sessions: { type: 'string', description: '任务预计跨的 session id，逗号分隔（如 s1,s2）；仅提示/检索，不自动发 XP' },
+            xpScope: { type: 'string', enum: ['party', 'participants', 'ids'], description: '任务 XP 默认领取范围：party=全队（默认），participants=本轮参与者，ids=显式名单' },
             notes: { type: 'string', description: '仅 DM' },
             thread_id: { type: 'string', description: '所属线；省略=当前线，global=全队' }
           },
