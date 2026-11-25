@@ -37,6 +37,7 @@
     if (scope === 'party') return (game.state.party || []).slice();
     if (scope === 'participants') return participants.slice();
     const list = uniqueStrings(Array.isArray(ids) ? ids : (ids ? [ids] : []), 80, 80);
+    if (!list.length) throw new Error('quest XP ids scope requires at least one party member id');
     for (const id of list) {
       if (!(game.state.party || []).includes(id)) {
         throw new Error(`quest XP ids must be party members: ${id}`);

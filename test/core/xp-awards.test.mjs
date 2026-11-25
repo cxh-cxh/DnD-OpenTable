@@ -220,3 +220,19 @@ test('xp: an award naming two sources is rejected', () => {
   assert.equal(res.ok, false);
   assert.match(res.result, /exactly one/);
 });
+
+test('xp: quest ids scope with an empty ids list is rejected and does not claim the quest', () => {
+  const game = gameWithPlan();
+  const round = DnD.roundOpen(game, 'main', { scene: 'Gate.' });
+  round.phase = 'review';
+  const before = game.state.world.minute;
+  const res = DnD.executeTool(game, 'round', {
+    action: 'resolve', duration_minutes: 10,
+    xp_awards: [{ quest_id: 'q1', scope: 'ids', ids: [] }]
+  }, { threadId: 'main' });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /at least one party member/);
+  assert.equal(game.state.world.minute, before);
+  assert.equal(DnD.roundForThread(game, 'main').phase, 'review');
+  assert.deepEqual(JSON.parse(JSON.stringify(game.questXpClaims)), {});
+});
