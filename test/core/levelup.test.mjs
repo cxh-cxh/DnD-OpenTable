@@ -99,6 +99,7 @@ test('levelup tool: human returns a deferred pending card and never bypasses the
   const res = DnD.executeTool(game, 'character', { action: 'levelup', id: 'kael' }, {});
   assert.equal(res.ok, true);
   assert.equal(res.deferred.type, 'levelup');
+  assert.equal(res.deferred.payload.levelUpId, game.levelUps[0].id);
   assert.equal(game.characters.kael.level, 1);
   assert.equal(game.levelUps[0].status, 'pending');
 });

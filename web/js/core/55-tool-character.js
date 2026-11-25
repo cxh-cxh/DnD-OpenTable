@@ -271,7 +271,7 @@
       const ch = characterById(game, args.id);
       const result = levelUpCharacter(game, ch.id);
       if (!result.applied) {
-        return toolResult(true, result.summary, { deferred: { type: 'levelup', payload: result.levelUp } });
+        return toolResult(true, result.summary, { deferred: { type: 'levelup', payload: { ...result.levelUp, levelUpId: result.levelUp.id } } });
       }
       return toolResult(true, result.summary, { levelUp: result.levelUp });
     }
