@@ -108,13 +108,14 @@
       game.xpAwards = Array.isArray(game.xpAwards) ? game.xpAwards : [];
       const totals = {};
       for (const id of award.recipientIds) {
-        const res = addCharacterXp(game.characters[id], award.xp);
+        const ch = game.characters[id];
+        const res = addCharacterXp(ch, award.xp);
         totals[id] = award.xp;
         results.push({
           id,
           xp: res.xp,
-          nextThreshold: res.nextThreshold,
-          canLevelUp: canLevelUp(game.characters[id])
+          nextThreshold: nextLevelXp(ch.level),
+          canLevelUp: canLevelUp(ch)
         });
       }
       game.xpAwards.push({
@@ -145,11 +146,10 @@
       applyXpAwards(game, { awards: [award], totals }, { threadId });
       for (const id of award.recipientIds) {
         const ch = game.characters[id];
-        const next = XP_THRESHOLDS.findIndex((t) => t > intOr(ch.xp, 0));
         results.push({
           id,
           xp: intOr(ch.xp, 0),
-          nextThreshold: next > 0 ? XP_THRESHOLDS[next] : null,
+          nextThreshold: nextLevelXp(ch.level),
           canLevelUp: canLevelUp(ch)
         });
       }

@@ -306,3 +306,32 @@ test('character xp: amount overrides the quest source value', () => {
   assert.equal(game.characters.mira.xp, 0);
   assert.equal(game.characters.maro.xp, 0);
 });
+
+test('character xp: result reports the current level next threshold (manual/event/quest)', () => {
+  const manual = gameWithPlan();
+  const manualRes = DnD.executeTool(manual, 'character', {
+    action: 'xp', id: 'kael', amount: 300
+  }, { threadId: 'main' });
+  assert.equal(manualRes.ok, true);
+  assert.equal(manual.characters.kael.xp, 300);
+  assert.equal(manualRes.results[0].nextThreshold, 300);
+  assert.equal(manualRes.results[0].canLevelUp, true);
+
+  const event = gameWithPlan();
+  const eventRes = DnD.executeTool(event, 'character', {
+    action: 'xp', ids: ['kael'], event_id: 'gate', amount: 300
+  }, { threadId: 'main' });
+  assert.equal(eventRes.ok, true);
+  assert.equal(event.characters.kael.xp, 300);
+  assert.equal(eventRes.results[0].nextThreshold, 300);
+  assert.equal(eventRes.results[0].canLevelUp, true);
+
+  const quest = gameWithPlan();
+  const questRes = DnD.executeTool(quest, 'character', {
+    action: 'xp', quest_id: 'q1', scope: 'ids', ids: ['kael'], amount: 300
+  }, { threadId: 'main' });
+  assert.equal(questRes.ok, true);
+  assert.equal(quest.characters.kael.xp, 300);
+  assert.equal(questRes.results[0].nextThreshold, 300);
+  assert.equal(questRes.results[0].canLevelUp, true);
+});
