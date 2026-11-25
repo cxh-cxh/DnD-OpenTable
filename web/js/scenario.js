@@ -916,15 +916,18 @@
     const opening = s.start.opening
       ? `\n\n${s.start.opening}\n`
       : '';
+    const firstPlan = s.sessionPlan[0];
+    const sessionNumber = firstPlan ? firstPlan.number : 1;
+    const sessionTitle = firstPlan ? firstPlan.title : s.start.sessionTitle;
     const game = DnD.createGame({
       state: stateOut,
       characters: [],
       players: {},
       sessions: [{
-        number: 1,
-        title: s.start.sessionTitle,
+        number: sessionNumber,
+        title: sessionTitle,
         file: '',
-        content: `# Session 1 — ${s.start.sessionTitle}\n\n${opening}`
+        content: `# Session ${sessionNumber} — ${sessionTitle}\n\n${opening}`
       }],
       meta: {
         source: 'scenario',
@@ -942,8 +945,8 @@
       ...DnD.deepClone(s),
       builtin: false
     };
-    if (s.sessionPlan.length) {
-      game.sessions[0].planId = s.sessionPlan[0].id;
+    if (firstPlan) {
+      game.sessions[0].planId = firstPlan.id;
     }
     return game;
   }

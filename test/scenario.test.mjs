@@ -219,6 +219,23 @@ test('scenario: invalid key event descriptions and enemy event ids are rejected'
   assert.equal(DnD.Scenario.validate(missingEvent).ok, false);
 });
 
+test('scenario: a scenario with a sessionPlan wires planId and title into state and log', () => {
+  const { DnD } = loadScenario();
+  const plan = [{
+    id: 's1', number: 1, title: 'Gate', summary: 'Arrive', xpBudget: 300,
+    keyEvents: [{
+      id: 's1-gate', label: 'Gate', description: 'The guard stops the party at dusk.',
+      kind: 'exploration', xp: 25, once: true
+    }]
+  }];
+  const game = DnD.Scenario.toGame(sampleScenario({ sessionPlan: plan }));
+  assert.equal(game.state.session.planId, 's1');
+  assert.equal(game.state.session.title, 'Gate');
+  assert.equal(game.sessions[0].title, 'Gate');
+  assert.equal(game.sessions[0].number, 1);
+  assert.equal(game.sessions[0].planId, 's1');
+});
+
 test('scenario: built-in packages expand content files and stay built-in', async () => {
   const { DnD } = loadScenario({
     scenarios: [{
