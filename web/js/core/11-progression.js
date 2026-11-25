@@ -99,3 +99,219 @@
     if (target < 2 || target > 20) return null;
     return normalizeProgression(ch?.progression)[String(target)] || null;
   }
+
+  // The boundary a level-up belongs to: the character's own line's latest
+  // resolved/closed round, otherwise the current session. A resolved and a
+  // closed round share one round id, so they never create a second boundary.
+  function levelUpBoundaryKey(game, characterId) {
+    const thread = characterThread(game, characterId);
+    const round = thread?.round || null;
+    if (round && (round.phase === 'resolved' || round.phase === 'closed')) {
+      return `round:${round.id}`;
+    }
+    return `session:${Math.max(1, intOr(game?.state?.session?.number, 1))}`;
+  }
+
+  function levelUpSummaryText(ch, toLevel, entry) {
+    const die = characterHitDie(ch);
+    const conMod = abilityMod(ch?.abilities?.con);
+    const hpGain = entry && entry.hp != null
+      ? entry.hp
+      : Math.max(1, Math.floor(die / 2) + 1 + conMod);
+    const parts = [`HP +${hpGain}`, `熟练 +${proficiencyBonus(toLevel)}`];
+    const feats = entry && Array.isArray(entry.features) ? entry.features : [];
+    if (feats.length) parts.push(`获得 ${feats.join('、')}`);
+    return `${ch?.name || ch?.id || ''} 升到 ${toLevel} 级：${parts.join('，')}。`;
+  }
+
+  function levelUpCharacter(game, characterId, options) {
+    const id = oneLine(characterId, 80);
+    const ch = game?.characters?.[id];
+    if (!ch) throw new Error(`character not found: ${id || '(empty)'}`);
+    const level = clamp(intOr(ch.level, 1), 1, 20);
+    if (level >= 20) throw new Error('character is already at max level');
+    if (intOr(ch.combat?.hp?.current, 1) <= 0) {
+      throw new Error('cannot level up while unconscious or dead');
+    }
+    const threshold = nextLevelXp(level);
+    if (threshold == null || Math.max(0, intOr(ch.xp, 0)) < threshold) {
+      throw new Error('not enough XP to level up');
+    }
+    if (openRoundThread(game)) throw new Error('cannot level up while a round is open');
+    const toLevel = level + 1;
+    const entry = progressionEntryFor(ch, toLevel);
+    if (!entry) {
+      throw new Error('character card is missing the level-up route; ask the character expert to extend it');
+    }
+
+    const boundaryKey = levelUpBoundaryKey(game, id);
+    // One level per boundary: an applied record for this character + boundary
+    // blocks any further level-up until the next resolved round or session.
+    const alreadyApplied = (game.levelUps || []).some((record) => (
+      record.characterId === id && record.boundaryKey === boundaryKey && record.status === 'applied'
+    ));
+    if (alreadyApplied) {
+      throw new Error(`character already levelled up in this boundary (${boundaryKey}); wait for the next resolved round or session`);
+    }
+
+    // Reuse an existing pending card for the same character + target level.
+    const existing = (game.levelUps || []).find((record) => (
+      record.characterId === id && record.toLevel === toLevel && record.status === 'pending'
+    ));
+    if (existing) return { levelUp: existing, applied: false, summary: existing.summary || '' };
+
+    const thread = characterThread(game, id);
+    const round = thread?.round || null;
+    const record = {
+      id: uid('lv'),
+      characterId: id,
+      threadId: thread?.id || '',
+      fromLevel: level,
+      toLevel,
+      status: 'pending',
+      boundaryKey,
+      roundId: round && (round.phase === 'resolved' || round.phase === 'closed') ? round.id : '',
+      sessionNumber: Math.max(1, intOr(game?.state?.session?.number, 1)),
+      at: nowIso(),
+      entry: deepClone(entry),
+      choices: deepClone(entry.choices || []),
+      summary: '',
+      createdAt: nowIso(),
+      appliedAt: null
+    };
+    (game.levelUps || (game.levelUps = [])).push(record);
+
+    const controller = game.players?.[id]?.controller || 'ai';
+    const isHuman = controller === 'human';
+    const hasChoices = Array.isArray(entry.choices) && entry.choices.length > 0;
+
+    // Humans always confirm, even without choices; unresolved choices also defer.
+    if (isHuman || hasChoices) {
+      record.summary = `${ch.name || ch.id} 升到 ${toLevel} 级（待确认）`;
+      touchGame(game);
+      return { levelUp: record, applied: false, summary: record.summary };
+    }
+
+    const applied = applyLevelUp(game, record.id);
+    return { levelUp: applied.levelUp, applied: true, summary: applied.summary };
+  }
+
+  function applyLevelUp(game, levelUpId, resolvedEntry) {
+    const record = (game.levelUps || []).find((entry) => entry.id === levelUpId);
+    if (!record) throw new Error('level-up record not found');
+    if (record.status !== 'pending') throw new Error('level-up record is not pending');
+
+    const ch = game?.characters?.[record.characterId];
+    if (!ch) {
+      record.status = 'cancelled';
+      touchGame(game);
+      throw new Error('character not found; level-up record cancelled');
+    }
+    if (clamp(intOr(ch.level, 1), 1, 20) !== record.fromLevel) {
+      record.status = 'cancelled';
+      touchGame(game);
+      throw new Error('character level changed; level-up record cancelled');
+    }
+    if (record.toLevel > 20) {
+      record.status = 'cancelled';
+      touchGame(game);
+      throw new Error('target level exceeds the level cap; level-up record cancelled');
+    }
+    if (intOr(ch.combat?.hp?.current, 1) <= 0) {
+      throw new Error('cannot apply level-up while unconscious or dead (HP <= 0)');
+    }
+    const threshold = nextLevelXp(record.fromLevel);
+    if (threshold == null || Math.max(0, intOr(ch.xp, 0)) < threshold) {
+      throw new Error('not enough XP to apply level-up; the card stays pending');
+    }
+
+    let entry = null;
+    if (isPlainObject(resolvedEntry)) {
+      entry = normalizeProgressionEntry(resolvedEntry, record.toLevel);
+      if (entry) record.choices = [];
+    }
+    if (!entry) entry = progressionEntryFor(ch, record.toLevel);
+    if (!entry) {
+      throw new Error('character card is missing the level-up route; ask the character expert to extend it');
+    }
+    record.entry = deepClone(entry);
+
+    const oldConMod = abilityMod(ch.abilities?.con);
+    const asi = isPlainObject(entry.asi) ? entry.asi : {};
+    for (const key of ABILITY_KEYS) {
+      if (!asi[key]) continue;
+      ch.abilities[key] = Math.min(20, intOr(ch.abilities[key], 10) + intOr(asi[key], 0));
+    }
+    ch.combat.initiative = abilityMod(ch.abilities?.dex);
+    ch.senses.passivePerception = 10 + characterSkillBonus(ch, 'perception');
+    ch.senses.passiveInsight = 10 + characterSkillBonus(ch, 'insight');
+
+    const newConMod = abilityMod(ch.abilities?.con);
+    const die = characterHitDie(ch);
+    const hpGain = entry.hp != null
+      ? entry.hp
+      : Math.max(1, Math.floor(die / 2) + 1 + newConMod);
+    ch.level = record.toLevel;
+    const newLevel = ch.level;
+    const retroactiveHp = (newConMod - oldConMod) * newLevel;
+    const hp = ch.combat.hp;
+    hp.max += hpGain + retroactiveHp;
+    hp.current = Math.min(hp.max, hp.current + hpGain + retroactiveHp);
+
+    ch.proficiency.bonus = proficiencyBonus(newLevel);
+    const hitDice = ch.combat.hitDice;
+    hitDice.total = `${newLevel}d${die}`;
+    hitDice.remaining = Math.min(newLevel, intOr(hitDice.remaining, newLevel) + 1);
+
+    ch.features = uniqueStrings([...(ch.features || []), ...(entry.features || [])], 200, 200);
+    const spells = ch.spells || (ch.spells = { ability: '', saveDC: 0, attackBonus: 0, cantrips: [], known: [], slots: {} });
+    if (Array.isArray(entry.spells?.cantrips)) {
+      spells.cantrips = uniqueStrings([...(spells.cantrips || []), ...entry.spells.cantrips], 40, 120);
+    }
+    if (Array.isArray(entry.spells?.known)) {
+      spells.known = uniqueStrings([...(spells.known || []), ...entry.spells.known], 80, 120);
+    }
+    if (isPlainObject(entry.spells?.slots) && Object.keys(entry.spells.slots).length) {
+      spells.slots = deepClone(entry.spells.slots);
+    }
+    const spellAbility = String(spells.ability || '').toLowerCase();
+    if (ABILITY_KEYS.includes(spellAbility)) {
+      spells.saveDC = characterSpellSaveDC(ch);
+      spells.attackBonus = intOr(ch.proficiency.bonus, 2) + abilityMod(ch.abilities[spellAbility]);
+    }
+    if (entry.subclass) ch.subclass = entry.subclass;
+
+    ch.updatedAt = nowIso();
+    record.status = 'applied';
+    record.appliedAt = nowIso();
+    record.summary = levelUpSummaryText(ch, record.toLevel, entry);
+    trimLevelUps(game);
+    appendWorldLog(game, { kind: 'other', summary: record.summary, actors: [record.characterId] });
+    pushChat(game, {
+      role: 'system',
+      characterId: record.characterId,
+      text: record.summary,
+      meta: { levelUp: true, levelUpId: record.id }
+    });
+    touchGame(game);
+    return { levelUp: record, character: ch, summary: record.summary };
+  }
+
+  function cancelLevelUp(game, levelUpId) {
+    const record = (game.levelUps || []).find((entry) => entry.id === levelUpId);
+    if (!record) throw new Error('level-up record not found');
+    if (record.status !== 'pending') throw new Error('only a pending level-up can be cancelled');
+    record.status = 'cancelled';
+    trimLevelUps(game);
+    touchGame(game);
+    return record;
+  }
+
+  function trimLevelUps(game) {
+    if (!Array.isArray(game.levelUps)) return;
+    // Never trim pending cards; cap applied/cancelled history to 200.
+    const pending = game.levelUps.filter((record) => record.status === 'pending');
+    const rest = game.levelUps.filter((record) => record.status !== 'pending');
+    if (rest.length <= 200) return;
+    game.levelUps = [...pending, ...rest.slice(rest.length - 200)];
+  }
