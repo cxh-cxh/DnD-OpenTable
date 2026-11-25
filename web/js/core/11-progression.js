@@ -240,11 +240,15 @@
       throw new Error('not enough XP to apply level-up; the card stays pending');
     }
 
-    let entry = null;
-    if (isPlainObject(resolvedEntry)) {
-      entry = normalizeProgressionEntry(resolvedEntry, record.toLevel);
-      if (entry) record.choices = [];
+    const pendingChoices = Array.isArray(record.choices) && record.choices.length
+      ? record.choices
+      : (Array.isArray(record.entry?.choices) ? record.entry.choices : []);
+    const resolvedProvided = isPlainObject(resolvedEntry);
+    if (pendingChoices.length && !resolvedProvided) {
+      throw new Error('level-up entry still has unresolved choices; resolve them with the character expert before applying');
     }
+    let entry = null;
+    if (resolvedProvided) entry = normalizeProgressionEntry(resolvedEntry, record.toLevel);
     if (!entry) entry = progressionEntryFor(ch, record.toLevel);
     if (!entry) {
       throw new Error('character card is missing the level-up route; ask the character expert to extend it');
@@ -252,6 +256,21 @@
     if (Array.isArray(entry.choices) && entry.choices.length) {
       throw new Error('level-up entry still has unresolved choices; resolve them with the character expert before applying');
     }
+    const unresolved = [];
+    for (const choice of pendingChoices) {
+      const id = oneLine(choice?.id, 60);
+      if (!id) continue;
+      if (id === 'subclass') {
+        if (!entry.subclass) unresolved.push(id);
+      } else if (!Object.prototype.hasOwnProperty.call(resolvedEntry, 'choices')) {
+        unresolved.push(id);
+      }
+    }
+    if (unresolved.length) {
+      throw new Error(`level-up entry still has unresolved choices (${unresolved.join(', ')}); resolve them with the character expert before applying`);
+    }
+    // Only a complete entry may clear the record's pending choices.
+    if (resolvedProvided) record.choices = [];
     record.entry = deepClone(entry);
 
     const oldConMod = abilityMod(ch.abilities?.con);

@@ -436,7 +436,9 @@ test('app helpers: AI level-up falls back to defaults and session advance guards
   const levelup = files['84-levelup.js'];
   assert.match(levelup, /function resolveLevelUpDefaults/);
   assert.match(levelup, /choices\.some\(\(choice\) => choice\.id !== 'subclass'\)/);
-  assert.match(levelup, /已按默认选择结算本次升级/);
+  assert.match(levelup, /已按默认子职结算本次升级/);
+  assert.match(levelup, /需要角色专家或玩家确认/);
+  assert.match(levelup, /choice\?\.id !== 'subclass'\) return null/);
   assert.match(levelup, /levelUpId: record\.id, retry: false/);
   const turn = files['30-turn.js'];
   assert.match(turn, /name === 'advance_session' \|\| name === 'new_session'/);

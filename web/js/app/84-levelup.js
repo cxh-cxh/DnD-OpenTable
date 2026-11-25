@@ -50,16 +50,17 @@
   }
 
   // Resolve every pending choice to its authored default without the character
-  // expert. Returns null when any choice has no valid default, so an AI upgrade
-  // never silently invents a feature or subclass.
+  // expert. v1 only knows the subclass mapping, so any non-subclass choice must
+  // stay pending instead of applying an incomplete (feature/spell-less) entry.
   function resolveLevelUpDefaults(entry, choices) {
     const list = Array.isArray(choices) ? choices : [];
     if (!list.length) return { entry, selected: {} };
     const selected = {};
     for (const choice of list) {
+      if (choice?.id !== 'subclass') return null;
       const value = choiceDefaultValue(choice);
       if (!value) return null;
-      selected[String(choice.id)] = value;
+      selected.subclass = value;
     }
     if (selected.subclass) entry.subclass = selected.subclass;
     entry.choices = [];
@@ -353,12 +354,12 @@
           const aborted = signal?.aborted || expertError?.kind === 'aborted' || expertError?.name === 'AbortError';
           if (aborted) throw expertError;
           const fallback = resolveLevelUpDefaults(entry, choices);
-          if (!fallback) throw expertError;
+          if (!fallback) {
+            const friendly = DnD.API.friendlyError(expertError).split('\n')[0];
+            throw new Error(`角色专家暂时不可用（${friendly}）；这次升级包含非子职选择，需要角色专家或玩家确认。`);
+          }
           entry = fallback.entry;
-          const picked = Object.entries(fallback.selected)
-            .map(([id, value]) => `${id} → ${value}`)
-            .join('、');
-          fallbackNote = `${ch.name} 的角色专家暂时不可用（${DnD.API.friendlyError(expertError).split('\n')[0]}）；已按默认选择结算本次升级${picked ? `：${picked}` : ''}。`;
+          fallbackNote = `${ch.name} 的角色专家暂时不可用（${DnD.API.friendlyError(expertError).split('\n')[0]}）；已按默认子职结算本次升级：subclass → ${fallback.selected.subclass}。`;
         }
         applyLevelUpChoiceDefaults(entry, choices);
         entry.choices = [];

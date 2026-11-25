@@ -120,6 +120,27 @@ test('levelup tool: AI with no choices applies immediately; an open round reject
   assert.match(blocked.result, /round|declare|review/);
 });
 
+test('levelup: a partial resolved entry cannot drop fresh pending choices', () => {
+  const game = sampleGame();
+  const ch = ready(game);
+  ch.progression['2'] = DnD.normalizeProgression({
+    2: {
+      hp: 5,
+      choices: [{ id: 'subclass', label: 'Choose', options: ['Champion', 'Battle Master'], default: 'Champion' }]
+    }
+  })['2'];
+  const pending = DnD.levelUpCharacter(game, 'kael').levelUp;
+  assert.equal(pending.choices.length, 1);
+  assert.throws(() => DnD.applyLevelUp(game, pending.id, { hp: 5 }), /unresolved choices/);
+  assert.equal(pending.status, 'pending');
+  assert.equal(pending.choices.length, 1);
+  assert.equal(ch.level, 1);
+  assert.equal(pending.subclass, undefined);
+  const applied = DnD.applyLevelUp(game, pending.id, { hp: 5, subclass: 'Champion' });
+  assert.equal(applied.character.level, 2);
+  assert.equal(pending.status, 'applied');
+});
+
 test('levelup: apply rejects unresolved choices and a non-adjacent target level', () => {
   const game = sampleGame();
   const ch = ready(game);

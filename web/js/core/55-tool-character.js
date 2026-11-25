@@ -69,6 +69,9 @@
           throw new Error('quest XP participants scope requires an active round; use party or ids outside a round');
         }
         recipientIds = roundXpRecipients(roundForThread(game, threadId));
+        if (!recipientIds.length) {
+          throw new Error('quest XP participants scope requires at least one round participant');
+        }
       } else {
         const ids = uniqueStrings(Array.isArray(a.ids) ? a.ids : (a.ids ? [a.ids] : []), 80, 80).map(slugify);
         recipientIds = questXpRecipients(game, scope, ids, []);

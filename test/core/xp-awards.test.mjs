@@ -290,6 +290,18 @@ test('character xp: quest participants scope is rejected without a round', () =>
   assert.equal(res.ok, false);
 });
 
+test('character xp: quest participants scope with no round recipients is rejected before a claim', () => {
+  const game = gameWithPlan();
+  const round = DnD.roundOpen(game, 'main', { scene: 'Gate.' });
+  round.participants = [];
+  const res = DnD.executeTool(game, 'character', {
+    action: 'xp', quest_id: 'q1', scope: 'participants'
+  }, { threadId: 'main' });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /at least one round participant/);
+  assert.deepEqual(JSON.parse(JSON.stringify(game.questXpClaims)), {});
+});
+
 test('character xp: manual XP does not write a claim or session total', () => {
   const game = gameWithPlan();
   const res = DnD.executeTool(game, 'character', {
