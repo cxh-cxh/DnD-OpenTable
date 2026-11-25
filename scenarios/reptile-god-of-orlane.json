@@ -32,7 +32,10 @@
         "status": "active",
         "objective": "Find out why people are disappearing from Orlane and stop it before the village turns on itself.",
         "reward": "The village's gratitude and whatever the temple has hidden",
-        "notes": "Seven people have vanished in three weeks. The guard's list has more crossings-out than names."
+        "notes": "Seven people have vanished in three weeks. The guard's list has more crossings-out than names.",
+        "xp": 300,
+        "xpScope": "party",
+        "sessions": ["s1-south-gate","s2-temple-dungeon","s3-reptile-god"]
       }
     ],
     "npcs": [
@@ -65,6 +68,1047 @@
     "flags": {},
     "dmNotes": ""
   },
+  "sessionPlan": [
+    {
+      "id": "s1-south-gate",
+      "number": 1,
+      "title": "Cold Mist at the South Gate",
+      "summary": "抵达奥兰村，在南门的冷雾与封村气氛里拿到第一批失踪线索，并决定先查旅店、神庙还是法师塔。",
+      "nextId": "s2-temple-dungeon",
+      "xpBudget": 300,
+      "keyEvents": [
+        {
+          "id": "s1-gate-arrival",
+          "label": "南门登记",
+          "description": "起因：队伍在黄昏抵达，南门即将关闭。后果：Misha Vorn 按名单盘问来意，队伍获得入村许可、失踪者名单和“天黑后别走东门”的警告；地点在奥兰村南门。",
+          "kind": "social",
+          "xp": 25,
+          "once": true,
+          "questId": "the-missing-villagers"
+        },
+        {
+          "id": "s1-gate-list",
+          "label": "涂改的名单",
+          "description": "起因：Misha 手里的访客名单被反复划改。后果：队伍发现七名失踪者集中在东侧，并能把名单与告示板上的寻人启事对上；地点在南门门柱旁。",
+          "kind": "investigation",
+          "xp": 25,
+          "once": true,
+          "questId": "the-missing-villagers"
+        },
+        {
+          "id": "s1-inn-cellar",
+          "label": "金色麦穗的地窖",
+          "description": "起因：旅店老板对“帮村里办事的人”异常热情，地窖门却始终上锁。后果：马夫 Pell 在收下小费后低声说“别下去”，队伍得到旅店地窖这条线索；地点在金色麦穗旅店。",
+          "kind": "investigation",
+          "xp": 50,
+          "once": true
+        },
+        {
+          "id": "s1-temple-door",
+          "label": "神庙后门的新锁",
+          "description": "起因：Father Abramo 以“闭关冥想”为由拒绝队伍进入神庙。后果：队伍观察到后墙低门刚换过铁锁、祭坛花瓶里有沼泽泥味，得到神庙地下室这条线索；地点在梅里卡神庙。",
+          "kind": "investigation",
+          "xp": 50,
+          "once": true
+        },
+        {
+          "id": "s1-ramne-tower",
+          "label": "法师塔的旧历史",
+          "description": "起因：乌鸦 Quill 在村口反复叫“塔。来。”后果：Ramne 告诉队伍奥兰村建村前曾是“某种东西”的监狱，并请求找回学徒 Lysa；地点在村西法师塔。",
+          "kind": "investigation",
+          "xp": 50,
+          "once": true,
+          "questId": "the-missing-villagers"
+        },
+        {
+          "id": "s1-weeping-bridge",
+          "label": "哭泣桥的夜巡",
+          "description": "起因：队伍在夜里跟踪副村卫 Davan，或公开调查后被邪教盯上。后果：Davan 把两名邪教徒留在哭泣桥桥洞，自己退到桥后；队伍可能抓住一名教徒并拿到铜蛇戒指；地点在村东哭泣桥。",
+          "kind": "confrontation",
+          "xp": 50,
+          "once": true
+        }
+      ],
+      "keyChecks": [
+        {
+          "id": "s1-insight-misha",
+          "label": "看穿 Misha 的回避",
+          "type": "check",
+          "ability": "wis",
+          "skill": "insight",
+          "dc": 13,
+          "eventId": "s1-gate-arrival",
+          "success": "Misha 知道名单有问题，但不敢说；她更怕村长和神庙。",
+          "failure": "Misha 用“狼群”搪塞过去，队伍只拿到公开说辞。",
+          "note": "失败不阻止入村。"
+        },
+        {
+          "id": "s1-perception-list",
+          "label": "观察涂改的名单",
+          "type": "check",
+          "ability": "wis",
+          "skill": "perception",
+          "dc": 12,
+          "eventId": "s1-gate-list",
+          "success": "七个名字、三周、地点都在村东。",
+          "failure": "只看到一堆划痕，需要再找 Grover 对名单。",
+          "note": ""
+        },
+        {
+          "id": "s1-persuasion-pell",
+          "label": "安抚马夫 Pell",
+          "type": "check",
+          "ability": "cha",
+          "skill": "persuasion",
+          "dc": 12,
+          "eventId": "s1-inn-cellar",
+          "success": "Pell 说出“别下去”，并承认见过客人被带往地窖。",
+          "failure": "Pell 结巴着跑开，队伍只能观察锁和换班。",
+          "note": ""
+        },
+        {
+          "id": "s1-investigation-lock",
+          "label": "检查神庙后门",
+          "type": "check",
+          "ability": "int",
+          "skill": "investigation",
+          "dc": 13,
+          "eventId": "s1-temple-door",
+          "success": "锁是新的，门后有向下的石阶和湿气。",
+          "failure": "只看出门被锁，需要另找钥匙或证人。",
+          "note": ""
+        },
+        {
+          "id": "s1-history-ramne",
+          "label": "听懂 Ramne 的旧事",
+          "type": "check",
+          "ability": "int",
+          "skill": "history",
+          "dc": 12,
+          "eventId": "s1-ramne-tower",
+          "success": "奥兰村的位置对应一个更古老的囚禁遗址。",
+          "failure": "Ramne 说得太跳跃，队伍只记住“下面有东西”。",
+          "note": ""
+        }
+      ],
+      "keyEnemies": [
+        {
+          "id": "s1-davan-cultists",
+          "label": "Davan 的邪教徒",
+          "eventId": "s1-weeping-bridge",
+          "trigger": "只有队伍夜里跟踪 Davan、在哭泣桥埋伏，或公开调查后被邪教盯上时，Davan 才留下两名邪教徒动手；白天或未触发夜巡时不出现。",
+          "count": 2,
+          "role": "standard",
+          "cr": 0.125,
+          "xp": 25,
+          "hp": 9,
+          "ac": 12,
+          "attacks": [
+            {
+              "name": "弯刀",
+              "bonus": 3,
+              "damage": "1d6+1"
+            }
+          ],
+          "notes": "Davan 不在这里死战；他退到桥后，若教徒被抓会试图逃回村里报信。"
+        }
+      ],
+      "fallback": {
+        "xp": {
+          "none": 0,
+          "flavor": 5,
+          "dialogue_minor": 10,
+          "dialogue_key": 25,
+          "investigation": 15,
+          "confrontation": 25,
+          "combat_minor": 50,
+          "combat_major": 150,
+          "side_quest_event": 50,
+          "main_quest_event": 100
+        },
+        "dc": {
+          "very_easy": 8,
+          "easy": 10,
+          "medium": 13,
+          "hard": 16,
+          "very_hard": 20
+        },
+        "enemy": {
+          "minion": {
+            "cr": {
+              "min": 0,
+              "max": 0.25
+            },
+            "xp": {
+              "min": 10,
+              "max": 50
+            },
+            "hp": {
+              "min": 4,
+              "max": 9
+            },
+            "ac": {
+              "min": 10,
+              "max": 13
+            },
+            "attacks": [
+              {
+                "name": "匕首",
+                "bonus": {
+                  "min": 2,
+                  "max": 4
+                },
+                "damage": [
+                  "1d4",
+                  "1d6+1"
+                ]
+              }
+            ],
+            "notes": "邪教徒、民兵或同等杂兵。"
+          },
+          "standard": {
+            "cr": {
+              "min": 0.125,
+              "max": 1
+            },
+            "xp": {
+              "min": 25,
+              "max": 200
+            },
+            "hp": {
+              "min": 9,
+              "max": 22
+            },
+            "ac": {
+              "min": 12,
+              "max": 15
+            },
+            "attacks": [
+              {
+                "name": "弯刀",
+                "bonus": {
+                  "min": 3,
+                  "max": 5
+                },
+                "damage": [
+                  "1d6",
+                  "1d8+1"
+                ]
+              }
+            ],
+            "notes": "邪教徒、守卫、巨蛙或同等敌人。"
+          },
+          "elite": {
+            "cr": {
+              "min": 2,
+              "max": 3
+            },
+            "xp": {
+              "min": 450,
+              "max": 700
+            },
+            "hp": {
+              "min": 33,
+              "max": 45
+            },
+            "ac": {
+              "min": 13,
+              "max": 16
+            },
+            "attacks": [
+              {
+                "name": "弯刀",
+                "bonus": {
+                  "min": 4,
+                  "max": 6
+                },
+                "damage": [
+                  "1d6+1",
+                  "2d6+2"
+                ]
+              }
+            ],
+            "notes": "Abramo、元蛇纯血或同级的头目。"
+          },
+          "boss": {
+            "cr": {
+              "min": 4,
+              "max": 5
+            },
+            "xp": {
+              "min": 1100,
+              "max": 1800
+            },
+            "hp": {
+              "min": 55,
+              "max": 90
+            },
+            "ac": {
+              "min": 15,
+              "max": 17
+            },
+            "attacks": [
+              {
+                "name": "咬",
+                "bonus": {
+                  "min": 5,
+                  "max": 7
+                },
+                "damage": [
+                  "1d6+4",
+                  "2d6+4"
+                ]
+              }
+            ],
+            "notes": "蛇神或同级的章节 Boss。"
+          }
+        }
+      },
+      "questIds": [
+        "the-missing-villagers"
+      ]
+    },
+    {
+      "id": "s2-temple-dungeon",
+      "number": 2,
+      "title": "Under the Temple",
+      "summary": "从神庙后门或旅店地窖进入邪教网络，穿过沉没旧庙的哨戒与地城，救出囚犯并处理盘蛇祭坛。",
+      "nextId": "s3-reptile-god",
+      "xpBudget": 400,
+      "keyEvents": [
+        {
+          "id": "s2-vestry-showdown",
+          "label": "神庙地下室的对峙",
+          "description": "起因：队伍闯进神庙后门或抓住 Brother Sef。后果：两名邪教徒拔刀阻拦，Abramo 借机退往旧庙；地点在梅里卡神庙地下室与后廊。",
+          "kind": "combat",
+          "xp": 100,
+          "once": true,
+          "questId": "the-missing-villagers"
+        },
+        {
+          "id": "s2-sunken-walk",
+          "label": "沉没石道",
+          "description": "起因：队伍沿沼堤或 Nora 的干路抵达格罗姆芬边缘。后果：芦苇里的哨兵与浅水巨蛙阻拦，骨哨一响旧庙内部就会戒备；地点在沉没旧庙入口石道。",
+          "kind": "exploration",
+          "xp": 50,
+          "once": true
+        },
+        {
+          "id": "s2-nave-yuan-ti",
+          "label": "破败中殿的朝圣者",
+          "description": "起因：中殿里两名“朝圣者”跪在临时祭坛前。后果：元蛇纯血用 suggestion 支开前排，邪教徒从长椅后起身；地点在旧庙 B 中殿。",
+          "kind": "combat",
+          "xp": 75,
+          "once": true
+        },
+        {
+          "id": "s2-water-prison",
+          "label": "水牢里的囚犯",
+          "description": "起因：祭坛后的石阶通向齐膝深的水牢。后果：队伍救出 Lysa、Sara、Lily 与 Tomas，获得祭坛弱点与守卫换班情报；地点在旧庙 E 水牢。",
+          "kind": "exploration",
+          "xp": 75,
+          "once": true,
+          "questId": "the-missing-villagers"
+        },
+        {
+          "id": "s2-serpent-altar",
+          "label": "盘蛇祭坛",
+          "description": "起因：Abramo 在盘蛇礼拜堂主持仪式，祭坛连着蛇神的护符。后果：摧毁祭坛会解除蛇神的 charm aura 与武器抗性；不摧毁则蛇神可在祭坛重生；地点在旧庙 D 礼拜堂。",
+          "kind": "combat",
+          "xp": 100,
+          "once": true,
+          "questId": "the-missing-villagers"
+        }
+      ],
+      "keyChecks": [
+        {
+          "id": "s2-stealth-walk",
+          "label": "绕过石道哨兵",
+          "type": "check",
+          "ability": "dex",
+          "skill": "stealth",
+          "dc": 12,
+          "eventId": "s2-sunken-walk",
+          "success": "队伍从芦苇下风处摸到中殿门口。",
+          "failure": "哨兵发现队伍并试图吹骨哨；可先谈判或抢先动手。",
+          "note": ""
+        },
+        {
+          "id": "s2-athletics-swim",
+          "label": "游过涨水的入口",
+          "type": "check",
+          "ability": "str",
+          "skill": "athletics",
+          "dc": 10,
+          "eventId": "s2-sunken-walk",
+          "success": "队伍在石阶被淹时安全进入。",
+          "failure": "有人呛水并丢失一件小物品，旧庙内部开始警觉。",
+          "note": ""
+        },
+        {
+          "id": "s2-perception-pit",
+          "label": "发现蛇坑陷阱",
+          "type": "check",
+          "ability": "wis",
+          "skill": "perception",
+          "dc": 13,
+          "eventId": "s2-nave-yuan-ti",
+          "success": "队伍看见祭坛前地砖的缝和新土，可绕开或触发。",
+          "failure": "前排踩中陷阱，DEX DC 12 或掉进 10 尺深坑。",
+          "note": ""
+        },
+        {
+          "id": "s2-investigation-hidden",
+          "label": "找到宿舍后的暗门",
+          "type": "check",
+          "ability": "int",
+          "skill": "investigation",
+          "dc": 14,
+          "eventId": "s2-water-prison",
+          "success": "神龛后的窄道通向 Abramo 的祭衣间，可绕后偷袭。",
+          "failure": "只找到备用祭袍，必须走正门。",
+          "note": ""
+        },
+        {
+          "id": "s2-religion-altar",
+          "label": "看出祭坛是锚",
+          "type": "check",
+          "ability": "int",
+          "skill": "religion",
+          "dc": 13,
+          "eventId": "s2-serpent-altar",
+          "success": "祭坛是蛇神复生的锚；摧毁它可永久杀死蛇神。",
+          "failure": "队伍只看出祭坛被邪教视为圣物，Lysa 或石碑可以补上这条信息。",
+          "note": "关键线索有冗余。"
+        }
+      ],
+      "keyEnemies": [
+        {
+          "id": "s2-vestry-cultists",
+          "label": "神庙邪教徒",
+          "eventId": "s2-vestry-showdown",
+          "trigger": "队伍闯进神庙后门、地下室，或抓住 Brother Sef 时出现；只在神庙内触发。",
+          "count": 2,
+          "role": "standard",
+          "cr": 0.125,
+          "xp": 25,
+          "hp": 9,
+          "ac": 12,
+          "attacks": [
+            {
+              "name": "弯刀",
+              "bonus": 3,
+              "damage": "1d6+1"
+            }
+          ],
+          "notes": "半血以下可能投降或逃跑。"
+        },
+        {
+          "id": "s2-sunken-sentries",
+          "label": "石道哨兵",
+          "eventId": "s2-sunken-walk",
+          "trigger": "队伍未用暗号、潜行失败或主动搜索芦苇时，两名披湿斗篷的哨兵现身；他们先盘问，再试图吹骨哨。",
+          "count": 2,
+          "role": "standard",
+          "cr": 0.125,
+          "xp": 25,
+          "hp": 9,
+          "ac": 12,
+          "attacks": [
+            {
+              "name": "弯刀",
+              "bonus": 3,
+              "damage": "1d6+1"
+            }
+          ],
+          "notes": "骨哨吹响会让旧庙内部戒备。"
+        },
+        {
+          "id": "s2-giant-frogs",
+          "label": "浅水巨蛙",
+          "eventId": "s2-sunken-walk",
+          "trigger": "队伍举火、踩水或惊动浅水时，两只巨蛙攻击最近的人；它们不追进旧庙。",
+          "count": 2,
+          "role": "standard",
+          "cr": 0.25,
+          "xp": 50,
+          "hp": 18,
+          "ac": 11,
+          "attacks": [
+            {
+              "name": "咬",
+              "bonus": 3,
+              "damage": "1d6+2"
+            }
+          ],
+          "notes": "命中后目标 DC 11 力量豁免，失败被抓住。"
+        },
+        {
+          "id": "s2-yuan-ti-pureblood",
+          "label": "元蛇纯血",
+          "eventId": "s2-nave-yuan-ti",
+          "trigger": "队伍进入中殿并揭穿“朝圣者”，或拒绝离开时，元蛇现出真身并命令邪教徒动手。",
+          "count": 1,
+          "role": "elite",
+          "cr": 3,
+          "xp": 700,
+          "hp": 40,
+          "ac": 11,
+          "attacks": [
+            {
+              "name": "弯刀",
+              "bonus": 3,
+              "damage": "1d6+1"
+            },
+            {
+              "name": "长弓",
+              "bonus": 3,
+              "damage": "1d8+1"
+            }
+          ],
+          "notes": "每日一次 suggestion；魔法抗性、免疫毒素。"
+        },
+        {
+          "id": "s2-prison-snakes",
+          "label": "排水池毒蛇",
+          "eventId": "s2-water-prison",
+          "trigger": "队伍举光、溅血或打开牢门惊动排水池时，两条巨毒蛇从黑水里窜出。",
+          "count": 2,
+          "role": "standard",
+          "cr": 0.25,
+          "xp": 50,
+          "hp": 11,
+          "ac": 13,
+          "attacks": [
+            {
+              "name": "咬",
+              "bonus": 4,
+              "damage": "1d4+2 加 2d6 毒素"
+            }
+          ],
+          "notes": "只攻击落水或后排。"
+        },
+        {
+          "id": "s2-father-abramo",
+          "label": "Father Abramo",
+          "eventId": "s2-serpent-altar",
+          "trigger": "队伍进入盘蛇礼拜堂，或仪式被破坏时，Abramo 停止主持并投入战斗；他不会在神庙外出现。",
+          "count": 1,
+          "role": "elite",
+          "cr": 2,
+          "xp": 450,
+          "hp": 33,
+          "ac": 13,
+          "attacks": [
+            {
+              "name": "匕首",
+              "bonus": 4,
+              "damage": "1d4+2"
+            }
+          ],
+          "notes": "cult fanatic 数值；优先 command/spiritual weapon，用被 charm 的村民当肉盾，半血试图逃向蛇神之池。"
+        },
+        {
+          "id": "s2-altar-snake",
+          "label": "祭坛巨毒蛇",
+          "eventId": "s2-serpent-altar",
+          "trigger": "队伍靠近或攻击祭坛时，盘在祭坛边的巨毒蛇才抬起身体；Abramo 不命令它追击。",
+          "count": 1,
+          "role": "standard",
+          "cr": 0.25,
+          "xp": 50,
+          "hp": 11,
+          "ac": 13,
+          "attacks": [
+            {
+              "name": "咬",
+              "bonus": 4,
+              "damage": "1d4+2 加 2d6 毒素"
+            }
+          ],
+          "notes": "保护祭坛，不追出礼拜堂。"
+        }
+      ],
+      "fallback": {
+        "xp": {
+          "none": 0,
+          "flavor": 5,
+          "dialogue_minor": 10,
+          "dialogue_key": 25,
+          "investigation": 15,
+          "confrontation": 25,
+          "combat_minor": 50,
+          "combat_major": 150,
+          "side_quest_event": 50,
+          "main_quest_event": 100
+        },
+        "dc": {
+          "very_easy": 8,
+          "easy": 10,
+          "medium": 13,
+          "hard": 16,
+          "very_hard": 20
+        },
+        "enemy": {
+          "minion": {
+            "cr": {
+              "min": 0,
+              "max": 0.25
+            },
+            "xp": {
+              "min": 10,
+              "max": 50
+            },
+            "hp": {
+              "min": 4,
+              "max": 9
+            },
+            "ac": {
+              "min": 10,
+              "max": 13
+            },
+            "attacks": [
+              {
+                "name": "匕首",
+                "bonus": {
+                  "min": 2,
+                  "max": 4
+                },
+                "damage": [
+                  "1d4",
+                  "1d6+1"
+                ]
+              }
+            ],
+            "notes": "邪教徒、民兵或同等杂兵。"
+          },
+          "standard": {
+            "cr": {
+              "min": 0.125,
+              "max": 1
+            },
+            "xp": {
+              "min": 25,
+              "max": 200
+            },
+            "hp": {
+              "min": 9,
+              "max": 22
+            },
+            "ac": {
+              "min": 12,
+              "max": 15
+            },
+            "attacks": [
+              {
+                "name": "弯刀",
+                "bonus": {
+                  "min": 3,
+                  "max": 5
+                },
+                "damage": [
+                  "1d6",
+                  "1d8+1"
+                ]
+              }
+            ],
+            "notes": "邪教徒、守卫、巨蛙或同等敌人。"
+          },
+          "elite": {
+            "cr": {
+              "min": 2,
+              "max": 3
+            },
+            "xp": {
+              "min": 450,
+              "max": 700
+            },
+            "hp": {
+              "min": 33,
+              "max": 45
+            },
+            "ac": {
+              "min": 13,
+              "max": 16
+            },
+            "attacks": [
+              {
+                "name": "弯刀",
+                "bonus": {
+                  "min": 4,
+                  "max": 6
+                },
+                "damage": [
+                  "1d6+1",
+                  "2d6+2"
+                ]
+              }
+            ],
+            "notes": "Abramo、元蛇纯血或同级的头目。"
+          },
+          "boss": {
+            "cr": {
+              "min": 4,
+              "max": 5
+            },
+            "xp": {
+              "min": 1100,
+              "max": 1800
+            },
+            "hp": {
+              "min": 55,
+              "max": 90
+            },
+            "ac": {
+              "min": 15,
+              "max": 17
+            },
+            "attacks": [
+              {
+                "name": "咬",
+                "bonus": {
+                  "min": 5,
+                  "max": 7
+                },
+                "damage": [
+                  "1d6+4",
+                  "2d6+4"
+                ]
+              }
+            ],
+            "notes": "蛇神或同级的章节 Boss。"
+          }
+        }
+      },
+      "questIds": [
+        "the-missing-villagers"
+      ]
+    },
+    {
+      "id": "s3-reptile-god",
+      "number": 3,
+      "title": "The Reptile God",
+      "summary": "在蛇神之池面对 Explictica Defilus，决定祭坛、囚犯与村庄的结局，并回村结案。",
+      "xpBudget": 600,
+      "keyEvents": [
+        {
+          "id": "s3-naga-audience",
+          "label": "蛇神的交易",
+          "description": "起因：队伍进入蛇神之池，Explictica 从王座睁开眼。后果：她提出放走囚犯换队伍停手，并试图 charm 前排；地点在旧庙 F 蛇神之池。",
+          "kind": "social",
+          "xp": 75,
+          "once": true
+        },
+        {
+          "id": "s3-naga-battle",
+          "label": "蛇神之战",
+          "description": "起因：谈判破裂或队伍先动手。后果：蛇神用 charm aura、hold person、缠绕与巢穴动作作战；祭坛已毁则她 HP 降低且可被永久杀死，否则会在 1d4 天后重生；地点在旧庙 F 蛇神之池。",
+          "kind": "combat",
+          "xp": 300,
+          "once": true,
+          "questId": "the-missing-villagers"
+        },
+        {
+          "id": "s3-collapse-escape",
+          "label": "旧庙坍塌",
+          "description": "起因：蛇神死亡后旧庙开始坍塌。后果：队伍必须在 1d4 轮内带囚犯撤出，每轮 DC 12 敏捷或运动，失败受 2d6 钝击；地点在旧庙出口石道。",
+          "kind": "exploration",
+          "xp": 75,
+          "once": true,
+          "questId": "the-missing-villagers"
+        },
+        {
+          "id": "s3-village-reckoning",
+          "label": "回村结案",
+          "description": "起因：队伍带着囚犯和证据回到奥兰村。后果：Grover 可以逮捕 Celia/Davan，村长被迫面对失踪案；村庄怀疑时钟与蛇神苏醒时钟按结果调整；地点在奥兰村广场与村卫所。",
+          "kind": "social",
+          "xp": 100,
+          "once": true,
+          "questId": "the-missing-villagers"
+        }
+      ],
+      "keyChecks": [
+        {
+          "id": "s3-insight-naga",
+          "label": "看穿蛇神的交易",
+          "type": "check",
+          "ability": "wis",
+          "skill": "insight",
+          "dc": 16,
+          "eventId": "s3-naga-audience",
+          "success": "她的承诺是谎言；她只想拖到 charm 生效。",
+          "failure": "队伍以为交易可信，蛇神获得一轮先手或 charm 机会。",
+          "note": ""
+        },
+        {
+          "id": "s3-save-charm",
+          "label": "抵抗 charm aura",
+          "type": "save",
+          "ability": "wis",
+          "dc": 14,
+          "eventId": "s3-naga-battle",
+          "success": "本轮不受 charm，可正常攻击蛇神。",
+          "failure": "被 charm 到下一回合开始，不能攻击蛇神。",
+          "note": "祭坛已毁则 aura 消失。"
+        },
+        {
+          "id": "s3-save-poison",
+          "label": "抵抗蛇神毒液",
+          "type": "save",
+          "ability": "con",
+          "dc": 14,
+          "eventId": "s3-naga-battle",
+          "success": "只受一半毒素伤害。",
+          "failure": "承受完整 2d6 毒素伤害。",
+          "note": ""
+        },
+        {
+          "id": "s3-athletics-chase",
+          "label": "追击逃走的蛇神",
+          "type": "check",
+          "ability": "str",
+          "skill": "athletics",
+          "dc": 12,
+          "eventId": "s3-naga-battle",
+          "success": "队伍在她潜入王座后的水道前截住她。",
+          "failure": "她逃入深水；下一章再追踪，但村庄暂时安全。",
+          "note": ""
+        },
+        {
+          "id": "s3-dex-collapse",
+          "label": "坍塌中撤出",
+          "type": "save",
+          "ability": "dex",
+          "dc": 12,
+          "eventId": "s3-collapse-escape",
+          "success": "安全避开落石。",
+          "failure": "受 2d6 钝击；救出的囚犯可能受伤但不死亡。",
+          "note": ""
+        }
+      ],
+      "keyEnemies": [
+        {
+          "id": "s3-explictica-defilus",
+          "label": "Explictica Defilus",
+          "eventId": "s3-naga-battle",
+          "trigger": "谈判破裂、队伍攻击，或仪式被破坏时，蛇神从王座起身；若队伍从未进入 F，她不出现。",
+          "count": 1,
+          "role": "boss",
+          "cr": 4,
+          "xp": 1100,
+          "hp": 55,
+          "ac": 15,
+          "attacks": [
+            {
+              "name": "咬",
+              "bonus": 6,
+              "damage": "1d6+4 加 2d6 毒素"
+            },
+            {
+              "name": "缠绕",
+              "bonus": 6,
+              "damage": "2d6+4"
+            }
+          ],
+          "notes": "祭坛已毁时 HP 45、无 charm aura；未毁则 0 HP 后 1d4 天重生，需银制武器刺穿心脏永久杀死。真名 Explictica Defilus 可让她分神一轮。"
+        },
+        {
+          "id": "s3-naga-guards",
+          "label": "被 charm 的守卫",
+          "eventId": "s3-naga-battle",
+          "trigger": "蛇神命令或队伍攻击王座两侧时，两名眼神空白的邪教徒才行动；蛇神死后他们恢复。",
+          "count": 2,
+          "role": "standard",
+          "cr": 0.125,
+          "xp": 25,
+          "hp": 9,
+          "ac": 12,
+          "attacks": [
+            {
+              "name": "弯刀",
+              "bonus": 3,
+              "damage": "1d6+1"
+            }
+          ],
+          "notes": "被 charm，不主动思考。"
+        },
+        {
+          "id": "s3-water-snakes",
+          "label": "池中巨毒蛇",
+          "eventId": "s3-naga-battle",
+          "trigger": "有人落水、后排靠近水池，或蛇神尖叫召唤时，两条毒蛇从黑水里攻击。",
+          "count": 2,
+          "role": "standard",
+          "cr": 0.25,
+          "xp": 50,
+          "hp": 11,
+          "ac": 13,
+          "attacks": [
+            {
+              "name": "咬",
+              "bonus": 4,
+              "damage": "1d4+2 加 2d6 毒素"
+            }
+          ],
+          "notes": "只攻击落水或后排。"
+        }
+      ],
+      "fallback": {
+        "xp": {
+          "none": 0,
+          "flavor": 5,
+          "dialogue_minor": 10,
+          "dialogue_key": 25,
+          "investigation": 15,
+          "confrontation": 25,
+          "combat_minor": 50,
+          "combat_major": 150,
+          "side_quest_event": 50,
+          "main_quest_event": 100
+        },
+        "dc": {
+          "very_easy": 8,
+          "easy": 10,
+          "medium": 13,
+          "hard": 16,
+          "very_hard": 20
+        },
+        "enemy": {
+          "minion": {
+            "cr": {
+              "min": 0,
+              "max": 0.25
+            },
+            "xp": {
+              "min": 10,
+              "max": 50
+            },
+            "hp": {
+              "min": 4,
+              "max": 9
+            },
+            "ac": {
+              "min": 10,
+              "max": 13
+            },
+            "attacks": [
+              {
+                "name": "匕首",
+                "bonus": {
+                  "min": 2,
+                  "max": 4
+                },
+                "damage": [
+                  "1d4",
+                  "1d6+1"
+                ]
+              }
+            ],
+            "notes": "邪教徒、民兵或同等杂兵。"
+          },
+          "standard": {
+            "cr": {
+              "min": 0.125,
+              "max": 1
+            },
+            "xp": {
+              "min": 25,
+              "max": 200
+            },
+            "hp": {
+              "min": 9,
+              "max": 22
+            },
+            "ac": {
+              "min": 12,
+              "max": 15
+            },
+            "attacks": [
+              {
+                "name": "弯刀",
+                "bonus": {
+                  "min": 3,
+                  "max": 5
+                },
+                "damage": [
+                  "1d6",
+                  "1d8+1"
+                ]
+              }
+            ],
+            "notes": "邪教徒、守卫、巨蛙或同等敌人。"
+          },
+          "elite": {
+            "cr": {
+              "min": 2,
+              "max": 3
+            },
+            "xp": {
+              "min": 450,
+              "max": 700
+            },
+            "hp": {
+              "min": 33,
+              "max": 45
+            },
+            "ac": {
+              "min": 13,
+              "max": 16
+            },
+            "attacks": [
+              {
+                "name": "弯刀",
+                "bonus": {
+                  "min": 4,
+                  "max": 6
+                },
+                "damage": [
+                  "1d6+1",
+                  "2d6+2"
+                ]
+              }
+            ],
+            "notes": "Abramo、元蛇纯血或同级的头目。"
+          },
+          "boss": {
+            "cr": {
+              "min": 4,
+              "max": 5
+            },
+            "xp": {
+              "min": 1100,
+              "max": 1800
+            },
+            "hp": {
+              "min": 55,
+              "max": 90
+            },
+            "ac": {
+              "min": 15,
+              "max": 17
+            },
+            "attacks": [
+              {
+                "name": "咬",
+                "bonus": {
+                  "min": 5,
+                  "max": 7
+                },
+                "damage": [
+                  "1d6+4",
+                  "2d6+4"
+                ]
+              }
+            ],
+            "notes": "蛇神或同级的章节 Boss。"
+          }
+        }
+      },
+      "questIds": [
+        "the-missing-villagers"
+      ]
+    }
+  ],
   "include": [
     "dm/adventure.md",
     "dm/orlane.md",

@@ -48,7 +48,14 @@
         "status": "active",
         "objective": "在丰获月 7 日 18:00 前，把封死的包铁匣送到银炉城承运公会分会，交给 Halden Rook。",
         "reward": "120 gp；准时另加 20 gp；30 gp 已预付。",
-        "notes": "Oren 称匣内是纪念灯，禁止开封。Oren 声称上一名信使 Tamsin Vale 在去灰桅驿站的路上失踪。路线：铜砧镇→灰桅驿站→断牙隘口→银炉城，每段约 600 分钟。"
+        "notes": "Oren 称匣内是纪念灯，禁止开封。Oren 声称上一名信使 Tamsin Vale 在去灰桅驿站的路上失踪。路线：铜砧镇→灰桅驿站→断牙隘口→银炉城，每段约 600 分钟。",
+        "xp": 450,
+        "xpScope": "party",
+        "sessions": [
+          "s1-copper-anvil",
+          "s2-grey-sail-pass",
+          "s3-silverforge"
+        ]
       }
     ],
     "npcs": [],
@@ -537,5 +544,1227 @@
     "players/contract.md": "# 承运契约：奠基之灯\n\n**承运人：** 持契队伍（姓名由签订人填写）\n\n**委托方：** 银炉承运公会铜砧镇代理人 Oren Vask\n\n**收货方：** 银炉城分会会长 Halden Rook\n\n## 货物\n\n一只封死的包铁匣，外覆公会蜡印。箱内物品登记为“奠基之灯（纪念器物）”。不得开封、不得受潮、不得转交第三方。\n\n## 路线与期限\n\n铜砧镇 → 灰桅驿站 → 断牙隘口 → 银炉城。每段约 600 分钟。\n\n**必须在丰获月 7 日 18:00 前送达。**\n\n## 报酬\n\n- 基础报酬 120 gp；\n- 准时送达另加 20 gp；\n- 签约即付 30 gp 定金。\n\n## 违约\n\n开封、损坏或逾期，公会保留追回定金和索赔的权利。\n\n**签名：** ____________________\n\n**公会蜡印：** 银炉承运公会 · 铜砧镇\n",
     "players/route-map.md": "# 铜砧—银炉驿路图\n\n方位：上北。每段商队脚程约 600 分钟（10 小时）。\n\n```text\n            银炉城\n              ▲\n              │ 第三段\n          旧引水渠\n              │\n          断牙隘口\n              │ 第二段\n          矿工神龛\n              │\n          灰桅驿站\n              │ 第一段\n          白蜡溪浅滩\n              │\n            铜砧镇\n```\n\n图例：▲ 城市；│ 商道；浅滩 = 水大时危险；神龛 = 断牙众常出没；引水渠 = 最后一段开阔地。\n\n备注：断牙隘口有强盗设卡，夜间不要走山羊道。\n",
     "players/guild-notice.md": "# 建城纪念日：点灯仪式\n\n银炉城市民：\n\n建城纪念日将于丰获月 7 日黄昏在纪念广场举行。公会会长 Halden Rook 将亲手点亮奠基之灯，为城市的下一个百年祈福。\n\n- 黄昏前入场；\n- 旧城区部分街道因蓄水池检修封闭；\n- 请勿携带未经登记的灯具进入广场；\n- 仪式结束后有麦酒和面包。\n\n——银炉承运公会 · 市政厅\n"
-  }
+  },
+  "sessionPlan": [
+    {
+      "id": "s1-copper-anvil",
+      "number": 1,
+      "title": "封匣上路",
+      "summary": "在铜砧镇接单，检查匣子与 Oren 的谎话，走完第一段驿路并在白蜡溪浅滩与灰桅驿站拿到第一批线索。",
+      "nextId": "s2-grey-sail-pass",
+      "xpBudget": 300,
+      "keyEvents": [
+        {
+          "id": "s1-contract",
+          "label": "承运公会接单",
+          "description": "起因：Oren Vask 在冷雾里把封死的包铁匣推上桌，要求五天内送到银炉城。后果：队伍拿到契约、路线图、30 gp 定金和截止时间；地点在铜砧镇承运公会小厅。",
+          "kind": "social",
+          "xp": 25,
+          "once": true,
+          "questId": "deliver-the-first-lantern"
+        },
+        {
+          "id": "s1-box",
+          "label": "检查匣子",
+          "description": "起因：匣子比同尺寸铁匣轻，封蜡是新的。后果：队伍发现新蜡下有旧矿号、贴近能听到规律震动，开始怀疑“纪念灯”的说法；地点在公会小厅桌前。",
+          "kind": "investigation",
+          "xp": 25,
+          "once": true
+        },
+        {
+          "id": "s1-watcher",
+          "label": "马桩旁的灰斗篷",
+          "description": "起因：一个灰斗篷人在马桩旁数驮袋，被问就转身走。后果：队伍若追上会捡到银泪形铜牌，得到 Cassian Vell 的第一条实物线索；地点在公会小厅外马桩。",
+          "kind": "investigation",
+          "xp": 25,
+          "once": true
+        },
+        {
+          "id": "s1-ford",
+          "label": "白蜡溪浅滩",
+          "description": "起因：第一段驿路在 360 分钟遇到涨水、翻倒货车和死骡。后果：队伍要选择涉水、拉绳或绕旧石桥，并从泡水信筒里读到“深脉样本 · 交 M. Voss”的残单；地点在白蜡溪浅滩。",
+          "kind": "exploration",
+          "xp": 50,
+          "once": true,
+          "questId": "deliver-the-first-lantern"
+        },
+        {
+          "id": "s1-grey-sail",
+          "label": "灰桅驿站",
+          "description": "起因：队伍在 16:00 抵达灰桅驿站。后果：Nella 提供热汤、马料和“上一名信使的靴子还在楼上”，队伍得到 Tamsin 可能还活着的线索；地点在灰桅驿站。",
+          "kind": "social",
+          "xp": 50,
+          "once": true
+        },
+        {
+          "id": "s1-cellar",
+          "label": "酒窖里的信使",
+          "description": "起因：Nella 护着酒窖，Tamsin 左腿受伤躲在下面。后果：队伍治伤并保证不把她交给公会，拿到被改过的货运单和“匣底有旧矿号”的证词；地点在灰桅驿站酒窖。",
+          "kind": "social",
+          "xp": 50,
+          "once": true,
+          "questId": "deliver-the-first-lantern"
+        },
+        {
+          "id": "s1-night-intruders",
+          "label": "假稽查夜袭",
+          "description": "起因：两名自称公会稽查的人晚饭后到驿站打听瘸腿女人。后果：如果匣子无人看守，他们半夜潜入偷匣；队伍可以抓住他们并拿到银泪铜牌和“Vell 出价高过 Rook”的口供；地点在灰桅驿站马厩与客房。",
+          "kind": "combat",
+          "xp": 75,
+          "once": true
+        }
+      ],
+      "keyChecks": [
+        {
+          "id": "s1-insight-oren",
+          "label": "看穿 Oren 的回避",
+          "type": "check",
+          "ability": "wis",
+          "skill": "insight",
+          "dc": 12,
+          "eventId": "s1-contract",
+          "success": "Oren 在回避“Rook 的人”，而且不敢碰匣子。",
+          "failure": "Oren 用“流程”搪塞过去；队伍仍可事后从封蜡追查。",
+          "note": ""
+        },
+        {
+          "id": "s1-investigation-box",
+          "label": "检查匣子重量",
+          "type": "check",
+          "ability": "int",
+          "skill": "investigation",
+          "dc": 12,
+          "eventId": "s1-box",
+          "success": "匣子比同尺寸铁匣轻，里面有极轻的规律震动。",
+          "failure": "只看出封蜡是新的，需要另找 Oren 或 Tamsin 对证。",
+          "note": ""
+        },
+        {
+          "id": "s1-investigation-wax",
+          "label": "检查封蜡与底座",
+          "type": "check",
+          "ability": "int",
+          "skill": "investigation",
+          "dc": 14,
+          "eventId": "s1-box",
+          "success": "新蜡下有旧矿号的边缘，底座刻痕被磨平又刻回。",
+          "failure": "只看到公会蜡印完整，暂时无法判断来源。",
+          "note": ""
+        },
+        {
+          "id": "s1-athletics-watcher",
+          "label": "追上灰斗篷人",
+          "type": "check",
+          "ability": "str",
+          "skill": "athletics",
+          "dc": 12,
+          "eventId": "s1-watcher",
+          "success": "你追上他，他掉下一枚银泪形铜牌后挣脱。",
+          "failure": "他拐进矿镇小巷消失；铜牌仍可能从别处找到。",
+          "note": ""
+        },
+        {
+          "id": "s1-survival-ford",
+          "label": "安全涉过浅滩",
+          "type": "check",
+          "ability": "wis",
+          "skill": "survival",
+          "dc": 13,
+          "eventId": "s1-ford",
+          "success": "队伍找到最浅的路线，重物也没被冲走。",
+          "failure": "失败者受 1d6 钝击，队伍丢 1 份干粮或 1 小时。",
+          "note": ""
+        },
+        {
+          "id": "s1-investigation-tube",
+          "label": "读懂泡水货单",
+          "type": "check",
+          "ability": "int",
+          "skill": "investigation",
+          "dc": 10,
+          "eventId": "s1-ford",
+          "success": "货单写着“深脉样本 · 1 件 · 不得开封 · 交 M. Voss 文书”。",
+          "failure": "字迹糊成一片，只能确认收货人不是 Rook。",
+          "note": ""
+        },
+        {
+          "id": "s1-persuasion-nella",
+          "label": "说服 Nella 开口",
+          "type": "check",
+          "ability": "cha",
+          "skill": "persuasion",
+          "dc": 13,
+          "eventId": "s1-grey-sail",
+          "success": "Nella 承认上一名信使的靴子还在楼上，并试探队伍对公会的态度。",
+          "failure": "Nella 只给热汤和房间，不肯提 Tamsin。",
+          "note": ""
+        },
+        {
+          "id": "s1-medicine-tamsin",
+          "label": "治疗 Tamsin",
+          "type": "check",
+          "ability": "wis",
+          "skill": "medicine",
+          "dc": 12,
+          "eventId": "s1-cellar",
+          "success": "Tamsin 放下戒心，交出货单残片和藏起来的公会信物。",
+          "failure": "Tamsin 仍怀疑队伍是来灭口的，只肯说“货单被改过”。",
+          "note": ""
+        },
+        {
+          "id": "s1-perception-intruders",
+          "label": "发现夜里的潜入者",
+          "type": "check",
+          "ability": "wis",
+          "skill": "perception",
+          "dc": 12,
+          "eventId": "s1-night-intruders",
+          "success": "你在他们摸到马厩前听见靴底踩碎霜的声音。",
+          "failure": "他们先摸到匣子；队伍被惊醒时已失去先手。",
+          "note": ""
+        }
+      ],
+      "keyEnemies": [
+        {
+          "id": "s1-fake-inspectors",
+          "label": "假公会稽查",
+          "eventId": "s1-night-intruders",
+          "trigger": "只有当队伍把匣子留在无人看守的马厩/房间，且夜间事件触发时，两名受 Cassian 雇佣的假稽查才潜入；队伍全程守货则不出现。",
+          "count": 2,
+          "role": "standard",
+          "cr": 0.125,
+          "xp": 25,
+          "hp": 11,
+          "ac": 16,
+          "attacks": [
+            {
+              "name": "矛",
+              "bonus": 3,
+              "damage": "1d6+1"
+            }
+          ],
+          "notes": "用 Guard 数值；携带银泪铜牌。被抓住后一人会说“Vell 先生出价高过 Rook”。"
+        }
+      ],
+      "fallback": {
+        "xp": {
+          "none": 0,
+          "flavor": 5,
+          "dialogue_minor": 10,
+          "dialogue_key": 20,
+          "investigation": 15,
+          "confrontation": 25,
+          "combat_minor": 40,
+          "combat_major": 120,
+          "side_quest_event": 40,
+          "main_quest_event": 100
+        },
+        "dc": {
+          "very_easy": 8,
+          "easy": 10,
+          "medium": 13,
+          "hard": 16,
+          "very_hard": 20
+        },
+        "enemy": {
+          "minion": {
+            "cr": {
+              "min": 0,
+              "max": 0.25
+            },
+            "xp": {
+              "min": 10,
+              "max": 50
+            },
+            "hp": {
+              "min": 4,
+              "max": 11
+            },
+            "ac": {
+              "min": 10,
+              "max": 13
+            },
+            "attacks": [
+              {
+                "name": "匕首",
+                "bonus": {
+                  "min": 2,
+                  "max": 4
+                },
+                "damage": [
+                  "1d4",
+                  "1d6+1"
+                ]
+              }
+            ],
+            "notes": "强盗杂兵、雇工或同等敌人。"
+          },
+          "standard": {
+            "cr": {
+              "min": 0.125,
+              "max": 1
+            },
+            "xp": {
+              "min": 25,
+              "max": 200
+            },
+            "hp": {
+              "min": 9,
+              "max": 32
+            },
+            "ac": {
+              "min": 11,
+              "max": 16
+            },
+            "attacks": [
+              {
+                "name": "弯刀",
+                "bonus": {
+                  "min": 3,
+                  "max": 5
+                },
+                "damage": [
+                  "1d6",
+                  "1d8+1"
+                ]
+              }
+            ],
+            "notes": "断牙众、公会护卫、探子或同等敌人。"
+          },
+          "elite": {
+            "cr": {
+              "min": 2,
+              "max": 3
+            },
+            "xp": {
+              "min": 450,
+              "max": 700
+            },
+            "hp": {
+              "min": 33,
+              "max": 65
+            },
+            "ac": {
+              "min": 13,
+              "max": 16
+            },
+            "attacks": [
+              {
+                "name": "弯刀",
+                "bonus": {
+                  "min": 4,
+                  "max": 6
+                },
+                "damage": [
+                  "1d6+1",
+                  "2d6+2"
+                ]
+              }
+            ],
+            "notes": "Kara Flint 或同级的头目。"
+          },
+          "boss": {
+            "cr": {
+              "min": 4,
+              "max": 5
+            },
+            "xp": {
+              "min": 1100,
+              "max": 1800
+            },
+            "hp": {
+              "min": 60,
+              "max": 90
+            },
+            "ac": {
+              "min": 15,
+              "max": 17
+            },
+            "attacks": [
+              {
+                "name": "弯刀",
+                "bonus": {
+                  "min": 5,
+                  "max": 7
+                },
+                "damage": [
+                  "1d8+3",
+                  "2d6+4"
+                ]
+              }
+            ],
+            "notes": "章节级 Boss；本剧本通常不需要。"
+          }
+        }
+      },
+      "questIds": [
+        "deliver-the-first-lantern"
+      ]
+    },
+    {
+      "id": "s2-grey-sail-pass",
+      "number": 2,
+      "title": "断牙隘口",
+      "summary": "走完灰桅到断牙的第二段驿路，在矿工神龛发现被盯上，设法通过断牙堡的关卡或伏击，再处理旧引水渠的接货人。",
+      "nextId": "s3-silverforge",
+      "xpBudget": 450,
+      "keyEvents": [
+        {
+          "id": "s2-tracked",
+          "label": "被断牙众盯上",
+          "description": "起因：第二段驿路 360 分钟 checkin，山路出现新鲜蹄印和灰红袖标。后果：斥候远远跟着，队伍可以加速、设伏或继续走；抓到斥候会得到画着铁匣的草图和银泪印；地点在灰桅—断牙盘山路。",
+          "kind": "exploration",
+          "xp": 25,
+          "once": true
+        },
+        {
+          "id": "s2-shrine",
+          "label": "矿工神龛",
+          "description": "起因：480 分钟 waypoint，神龛周围插满刻名字的木牌，山下是断牙堡的烟。后果：队伍发现新凿记号指向堡后山羊道，可选择谈判、潜行或强攻；地点在矿工神龛。",
+          "kind": "investigation",
+          "xp": 50,
+          "once": true
+        },
+        {
+          "id": "s2-checkpoint",
+          "label": "断牙堡关卡",
+          "description": "起因：堡门哨兵要求交过路费并开箱检查。后果：队伍可以付钱、藏匣、谈判或冲卡；Kara 发现匣子后会开价 100 gp 买下或直接抢；地点在断牙堡正门。",
+          "kind": "social",
+          "xp": 75,
+          "once": true,
+          "questId": "deliver-the-first-lantern"
+        },
+        {
+          "id": "s2-pass-ambush",
+          "label": "隘口伏击",
+          "description": "起因：谈判破裂、潜行失败、冲卡或 Dorn 半路动手。后果：Kara、Dorn 与断牙众围攻，敲锣后塔楼弓箭手加入；队伍可利用火、烟、地形或 Dorn 与 Kara 的裂痕；地点在断牙堡院子与隘口弯道。",
+          "kind": "combat",
+          "xp": 150,
+          "once": true,
+          "questId": "deliver-the-first-lantern"
+        },
+        {
+          "id": "s2-aqueduct",
+          "label": "旧引水渠的接货人",
+          "description": "起因：第三段驿路 480 分钟，渠底旧矿号与匣底一致。后果：Cassian 的接货人（探子与护卫）在此等货，队伍可以谈、骗、打，或利用铁闸放水与落石；地点在银炉城外的旧引水渠。",
+          "kind": "combat",
+          "xp": 100,
+          "once": true,
+          "questId": "deliver-the-first-lantern"
+        }
+      ],
+      "keyChecks": [
+        {
+          "id": "s2-survival-trackers",
+          "label": "判断斥候踪迹",
+          "type": "check",
+          "ability": "wis",
+          "skill": "survival",
+          "dc": 12,
+          "eventId": "s2-tracked",
+          "success": "你判断至少两名斥候轮流跟着，且他们不想在这里死战。",
+          "failure": "你只确定有人跟踪，无法判断人数。",
+          "note": ""
+        },
+        {
+          "id": "s2-stealth-scout",
+          "label": "设伏抓斥候",
+          "type": "check",
+          "ability": "dex",
+          "skill": "stealth",
+          "dc": 13,
+          "eventId": "s2-tracked",
+          "success": "队伍抓住一名斥候，拿到铁匣草图和银泪印。",
+          "failure": "斥候逃走，断牙堡提前知道队伍的位置。",
+          "note": ""
+        },
+        {
+          "id": "s2-perception-shrine",
+          "label": "观察神龛岩壁",
+          "type": "check",
+          "ability": "wis",
+          "skill": "perception",
+          "dc": 12,
+          "eventId": "s2-shrine",
+          "success": "新凿记号指向堡后山羊道。",
+          "failure": "只看到被刮掉的名字，需要 Survival 再找路。",
+          "note": ""
+        },
+        {
+          "id": "s2-survival-goat",
+          "label": "判断山羊道",
+          "type": "check",
+          "ability": "wis",
+          "skill": "survival",
+          "dc": 13,
+          "eventId": "s2-shrine",
+          "success": "山羊道能绕到堡后坡，但夜里会经过旧矿坑。",
+          "failure": "你无法确认哪条岔路安全，潜行难度上升。",
+          "note": ""
+        },
+        {
+          "id": "s2-deception-box",
+          "label": "藏匣过搜车",
+          "type": "check",
+          "ability": "cha",
+          "skill": "deception",
+          "dc": 15,
+          "eventId": "s2-checkpoint",
+          "success": "搜车的人没找到匣子，只收走普通过路费。",
+          "failure": "匣子被发现，Kara 开价或直接下令抢货。",
+          "note": ""
+        },
+        {
+          "id": "s2-persuasion-kara",
+          "label": "和 Kara 谈过路",
+          "type": "check",
+          "ability": "cha",
+          "skill": "persuasion",
+          "dc": 16,
+          "eventId": "s2-checkpoint",
+          "success": "Kara 收下 30 gp 放行，但派 Dorn 跟着；她仍是敌人。",
+          "failure": "Kara 不相信空话，要求开箱或动手。",
+          "note": ""
+        },
+        {
+          "id": "s2-athletics-gate",
+          "label": "抬起旧铁闸",
+          "type": "check",
+          "ability": "str",
+          "skill": "athletics",
+          "dc": 14,
+          "eventId": "s2-aqueduct",
+          "success": "铁闸被抬起，水流和响声打乱接货人的阵型。",
+          "failure": "铁闸卡死，队伍暴露在开阔地。",
+          "note": ""
+        },
+        {
+          "id": "s2-dex-rocks",
+          "label": "躲开渠顶落石",
+          "type": "save",
+          "ability": "dex",
+          "dc": 13,
+          "eventId": "s2-aqueduct",
+          "success": "你避开落石。",
+          "failure": "受 2d6 钝击。",
+          "note": ""
+        }
+      ],
+      "keyEnemies": [
+        {
+          "id": "s2-toll-sentries",
+          "label": "断牙堡门哨",
+          "eventId": "s2-checkpoint",
+          "trigger": "队伍接近正门、拒绝付过路费或试图冲卡时，两名门哨先喊话再动手；交钱且不开箱时不触发。",
+          "count": 2,
+          "role": "standard",
+          "cr": 0.125,
+          "xp": 25,
+          "hp": 11,
+          "ac": 12,
+          "attacks": [
+            {
+              "name": "弯刀",
+              "bonus": 3,
+              "damage": "1d6+1"
+            }
+          ],
+          "notes": "敲锣会让全院戒备。"
+        },
+        {
+          "id": "s2-broken-tooth-raiders",
+          "label": "断牙众",
+          "eventId": "s2-pass-ambush",
+          "trigger": "谈判破裂、潜行失败、冲卡或 Dorn 半路动手时，四名断牙众从院墙与货车后加入；Kara 下令才追击。",
+          "count": 4,
+          "role": "standard",
+          "cr": 0.125,
+          "xp": 25,
+          "hp": 11,
+          "ac": 12,
+          "attacks": [
+            {
+              "name": "弯刀",
+              "bonus": 3,
+              "damage": "1d6+1"
+            }
+          ],
+          "notes": "半血以下可能投降或逃跑；不会为货送命。"
+        },
+        {
+          "id": "s2-dorn",
+          "label": "Dorn",
+          "eventId": "s2-pass-ambush",
+          "trigger": "Kara 派 Dorn 跟车，或 Dorn 决定半路把匣子卖给 Cassian 时，他带两名手下动手。",
+          "count": 1,
+          "role": "elite",
+          "cr": 0.5,
+          "xp": 100,
+          "hp": 32,
+          "ac": 11,
+          "attacks": [
+            {
+              "name": "钉头锤",
+              "bonus": 4,
+              "damage": "1d6+2"
+            }
+          ],
+          "notes": "thug 数值；Kara 与 Dorn 互不完全信任，可被利用。"
+        },
+        {
+          "id": "s2-kara-flint",
+          "label": "Kara Flint",
+          "eventId": "s2-pass-ambush",
+          "trigger": "队伍拒绝交出货或钱、冲卡、或 Dorn 倒下后 Kara 判断还能抢时，她亲自加入战斗。",
+          "count": 1,
+          "role": "elite",
+          "cr": 2,
+          "xp": 450,
+          "hp": 65,
+          "ac": 15,
+          "attacks": [
+            {
+              "name": "弯刀",
+              "bonus": 5,
+              "damage": "1d6+3"
+            },
+            {
+              "name": "手弩",
+              "bonus": 4,
+              "damage": "1d6+2"
+            }
+          ],
+          "notes": "bandit captain 数值；半血或 Dorn 倒下时考虑撤退，不会为货送命。"
+        },
+        {
+          "id": "s2-cassian-receivers",
+          "label": "Cassian 的接货人",
+          "eventId": "s2-aqueduct",
+          "trigger": "队伍抵达旧引水渠且匣子仍在手上时，两名探子与两名护卫现身接货；若匣子已被抢走，他们改为追踪抢货者。",
+          "count": 2,
+          "role": "standard",
+          "cr": 1,
+          "xp": 200,
+          "hp": 27,
+          "ac": 12,
+          "attacks": [
+            {
+              "name": "弯刀",
+              "bonus": 4,
+              "damage": "1d6+2"
+            },
+            {
+              "name": "短弓",
+              "bonus": 4,
+              "damage": "1d6+2"
+            }
+          ],
+          "notes": "用 Spy 数值；他们只想拿货，不想杀所有人，但会灭口 Tamsin。"
+        }
+      ],
+      "fallback": {
+        "xp": {
+          "none": 0,
+          "flavor": 5,
+          "dialogue_minor": 10,
+          "dialogue_key": 20,
+          "investigation": 15,
+          "confrontation": 25,
+          "combat_minor": 40,
+          "combat_major": 120,
+          "side_quest_event": 40,
+          "main_quest_event": 100
+        },
+        "dc": {
+          "very_easy": 8,
+          "easy": 10,
+          "medium": 13,
+          "hard": 16,
+          "very_hard": 20
+        },
+        "enemy": {
+          "minion": {
+            "cr": {
+              "min": 0,
+              "max": 0.25
+            },
+            "xp": {
+              "min": 10,
+              "max": 50
+            },
+            "hp": {
+              "min": 4,
+              "max": 11
+            },
+            "ac": {
+              "min": 10,
+              "max": 13
+            },
+            "attacks": [
+              {
+                "name": "匕首",
+                "bonus": {
+                  "min": 2,
+                  "max": 4
+                },
+                "damage": [
+                  "1d4",
+                  "1d6+1"
+                ]
+              }
+            ],
+            "notes": "强盗杂兵、雇工或同等敌人。"
+          },
+          "standard": {
+            "cr": {
+              "min": 0.125,
+              "max": 1
+            },
+            "xp": {
+              "min": 25,
+              "max": 200
+            },
+            "hp": {
+              "min": 9,
+              "max": 32
+            },
+            "ac": {
+              "min": 11,
+              "max": 16
+            },
+            "attacks": [
+              {
+                "name": "弯刀",
+                "bonus": {
+                  "min": 3,
+                  "max": 5
+                },
+                "damage": [
+                  "1d6",
+                  "1d8+1"
+                ]
+              }
+            ],
+            "notes": "断牙众、公会护卫、探子或同等敌人。"
+          },
+          "elite": {
+            "cr": {
+              "min": 2,
+              "max": 3
+            },
+            "xp": {
+              "min": 450,
+              "max": 700
+            },
+            "hp": {
+              "min": 33,
+              "max": 65
+            },
+            "ac": {
+              "min": 13,
+              "max": 16
+            },
+            "attacks": [
+              {
+                "name": "弯刀",
+                "bonus": {
+                  "min": 4,
+                  "max": 6
+                },
+                "damage": [
+                  "1d6+1",
+                  "2d6+2"
+                ]
+              }
+            ],
+            "notes": "Kara Flint 或同级的头目。"
+          },
+          "boss": {
+            "cr": {
+              "min": 4,
+              "max": 5
+            },
+            "xp": {
+              "min": 1100,
+              "max": 1800
+            },
+            "hp": {
+              "min": 60,
+              "max": 90
+            },
+            "ac": {
+              "min": 15,
+              "max": 17
+            },
+            "attacks": [
+              {
+                "name": "弯刀",
+                "bonus": {
+                  "min": 5,
+                  "max": 7
+                },
+                "damage": [
+                  "1d8+3",
+                  "2d6+4"
+                ]
+              }
+            ],
+            "notes": "章节级 Boss；本剧本通常不需要。"
+          }
+        }
+      },
+      "questIds": [
+        "deliver-the-first-lantern"
+      ]
+    },
+    {
+      "id": "s3-silverforge",
+      "number": 3,
+      "title": "银炉城的灯",
+      "summary": "在银炉城交付匣子，揭开“奠基之灯”的真相，调查档案、工程与买家，并在建城纪念日的点灯仪式上做出选择。",
+      "xpBudget": 800,
+      "keyEvents": [
+        {
+          "id": "s3-delivery",
+          "label": "向 Rook 交货",
+          "description": "起因：队伍在截止前抵达银炉城分会。后果：Rook 检查蜡印并付 120+20 gp，破损则扣 20 gp；Maera 让每人签“见证人回执”，队伍被邀请参加私人开封；地点在承运公会分会高塔。",
+          "kind": "social",
+          "xp": 100,
+          "once": true,
+          "questId": "deliver-the-first-lantern"
+        },
+        {
+          "id": "s3-unboxing",
+          "label": "私人开封",
+          "description": "起因：Rook 在分会地下石室用旧银印打开匣子。后果：队伍看到被水淹的矿道、背对的人与被按进泥里的契约，并短暂遗忘名字；Rook 把匣子送往第七池；地点在分会地下石室。",
+          "kind": "investigation",
+          "xp": 100,
+          "once": true
+        },
+        {
+          "id": "s3-archive",
+          "label": "旧档案室的名册",
+          "description": "起因：Ysolde 管着建城以来的税册、矿契与户籍。后果：队伍找到被改成“迁出”却从未离开的矿工名册，并把深脉矿、空碑和雾巷连起来；地点在分会高塔地下旧档案室。",
+          "kind": "investigation",
+          "xp": 100,
+          "once": true
+        },
+        {
+          "id": "s3-maera",
+          "label": "Maera 的附件",
+          "description": "起因：Maera 抄下了被 Rook 压下的工程附件，却没有勇气公开。后果：队伍拿到“点灯与第七池水位同步、旧城区石阶沉降”的附件，并可争取她作证；地点在分会办公室。",
+          "kind": "social",
+          "xp": 75,
+          "once": true
+        },
+        {
+          "id": "s3-cistern",
+          "label": "第七蓄水池",
+          "description": "起因：纪念广场舞台下方连着第七池的检修通道。后果：队伍发现石壁上的旧矿号与被凿掉的名字，确认仪式现场与匣子的关系；地点在银炉城旧城区地下。",
+          "kind": "investigation",
+          "xp": 75,
+          "once": true
+        },
+        {
+          "id": "s3-warehouse",
+          "label": "银泪仓库",
+          "description": "起因：银泪铜牌指向 Cassian Vell 的货仓。后果：Cassian 承认雇了断牙众，交出部分账目并反咬 Rook；他可以成为临时盟友，但只关心水权；地点在城东银泪仓库。",
+          "kind": "social",
+          "xp": 75,
+          "once": true
+        },
+        {
+          "id": "s3-ritual",
+          "label": "点灯仪式",
+          "description": "起因：丰获月 7 日 18:00，纪念广场点灯仪式开始。后果：队伍用证据、潜入、战斗或交易阻止/改写仪式；3 次成功或 3 次失败结束挑战并决定结局；地点在纪念广场与第七池。",
+          "kind": "confrontation",
+          "xp": 150,
+          "once": true,
+          "questId": "deliver-the-first-lantern"
+        },
+        {
+          "id": "s3-final-choice",
+          "label": "结局选择",
+          "description": "起因：仪式挑战结束，Rook、理事会与 Cassian 都在场。后果：队伍选择维持灯火、公开名字、改革、打碎晶体或把晶体交给 Cassian，决定矿工名字与城市水权的下场；地点在纪念广场。",
+          "kind": "social",
+          "xp": 100,
+          "once": true,
+          "questId": "deliver-the-first-lantern"
+        }
+      ],
+      "keyChecks": [
+        {
+          "id": "s3-insight-receipt",
+          "label": "看穿见证人回执",
+          "type": "check",
+          "ability": "wis",
+          "skill": "insight",
+          "dc": 12,
+          "eventId": "s3-delivery",
+          "success": "“记忆校正”条款不是普通收货单的一部分。",
+          "failure": "你只当它是公会例行手续。",
+          "note": ""
+        },
+        {
+          "id": "s3-perception-cracks",
+          "label": "观察旧城区裂缝",
+          "type": "check",
+          "ability": "wis",
+          "skill": "perception",
+          "dc": 12,
+          "eventId": "s3-delivery",
+          "success": "石阶有新鲜裂缝，公告却说只是蓄水池检修。",
+          "failure": "你没注意脚下的沉降，直到调查阶段才补上。",
+          "note": ""
+        },
+        {
+          "id": "s3-arcana-box",
+          "label": "辨认晶体",
+          "type": "check",
+          "ability": "int",
+          "skill": "arcana",
+          "dc": 13,
+          "eventId": "s3-unboxing",
+          "success": "晶体在储存记忆，不是灯芯或火种。",
+          "failure": "你只确定它不是普通纪念品；Ysolde 或 Maera 可以补证。",
+          "note": ""
+        },
+        {
+          "id": "s3-investigation-archive",
+          "label": "查找原始名册",
+          "type": "check",
+          "ability": "int",
+          "skill": "investigation",
+          "dc": 13,
+          "eventId": "s3-archive",
+          "success": "你找到被标为“迁出”却从未离开的矿工名单。",
+          "failure": "你只找到空档案盒，需要 Ysolde 或夜间潜入。",
+          "note": ""
+        },
+        {
+          "id": "s3-persuasion-ysolde",
+          "label": "说服 Ysolde",
+          "type": "check",
+          "ability": "cha",
+          "skill": "persuasion",
+          "dc": 13,
+          "eventId": "s3-archive",
+          "success": "Ysolde 承认她保留了副本，并愿意作证。",
+          "failure": "她保持沉默，但不会销毁名册。",
+          "note": ""
+        },
+        {
+          "id": "s3-insight-maera",
+          "label": "看出 Maera 在找出路",
+          "type": "check",
+          "ability": "wis",
+          "skill": "insight",
+          "dc": 12,
+          "eventId": "s3-maera",
+          "success": "她怕被 Rook 推出去背锅，可以谈条件。",
+          "failure": "她只重复官方说法。",
+          "note": ""
+        },
+        {
+          "id": "s3-persuasion-maera",
+          "label": "争取 Maera 交附件",
+          "type": "check",
+          "ability": "cha",
+          "skill": "persuasion",
+          "dc": 13,
+          "eventId": "s3-maera",
+          "success": "她交出抄写的工程附件，并同意在理事会前作证。",
+          "failure": "她拒绝公开，但附件仍藏在她住处。",
+          "note": ""
+        },
+        {
+          "id": "s3-investigation-cistern",
+          "label": "找到第七池入口",
+          "type": "check",
+          "ability": "int",
+          "skill": "investigation",
+          "dc": 14,
+          "eventId": "s3-cistern",
+          "success": "你找到钟楼旁封死的检修通道和开启方式。",
+          "failure": "你只确认舞台下方有空间，需要另找入口。",
+          "note": ""
+        },
+        {
+          "id": "s3-athletics-grate",
+          "label": "抬起第七池铁栅",
+          "type": "check",
+          "ability": "str",
+          "skill": "athletics",
+          "dc": 14,
+          "eventId": "s3-cistern",
+          "success": "铁栅被抬起，队伍可以进入第七池。",
+          "failure": "铁栅卡死，队伍需要工具或绕路。",
+          "note": ""
+        },
+        {
+          "id": "s3-persuasion-cassian",
+          "label": "和 Cassian 谈条件",
+          "type": "check",
+          "ability": "cha",
+          "skill": "persuasion",
+          "dc": 14,
+          "eventId": "s3-warehouse",
+          "success": "他交出部分账目和与断牙众的通信，换取未来水权谈判的席位。",
+          "failure": "他只给出口头情报，不肯留下书面证据。",
+          "note": ""
+        },
+        {
+          "id": "s3-persuasion-council",
+          "label": "在仪式上说动理事会",
+          "type": "check",
+          "ability": "cha",
+          "skill": "persuasion",
+          "dc": 15,
+          "eventId": "s3-ritual",
+          "success": "理事会动摇，仪式挑战记 1 次成功。",
+          "failure": "人群被 Rook 的演讲压住，仪式继续。",
+          "note": "出示硬证据可自动成功一次。"
+        },
+        {
+          "id": "s3-stealth-cistern",
+          "label": "潜入第七池",
+          "type": "check",
+          "ability": "dex",
+          "skill": "stealth",
+          "dc": 14,
+          "eventId": "s3-ritual",
+          "success": "你在仪式高潮前到达晶体旁，仪式挑战记 1 次成功。",
+          "failure": "护卫发现你，仪式挑战记 1 次失败。",
+          "note": ""
+        },
+        {
+          "id": "s3-dex-collapse",
+          "label": "躲开广场落石",
+          "type": "save",
+          "ability": "dex",
+          "dc": 13,
+          "eventId": "s3-ritual",
+          "success": "你避开松动的石阶与落石。",
+          "failure": "受 2d6 钝击并被冲散。",
+          "note": ""
+        }
+      ],
+      "keyEnemies": [
+        {
+          "id": "s3-guild-guards",
+          "label": "公会护卫",
+          "eventId": "s3-ritual",
+          "trigger": "队伍强闯第七池、公开动手或仪式挑战失败到 2 次时，两名公会护卫奉命清场；仅口头质问不触发。",
+          "count": 2,
+          "role": "standard",
+          "cr": 0.125,
+          "xp": 25,
+          "hp": 11,
+          "ac": 16,
+          "attacks": [
+            {
+              "name": "矛",
+              "bonus": 3,
+              "damage": "1d6+1"
+            }
+          ],
+          "notes": "Guard 数值；普通成员不会为 Rook 的私账送命，证据公开后可能停手。"
+        },
+        {
+          "id": "s3-cassian-thugs",
+          "label": "Cassian 的打手",
+          "eventId": "s3-warehouse",
+          "trigger": "队伍在银泪仓库逼问、搜查或拒绝 Cassian 的条件时，两名打手从货堆后现身；和平交易不触发。",
+          "count": 2,
+          "role": "standard",
+          "cr": 0.5,
+          "xp": 100,
+          "hp": 32,
+          "ac": 11,
+          "attacks": [
+            {
+              "name": "钉头锤",
+              "bonus": 4,
+              "damage": "1d6+2"
+            }
+          ],
+          "notes": "Thug 数值；Cassian 本人在混战中会试图从后门离开。"
+        },
+        {
+          "id": "s3-broken-tooth-remnant",
+          "label": "断牙众残部",
+          "eventId": "s3-ritual",
+          "trigger": "如果 Kara 或 Dorn 还活着，且被 Cassian 雇进城里混在人群中，他们会在仪式冲突时动手；断牙堡已覆灭则不出现。",
+          "count": 2,
+          "role": "standard",
+          "cr": 0.125,
+          "xp": 25,
+          "hp": 11,
+          "ac": 12,
+          "attacks": [
+            {
+              "name": "弯刀",
+              "bonus": 3,
+              "damage": "1d6+1"
+            }
+          ],
+          "notes": "他们仍是为钱卖命的强盗，不会因为真相倒戈。"
+        }
+      ],
+      "fallback": {
+        "xp": {
+          "none": 0,
+          "flavor": 5,
+          "dialogue_minor": 10,
+          "dialogue_key": 20,
+          "investigation": 15,
+          "confrontation": 25,
+          "combat_minor": 40,
+          "combat_major": 120,
+          "side_quest_event": 40,
+          "main_quest_event": 100
+        },
+        "dc": {
+          "very_easy": 8,
+          "easy": 10,
+          "medium": 13,
+          "hard": 16,
+          "very_hard": 20
+        },
+        "enemy": {
+          "minion": {
+            "cr": {
+              "min": 0,
+              "max": 0.25
+            },
+            "xp": {
+              "min": 10,
+              "max": 50
+            },
+            "hp": {
+              "min": 4,
+              "max": 11
+            },
+            "ac": {
+              "min": 10,
+              "max": 13
+            },
+            "attacks": [
+              {
+                "name": "匕首",
+                "bonus": {
+                  "min": 2,
+                  "max": 4
+                },
+                "damage": [
+                  "1d4",
+                  "1d6+1"
+                ]
+              }
+            ],
+            "notes": "强盗杂兵、雇工或同等敌人。"
+          },
+          "standard": {
+            "cr": {
+              "min": 0.125,
+              "max": 1
+            },
+            "xp": {
+              "min": 25,
+              "max": 200
+            },
+            "hp": {
+              "min": 9,
+              "max": 32
+            },
+            "ac": {
+              "min": 11,
+              "max": 16
+            },
+            "attacks": [
+              {
+                "name": "弯刀",
+                "bonus": {
+                  "min": 3,
+                  "max": 5
+                },
+                "damage": [
+                  "1d6",
+                  "1d8+1"
+                ]
+              }
+            ],
+            "notes": "断牙众、公会护卫、探子或同等敌人。"
+          },
+          "elite": {
+            "cr": {
+              "min": 2,
+              "max": 3
+            },
+            "xp": {
+              "min": 450,
+              "max": 700
+            },
+            "hp": {
+              "min": 33,
+              "max": 65
+            },
+            "ac": {
+              "min": 13,
+              "max": 16
+            },
+            "attacks": [
+              {
+                "name": "弯刀",
+                "bonus": {
+                  "min": 4,
+                  "max": 6
+                },
+                "damage": [
+                  "1d6+1",
+                  "2d6+2"
+                ]
+              }
+            ],
+            "notes": "Kara Flint 或同级的头目。"
+          },
+          "boss": {
+            "cr": {
+              "min": 4,
+              "max": 5
+            },
+            "xp": {
+              "min": 1100,
+              "max": 1800
+            },
+            "hp": {
+              "min": 60,
+              "max": 90
+            },
+            "ac": {
+              "min": 15,
+              "max": 17
+            },
+            "attacks": [
+              {
+                "name": "弯刀",
+                "bonus": {
+                  "min": 5,
+                  "max": 7
+                },
+                "damage": [
+                  "1d8+3",
+                  "2d6+4"
+                ]
+              }
+            ],
+            "notes": "章节级 Boss；本剧本通常不需要。"
+          }
+        }
+      },
+      "questIds": [
+        "deliver-the-first-lantern"
+      ]
+    }
+  ]
 }

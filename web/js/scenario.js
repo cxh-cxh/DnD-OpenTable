@@ -174,7 +174,10 @@
       status: ['active', 'completed', 'failed'].includes(q.status) ? q.status : 'active',
       objective: str(q.objective, 2000),
       reward: oneLine(q.reward, 500),
-      notes: str(q.notes, 2000)
+      notes: str(q.notes, 2000),
+      xp: Math.max(0, DnD.intOr(q.xp, 0)),
+      xpScope: DnD.XP_SCOPES.includes(q.xpScope) ? q.xpScope : 'party',
+      sessions: uniqueStrings(q.sessions, 12, 80)
     };
   }
 
@@ -293,6 +296,11 @@
     };
   }
 
+  function slugOrEmpty(value, max) {
+    const text = oneLine(value, max);
+    return text ? DnD.slugify(text) : '';
+  }
+
   function normalizeKeyEvent(raw, index) {
     if (!DnD.isPlainObject(raw)) return null;
     const e = raw;
@@ -304,7 +312,7 @@
       kind: oneLine(e.kind, 40) || 'other',
       xp: Math.max(0, DnD.intOr(e.xp, 0)),
       once: e.once !== false,
-      questId: DnD.slugify(oneLine(e.questId, 120))
+      questId: slugOrEmpty(e.questId, 120)
     };
   }
 
@@ -322,7 +330,7 @@
       ability,
       skill,
       dc: DnD.clamp(DnD.intOr(c.dc, 0), 0, 40),
-      eventId: DnD.slugify(oneLine(c.eventId, 120)),
+      eventId: slugOrEmpty(c.eventId, 120),
       success: str(c.success, 1000),
       failure: str(c.failure, 1000),
       note: str(c.note, 1000)
@@ -336,7 +344,7 @@
     return {
       id: DnD.slugify(oneLine(e.id || label, 120)) || `enemy-${index + 1}`,
       label,
-      eventId: DnD.slugify(oneLine(e.eventId, 120)),
+      eventId: slugOrEmpty(e.eventId, 120),
       trigger: str(e.trigger, 300),
       count: DnD.clamp(DnD.intOr(e.count, 1), 1, KEY_ENEMY_MAX_COUNT),
       role: ENEMY_ROLES.includes(e.role) ? e.role : 'standard',
@@ -416,7 +424,7 @@
       number: DnD.intOr(s.number, index + 1),
       title,
       summary: str(s.summary, 2000),
-      nextId: DnD.slugify(oneLine(s.nextId, 120)),
+      nextId: slugOrEmpty(s.nextId, 120),
       xpBudget: Math.max(0, DnD.intOr(s.xpBudget, 0)),
       keyEvents: (Array.isArray(s.keyEvents) ? s.keyEvents : [])
         .slice(0, SESSION_PLAN_FIELD_MAX)
@@ -484,11 +492,13 @@
     const problems = [];
     if (!s.title || s.title === '未命名剧本') problems.push('缺少剧本标题（title）。');
     if (!s.premise) problems.push('缺少一句话前提（premise）。');
-    if (!s.files['dm/adventure.md'] || s.files['dm/adventure.md'].length < 200) {
+    const adventure = s.files['dm/adventure.md'] || '';
+    const adventureIncluded = s.include.includes('dm/adventure.md');
+    if (!adventureIncluded && adventure.length < 200) {
       problems.push('缺少 dm/adventure.md，或内容太短（至少 200 字）。');
     }
     if (s.level.max < s.level.min) problems.push('等级范围不合法。');
-    if (!Object.keys(s.files).length) problems.push('剧本没有任何文件。');
+    if (!Object.keys(s.files).length && !s.include.length) problems.push('剧本没有任何文件。');
     const total = Object.values(s.files).reduce((n, body) => n + body.length, 0);
     if (total > MAX_TOTAL_CHARS) problems.push(`剧本文件总长度超过 ${MAX_TOTAL_CHARS} 字符。`);
     problems.push(...validateSessionPlan(raw.sessionPlan));
@@ -668,8 +678,9 @@
     for (let i = 0; i < rawSessions.length; i++) {
       const raw = rawSessions[i];
       if (!DnD.isPlainObject(raw)) continue;
-      const nextId = DnD.slugify(oneLine(raw.nextId, 120));
-      if (!nextId) continue;
+      const rawNextId = oneLine(raw.nextId, 120);
+      if (!rawNextId) continue;
+      const nextId = DnD.slugify(rawNextId);
       const target = sessionById.get(nextId);
       if (target === undefined) {
         problems.push(`sessionPlan[${i}].nextId 指向不存在的 session：${nextId}。`);

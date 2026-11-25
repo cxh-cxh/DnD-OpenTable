@@ -32,7 +32,7 @@ function loadAdapt() {
   return { DnD, storage };
 }
 
-function sampleScenario() {
+function sampleScenario(overrides = {}) {
   return {
     format: 'dnd-open-scenario',
     version: 1,
@@ -47,7 +47,8 @@ function sampleScenario() {
     files: {
       'dm/secrets.md': 'THE BELLKEEPER DID IT.',
       'players/handouts/notice.md': 'The gate closes at dusk.'
-    }
+    },
+    ...overrides
   };
 }
 
@@ -57,7 +58,7 @@ function sampleCard(overrides = {}) {
     race: 'Human',
     class: 'Fighter',
     subclass: 'Battle Master',
-    level: 3,
+    level: 1,
     background: 'Soldier',
     alignment: 'Lawful Good',
     abilities: { str: 16, dex: 14, con: 14, int: 10, wis: 12, cha: 8 },
@@ -199,4 +200,20 @@ test('adapt: toGame enables survival only when requested', () => {
   assert.equal(Object.keys(on.survival).length, 1);
   assert.equal(Object.values(on.survival)[0].satiety, 100);
   assert.ok(DnD.characterThread(on, on.activeCharacterId), 'attached character joins a line');
+});
+
+test('adapt: readiness requires a session plan and next-level progression', () => {
+  const { DnD } = loadAdapt();
+  const scenario = sampleScenario({ sessionPlan: [{ id: 's1', number: 1, title: 'Start', keyEvents: [] }] });
+  const card = sampleCard();
+  card.progression = { 2: { hp: 5, features: [] } };
+  assert.equal(DnD.Adapt.readiness(scenario, [{ card, controller: 'human' }]).ok, true);
+
+  assert.equal(DnD.Adapt.readiness(sampleScenario({ sessionPlan: [] }), [{ card, controller: 'human' }]).ok, false);
+
+  const noProgression = sampleCard();
+  noProgression.progression = {};
+  const result = DnD.Adapt.readiness(scenario, [{ card: noProgression, controller: 'human' }]);
+  assert.equal(result.ok, false);
+  assert.match(result.problems.join(' '), /progression|升级路线/);
 });

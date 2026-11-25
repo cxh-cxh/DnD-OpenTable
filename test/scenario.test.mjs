@@ -913,3 +913,13 @@ test('scenario: a truncated uninitialized library refuses to migrate', async () 
   assert.deepEqual(callsOf(backend, 'put'), [], 'no writes while the list is truncated');
   assert.deepEqual(callsOf(backend, 'init'), [], 'no marker while the list is truncated');
 });
+
+test('scenario: built-in session plans validate', () => {
+  const { DnD } = loadScenario();
+  for (const name of ['reptile-god-of-orlane.json', 'five-days-post-road.json']) {
+    const raw = JSON.parse(fs.readFileSync(path.join(ROOT, 'scenarios', name), 'utf8'));
+    const result = DnD.Scenario.validate(raw);
+    assert.equal(result.ok, true, `${name}: ${result.problems.join(' ')}`);
+    assert.ok(result.scenario.sessionPlan.length >= 1);
+  }
+});

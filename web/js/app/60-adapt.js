@@ -570,6 +570,13 @@
     const status = DnD.Adapt.controllerStatus(APP.adaptTeam);
     if (!scenario) return toast('先选择一个剧本', 'bad');
     if (!status.ok) return toast(status.problems.join(' '), 'bad');
+    const readiness = DnD.Adapt.readiness(scenario, APP.adaptTeam);
+    if (!readiness.ok) {
+      APP.adaptError = readiness.problems.join(' ');
+      toast('剧本或角色还缺少开局所需的计划/升级路线，见页面提示', 'bad');
+      renderAdaptationScreen();
+      return;
+    }
     const evaluation = APP.adaptEvaluation;
     let forced = false;
     if (evaluation) {
