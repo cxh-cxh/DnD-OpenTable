@@ -22,13 +22,32 @@ function challengeGame() {
         attacks: [{ name: 'Spear', bonus: 4, damage: '1d6+2' }]
       }],
       fallback: {
-        xp: { none: 0 },
-        dc: { medium: 15 },
+        xp: {
+          none: 0, flavor: 0, dialogue_minor: 5, dialogue_key: 20, investigation: 10,
+          confrontation: 30, combat_minor: 25, combat_major: 75,
+          side_quest_event: 15, main_quest_event: 30
+        },
+        dc: { very_easy: 5, easy: 10, medium: 15, hard: 20, very_hard: 25 },
         enemy: {
+          minion: {
+            role: 'minion', cr: { min: 0, max: 0.25 }, xp: { min: 10, max: 25 },
+            hp: { min: 4, max: 9 }, ac: { min: 10, max: 12 },
+            attacks: [{ name: 'Claw', bonus: { min: 2, max: 3 }, damage: ['1d4', '1d6'] }]
+          },
           standard: {
             role: 'standard', cr: { min: 0.25, max: 1 }, xp: { min: 50, max: 200 },
             hp: { min: 9, max: 18 }, ac: { min: 12, max: 14 },
             attacks: [{ name: 'Claw', bonus: { min: 3, max: 5 }, damage: ['1d6+1', '1d8+2'] }]
+          },
+          elite: {
+            role: 'elite', cr: { min: 2, max: 4 }, xp: { min: 450, max: 1100 },
+            hp: { min: 30, max: 60 }, ac: { min: 14, max: 17 },
+            attacks: [{ name: 'Claw', bonus: { min: 5, max: 7 }, damage: ['1d8+3', '2d6+3'] }]
+          },
+          boss: {
+            role: 'boss', cr: { min: 5, max: 8 }, xp: { min: 1800, max: 3900 },
+            hp: { min: 60, max: 120 }, ac: { min: 15, max: 18 },
+            attacks: [{ name: 'Claw', bonus: { min: 7, max: 9 }, damage: ['2d8+4', '3d8+4'] }]
           }
         }
       }
@@ -106,4 +125,39 @@ test('npc: fallback attack with damage outside options is rejected', () => {
   }, { content: { files: {} } });
   assert.equal(res.ok, false);
   assert.match(res.result, /damage/);
+});
+
+test('session plan: authored fallback drives dc tiers, kind XP, role statblocks and the prompt', () => {
+  const game = challengeGame();
+  const roll = DnD.executeTool(game, 'roll_dice', {
+    expression: '1d20', reason: 'scale a wall', dc_tier: 'hard'
+  }, { content: { files: {} } });
+  assert.equal(roll.ok, true);
+  assert.match(roll.result, /DC 20/);
+
+  const elite = DnD.executeTool(game, 'npc', {
+    action: 'add', fallback_role: 'elite', hp: 40, ac: 15,
+    attacks: [{ name: 'Claw', bonus: 6, damage: '1d8+3' }]
+  }, { content: { files: {} } });
+  assert.equal(elite.ok, true);
+  const npc = game.state.npcs.find((n) => n.tags?.includes('enemy'));
+  assert.ok(npc.hp.max >= 30 && npc.hp.max <= 60, `hp ${npc.hp.max}`);
+  assert.ok(npc.ac >= 14 && npc.ac <= 17, `ac ${npc.ac}`);
+
+  const round = DnD.roundOpen(game, 'main', { scene: 'The gate.' });
+  round.phase = 'review';
+  const resolved = DnD.executeTool(game, 'round', {
+    action: 'resolve', duration_minutes: 5, xp_awards: [{ kind: 'combat_minor' }]
+  }, { threadId: 'main' });
+  assert.equal(resolved.ok, true);
+  assert.equal(game.characters.kael.xp, 25);
+
+  const prompt = DnD.buildDMSystemPrompt({
+    game,
+    content: { files: {} },
+    settings: { contextMode: 'standard', contentInjection: 'retrieval' }
+  });
+  assert.match(prompt, /combat_minor 25/);
+  assert.match(prompt, /即兴敌人模板/);
+  assert.match(prompt, /elite/);
 });

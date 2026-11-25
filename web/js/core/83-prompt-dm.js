@@ -622,6 +622,10 @@
       const fallbackEnemy = fallbackEnemyPromptLines(game);
       if (fallbackEnemy.length) dynamic.push(...fallbackEnemy);
       dynamic.push('关键事件是参考节拍，不是必做清单；跳过不发 XP，也不阻止推进。');
+    } else if (!sessionPlanOf(game).length || !currentPlanSession(game)) {
+      dynamic.push('');
+      dynamic.push('# 当前 session');
+      dynamic.push('本剧本未定义 sessionPlan；只能停留在当前 session；请让剧本专家补充。');
     }
     const partyXp = partyXpPromptLines(game);
     if (partyXp.length) {

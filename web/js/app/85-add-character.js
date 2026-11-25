@@ -107,6 +107,9 @@
       level: fd.get('level'),
       abilities,
       ac: fd.get('ac'),
+      // A hand-filled level-1 character still needs a route. The expert can
+      // replace this basic HP/proficiency-only route later.
+      progression: DnD.basicProgression(20),
       player: controller === 'ai' ? 'subagent' : controller === 'human' ? 'You' : ''
     });
     const problem = DnD.Adapt.progressionProblem(ch);

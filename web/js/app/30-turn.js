@@ -781,6 +781,9 @@
       if (name === 'tick' || name === 'request_time_skip') {
         return 'ERROR: 本轮只写下一轮开场，不推进时间。直接调用 round open。';
       }
+      if (name === 'advance_session' || name === 'new_session') {
+        return 'ERROR: 本轮只写下一轮开场，不推进 session。先写开场，session 推进留给正常的 DM 回合。';
+      }
       if (name === 'round') {
         const action = ['open', 'status', 'reference', 'conflict', 'reject', 'warn', 'close', 'resolve'].includes(args?.action)
           ? args.action

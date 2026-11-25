@@ -381,6 +381,7 @@
       '- 保留核心身份、性格和玩家选择；只改与剧本冲突的部分。',
       '- 优先重新解释时代/文化冲突（例如把现代职业改写为同功能的奇幻职业），不要照搬现代科技。',
       '- 等级尽量落在剧本建议范围内；调整背景、语言、背包物品、动机和剧情钩子。',
+      '- 保留原卡的 progression；如果原卡没有升级路线，生成 2–20 级（至少覆盖剧本等级上限 + 1）的完整升级路线。不要删除已有条目，也不要只留空对象。',
       '- 背包物品写 name、tags、简短 description；装备类物品写 slot（weapon/armor/shield/accessory）和 equipped，普通物品不要写 slot。信息物品把内容放在 description，且必须自包含；地图用符号+图例+路线。与现代科技冲突的物品改写为同功能的奇幻等价物。',
       '- 原卡信息物品的 updates（推断/确认/传闻/更正）必须保留；不要把补充记录合并掉或丢失。',
       '- 如果原名/称号明显不符合世界观，可以调整，并在 notes 中说明与原名/原卡的关系。',
@@ -414,6 +415,15 @@
     if (level >= 20) return '';
     if (card.progression[String(level + 1)]) return '';
     return `角色《${card.name}》缺少升到 ${level + 1} 级的升级路线（progression）；请先用角色专家补充升级路线。`;
+  }
+
+  // The repair workshop must also fix a missing next-level route, not only the
+  // structural problems Character.validate reports.
+  function adaptationProblems(rawCard) {
+    const check = DnD.Character.validate(rawCard);
+    const problem = progressionProblem(rawCard);
+    if (!problem) return check;
+    return { ...check, ok: false, problems: [...check.problems, problem] };
   }
 
   function readiness(rawScenario, team) {
@@ -472,6 +482,7 @@
       controllerStatus,
       localAdvice,
       progressionProblem,
+      adaptationProblems,
       readiness,
       toGame
     }

@@ -217,7 +217,7 @@
     const action = String(args?.action || 'list');
     if ([
       'roll_dice', 'get_state', 'set_state', 'log_event', 'tick', 'request_time_skip',
-      'new_session', 'backup', 'set_scene', 'narrate', 'round', 'ask_players',
+      'new_session', 'advance_session', 'backup', 'set_scene', 'narrate', 'round', 'ask_players',
       'thread', 'contact'
     ].includes(name)) return name;
     const readOnly = {

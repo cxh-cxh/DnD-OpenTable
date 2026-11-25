@@ -38,6 +38,26 @@ test('progression: normalize keeps valid entries and drops invalid levels', () =
   assert.equal(p.x, undefined);
 });
 
+test('progression: basic progression gives a route without inventing content', () => {
+  const five = DnD.basicProgression(5);
+  assert.deepEqual(Object.keys(five), ['2', '3', '4', '5']);
+  for (const level of ['2', '3', '4', '5']) {
+    assert.equal(Object.keys(five[level]).length, 0);
+  }
+  assert.equal(Object.keys(DnD.basicProgression(1)).length, 0);
+  assert.deepEqual(Object.keys(DnD.basicProgression(99)), Array.from({ length: 19 }, (_, i) => String(i + 2)));
+
+  const hero = DnD.newCharacter('hero', {
+    name: 'Hero',
+    class: 'Fighter',
+    level: 1,
+    progression: DnD.basicProgression(5)
+  });
+  assert.ok(DnD.progressionEntryFor(hero, 2));
+  assert.equal(DnD.progressionEntryFor(hero, 2).features.length, 0);
+  assert.equal(DnD.progressionEntryFor(hero, 6), null);
+});
+
 test('progression: level helpers clamp bad input and cap at 20', () => {
   assert.equal(DnD.levelForXp(-5), 1);
   assert.equal(DnD.levelForXp(354999), 19);

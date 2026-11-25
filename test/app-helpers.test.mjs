@@ -420,3 +420,29 @@ test('app helpers: new-game quick and library paths require a progression route'
   assert.ok(createGame.indexOf('progressionProblem(ch)') < gameStart);
   assert.ok(createGame.indexOf('progressionProblem(libraryCard)') < gameStart);
 });
+
+test('app helpers: hand-filled and quick characters start with a basic route', () => {
+  const createForm = bodyOf(files['85-add-character.js'], 'createCharacterFromForm');
+  assert.match(createForm, /progression: DnD\.basicProgression\(20\)/);
+  const createGame = bodyOf(files['86-new-game-import.js'], 'createGameFromForm');
+  assert.match(createGame, /progression: DnD\.basicProgression\(20\)/);
+  const readForm = bodyOf(files['52-character-form.js'], 'readCharacterForm');
+  assert.match(readForm, /DnD\.basicProgression\(20\)/);
+  assert.match(readForm, /original\?\.progression/);
+  assert.match(files['86-new-game-import.js'], /基础升级路线（HP\/熟练）/);
+});
+
+test('app helpers: AI level-up falls back to defaults and session advance guards hold', () => {
+  const levelup = files['84-levelup.js'];
+  assert.match(levelup, /function resolveLevelUpDefaults/);
+  assert.match(levelup, /choices\.some\(\(choice\) => choice\.id !== 'subclass'\)/);
+  assert.match(levelup, /已按默认选择结算本次升级/);
+  assert.match(levelup, /levelUpId: record\.id, retry: false/);
+  const turn = files['30-turn.js'];
+  assert.match(turn, /name === 'advance_session' \|\| name === 'new_session'/);
+});
+
+test('app helpers: adaptation repair also demands a progression route', () => {
+  assert.match(files['60-adapt.js'], /DnD\.Adapt\.adaptationProblems/);
+  assert.match(files['54-character-wizard.js'], /problemsFor/);
+});

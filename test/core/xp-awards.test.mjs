@@ -237,6 +237,36 @@ test('xp: quest ids scope with an empty ids list is rejected and does not claim 
   assert.deepEqual(JSON.parse(JSON.stringify(game.questXpClaims)), {});
 });
 
+test('xp: non-array xp_awards is rejected before the clock moves', () => {
+  const game = gameWithPlan();
+  const round = DnD.roundOpen(game, 'main', { scene: 'Gate.' });
+  round.phase = 'review';
+  const before = game.state.world.minute;
+  const res = DnD.executeTool(game, 'round', {
+    action: 'resolve', duration_minutes: 10,
+    xp_awards: { kind: 'combat_minor' }
+  }, { threadId: 'main' });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /xp_awards.*array|array.*xp_awards/i);
+  assert.equal(game.state.world.minute, before);
+  assert.equal(DnD.roundForThread(game, 'main').phase, 'review');
+});
+
+test('xp: quest participants scope with no participants is rejected before writing a claim', () => {
+  const game = gameWithPlan();
+  const before = game.state.world.minute;
+  assert.throws(
+    () => DnD.validateXpAwards(game, {
+      threadId: 'main',
+      round: { participants: [] },
+      awards: [{ quest_id: 'q1', scope: 'participants' }]
+    }),
+    /at least one round participant/
+  );
+  assert.equal(game.state.world.minute, before);
+  assert.deepEqual(JSON.parse(JSON.stringify(game.questXpClaims)), {});
+});
+
 test('character xp: event source requires explicit ids and writes a claim', () => {
   const game = gameWithPlan();
   const res = DnD.executeTool(game, 'character', {

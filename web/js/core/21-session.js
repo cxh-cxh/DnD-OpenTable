@@ -1,4 +1,35 @@
 // Slice: session 计划与推进（advance_session）. Part of the concatenated core bundle; shared IIFE scope. Rules: docs/rules/tools-and-prompts.md
+  // Prompt-facing session cards are reference data, not a full dump. Keep the
+  // card compact so a maximal plan cannot crowd out the actual turn context.
+  const SESSION_CARD_MAX_CHARS = 6000;
+  const SESSION_CARD_MAX_LINES = 80;
+  const SESSION_CARD_DESCRIPTION_CHARS = 300;
+  const SESSION_CARD_TRUNCATED = '…（session 卡片已截断）';
+
+  function capSessionCardLines(rawLines) {
+    const lines = (Array.isArray(rawLines) ? rawLines : []).map((line) => String(line));
+    const out = [];
+    let used = 0;
+    let truncated = false;
+    for (const line of lines) {
+      const separator = out.length ? 1 : 0;
+      if (out.length >= SESSION_CARD_MAX_LINES || used + separator + line.length > SESSION_CARD_MAX_CHARS) {
+        truncated = true;
+        break;
+      }
+      out.push(line);
+      used += separator + line.length;
+    }
+    if (!truncated) return out;
+    // Reserve room for a clean marker instead of cutting a sentence mid-way.
+    while (out.length && (
+      out.length >= SESSION_CARD_MAX_LINES
+      || out.join('\n').length + SESSION_CARD_TRUNCATED.length + 1 > SESSION_CARD_MAX_CHARS
+    )) out.pop();
+    out.push(SESSION_CARD_TRUNCATED);
+    return out;
+  }
+
   function sessionPlanOf(game) {
     const plan = game?.scenario?.sessionPlan;
     return Array.isArray(plan) ? plan : [];
@@ -117,7 +148,7 @@
         const kind = oneLine(ev?.kind, 40) || 'other';
         const xp = intOr(ev?.xp, 0);
         lines.push(`- ${oneLine(ev?.id, 120)} ${label}（${kind}，${xp} XP，${claimed ? '已发放' : '未发放'}）`);
-        if (ev?.description) lines.push(`  ${oneLine(ev.description, 2000)}`);
+        if (ev?.description) lines.push(`  ${oneLine(ev.description, SESSION_CARD_DESCRIPTION_CHARS)}`);
       }
     }
     const fallback = isPlainObject(s.fallback) ? s.fallback : {};
@@ -149,7 +180,7 @@
     }
     const questIds = Array.isArray(s.questIds) ? s.questIds : [];
     if (questIds.length) lines.push(`相关任务：${questIds.join('、')}`);
-    return lines;
+    return capSessionCardLines(lines);
   }
 
   // 推进到下一个预设 session。归档当前条目、重置新 session 状态、

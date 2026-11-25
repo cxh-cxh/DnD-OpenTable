@@ -43,6 +43,29 @@
     return entry;
   }
 
+  function choiceDefaultValue(choice) {
+    const options = Array.isArray(choice?.options) ? choice.options.map((option) => String(option)) : [];
+    const preferred = choice?.default == null ? '' : String(choice.default);
+    return preferred && options.includes(preferred) ? preferred : '';
+  }
+
+  // Resolve every pending choice to its authored default without the character
+  // expert. Returns null when any choice has no valid default, so an AI upgrade
+  // never silently invents a feature or subclass.
+  function resolveLevelUpDefaults(entry, choices) {
+    const list = Array.isArray(choices) ? choices : [];
+    if (!list.length) return { entry, selected: {} };
+    const selected = {};
+    for (const choice of list) {
+      const value = choiceDefaultValue(choice);
+      if (!value) return null;
+      selected[String(choice.id)] = value;
+    }
+    if (selected.subclass) entry.subclass = selected.subclass;
+    entry.choices = [];
+    return { entry, selected };
+  }
+
   function xpBarHtml(ch, options) {
     const opts = options || {};
     const level = DnD.clamp(DnD.intOr(ch?.level, 1), 1, 20);
@@ -314,12 +337,40 @@
 
       try {
         const choices = levelUpRecordChoices(record);
-        const expertEntry = choices.length
-          ? await resolveLevelUpEntryWithExpert(record, ch, signal)
-          : {};
-        const entry = { ...DnD.deepClone(record.entry || {}), ...expertEntry, choices: [] };
+        const needsExpert = choices.some((choice) => choice.id !== 'subclass');
+        let entry = { ...DnD.deepClone(record.entry || {}), choices: [] };
+        let expertError = null;
+        if (needsExpert) {
+          try {
+            const expertEntry = await resolveLevelUpEntryWithExpert(record, ch, signal);
+            entry = { ...entry, ...expertEntry, choices: [] };
+          } catch (err) {
+            expertError = err;
+          }
+        }
+        let fallbackNote = '';
+        if (expertError) {
+          const aborted = signal?.aborted || expertError?.kind === 'aborted' || expertError?.name === 'AbortError';
+          if (aborted) throw expertError;
+          const fallback = resolveLevelUpDefaults(entry, choices);
+          if (!fallback) throw expertError;
+          entry = fallback.entry;
+          const picked = Object.entries(fallback.selected)
+            .map(([id, value]) => `${id} → ${value}`)
+            .join('、');
+          fallbackNote = `${ch.name} 的角色专家暂时不可用（${DnD.API.friendlyError(expertError).split('\n')[0]}）；已按默认选择结算本次升级${picked ? `：${picked}` : ''}。`;
+        }
         applyLevelUpChoiceDefaults(entry, choices);
+        entry.choices = [];
         DnD.applyLevelUp(game, record.id, entry);
+        if (fallbackNote) {
+          DnD.pushChat(game, {
+            role: 'system',
+            threadId: record.threadId || game.state.activeThreadId || 'main',
+            text: fallbackNote,
+            meta: { includeInHistory: false, levelUp: true, levelUpId: record.id, retry: false }
+          });
+        }
         if (APP.pendingLevelUp?.levelUpId === record.id) APP.pendingLevelUp = null;
         results.push({ levelUpId: record.id, status: 'applied' });
       } catch (err) {

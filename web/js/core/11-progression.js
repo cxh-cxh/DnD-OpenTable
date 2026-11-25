@@ -94,6 +94,16 @@
     return out;
   }
 
+  // Basic route for hand-filled / quick characters: one empty entry per level
+  // so HP and proficiency can be applied at level-up. It intentionally invents
+  // no features, spells, ASI or subclass; the character expert fills those in.
+  function basicProgression(maxLevel = 20) {
+    const cap = clamp(intOr(maxLevel, 20), 1, 20);
+    const out = {};
+    for (let level = 2; level <= cap; level += 1) out[String(level)] = {};
+    return out;
+  }
+
   function progressionEntryFor(ch, level) {
     const target = intOr(level, 0);
     if (target < 2 || target > 20) return null;
@@ -212,6 +222,11 @@
       touchGame(game);
       throw new Error('character level changed; level-up record cancelled');
     }
+    if (intOr(record.toLevel, 0) !== intOr(record.fromLevel, 0) + 1) {
+      record.status = 'cancelled';
+      touchGame(game);
+      throw new Error('level-up target is not the next level; level-up record cancelled');
+    }
     if (record.toLevel > 20) {
       record.status = 'cancelled';
       touchGame(game);
@@ -233,6 +248,9 @@
     if (!entry) entry = progressionEntryFor(ch, record.toLevel);
     if (!entry) {
       throw new Error('character card is missing the level-up route; ask the character expert to extend it');
+    }
+    if (Array.isArray(entry.choices) && entry.choices.length) {
+      throw new Error('level-up entry still has unresolved choices; resolve them with the character expert before applying');
     }
     record.entry = deepClone(entry);
 

@@ -355,6 +355,10 @@
     if (!character.personality.traits && !character.personality.ideals && !character.personality.bonds && !character.personality.flaws) {
       warnings.push('还没有写性格（特质/理想/羁绊/缺陷）。');
     }
+    const level = DnD.clamp(DnD.intOr(character.level, 1), 1, 20);
+    if (level < 20 && !character.progression[String(level + 1)]) {
+      warnings.push(`还没有升到 ${level + 1} 级的升级路线（progression）；可以在战役中使用基础路线，或请角色专家补全。`);
+    }
 
     return { ok: problems.length === 0, problems, warnings, character };
   }
@@ -804,7 +808,6 @@
       '- 每条 entry 写：hp（本等级 HP 增量，0–100）、features（新增特性）、spells（cantrips/known/slots）、asi（可选，属性提升）、subclass（可选，选择子职时）、choices（可选，需要玩家/专家抉择时，每条至少 2 个 option）。',
       '- 数值要可运行：HP 增量按职业生命骰 + CON 调整值取平均或合理值；施法者的 spells.slots 是该等级的完整可用法术位表快照（例如 3 级法师 { "1": 4, "2": 2 }），不是增量。',
       '',
-      '## 数值要求',
       '## 交互提问协议',
       '需要提问时输出：',
       '<character_turn>',

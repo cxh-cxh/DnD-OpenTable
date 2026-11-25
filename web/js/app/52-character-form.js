@@ -42,7 +42,7 @@
       size: 'modal-xl',
       body: `
         <form id="characterForm">
-          <div class="notice">可以直接填完整张卡；保存前会做格式校验，也可以点“让角色专家校验”自动修正。自由模式背景建议填“通用”。</div>
+          <div class="notice">可以直接填完整张卡；保存前会做格式校验，也可以点“让角色专家校验”自动修正。自由模式背景建议填“通用”。保存时会为没有升级路线的角色生成基础路线（仅 HP/熟练）；特性、法术和子职请让角色专家补全。</div>
           <div id="characterFormProblems"></div>
           <div class="section-title">基本信息</div>
           <div class="form-grid">
@@ -252,6 +252,9 @@
       inspiration: !!original?.inspiration,
       senses: original?.senses || { passivePerception: 10, passiveInsight: 10, darkvision: 0 },
       xp: DnD.intOr(fd.get('xp'), 0),
+      progression: original?.progression && Object.keys(original.progression).length
+        ? original.progression
+        : DnD.basicProgression(20),
       personality: {
         traits: String(fd.get('traits') || '').trim(),
         ideals: String(fd.get('ideals') || '').trim(),

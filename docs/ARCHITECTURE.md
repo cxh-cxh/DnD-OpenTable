@@ -56,7 +56,7 @@ DnD-Open/
 │  ├─ index.html                 # 模板；__APP_CSS__ / __CORE_JS__ 占位符由 build 替换
 │  ├─ css/app.css                # 全部样式
 │  └─ js/
-│     ├─ core/                   # 55 个有序切片，共享一个 IIFE
+│     ├─ core/                   # 61 个有序切片，共享一个 IIFE
 │     │  ├─ 00-base.js           # IIFE 开头、VERSION、跨切片常量
 │     │  ├─ 05-utils.js          # 文本/对象/任务工具、meta 问题检测
 │     │  ├─ 06-time-utils.js     # 时钟/世界时间格式化与换算
@@ -64,6 +64,7 @@ DnD-Open/
 │     │  ├─ 08-library-store.js  # IndexedDB/localStorage 库存储工厂
 │     │  ├─ 09-library-engine.js # 文件库/浏览器库状态机、迁移、只读回退
 │     │  ├─ 10-dice.js           # 骰子解析、随机、结果判定
+│     │  ├─ 11-progression.js    # XP 阈值、等级、progression 归一化与基础升级路线
 │     │  ├─ 12-character.js      # 属性、角色卡、派生值、伤害/治疗/XP
 │     │  ├─ 13-inventory.js      # 物品、背包、装备同步
 │     │  ├─ 14-reading.js        # 语言、书籍、阅读记录
@@ -73,9 +74,11 @@ DnD-Open/
 │     │  ├─ 18-travel.js         # journey、决策点、checkpoint、到达
 │     │  ├─ 19-tool-travel.js    # travel 工具
 │     │  ├─ 20-campaign-state.js # 状态路径、campaign、game
+│     │  ├─ 21-session.js        # sessionPlan 节点、advance_session、session 卡片
 │     │  ├─ 30-worldfs-store.js  # World FS 存储与写入
 │     │  ├─ 31-worldfs-query.js  # World FS 索引/搜索/读取
 │     │  ├─ 32-world-log.js      # 聊天、session、世界日志、事件、简报
+│     │  ├─ 33-round.js          # 回合状态、参与者、宣言/引用/冲突
 │     │  ├─ 34-thread.js         # 分线/等待规范化、可见性、主线识别
 │     │  ├─ 35-scheduler.js      # 多线循环与最早事件调度
 │     │  ├─ 36-thread-ops.js     # 建线、移动、主线重命名
@@ -85,6 +88,7 @@ DnD-Open/
 │     │  ├─ 40-tool-contact.js   # toolContact
 │     │  ├─ 41-save.js           # 校验、备份/恢复、导出/导入
 │     │  ├─ 42-content.js        # 内容索引/读取/搜索/路径校验
+│     │  ├─ 44-xp-awards.js      # 回合结算 XP：事件/即兴/任务/手动与领取记录
 │     │  ├─ 50-tool-dispatch.js  # executeTool / executeWorldTool
 │     │  ├─ 51-tool-state.js     # 掷骰、状态、tick、session、备份工具
 │     │  ├─ 52-tool-quest.js     # toolQuest 与任务卡
@@ -114,7 +118,7 @@ DnD-Open/
 │     │  ├─ 86-turn-hints.js     # DM 回合隐藏提示与 buildTurnHints
 │     │  ├─ 90-markdown.js       # 安全 Markdown
 │     │  └─ 99-exports.js        # DnD 导出表与 IIFE 收尾
-│     ├─ app/                    # 23 个 UI 切片，共享另一个 IIFE
+│     ├─ app/                    # 25 个 UI 切片，共享另一个 IIFE
 │     │  ├─ 00-base.js … 99-boot.js
 │     ├─ api.js                  # OpenAI-compatible / Anthropic 适配器
 │     ├─ character.js            # 角色卡 schema、角色库、角色专家；server 模式走文件
@@ -159,7 +163,7 @@ DnD-Open/
 ### core
 
 - `00-base.js` 打开 `(function (global) {`；`99-exports.js` 用 `})(typeof globalThis !== 'undefined' ? globalThis : this);` 收尾。
-- 中间 46 个切片都**在同一个函数作用域里**，彼此直接引用顶层函数和常量。不要再包一层 IIFE，也不要加 `import` / `export`。
+- 中间 59 个切片都**在同一个函数作用域里**，彼此直接引用顶层函数和常量。不要再包一层 IIFE，也不要加 `import` / `export`。
 - 文件顺序由数字前缀决定，`tools/bundles.mjs` 用 `readSlices()` 排序后 `join('')` 拼接，不插分隔符。
 - 每个切片必须以换行结尾，否则两个切片会粘连。
 - 顶层 `const` / `let` 必须是字面量，或只依赖同一/更早切片已经初始化的常量。不要写依赖运行时状态的顶层初始化（例如读 `document`、读存档、调用工具）。

@@ -61,3 +61,29 @@ test('session: skipped key events do not warn or block', () => {
   assert.doesNotMatch(res.result, /关键事件.*未领取/);
   assert.equal(game.sessionEventClaims['1'], undefined);
 });
+
+test('session: the prompt card caps descriptions, lines and total characters', () => {
+  const game = planGame();
+  const long = '渐暗的南门与盘问的卫兵。'.repeat(300);
+  const events = Array.from({ length: 50 }, (_, i) => ({
+    id: `event-${i}`, label: `Event ${i}`, description: long, kind: 'investigation', xp: 25
+  }));
+  const checks = Array.from({ length: 50 }, (_, i) => ({
+    id: `check-${i}`, label: `Check ${i}`, type: 'check', ability: 'wis', skill: 'insight', dc: 15, eventId: 'event-0'
+  }));
+  const enemies = Array.from({ length: 50 }, (_, i) => ({
+    id: `enemy-${i}`, label: `Enemy ${i}`, eventId: 'event-0', trigger: 'When forced.', count: 2,
+    role: 'standard', hp: 13, ac: 13
+  }));
+  game.scenario.sessionPlan[0].keyEvents = events;
+  game.scenario.sessionPlan[0].keyChecks = checks;
+  game.scenario.sessionPlan[0].keyEnemies = enemies;
+  game.scenario.sessionPlan[0].summary = long;
+  const lines = DnD.sessionCardLines(game);
+  assert.ok(lines.length <= 80, `lines: ${lines.length}`);
+  assert.ok(lines.join('\n').length <= 6000, `chars: ${lines.join('\n').length}`);
+  assert.ok(lines.some((line) => line.includes('session 卡片已截断')));
+  const descriptions = lines.filter((line) => line.startsWith('  '));
+  assert.ok(descriptions.length > 0);
+  for (const line of descriptions) assert.ok(line.length <= 302, `description line: ${line.length}`);
+});

@@ -149,6 +149,7 @@
     normalizeCharacter,
     normalizeProgression,
     normalizeProgressionEntry,
+    basicProgression,
     progressionEntryFor,
     levelForXp,
     xpForLevel,

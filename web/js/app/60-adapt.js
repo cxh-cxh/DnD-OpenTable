@@ -451,7 +451,8 @@
       (messages) => callAdaptAgent(messages, signal),
       DnD.Adapt.systemPrompt(),
       DnD.Adapt.repairPrompt,
-      '适配角色卡校验失败'
+      '适配角色卡校验失败',
+      DnD.Adapt.adaptationProblems
     );
   }
 

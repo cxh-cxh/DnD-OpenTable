@@ -335,16 +335,17 @@
     return entry;
   }
 
-  async function repairCardWithAgent(card, call, systemPrompt, repairPrompt, label) {
+  async function repairCardWithAgent(card, call, systemPrompt, repairPrompt, label, problemsFor) {
+    const checkCard = typeof problemsFor === 'function' ? problemsFor : (value) => DnD.Character.validate(value);
     let current = card;
-    let check = DnD.Character.validate(current);
+    let check = checkCard(current);
     for (let i = 0; i < 2 && !check.ok; i++) {
       const res = await call([
         { role: 'system', content: systemPrompt },
         { role: 'user', content: repairPrompt(check.problems, current) }
       ]);
       current = DnD.Character.parseJson(res.content || '');
-      check = DnD.Character.validate(current);
+      check = checkCard(current);
     }
     if (!check.ok) throw new Error(`${label}：${check.problems.join(' ')}`);
     return check.character;

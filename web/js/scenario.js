@@ -516,21 +516,33 @@
       if (!FALLBACK_XP_KEYS.includes(key)) problems.push(`${prefix}.fallback.xp 包含未知键：${key}。`);
     }
     for (const key of FALLBACK_XP_KEYS) {
-      if (DnD.intOr(xp[key], 0) < 0) problems.push(`${prefix}.fallback.xp.${key} 不能为负。`);
+      if (!Object.prototype.hasOwnProperty.call(xp, key)) {
+        problems.push(`${prefix}.fallback.xp.${key} 缺失。`);
+      } else if (DnD.intOr(xp[key], 0) < 0) {
+        problems.push(`${prefix}.fallback.xp.${key} 不能为负。`);
+      }
     }
     const dc = DnD.isPlainObject(raw.dc) ? raw.dc : {};
     for (const key of Object.keys(dc)) {
       if (!FALLBACK_DC_KEYS.includes(key)) problems.push(`${prefix}.fallback.dc 包含未知键：${key}。`);
     }
     for (const key of FALLBACK_DC_KEYS) {
-      if (DnD.intOr(dc[key], 0) < 0) problems.push(`${prefix}.fallback.dc.${key} 不能为负。`);
+      if (!Object.prototype.hasOwnProperty.call(dc, key)) {
+        problems.push(`${prefix}.fallback.dc.${key} 缺失。`);
+      } else if (DnD.intOr(dc[key], 0) < 0) {
+        problems.push(`${prefix}.fallback.dc.${key} 不能为负。`);
+      }
     }
     const enemy = DnD.isPlainObject(raw.enemy) ? raw.enemy : {};
     for (const key of Object.keys(enemy)) {
       if (!ENEMY_ROLES.includes(key)) problems.push(`${prefix}.fallback.enemy 包含未知角色：${key}。`);
     }
     for (const role of ENEMY_ROLES) {
-      const tpl = DnD.isPlainObject(enemy[role]) ? enemy[role] : {};
+      if (!DnD.isPlainObject(enemy[role])) {
+        problems.push(`${prefix}.fallback.enemy.${role} 缺失。`);
+        continue;
+      }
+      const tpl = enemy[role];
       const checkRange = (field, int) => {
         const r = DnD.isPlainObject(tpl[field]) ? tpl[field] : {};
         const min = (int ? DnD.intOr : numOr)(r.min, 0);
@@ -674,9 +686,7 @@
         if (DnD.intOr(e.ac, 0) < 0) problems.push(`${prefix}.keyEnemies[${j}].ac 不能为负。`);
       }
 
-      if (DnD.isPlainObject(raw.fallback)) {
-        problems.push(...validateFallback(raw.fallback, prefix));
-      }
+      problems.push(...validateFallback(DnD.isPlainObject(raw.fallback) ? raw.fallback : {}, prefix));
     }
 
     for (let i = 0; i < rawSessions.length; i++) {
@@ -1110,10 +1120,24 @@
             notes: ''
           }],
           fallback: {
-            xp: { none: 0, dialogue_minor: 5, investigation: 10, combat_minor: 25, combat_major: 75 },
-            dc: { easy: 10, medium: 15, hard: 20 },
+            xp: {
+              none: 0,
+              flavor: 0,
+              dialogue_minor: 5,
+              dialogue_key: 20,
+              investigation: 10,
+              confrontation: 30,
+              combat_minor: 25,
+              combat_major: 75,
+              side_quest_event: 15,
+              main_quest_event: 30
+            },
+            dc: { very_easy: 5, easy: 10, medium: 15, hard: 20, very_hard: 25 },
             enemy: {
-              standard: { cr: { min: 0, max: 1 }, xp: { min: 50, max: 200 }, hp: { min: 4, max: 18 }, ac: { min: 11, max: 14 }, attacks: [] }
+              minion: { cr: { min: 0, max: 0.25 }, xp: { min: 10, max: 25 }, hp: { min: 4, max: 9 }, ac: { min: 10, max: 12 }, attacks: [{ name: 'Weapon', bonus: { min: 2, max: 3 }, damage: ['1d4', '1d6'] }] },
+              standard: { cr: { min: 0.5, max: 1 }, xp: { min: 50, max: 200 }, hp: { min: 9, max: 18 }, ac: { min: 11, max: 14 }, attacks: [{ name: 'Weapon', bonus: { min: 3, max: 5 }, damage: ['1d6+1', '1d8+2'] }] },
+              elite: { cr: { min: 2, max: 4 }, xp: { min: 450, max: 1100 }, hp: { min: 30, max: 60 }, ac: { min: 14, max: 17 }, attacks: [{ name: 'Weapon', bonus: { min: 5, max: 7 }, damage: ['1d8+3', '2d6+3'] }] },
+              boss: { cr: { min: 5, max: 8 }, xp: { min: 1800, max: 3900 }, hp: { min: 60, max: 120 }, ac: { min: 15, max: 18 }, attacks: [{ name: 'Weapon', bonus: { min: 7, max: 9 }, damage: ['2d8+4', '3d8+4'] }] }
             }
           },
           questIds: ['quest-id']
@@ -1146,7 +1170,7 @@
       '- `number` 从 1 连续递增；`id`/`nextId` 用 kebab-case；`xpBudget` 是本 session 每名角色可得的 XP 参考上限。',
       '- `keyEvents` 是**可选节拍，不是必做清单**：玩家跳过不发 XP，也不阻止推进。每条 `description` 写清起因、后果、地点（谁在什么条件下做什么），不要只写“遭遇”。',
       '- `keyChecks` 与 `keyEnemies` 的 `eventId` 都必须指向本 session 的 keyEvents；`keyEnemies` 的 `trigger` 写清什么情况下实例化这些敌人（事件未发生不要实例化）。',
-      '- `fallback` 给即兴内容兜底：`xp` 按类别（combat_minor 等）给 XP，`dc` 按难度（easy/medium/hard 等）给 DC，`enemy` 按角色（minion/standard/elite/boss）给 CR/XP/HP/AC 的 min–max 范围。',
+      '- 每个 session 的 `fallback` 都必须完整：`xp` 包含全部固定类别（none/flavor/dialogue_minor/dialogue_key/investigation/confrontation/combat_minor/combat_major/side_quest_event/main_quest_event），`dc` 包含全部档位（very_easy/easy/medium/hard/very_hard），`enemy` 包含全部角色（minion/standard/elite/boss），缺一项剧本就会被拒绝。',
       '- 任务用 seed.quests 或 dm 文件声明；任务 `xp`/`xpScope`（party/participants/ids）决定完成后的发放，但完成本身不自动发 XP，需 DM 用 `round resolve` 或 `character xp` 按 quest_id 领取。',
       '- 每个 session 覆盖的场景数要匹配顶层 `sessions` 的估计；不要一次塞进过多事件。',
       '',

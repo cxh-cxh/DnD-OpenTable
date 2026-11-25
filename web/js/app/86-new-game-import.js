@@ -35,6 +35,7 @@
             <div class="field"><label>职业</label><input class="input" name="class" value="Fighter" list="classList2"><datalist id="classList2">${Object.keys(DnD.CLASS_HIT_DICE).map((c) => `<option>${c[0].toUpperCase() + c.slice(1)}</option>`).join('')}</datalist></div>
             <div class="field"><label>等级 / AC</label><div class="form-grid" style="grid-template-columns:1fr 1fr;gap:6px"><input class="input" type="number" name="level" value="1" min="1" max="20"><input class="input" type="number" name="ac" value="16" min="1" max="30"></div></div>
             <div class="field span-2"><label>属性（标准数组 15,14,13,12,10,8；可以改）</label><div class="form-grid" style="grid-template-columns:repeat(6,1fr);gap:6px">${DnD.ABILITY_KEYS.map((k, i) => `<input class="input" type="number" name="ab_${k}" value="${[15, 14, 13, 12, 10, 8][i]}" min="1" max="30" aria-label="${k}">`).join('')}</div></div>
+            <div class="hint span-2">快速新建会生成基础升级路线（HP/熟练）；特性、法术和子职请创建后让角色专家补全。</div>
           </div>
         </form>`,
       footer: `<button class="btn btn-primary" type="button" data-action="create-game">开始战役</button><span class="spacer"></span><button class="btn btn-ghost" type="button" data-action="modal-close">取消</button>`,
@@ -93,6 +94,7 @@
         level: fd.get('level'),
         abilities,
         ac: fd.get('ac'),
+        progression: DnD.basicProgression(20),
         player: 'You'
       });
       const problem = DnD.Adapt.progressionProblem(ch);

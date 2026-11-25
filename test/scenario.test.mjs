@@ -219,6 +219,37 @@ test('scenario: invalid key event descriptions and enemy event ids are rejected'
   assert.equal(DnD.Scenario.validate(missingEvent).ok, false);
 });
 
+test('scenario: a new sessionPlan must carry every fallback key and enemy role', () => {
+  const { DnD } = loadScenario();
+  const fallback = sampleFallback();
+  delete fallback.xp.combat_major;
+  delete fallback.dc.hard;
+  delete fallback.enemy.boss;
+  const plan = [{ id: 's1', number: 1, title: 'Gate', fallback }];
+  const missing = DnD.Scenario.validate(sampleScenario({ sessionPlan: plan }));
+  assert.equal(missing.ok, false);
+  const joined = missing.problems.join(' ');
+  assert.match(joined, /fallback\.xp\.combat_major 缺失/);
+  assert.match(joined, /fallback\.dc\.hard 缺失/);
+  assert.match(joined, /fallback\.enemy\.boss 缺失/);
+
+  const noFallback = DnD.Scenario.validate(sampleScenario({
+    sessionPlan: [{ id: 's1', number: 1, title: 'Gate' }]
+  }));
+  assert.equal(noFallback.ok, false);
+  assert.match(noFallback.problems.join(' '), /fallback\.xp\.main_quest_event 缺失/);
+});
+
+test('scenario: the expert schema example shows a complete fallback', () => {
+  const { DnD } = loadScenario();
+  const prompt = DnD.Scenario.systemPrompt();
+  for (const key of ['flavor', 'dialogue_key', 'confrontation', 'side_quest_event', 'main_quest_event']) {
+    assert.match(prompt, new RegExp(`"${key}"`), key);
+  }
+  for (const key of ['very_easy', 'very_hard']) assert.match(prompt, new RegExp(`"${key}"`), key);
+  for (const role of ['"minion"', '"standard"', '"elite"', '"boss"']) assert.ok(prompt.includes(role), role);
+});
+
 test('scenario: a scenario with a sessionPlan wires planId and title into state and log', () => {
   const { DnD } = loadScenario();
   const plan = [{

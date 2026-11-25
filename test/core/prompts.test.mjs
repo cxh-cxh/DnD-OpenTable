@@ -167,6 +167,28 @@ test('prompts: meta questions are detected for status, recap and DM-addressed te
   assert.equal(DnD.tableTalkBlockedTool('inventory', { action: 'equip' }), 'inventory equip');
 });
 
+test('prompts: meta and table talk cannot advance the session', () => {
+  const game = sampleGame();
+  game.scenario = {
+    sessionPlan: [
+      { id: 's1', number: 1, title: 'Arrival', keyEvents: [] },
+      { id: 's2', number: 2, title: 'Temple', keyEvents: [] }
+    ]
+  };
+  game.state.session.planId = 's1';
+  const before = game.state.session.number;
+  assert.equal(DnD.metaBlockedTool('advance_session', {}), 'advance_session');
+  assert.equal(DnD.tableTalkBlockedTool('advance_session', {}), 'advance_session');
+  // The app refuses blocked tools before executeTool; simulate that contract so
+  // the session state cannot move through a meta/table-talk turn.
+  for (const guard of [DnD.metaBlockedTool, DnD.tableTalkBlockedTool]) {
+    const blocked = guard('advance_session', {});
+    if (!blocked) DnD.executeTool(game, 'advance_session', {}, {});
+  }
+  assert.equal(game.state.session.number, before);
+  assert.equal(game.state.session.planId, 's1');
+});
+
 test('prompts: table-talk turns let the DM answer, ask the table, or refuse without advancing state', () => {
   const game = sampleGame();
   const prompt = DnD.buildDMSystemPrompt({ game, content: CONTENT, settings: {}, tableTalk: true });
@@ -592,6 +614,21 @@ test('prompts: current session exposes events, checks and attached enemies', () 
   assert.match(prompt, /Combat if forced/);
   assert.match(prompt, /# 队伍 XP/);
   assert.doesNotMatch(prompt, /整本 sessionPlan/);
+});
+
+test('prompts: old saves without a session plan say they cannot advance', () => {
+  const game = sampleGame();
+  assert.ok(!game.scenario);
+  const prompt = DnD.buildDMSystemPrompt({ game, content: CONTENT, settings: { contextMode: 'standard' } });
+  assert.match(prompt, /本剧本未定义 sessionPlan；只能停留在当前 session；请让剧本专家补充。/);
+
+  const mismatch = sampleGame();
+  mismatch.scenario = { sessionPlan: [{ id: 's1', number: 1, title: 'Arrival', keyEvents: [] }] };
+  mismatch.state.session.planId = 'missing';
+  mismatch.state.session.number = 9;
+  mismatch.state.session.title = 'Elsewhere';
+  const mismatchPrompt = DnD.buildDMSystemPrompt({ game: mismatch, content: CONTENT, settings: { contextMode: 'standard' } });
+  assert.match(mismatchPrompt, /本剧本未定义 sessionPlan；只能停留在当前 session；请让剧本专家补充。/);
 });
 
 test('prompts: experts know progression and sessionPlan', () => {

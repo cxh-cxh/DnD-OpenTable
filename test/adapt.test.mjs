@@ -202,6 +202,26 @@ test('adapt: toGame enables survival only when requested', () => {
   assert.ok(DnD.characterThread(on, on.activeCharacterId), 'attached character joins a line');
 });
 
+test('adapt: basic progression satisfies readiness and adaptation repairs progression', () => {
+  const { DnD } = loadAdapt();
+  const card = DnD.newCharacter('basic', {
+    name: 'Basic',
+    class: 'Fighter',
+    level: 1,
+    progression: DnD.basicProgression(5)
+  });
+  assert.equal(DnD.Adapt.progressionProblem(card), '');
+  const prompt = DnD.Adapt.adaptationPrompt({ scenario: sampleScenario(), character: card, issues: [] });
+  assert.match(prompt, /progression/);
+  assert.match(prompt, /生成 2–20 级/);
+
+  const missing = sampleCard({ level: 1, progression: {} });
+  const check = DnD.Adapt.adaptationProblems(missing);
+  assert.equal(check.ok, false);
+  assert.match(check.problems.join(' '), /升级路线|progression/);
+  assert.equal(DnD.Adapt.adaptationProblems(card).ok, true);
+});
+
 test('adapt: readiness requires a session plan and next-level progression', () => {
   const { DnD } = loadAdapt();
   const scenario = sampleScenario({ sessionPlan: [{ id: 's1', number: 1, title: 'Start', keyEvents: [] }] });

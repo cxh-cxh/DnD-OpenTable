@@ -283,6 +283,16 @@ test('character: validate catches missing fields but allows a complete card', ()
   assert.ok(bad.problems.some((p) => p.includes('STR')));
 });
 
+test('character: validate warns about a missing next-level route without blocking the card', () => {
+  const { DnD } = loadCharacter();
+  const missing = DnD.Character.validate(sampleCard());
+  assert.equal(missing.ok, true);
+  assert.ok(missing.warnings.some((warning) => /升级路线|progression/.test(warning)));
+  const routed = DnD.Character.validate(sampleCard({ progression: DnD.basicProgression(5) }));
+  assert.equal(routed.ok, true);
+  assert.ok(!routed.warnings.some((warning) => /升级路线|progression/.test(warning)));
+});
+
 test('character: cards are independent and can join multiple campaigns', () => {
   const { DnD } = loadCharacter();
   const card = DnD.Character.normalize(sampleCard());

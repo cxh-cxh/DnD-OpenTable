@@ -120,6 +120,30 @@ test('levelup tool: AI with no choices applies immediately; an open round reject
   assert.match(blocked.result, /round|declare|review/);
 });
 
+test('levelup: apply rejects unresolved choices and a non-adjacent target level', () => {
+  const game = sampleGame();
+  const ch = ready(game);
+  ch.progression['2'] = DnD.normalizeProgression({
+    2: {
+      hp: 5,
+      choices: [{ id: 'subclass', label: 'Choose', options: ['Champion', 'Battle Master'], default: 'Champion' }]
+    }
+  })['2'];
+  const pending = DnD.levelUpCharacter(game, 'kael').levelUp;
+  assert.throws(() => DnD.applyLevelUp(game, pending.id), /unresolved choices/);
+  assert.equal(pending.status, 'pending');
+  const applied = DnD.applyLevelUp(game, pending.id, { hp: 5, subclass: 'Champion' });
+  assert.equal(applied.character.level, 2);
+  assert.equal(applied.character.subclass, 'Champion');
+
+  const mismatchGame = sampleGame();
+  ready(mismatchGame);
+  const mismatch = DnD.levelUpCharacter(mismatchGame, 'kael').levelUp;
+  mismatch.toLevel = mismatch.fromLevel + 2;
+  assert.throws(() => DnD.applyLevelUp(mismatchGame, mismatch.id), /next level/);
+  assert.equal(mismatch.status, 'cancelled');
+});
+
 test('character set: protected level/xp/progression writes are rejected; features need a note', () => {
   const game = sampleGame();
   for (const path of ['level', 'xp', 'progression']) {

@@ -35,7 +35,12 @@
   // 单条 XP 奖励的领取名单，按来源与 scope 解析；返回角色 id 数组。
   function questXpRecipients(game, scope, ids, participants) {
     if (scope === 'party') return (game.state.party || []).slice();
-    if (scope === 'participants') return participants.slice();
+    if (scope === 'participants') {
+      if (!participants.length) {
+        throw new Error('quest XP participants scope requires at least one round participant');
+      }
+      return participants.slice();
+    }
     const list = uniqueStrings(Array.isArray(ids) ? ids : (ids ? [ids] : []), 80, 80);
     if (!list.length) throw new Error('quest XP ids scope requires at least one party member id');
     for (const id of list) {
@@ -54,6 +59,9 @@
     const planSession = opts.planSession || currentPlanSession(game);
     const sessionNumber = intOr(game.state.session.number, intOr(planSession?.number, 0));
     const participants = roundXpRecipients(round);
+    if (opts.awards != null && !Array.isArray(opts.awards)) {
+      throw new Error('xp_awards must be an array of award objects');
+    }
     const rawAwards = Array.isArray(opts.awards) ? opts.awards : [];
     const awards = [];
     const totals = {};
