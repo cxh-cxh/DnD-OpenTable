@@ -52,6 +52,7 @@
       spells: { ability: '', saveDC: 0, attackBonus: 0, cantrips: [], known: [], slots: {} },
       currency: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 },
       xp: 0,
+      progression: normalizeProgression(opts.progression),
       inspiration: false,
       personality: { traits: '', ideals: '', bonds: '', flaws: '' },
       notes: '',
@@ -141,6 +142,7 @@
     }
     ch.createdAt = ch.createdAt || nowIso();
     ch.updatedAt = ch.updatedAt || nowIso();
+    ch.progression = normalizeProgression(ch.progression);
     return ch;
   }
 

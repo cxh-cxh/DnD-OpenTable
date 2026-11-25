@@ -297,6 +297,7 @@
       pp: Math.max(0, DnD.intOr(core.currency?.pp, 0))
     };
     core.xp = Math.max(0, DnD.intOr(core.xp, 0));
+    core.progression = DnD.normalizeProgression(core.progression);
     core.inspiration = !!core.inspiration;
     core.senses = {
       passivePerception: 10 + DnD.characterSkillBonus(core, 'perception'),
