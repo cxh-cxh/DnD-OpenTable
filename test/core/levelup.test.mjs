@@ -92,3 +92,41 @@ test('levelup: a resolved round on the character line is the level-up boundary',
   ch.progression['3'] = DnD.normalizeProgression({ 3: { hp: 6 } })['3'];
   assert.throws(() => DnD.levelUpCharacter(game, 'kael'), /boundary|边界|already|已/);
 });
+
+test('levelup tool: human returns a deferred pending card and never bypasses the current-line guard', () => {
+  const game = sampleGame();
+  ready(game);
+  const res = DnD.executeTool(game, 'character', { action: 'levelup', id: 'kael' }, {});
+  assert.equal(res.ok, true);
+  assert.equal(res.deferred.type, 'levelup');
+  assert.equal(game.characters.kael.level, 1);
+  assert.equal(game.levelUps[0].status, 'pending');
+});
+
+test('levelup tool: AI with no choices applies immediately; an open round rejects', () => {
+  const game = sampleGame();
+  game.players.kael.controller = 'ai';
+  const ch = ready(game);
+  const res = DnD.executeTool(game, 'character', { action: 'levelup', id: 'kael' }, {});
+  assert.equal(res.ok, true);
+  assert.equal(res.deferred, undefined);
+  assert.equal(ch.level, 2);
+  const blockedGame = sampleGame();
+  ready(blockedGame);
+  DnD.roundOpen(blockedGame, 'main', { scene: 'A door.' });
+  const blocked = DnD.executeTool(blockedGame, 'character', { action: 'levelup', id: 'kael' }, {});
+  assert.equal(blocked.ok, false);
+  assert.match(blocked.result, /round|declare|review/);
+});
+
+test('character set: protected level/xp/progression writes are rejected; features need a note', () => {
+  const game = sampleGame();
+  for (const path of ['level', 'xp', 'progression']) {
+    const res = DnD.executeTool(game, 'character', { action: 'set', id: 'kael', path, value: 2 }, {});
+    assert.equal(res.ok, false);
+  }
+  const noNote = DnD.executeTool(game, 'character', { action: 'set', id: 'kael', path: 'features', value: ['Boon'] }, {});
+  assert.equal(noNote.ok, false);
+  const withNote = DnD.executeTool(game, 'character', { action: 'set', id: 'kael', path: 'features', value: ['Boon'], note: 'story boon' }, {});
+  assert.equal(withNote.ok, true);
+});

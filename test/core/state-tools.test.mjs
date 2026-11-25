@@ -133,6 +133,14 @@ test('backup/restore preserves XP award, level-up and claim stores', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(game.questXpClaims)), { 'find-tam': { scope: 'party', recipientIds: ['kael'], perCharacter: 150 } });
 });
 
+test('set_state: session, quests and XP stores are protected', () => {
+  const game = sampleGame();
+  for (const path of ['session.number', 'quests', 'xpAwards', 'levelUps', 'sessionEventClaims', 'questXpClaims']) {
+    const res = DnD.executeTool(game, 'set_state', { path, value: {} }, {});
+    assert.equal(res.ok, false);
+  }
+});
+
 test('character set rejects changing the id', () => {
   const game = sampleGame();
   const res = DnD.executeTool(game, 'character', { action: 'set', id: 'kael', path: 'id', value: 'other' }, { content: CONTENT });

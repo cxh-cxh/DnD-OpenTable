@@ -333,10 +333,10 @@
     const parts = parsePath(path);
     if (parts[0] === 'survival') throw new Error('survival values are stored in game.survival and must use the survival tool');
     if (parts.length === 1 && parts[0] === 'id') throw new Error('cannot change character id with set; create a new character instead');
-    const old = setPath(ch, parts, value);
-    if (parts.length === 1 && parts[0] === 'level') {
-      ch.proficiency.bonus = proficiencyBonus(value);
+    if (parts[0] === 'level' || parts[0] === 'xp' || parts[0] === 'progression') {
+      throw new Error(`${parts[0]} is managed by level-up; use character levelup (and character xp) instead of set`);
     }
+    const old = setPath(ch, parts, value);
     if (parts.length === 2 && parts[0] === 'abilities') {
       if (parts[1] === 'dex') ch.combat.initiative = abilityMod(value);
       if (parts[1] === 'con' || parts[1] === 'wis') {

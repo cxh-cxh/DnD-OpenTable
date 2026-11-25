@@ -154,18 +154,18 @@
       type: 'function',
       function: {
         name: 'character',
-        description: '读取或修改角色卡。action: list / show / create / set / damage / heal / xp。set 的 path 用点号（如 combat.ac、spells.slots.1、combat.conditions）；damage/heal 的 amount 为正数。xp 可指定 id/ids/all_present 目标与 event_id/quest_id/amount 来源；event_id 需显式 ids/all_present，quest_id 按 scope 发放（participants 需在 round 内），amount 覆盖来源 XP；手动 xp 不写 claim 或 session 合计。',
+        description: '读取或修改角色卡。action: list / show / create / set / damage / heal / xp / levelup。set 的 path 用点号（如 combat.ac、spells.slots.1、combat.conditions）；damage/heal 的 amount 为正数；level/xp/progression 由升级/XP 工具管理，不能用 set 改；改 features/spells/abilities/combat.hp 必须带 note。xp 可指定 id/ids/all_present 目标与 event_id/quest_id/amount 来源；event_id 需显式 ids/all_present，quest_id 按 scope 发放（participants 需在 round 内），amount 覆盖来源 XP；手动 xp 不写 claim 或 session 合计。levelup 结算升级：人类或有待选时生成待确认卡，AI 且无待选时立即生效；有开启回合时拒绝。',
         parameters: {
           type: 'object',
           properties: {
-            action: { type: 'string', enum: ['list', 'show', 'create', 'set', 'damage', 'heal', 'xp'] },
+            action: { type: 'string', enum: ['list', 'show', 'create', 'set', 'damage', 'heal', 'xp', 'levelup'] },
             id: { type: 'string', description: '角色 id；xp 时为单个目标' },
             ids: { type: 'array', items: { type: 'string' }, description: 'xp：多个目标角色 id（与 event_id 或手动发放配合）' },
             all_present: { type: 'boolean', description: 'xp：当前线所有在场且未等待的角色' },
             event_id: { type: 'string', description: 'xp：从当前 session 计划的关键事件发放；需显式 ids/all_present' },
             quest_id: { type: 'string', description: 'xp：从已完成任务发放；scope 决定范围' },
             scope: { type: 'string', enum: ['party', 'participants', 'ids'], description: 'xp：quest_id 的领取范围；participants 需在 round 内' },
-            note: { type: 'string', description: 'xp：审计备注' },
+            note: { type: 'string', description: 'xp：审计备注；set 改 features/spells/abilities/combat.hp 时必需的原因' },
             path: { type: 'string', description: 'set 用的点号路径' },
             value: { description: 'set 的新值' },
             amount: { type: 'integer', description: 'damage/heal/xp 的数量；xp 时覆盖来源 XP' },

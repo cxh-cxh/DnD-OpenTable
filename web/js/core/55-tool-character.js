@@ -164,7 +164,7 @@
     const action = String(args.action || 'list');
     const thread = activeThread(game);
     const targetId = args.id ? slugify(args.id) : '';
-    if (thread && targetId && action !== 'xp' && !thread.present.includes(targetId) && !characterThread(game, targetId)) {
+    if (thread && targetId && action !== 'xp' && action !== 'levelup' && !thread.present.includes(targetId) && !characterThread(game, targetId)) {
       thread.present.push(targetId);
     }
     if (thread && ['show', 'set', 'damage', 'heal'].includes(action) && args.id && !thread.present.includes(slugify(args.id))) {
@@ -229,7 +229,22 @@
     if (action === 'set') {
       const ch = characterById(game, args.id);
       if (!args.path) throw new Error('path is required (example: combat.ac)');
+      const first = parsePath(args.path)[0];
+      if (first === 'level' || first === 'xp' || first === 'progression') {
+        throw new Error(`${first} is managed by level-up; use character levelup (and character xp) instead of set`);
+      }
+      const needsNote = ['features', 'spells', 'abilities'].includes(first) || String(args.path).startsWith('combat.hp');
+      if (needsNote && !oneLine(args.note, 500)) {
+        throw new Error(`changing ${args.path} requires a note explaining the in-world reason`);
+      }
       const old = setCharacterPath(ch, args.path, deepClone(args.value));
+      if (needsNote) {
+        appendWorldLog(game, {
+          kind: 'other',
+          summary: `${ch.id}.${args.path}: ${JSON.stringify(old)} → ${JSON.stringify(args.value)}（${oneLine(args.note, 500)}）`,
+          actors: [ch.id]
+        });
+      }
       touchGame(game);
       return toolResult(true, `${ch.id}.${args.path}: ${JSON.stringify(old)} → ${JSON.stringify(args.value)}`);
     }
@@ -251,6 +266,14 @@
         return line;
       });
       return toolResult(true, lines.join('\n'), { results, claim });
+    }
+    if (action === 'levelup') {
+      const ch = characterById(game, args.id);
+      const result = levelUpCharacter(game, ch.id);
+      if (!result.applied) {
+        return toolResult(true, result.summary, { deferred: { type: 'levelup', payload: result.levelUp } });
+      }
+      return toolResult(true, result.summary, { levelUp: result.levelUp });
     }
     throw new Error(`unknown character action: ${action}`);
   }

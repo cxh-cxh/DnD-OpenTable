@@ -84,6 +84,9 @@
   function toolSetState(game, args) {
     const parts = parsePath(args.path);
     if (!parts.length) throw new Error('path required');
+    if (['session', 'quests', 'xpAwards', 'levelUps', 'sessionEventClaims', 'questXpClaims'].includes(parts[0])) {
+      throw new Error(`${parts[0]} is protected; manage it with advance_session, quest, character xp, or character levelup`);
+    }
     if (parts[0] === 'books' || parts[0] === 'readings') {
       throw new Error('books and reading records are managed by the book tool; set_state cannot write them');
     }
