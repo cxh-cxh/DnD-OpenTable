@@ -183,12 +183,12 @@
     if (!id) throw new Error('NPC id or name is required');
     const fields = {};
     if (hasNpcArg(args, 'hp')) {
-      const block = normalizeNpcStatblock({ hp: args.hp, ac: args.ac, attacks: args.attacks });
+      const block = normalizeNpcStatblock({ hp: args.hp });
       if (!block) throw new Error('hp 非法：必须是 0 或正数。');
       fields.hp = block.hp;
-      if (hasNpcArg(args, 'ac')) fields.ac = block.ac;
-      if (args.attacks !== undefined) fields.attacks = block.attacks;
     }
+    if (hasNpcArg(args, 'ac')) fields.ac = Math.max(0, intOr(args.ac, 0));
+    if (args.attacks !== undefined) fields.attacks = normalizeNpcAttacks(args.attacks);
     if (hasNpcArg(args, 'cr')) fields.cr = Math.max(0, numberOr(args.cr, 0));
     if (hasNpcArg(args, 'xp')) fields.xp = Math.max(0, intOr(args.xp, 0));
     if (args.role !== undefined) fields.role = oneLine(args.role, 40);
@@ -258,13 +258,12 @@
       }
       if (args.conditions !== undefined) npc.conditions = normalizeNpcConditions(args.conditions);
       if (hasNpcArg(args, 'hp')) {
-        const block = normalizeNpcStatblock({ hp: args.hp, ac: args.ac, attacks: args.attacks });
-        if (block) {
-          npc.hp = block.hp;
-          if (hasNpcArg(args, 'ac')) npc.ac = block.ac;
-          if (args.attacks !== undefined) npc.attacks = block.attacks;
-        }
+        const block = normalizeNpcStatblock({ hp: args.hp });
+        if (!block) throw new Error('hp 非法：必须是 0 或正数。');
+        npc.hp = block.hp;
       }
+      if (hasNpcArg(args, 'ac')) npc.ac = Math.max(0, intOr(args.ac, 0));
+      if (args.attacks !== undefined) npc.attacks = normalizeNpcAttacks(args.attacks);
       if (hasNpcArg(args, 'cr')) npc.cr = Math.max(0, numberOr(args.cr, 0));
       if (hasNpcArg(args, 'xp')) npc.xp = Math.max(0, intOr(args.xp, 0));
       if (args.in_scene !== undefined) {

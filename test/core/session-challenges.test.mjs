@@ -73,3 +73,37 @@ test('npc: damage/heal and conditions update the auxiliary HP state', () => {
   DnD.executeTool(game, 'npc', { action: 'set', id: npc.id, conditions: ['prone'] }, { content: { files: {} } });
   assert.deepEqual(JSON.parse(JSON.stringify(npc.conditions)), ['prone']);
 });
+
+test('npc: plain add writes ac and attacks without hp', () => {
+  const game = challengeGame();
+  const res = DnD.executeTool(game, 'npc', {
+    action: 'add', id: 'bandit', name: 'Bandit', ac: 14,
+    attacks: [{ name: 'Shortsword', bonus: 4, damage: '1d6+2' }]
+  }, { content: { files: {} } });
+  assert.equal(res.ok, true);
+  const npc = game.state.npcs.find((n) => n.id === 'bandit');
+  assert.equal(npc.ac, 14);
+  assert.equal(npc.hp, undefined);
+  assert.equal(npc.attacks.length, 1);
+  assert.equal(npc.attacks[0].name, 'Shortsword');
+  assert.equal(npc.attacks[0].bonus, 4);
+  assert.equal(npc.attacks[0].damage, '1d6+2');
+});
+
+test('npc: set rejects an invalid negative hp', () => {
+  const game = challengeGame();
+  DnD.executeTool(game, 'npc', { action: 'add', id: 'bandit', name: 'Bandit' }, { content: { files: {} } });
+  const res = DnD.executeTool(game, 'npc', { action: 'set', id: 'bandit', hp: -5 }, { content: { files: {} } });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /hp/);
+});
+
+test('npc: fallback attack with damage outside options is rejected', () => {
+  const game = challengeGame();
+  const res = DnD.executeTool(game, 'npc', {
+    action: 'add', fallback_role: 'standard', hp: 12, ac: 13,
+    attacks: [{ name: 'Claw', bonus: 4, damage: '2d8+3' }]
+  }, { content: { files: {} } });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /damage/);
+});
