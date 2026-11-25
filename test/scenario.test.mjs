@@ -152,6 +152,73 @@ function sampleScenario(overrides = {}) {
   };
 }
 
+function sampleFallback() {
+  const enemy = (role, min, max) => ({
+    role, cr: { min: 0, max: 1 }, xp: { min, max },
+    hp: { min: 4, max: 18 }, ac: { min: 11, max: 14 },
+    attacks: [{ name: 'Weapon', bonus: { min: 2, max: 5 }, damage: ['1d4', '1d8+2'] }]
+  });
+  return {
+    xp: {
+      none: 0, flavor: 0, dialogue_minor: 5, dialogue_key: 20, investigation: 10,
+      confrontation: 30, combat_minor: 25, combat_major: 75,
+      side_quest_event: 15, main_quest_event: 30
+    },
+    dc: { very_easy: 5, easy: 10, medium: 15, hard: 20, very_hard: 25 },
+    enemy: {
+      minion: enemy('minion', 10, 25),
+      standard: enemy('standard', 50, 200),
+      elite: enemy('elite', 200, 700),
+      boss: enemy('boss', 700, 2300)
+    }
+  };
+}
+
+test('scenario: sessionPlan normalizes events, checks and enemy links', () => {
+  const { DnD } = loadScenario();
+  const s = DnD.Scenario.normalize(sampleScenario({
+    sessionPlan: [{
+      id: 's1', number: 1, title: 'Gate', summary: 'Arrive', xpBudget: 300,
+      keyEvents: [{
+        id: 's1-gate', label: 'Gate', description: 'The guard stops the party at dusk; location: south gate.',
+        kind: 'exploration', xp: 25, once: true
+      }],
+      keyChecks: [{
+        id: 's1-insight', label: 'Read the guard', type: 'check',
+        ability: 'wis', skill: 'insight', dc: 14, eventId: 's1-gate',
+        success: 'She is afraid.', failure: 'She hides it.'
+      }],
+      keyEnemies: [{
+        id: 's1-guards', label: 'Gate guards', eventId: 's1-gate',
+        trigger: 'If the party forces the gate, the guards draw steel.',
+        count: 2, role: 'standard', cr: 0.5, xp: 100, hp: 13, ac: 13,
+        attacks: [{ name: 'Spear', bonus: 4, damage: '1d6+2' }]
+      }],
+      fallback: sampleFallback(),
+      questIds: ['find-the-hour']
+    }]
+  }));
+  assert.equal(s.sessionPlan[0].keyEvents[0].description, 'The guard stops the party at dusk; location: south gate.');
+  assert.equal(s.sessionPlan[0].keyEnemies[0].eventId, 's1-gate');
+  assert.equal(s.sessionPlan[0].keyEnemies[0].trigger.length > 0, true);
+});
+
+test('scenario: invalid key event descriptions and enemy event ids are rejected', () => {
+  const { DnD } = loadScenario();
+  const missingDescription = sampleScenario({
+    sessionPlan: [{ id: 's1', number: 1, title: 'Gate', keyEvents: [{ id: 'e1', label: 'Gate', description: '' }] }]
+  });
+  assert.equal(DnD.Scenario.validate(missingDescription).ok, false);
+  const missingEvent = sampleScenario({
+    sessionPlan: [{
+      id: 's1', number: 1, title: 'Gate',
+      keyEvents: [{ id: 'e1', label: 'Gate', description: 'A gate at dusk.' }],
+      keyEnemies: [{ id: 'g1', label: 'Guard', eventId: 'missing', trigger: 'Attack.', count: 1, role: 'minion', hp: 7, ac: 12, attacks: [] }]
+    }]
+  });
+  assert.equal(DnD.Scenario.validate(missingEvent).ok, false);
+});
+
 test('scenario: built-in packages expand content files and stay built-in', async () => {
   const { DnD } = loadScenario({
     scenarios: [{

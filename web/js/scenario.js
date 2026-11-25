@@ -40,6 +40,19 @@
   const MAX_WORLD_SEED_BODY = 8000;
   const DEFAULT_SCENARIO_CONTEXT_BUDGET_TOKENS = 96000;
 
+  // sessionPlan schema limits (design 5.1).
+  const SESSION_PLAN_MAX = 50;
+  const SESSION_PLAN_FIELD_MAX = 50;
+  const KEY_ENEMY_MAX_COUNT = 24;
+  const KEY_ENEMY_MAX_ATTACKS = 12;
+  const ENEMY_ROLES = ['minion', 'standard', 'elite', 'boss'];
+  const CHECK_TYPES = ['check', 'save'];
+  const FALLBACK_XP_KEYS = [
+    'none', 'flavor', 'dialogue_minor', 'dialogue_key', 'investigation',
+    'confrontation', 'combat_minor', 'combat_major', 'side_quest_event', 'main_quest_event'
+  ];
+  const FALLBACK_DC_KEYS = ['very_easy', 'easy', 'medium', 'hard', 'very_hard'];
+
   const engine = DnD.createLibraryEngine({
     kind: FILE_KIND,
     fileRoot: FILE_ROOT,
@@ -67,6 +80,10 @@
   const str = DnD.str;
   const oneLine = DnD.oneLine;
   const uniqueStrings = DnD.uniqueStrings;
+  const numOr = (value, fallback) => {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : fallback;
+  };
 
   // The server treats the filename stem as the canonical id (design 5.2):
   // `^[a-z0-9][a-z0-9._-]{0,120}$`, minus Windows-reserved device names.
@@ -263,6 +280,166 @@
     };
   }
 
+  /* ------------------------------------------------------------------ */
+  /* sessionPlan normalizers (design 5.1)                               */
+  /* ------------------------------------------------------------------ */
+
+  function normalizeAttack(raw) {
+    if (!DnD.isPlainObject(raw)) return null;
+    return {
+      name: oneLine(raw.name, 80) || 'Weapon',
+      bonus: DnD.intOr(raw.bonus, 0),
+      damage: oneLine(raw.damage, 40)
+    };
+  }
+
+  function normalizeKeyEvent(raw, index) {
+    if (!DnD.isPlainObject(raw)) return null;
+    const e = raw;
+    const label = oneLine(e.label, 160) || `Event ${index + 1}`;
+    return {
+      id: DnD.slugify(oneLine(e.id || label, 120)) || `event-${index + 1}`,
+      label,
+      description: str(e.description, 2000),
+      kind: oneLine(e.kind, 40) || 'other',
+      xp: Math.max(0, DnD.intOr(e.xp, 0)),
+      once: e.once !== false,
+      questId: DnD.slugify(oneLine(e.questId, 120))
+    };
+  }
+
+  function normalizeKeyCheck(raw, index) {
+    if (!DnD.isPlainObject(raw)) return null;
+    const c = raw;
+    const label = oneLine(c.label, 160) || `Check ${index + 1}`;
+    const type = CHECK_TYPES.includes(c.type) ? c.type : 'check';
+    const ability = DnD.ABILITY_KEYS.includes(c.ability) ? c.ability : '';
+    const skill = type === 'check' && DnD.SKILLS.includes(c.skill) ? c.skill : '';
+    return {
+      id: DnD.slugify(oneLine(c.id || label, 120)) || `check-${index + 1}`,
+      label,
+      type,
+      ability,
+      skill,
+      dc: DnD.clamp(DnD.intOr(c.dc, 0), 0, 40),
+      eventId: DnD.slugify(oneLine(c.eventId, 120)),
+      success: str(c.success, 1000),
+      failure: str(c.failure, 1000),
+      note: str(c.note, 1000)
+    };
+  }
+
+  function normalizeKeyEnemy(raw, index) {
+    if (!DnD.isPlainObject(raw)) return null;
+    const e = raw;
+    const label = oneLine(e.label, 160) || `Enemy ${index + 1}`;
+    return {
+      id: DnD.slugify(oneLine(e.id || label, 120)) || `enemy-${index + 1}`,
+      label,
+      eventId: DnD.slugify(oneLine(e.eventId, 120)),
+      trigger: str(e.trigger, 300),
+      count: DnD.clamp(DnD.intOr(e.count, 1), 1, KEY_ENEMY_MAX_COUNT),
+      role: ENEMY_ROLES.includes(e.role) ? e.role : 'standard',
+      cr: Math.max(0, numOr(e.cr, 0)),
+      xp: Math.max(0, DnD.intOr(e.xp, 0)),
+      hp: Math.max(0, DnD.intOr(e.hp, 0)),
+      ac: Math.max(0, DnD.intOr(e.ac, 0)),
+      attacks: (Array.isArray(e.attacks) ? e.attacks : [])
+        .slice(0, KEY_ENEMY_MAX_ATTACKS)
+        .map(normalizeAttack)
+        .filter(Boolean),
+      notes: str(e.notes, 2000)
+    };
+  }
+
+  function normalizeFallbackAttack(raw) {
+    if (!DnD.isPlainObject(raw)) return null;
+    const bonus = DnD.isPlainObject(raw.bonus) ? raw.bonus : {};
+    const damage = Array.isArray(raw.damage) ? raw.damage : [];
+    const first = oneLine(damage[0], 40) || '1d6';
+    return {
+      name: oneLine(raw.name, 80) || 'Weapon',
+      bonus: {
+        min: Math.max(0, DnD.intOr(bonus.min, 0)),
+        max: Math.max(0, DnD.intOr(bonus.max, 0))
+      },
+      damage: [first, oneLine(damage[1], 40) || first]
+    };
+  }
+
+  function normalizeFallbackEnemy(raw, role) {
+    const e = DnD.isPlainObject(raw) ? raw : {};
+    const intRange = (field, minFallback, maxFallback) => {
+      const r = DnD.isPlainObject(e[field]) ? e[field] : {};
+      const min = Math.max(0, DnD.intOr(r.min, minFallback));
+      const max = Math.max(min, DnD.intOr(r.max, maxFallback));
+      return { min, max };
+    };
+    const crRange = () => {
+      const r = DnD.isPlainObject(e.cr) ? e.cr : {};
+      const min = Math.max(0, numOr(r.min, 0));
+      const max = Math.max(min, numOr(r.max, 1));
+      return { min, max };
+    };
+    return {
+      role,
+      cr: crRange(),
+      xp: intRange('xp', 0, 0),
+      hp: intRange('hp', 4, 18),
+      ac: intRange('ac', 10, 15),
+      attacks: (Array.isArray(e.attacks) ? e.attacks : [])
+        .slice(0, KEY_ENEMY_MAX_ATTACKS)
+        .map(normalizeFallbackAttack)
+        .filter(Boolean),
+      notes: str(e.notes, 2000)
+    };
+  }
+
+  function normalizeSessionFallback(raw) {
+    const f = DnD.isPlainObject(raw) ? raw : {};
+    const xp = DnD.isPlainObject(f.xp) ? f.xp : {};
+    const dc = DnD.isPlainObject(f.dc) ? f.dc : {};
+    const enemy = DnD.isPlainObject(f.enemy) ? f.enemy : {};
+    return {
+      xp: Object.fromEntries(FALLBACK_XP_KEYS.map((key) => [key, Math.max(0, DnD.intOr(xp[key], 0))])),
+      dc: Object.fromEntries(FALLBACK_DC_KEYS.map((key) => [key, DnD.clamp(DnD.intOr(dc[key], 10), 1, 40)])),
+      enemy: Object.fromEntries(ENEMY_ROLES.map((role) => [role, normalizeFallbackEnemy(enemy[role], role)]))
+    };
+  }
+
+  function normalizeSession(raw, index) {
+    if (!DnD.isPlainObject(raw)) return null;
+    const s = raw;
+    const title = oneLine(s.title, 160) || `Session ${index + 1}`;
+    return {
+      id: DnD.slugify(oneLine(s.id || title, 120)) || `session-${index + 1}`,
+      number: DnD.intOr(s.number, index + 1),
+      title,
+      summary: str(s.summary, 2000),
+      nextId: DnD.slugify(oneLine(s.nextId, 120)),
+      xpBudget: Math.max(0, DnD.intOr(s.xpBudget, 0)),
+      keyEvents: (Array.isArray(s.keyEvents) ? s.keyEvents : [])
+        .slice(0, SESSION_PLAN_FIELD_MAX)
+        .map(normalizeKeyEvent)
+        .filter(Boolean),
+      keyChecks: (Array.isArray(s.keyChecks) ? s.keyChecks : [])
+        .slice(0, SESSION_PLAN_FIELD_MAX)
+        .map(normalizeKeyCheck)
+        .filter(Boolean),
+      keyEnemies: (Array.isArray(s.keyEnemies) ? s.keyEnemies : [])
+        .slice(0, SESSION_PLAN_FIELD_MAX)
+        .map(normalizeKeyEnemy)
+        .filter(Boolean),
+      fallback: normalizeSessionFallback(s.fallback),
+      questIds: uniqueStrings(s.questIds, 20, 120)
+    };
+  }
+
+  function normalizeSessionPlan(raw) {
+    if (!Array.isArray(raw)) return [];
+    return raw.slice(0, SESSION_PLAN_MAX).map(normalizeSession).filter(Boolean);
+  }
+
   function normalize(raw) {
     const s = raw || {};
     const level = DnD.isPlainObject(s.level) ? s.level : {};
@@ -292,6 +469,7 @@
       start: normalizeStart(s.start),
       seed: normalizeSeed(s.seed),
       worldSeed: normalizeWorldSeed(s.worldSeed),
+      sessionPlan: normalizeSessionPlan(s.sessionPlan),
       files,
       include: uniqueStrings(s.include, MAX_FILES, 240),
       builtin: !!s.builtin,
@@ -313,7 +491,196 @@
     if (!Object.keys(s.files).length) problems.push('剧本没有任何文件。');
     const total = Object.values(s.files).reduce((n, body) => n + body.length, 0);
     if (total > MAX_TOTAL_CHARS) problems.push(`剧本文件总长度超过 ${MAX_TOTAL_CHARS} 字符。`);
+    problems.push(...validateSessionPlan(raw.sessionPlan));
     return { ok: problems.length === 0, problems, scenario: s };
+  }
+
+  function validateFallback(raw, prefix) {
+    const problems = [];
+    const xp = DnD.isPlainObject(raw.xp) ? raw.xp : {};
+    for (const key of Object.keys(xp)) {
+      if (!FALLBACK_XP_KEYS.includes(key)) problems.push(`${prefix}.fallback.xp 包含未知键：${key}。`);
+    }
+    for (const key of FALLBACK_XP_KEYS) {
+      if (DnD.intOr(xp[key], 0) < 0) problems.push(`${prefix}.fallback.xp.${key} 不能为负。`);
+    }
+    const dc = DnD.isPlainObject(raw.dc) ? raw.dc : {};
+    for (const key of Object.keys(dc)) {
+      if (!FALLBACK_DC_KEYS.includes(key)) problems.push(`${prefix}.fallback.dc 包含未知键：${key}。`);
+    }
+    for (const key of FALLBACK_DC_KEYS) {
+      if (DnD.intOr(dc[key], 0) < 0) problems.push(`${prefix}.fallback.dc.${key} 不能为负。`);
+    }
+    const enemy = DnD.isPlainObject(raw.enemy) ? raw.enemy : {};
+    for (const key of Object.keys(enemy)) {
+      if (!ENEMY_ROLES.includes(key)) problems.push(`${prefix}.fallback.enemy 包含未知角色：${key}。`);
+    }
+    for (const role of ENEMY_ROLES) {
+      const tpl = DnD.isPlainObject(enemy[role]) ? enemy[role] : {};
+      const checkRange = (field, int) => {
+        const r = DnD.isPlainObject(tpl[field]) ? tpl[field] : {};
+        const min = (int ? DnD.intOr : numOr)(r.min, 0);
+        const max = (int ? DnD.intOr : numOr)(r.max, 0);
+        if (min < 0) problems.push(`${prefix}.fallback.enemy.${role}.${field}.min 不能为负。`);
+        if (max < 0) problems.push(`${prefix}.fallback.enemy.${role}.${field}.max 不能为负。`);
+      };
+      checkRange('cr', false);
+      checkRange('xp', true);
+      checkRange('hp', true);
+      checkRange('ac', true);
+      if (Array.isArray(tpl.attacks) && tpl.attacks.length > KEY_ENEMY_MAX_ATTACKS) {
+        problems.push(`${prefix}.fallback.enemy.${role}.attacks 最多 ${KEY_ENEMY_MAX_ATTACKS} 条。`);
+      }
+    }
+    return problems;
+  }
+
+  function validateSessionPlan(rawPlan) {
+    const problems = [];
+    if (rawPlan == null) return problems;
+    if (!Array.isArray(rawPlan)) {
+      problems.push('sessionPlan 必须是数组。');
+      return problems;
+    }
+    if (rawPlan.length > SESSION_PLAN_MAX) {
+      problems.push(`sessionPlan 最多 ${SESSION_PLAN_MAX} 个 session。`);
+    }
+    const rawSessions = rawPlan.slice(0, SESSION_PLAN_MAX);
+    const sessionById = new Map();
+    const eventIds = new Set();
+
+    for (let i = 0; i < rawSessions.length; i++) {
+      const session = normalizeSession(rawSessions[i], i);
+      if (!session) {
+        problems.push(`sessionPlan[${i}] 不是合法对象。`);
+        continue;
+      }
+      if (!session.id) {
+        problems.push(`sessionPlan[${i}] 缺少 id。`);
+      } else if (sessionById.has(session.id)) {
+        problems.push(`session id 重复：${session.id}。`);
+      } else {
+        sessionById.set(session.id, i);
+      }
+    }
+
+    for (let i = 0; i < rawSessions.length; i++) {
+      const raw = rawSessions[i];
+      if (!DnD.isPlainObject(raw)) continue;
+      const session = normalizeSession(raw, i);
+      if (!session) continue;
+      const prefix = `sessionPlan[${i}]`;
+
+      const number = DnD.intOr(raw.number, 0);
+      if (number !== i + 1) {
+        problems.push(`${prefix}.number 必须从 1 连续递增（当前为 ${number}，应为 ${i + 1}）。`);
+      }
+      if (DnD.intOr(raw.xpBudget, 0) < 0) {
+        problems.push(`${prefix}.xpBudget 不能为负。`);
+      }
+
+      const keyEvents = Array.isArray(raw.keyEvents) ? raw.keyEvents : [];
+      if (keyEvents.length > SESSION_PLAN_FIELD_MAX) {
+        problems.push(`${prefix}.keyEvents 最多 ${SESSION_PLAN_FIELD_MAX} 条。`);
+      }
+      const sessionEventIds = new Set();
+      for (let j = 0; j < keyEvents.length; j++) {
+        const ev = keyEvents[j];
+        if (!DnD.isPlainObject(ev)) continue;
+        const norm = normalizeKeyEvent(ev, j);
+        if (norm && norm.id) {
+          if (eventIds.has(norm.id)) problems.push(`key event id 重复：${norm.id}。`);
+          else eventIds.add(norm.id);
+          sessionEventIds.add(norm.id);
+        }
+        if (!str(ev.description, 2000)) {
+          problems.push(`${prefix}.keyEvents[${j}].description 不能为空。`);
+        }
+        if (DnD.intOr(ev.xp, 0) < 0) {
+          problems.push(`${prefix}.keyEvents[${j}].xp 不能为负。`);
+        }
+      }
+
+      const keyChecks = Array.isArray(raw.keyChecks) ? raw.keyChecks : [];
+      if (keyChecks.length > SESSION_PLAN_FIELD_MAX) {
+        problems.push(`${prefix}.keyChecks 最多 ${SESSION_PLAN_FIELD_MAX} 条。`);
+      }
+      for (let j = 0; j < keyChecks.length; j++) {
+        const c = keyChecks[j];
+        if (!DnD.isPlainObject(c)) continue;
+        const type = c.type == null ? 'check' : c.type;
+        if (!CHECK_TYPES.includes(type)) {
+          problems.push(`${prefix}.keyChecks[${j}].type 必须是 check 或 save。`);
+        }
+        if (type === 'check' && !DnD.SKILLS.includes(c.skill)) {
+          problems.push(`${prefix}.keyChecks[${j}].skill 不是已知技能。`);
+        }
+        if (!DnD.ABILITY_KEYS.includes(c.ability)) {
+          problems.push(`${prefix}.keyChecks[${j}].ability 必须是六项属性之一。`);
+        }
+        const dc = DnD.intOr(c.dc, 0);
+        if (dc < 1 || dc > 40) {
+          problems.push(`${prefix}.keyChecks[${j}].dc 必须在 1–40 之间。`);
+        }
+        if (c.eventId) {
+          const eventId = DnD.slugify(oneLine(c.eventId, 120));
+          if (!sessionEventIds.has(eventId)) {
+            problems.push(`${prefix}.keyChecks[${j}].eventId 指向不存在的关键事件。`);
+          }
+        }
+      }
+
+      const keyEnemies = Array.isArray(raw.keyEnemies) ? raw.keyEnemies : [];
+      if (keyEnemies.length > SESSION_PLAN_FIELD_MAX) {
+        problems.push(`${prefix}.keyEnemies 最多 ${SESSION_PLAN_FIELD_MAX} 条。`);
+      }
+      for (let j = 0; j < keyEnemies.length; j++) {
+        const e = keyEnemies[j];
+        if (!DnD.isPlainObject(e)) continue;
+        const eventId = DnD.slugify(oneLine(e.eventId, 120));
+        if (!eventId || !sessionEventIds.has(eventId)) {
+          problems.push(`${prefix}.keyEnemies[${j}].eventId 必须指向本 session 的关键事件。`);
+        }
+        if (!str(e.trigger, 300)) {
+          problems.push(`${prefix}.keyEnemies[${j}].trigger 不能为空。`);
+        }
+        const count = DnD.intOr(e.count, 1);
+        if (count < 1 || count > KEY_ENEMY_MAX_COUNT) {
+          problems.push(`${prefix}.keyEnemies[${j}].count 必须在 1–${KEY_ENEMY_MAX_COUNT} 之间。`);
+        }
+        if (!ENEMY_ROLES.includes(e.role)) {
+          problems.push(`${prefix}.keyEnemies[${j}].role 必须是 minion/standard/elite/boss。`);
+        }
+        if (Array.isArray(e.attacks) && e.attacks.length > KEY_ENEMY_MAX_ATTACKS) {
+          problems.push(`${prefix}.keyEnemies[${j}].attacks 最多 ${KEY_ENEMY_MAX_ATTACKS} 条。`);
+        }
+        if (numOr(e.cr, 0) < 0) problems.push(`${prefix}.keyEnemies[${j}].cr 不能为负。`);
+        if (DnD.intOr(e.xp, 0) < 0) problems.push(`${prefix}.keyEnemies[${j}].xp 不能为负。`);
+        if (DnD.intOr(e.hp, 0) < 0) problems.push(`${prefix}.keyEnemies[${j}].hp 不能为负。`);
+        if (DnD.intOr(e.ac, 0) < 0) problems.push(`${prefix}.keyEnemies[${j}].ac 不能为负。`);
+      }
+
+      if (DnD.isPlainObject(raw.fallback)) {
+        problems.push(...validateFallback(raw.fallback, prefix));
+      }
+    }
+
+    for (let i = 0; i < rawSessions.length; i++) {
+      const raw = rawSessions[i];
+      if (!DnD.isPlainObject(raw)) continue;
+      const nextId = DnD.slugify(oneLine(raw.nextId, 120));
+      if (!nextId) continue;
+      const target = sessionById.get(nextId);
+      if (target === undefined) {
+        problems.push(`sessionPlan[${i}].nextId 指向不存在的 session：${nextId}。`);
+      } else if (target === i) {
+        problems.push(`sessionPlan[${i}].nextId 不能指向自身。`);
+      } else if (target !== i + 1) {
+        problems.push(`sessionPlan[${i}].nextId 必须指向下一个 session（线性模式）。`);
+      }
+    }
+
+    return problems;
   }
 
   /* ------------------------------------------------------------------ */
@@ -376,6 +743,7 @@
       builtin: !!raw?.builtin,
       fileCount: s.include.length || Object.keys(s.files).length,
       worldSeedCount: Object.values(s.worldSeed || {}).reduce((n, list) => n + (Array.isArray(list) ? list.length : 0), 0),
+      sessionCount: s.sessionPlan.length,
       totalChars: total,
       createdAt: s.createdAt,
       updatedAt: s.updatedAt
@@ -535,6 +903,10 @@
     stateOut.clocks = DnD.deepClone(s.seed.clocks);
     stateOut.flags = DnD.deepClone(s.seed.flags);
     stateOut.dmNotes = s.seed.dmNotes;
+    if (s.sessionPlan.length) {
+      stateOut.session.planId = s.sessionPlan[0].id;
+      stateOut.session.title = s.sessionPlan[0].title;
+    }
     return stateOut;
   }
 
@@ -570,6 +942,9 @@
       ...DnD.deepClone(s),
       builtin: false
     };
+    if (s.sessionPlan.length) {
+      game.sessions[0].planId = s.sessionPlan[0].id;
+    }
     return game;
   }
 
