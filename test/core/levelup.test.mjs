@@ -62,3 +62,33 @@ test('levelup: only one level is allowed per boundary', () => {
   ch.xp = 900;
   assert.throws(() => DnD.levelUpCharacter(game, 'kael'), /boundary|边界|already|已/);
 });
+
+test('levelup: cancel marks a pending card cancelled and it can no longer be applied or cancelled again', () => {
+  const game = sampleGame();
+  const ch = ready(game);
+  const pending = DnD.levelUpCharacter(game, 'kael').levelUp;
+  const cancelled = DnD.cancelLevelUp(game, pending.id);
+  assert.equal(cancelled.status, 'cancelled');
+  assert.equal(game.levelUps[0].status, 'cancelled');
+  assert.equal(ch.level, 1);
+  assert.throws(() => DnD.applyLevelUp(game, pending.id), /pending/);
+  assert.throws(() => DnD.cancelLevelUp(game, pending.id), /pending/);
+});
+
+test('levelup: a resolved round on the character line is the level-up boundary', () => {
+  const game = sampleGame();
+  const ch = ready(game);
+  const thread = game.state.threads.find((entry) => entry.kind === 'main');
+  DnD.roundOpen(game, thread.id);
+  DnD.roundResolve(game, thread.id);
+  const roundId = thread.round.id;
+  assert.equal(DnD.levelUpBoundaryKey(game, 'kael'), `round:${roundId}`);
+  const pending = DnD.levelUpCharacter(game, 'kael').levelUp;
+  assert.equal(pending.boundaryKey, `round:${roundId}`);
+  assert.equal(pending.roundId, roundId);
+  DnD.applyLevelUp(game, pending.id);
+  assert.equal(ch.level, 2);
+  ch.xp = 900;
+  ch.progression['3'] = DnD.normalizeProgression({ 3: { hp: 6 } })['3'];
+  assert.throws(() => DnD.levelUpCharacter(game, 'kael'), /boundary|边界|already|已/);
+});
