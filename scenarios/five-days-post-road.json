@@ -1097,7 +1097,7 @@
           "eventId": "s2-pass-ambush",
           "trigger": "Kara 派 Dorn 跟车，或 Dorn 决定半路把匣子卖给 Cassian 时，他带两名手下动手。",
           "count": 1,
-          "role": "elite",
+          "role": "standard",
           "cr": 0.5,
           "xp": 100,
           "hp": 32,
@@ -1109,7 +1109,7 @@
               "damage": "1d6+2"
             }
           ],
-          "notes": "thug 数值；Kara 与 Dorn 互不完全信任，可被利用。"
+          "notes": "thug 数值；Pack Tactics；Kara 与 Dorn 互不完全信任，可被利用。"
         },
         {
           "id": "s2-kara-flint",
@@ -1120,27 +1120,27 @@
           "role": "elite",
           "cr": 2,
           "xp": 450,
-          "hp": 65,
+          "hp": 45,
           "ac": 15,
           "attacks": [
             {
               "name": "弯刀",
-              "bonus": 5,
-              "damage": "1d6+3"
-            },
-            {
-              "name": "手弩",
               "bonus": 4,
               "damage": "1d6+2"
+            },
+            {
+              "name": "轻弩",
+              "bonus": 5,
+              "damage": "1d8+2"
             }
           ],
-          "notes": "bandit captain 数值；半血或 Dorn 倒下时考虑撤退，不会为货送命。"
+          "notes": "bandit captain 轻量版；每次攻击动作 2 次弯刀；Parry +2；半血或 Dorn 倒下时考虑撤退，不会为货送命。"
         },
         {
-          "id": "s2-cassian-receivers",
-          "label": "Cassian 的接货人",
+          "id": "s2-cassian-spies",
+          "label": "Cassian 的探子",
           "eventId": "s2-aqueduct",
-          "trigger": "队伍抵达旧引水渠且匣子仍在手上时，两名探子与两名护卫现身接货；若匣子已被抢走，他们改为追踪抢货者。",
+          "trigger": "队伍抵达旧引水渠且匣子仍在手上时，两名探子从石拱后现身接货；若匣子已被抢走，他们改为追踪抢货者。",
           "count": 2,
           "role": "standard",
           "cr": 1,
@@ -1149,17 +1149,37 @@
           "ac": 12,
           "attacks": [
             {
-              "name": "弯刀",
+              "name": "短剑",
               "bonus": 4,
               "damage": "1d6+2"
             },
             {
-              "name": "短弓",
+              "name": "手弩",
               "bonus": 4,
               "damage": "1d6+2"
             }
           ],
-          "notes": "用 Spy 数值；他们只想拿货，不想杀所有人，但会灭口 Tamsin。"
+          "notes": "Spy 数值；Sneak Attack 2d6；他们只想拿货，不想杀所有人，但会灭口 Tamsin。"
+        },
+        {
+          "id": "s2-cassian-guards",
+          "label": "Cassian 的护卫",
+          "eventId": "s2-aqueduct",
+          "trigger": "接货谈判开始或队伍拒绝交出货时，两名护卫从引水渠两端现身堵住退路并搬货；探子先出面。",
+          "count": 2,
+          "role": "standard",
+          "cr": 0.125,
+          "xp": 25,
+          "hp": 11,
+          "ac": 16,
+          "attacks": [
+            {
+              "name": "矛",
+              "bonus": 3,
+              "damage": "1d6+1"
+            }
+          ],
+          "notes": "Guard 数值；负责堵住退路和搬货，士气低时会撤退。"
         }
       ],
       "fallback": {
@@ -1507,7 +1527,7 @@
           "type": "check",
           "ability": "cha",
           "skill": "persuasion",
-          "dc": 14,
+          "dc": 15,
           "eventId": "s3-warehouse",
           "success": "他交出部分账目和与断牙众的通信，换取未来水权谈判的席位。",
           "failure": "他只给出口头情报，不肯留下书面证据。",
@@ -1536,6 +1556,18 @@
           "success": "你在仪式高潮前到达晶体旁，仪式挑战记 1 次成功。",
           "failure": "护卫发现你，仪式挑战记 1 次失败。",
           "note": ""
+        },
+        {
+          "id": "s3-arcana-crystal",
+          "label": "稳定晶体",
+          "type": "check",
+          "ability": "int",
+          "skill": "arcana",
+          "dc": 15,
+          "eventId": "s3-ritual",
+          "success": "你稳定或改写晶体，仪式挑战记 1 次成功。",
+          "failure": "晶体失控，仪式挑战记 1 次失败或局面恶化。",
+          "note": "有 Ysolde 指导时 DC 13。"
         },
         {
           "id": "s3-dex-collapse",

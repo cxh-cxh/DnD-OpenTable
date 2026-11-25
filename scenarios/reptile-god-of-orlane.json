@@ -464,7 +464,7 @@
           "ability": "int",
           "skill": "investigation",
           "dc": 14,
-          "eventId": "s2-water-prison",
+          "eventId": "s2-serpent-altar",
           "success": "神龛后的窄道通向 Abramo 的祭衣间，可绕后偷袭。",
           "failure": "只找到备用祭袍，必须走正门。",
           "note": ""
@@ -549,9 +549,9 @@
           "eventId": "s2-nave-yuan-ti",
           "trigger": "队伍进入中殿并揭穿“朝圣者”，或拒绝离开时，元蛇现出真身并命令邪教徒动手。",
           "count": 1,
-          "role": "elite",
-          "cr": 3,
-          "xp": 700,
+          "role": "standard",
+          "cr": 1,
+          "xp": 200,
           "hp": 40,
           "ac": 11,
           "attacks": [
