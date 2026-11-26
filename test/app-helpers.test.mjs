@@ -453,4 +453,7 @@ test('app helpers: scenario context window replaces the legacy budget field', ()
   assert.match(files['70-api.js'], /setting-scenario-context-window/);
   assert.match(files['70-api.js'], /contextWindow/);
   assert.doesNotMatch(files['70-api.js'], /setting-scenario-context-budget/);
+
+  assert.match(files['40-scenario.js'], /resolveContextWindow/);
+  assert.doesNotMatch(files['40-scenario.js'], /scenarioContextBudgetTokens,\s*96000/);
 });

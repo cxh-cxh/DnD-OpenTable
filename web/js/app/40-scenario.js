@@ -617,7 +617,12 @@
 
   async function generateScenarioPackage(profile, input, job) {
     const maxTokens = DnD.clamp(DnD.intOr(profile.maxTokens, 24000), 4096, 32000);
-    const contextBudget = DnD.clamp(DnD.intOr(APP.settings.scenarioContextBudgetTokens, 96000), 32000, 200000);
+    const contextBudget = DnD.ScenarioWorkflow.resolveContextWindow({
+      assignment: APP.settings.assignments.scenario,
+      provider: DnD.ApiConfig.get(APP.settings.assignments.scenario.providerId),
+      model: profile.model,
+      settings: APP.settings
+    });
     const sourceBudget = Math.max(20000, Math.min(
       DnD.Scenario.MAX_SOURCE_CHARS,
       Math.floor((contextBudget - maxTokens) * 3.5)
