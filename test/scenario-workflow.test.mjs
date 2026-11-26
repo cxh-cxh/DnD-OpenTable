@@ -1522,6 +1522,78 @@ test('workflow run: executes tool calls then finish', async () => {
   assert.equal(out.aborted, false);
   assert.deepEqual([...events.map((e) => e.name)], ['scenario_write_outline', 'scenario_finish']);
   assert.equal(events[0].type, 'tool');
+  // Progress events carry the result, never the whole draft.
+  assert.equal(events[0].draft, undefined);
+  assert.equal(events[0].ok, true);
+  assert.equal(events[0].result.ok, true);
+  assert.deepEqual([...events[0].problems], []);
+});
+
+test('workflow run: forwards the abort signal and keeps prior writes', async () => {
+  const W = loadWorkflow();
+  const controller = new AbortController();
+  const seen = [];
+  let turn = 0;
+  const out = await W.runStage({
+    draft: W.createDraft({ mode: 'create' }),
+    stage: 'outline',
+    profile: { maxTokens: 24000 },
+    signal: controller.signal,
+    call: async (messages, options) => {
+      seen.push(options);
+      turn += 1;
+      if (turn === 1) {
+        return {
+          content: '',
+          toolCalls: [{
+            id: '1',
+            type: 'function',
+            function: { name: 'scenario_write_outline', arguments: JSON.stringify(validOutlineInput()) }
+          }]
+        };
+      }
+      assert.equal(options.signal, controller.signal);
+      controller.abort();
+      throw Object.assign(new Error('aborted'), { name: 'AbortError' });
+    },
+    maxRounds: 5
+  });
+  assert.equal(seen[0].signal, controller.signal);
+  assert.equal(out.aborted, true);
+  assert.equal(out.result, null);
+  // The write from the first turn must survive the abort.
+  assert.equal(out.draft.stages.outline.status, 'draft');
+  assert.equal(out.draft.stages.outline.data.sessions[0].id, 's1');
+});
+
+test('workflow run: history precedes the current brief with feedback', async () => {
+  const W = loadWorkflow();
+  let captured = null;
+  const out = await W.runStage({
+    draft: W.createDraft({ mode: 'create' }),
+    stage: 'outline',
+    profile: { maxTokens: 24000 },
+    feedback: '把标题改得更阴森。',
+    history: [
+      { role: 'user', text: '先谈谈风格。' },
+      { role: 'assistant', text: '可以更阴森。' }
+    ],
+    call: async (messages) => {
+      captured = messages;
+      return { content: `<scenario_json>${JSON.stringify(validOutlineInput())}</scenario_json>`, toolCalls: [] };
+    },
+    maxRounds: 2
+  });
+  assert.equal(out.draft.stages.outline.status, 'ready');
+  assert.equal(captured.length, 4);
+  assert.equal(captured[0].role, 'system');
+  assert.equal(captured[1].content, '先谈谈风格。');
+  assert.equal(captured[2].role, 'assistant');
+  const last = captured[captured.length - 1];
+  assert.equal(last.role, 'user');
+  assert.match(last.content, /把标题改得更阴森/);
+  // The current brief, not history, closes the prompt.
+  assert.equal(captured.filter((m) => m.role === 'user').pop(), last);
 });
 
 test('workflow run: aborts cleanly and keeps last good draft', async () => {
@@ -1576,20 +1648,34 @@ test('workflow run: repairs an invalid reply before finishing', async () => {
 
 test('workflow run: stops with an error after too many tool calls', async () => {
   const W = loadWorkflow();
+  const draft = buildOutlineDraft(W);
   let rounds = 0;
   const out = await W.runStage({
-    draft: buildOutlineDraft(W),
+    draft,
     stage: 'outline',
     profile: { maxTokens: 24000 },
     call: async () => {
       rounds += 1;
+      // Four full rounds exhaust the 40-call budget with harmless reads. The
+      // 41st call would write a valid outline, so the draft status proves the
+      // over-budget call was never executed.
+      if (rounds <= 4) {
+        return {
+          content: '',
+          toolCalls: Array.from({ length: 10 }, (_, i) => ({
+            id: `r${rounds}-${i}`,
+            type: 'function',
+            function: { name: 'scenario_read', arguments: JSON.stringify({ target: 'summary' }) }
+          }))
+        };
+      }
       return {
         content: '',
-        toolCalls: Array.from({ length: 10 }, (_, i) => ({
-          id: `r${rounds}-${i}`,
+        toolCalls: [{
+          id: 'over-budget',
           type: 'function',
-          function: { name: 'scenario_read', arguments: JSON.stringify({ target: 'summary' }) }
-        }))
+          function: { name: 'scenario_write_outline', arguments: JSON.stringify(validOutlineInput()) }
+        }]
       };
     },
     maxRounds: 12
@@ -1597,12 +1683,54 @@ test('workflow run: stops with an error after too many tool calls', async () => 
   assert.equal(out.aborted, false);
   assert.equal(out.result.ok, false);
   assert.match(out.result.error, /40/);
+  // The 41st call was refused before execution: the outline was never written.
+  assert.equal(out.draft.stages.outline.status, 'pending');
+  assert.equal(JSON.stringify(out.draft), JSON.stringify(draft));
+});
+
+test('workflow run: echoes tool arguments as JSON strings', async () => {
+  const W = loadWorkflow();
+  let echoed = null;
+  let turn = 0;
+  const out = await W.runStage({
+    draft: buildOutlineDraft(W),
+    stage: 'outline',
+    profile: { maxTokens: 24000 },
+    call: async (messages) => {
+      turn += 1;
+      if (turn === 1) {
+        return {
+          content: '',
+          toolCalls: [{
+            id: 'a',
+            type: 'function',
+            // Adapters may hand us parsed arguments; the echoed call must
+            // still carry a JSON string.
+            function: { name: 'scenario_read', arguments: { target: 'summary' } }
+          }]
+        };
+      }
+      const assistant = messages.find((m) => m.role === 'assistant' && m.tool_calls);
+      echoed = assistant.tool_calls[0];
+      return {
+        content: '',
+        toolCalls: [{ id: 'b', type: 'function', function: { name: 'scenario_finish', arguments: '{}' } }]
+      };
+    },
+    maxRounds: 4
+  });
+  assert.equal(out.draft.stages.outline.status, 'ready');
+  assert.equal(echoed.type, 'function');
+  assert.equal(typeof echoed.function.arguments, 'string');
+  assert.equal(JSON.parse(echoed.function.arguments).target, 'summary');
 });
 
 test('workflow run: stops when cumulative tool output exceeds its budget', async () => {
   const W = loadWorkflow();
   const draft = buildDetailsDraft(W, (d) => {
-    d.stages.details.data.files['dm/long.md'] = 'y'.repeat(50000);
+    // Each read stays under the 40k single-result cap, so only the 240k
+    // cumulative budget can stop the run.
+    d.stages.details.data.files['dm/long.md'] = 'y'.repeat(30000);
   });
   const out = await W.runStage({
     draft,
@@ -1615,5 +1743,118 @@ test('workflow run: stops when cumulative tool output exceeds its budget', async
     maxRounds: 12
   });
   assert.equal(out.result.ok, false);
-  assert.match(out.result.error, /字符/);
+  assert.match(out.result.error, /240000/);
+});
+
+test('workflow run: review stage gets the wider round and tool budgets', async () => {
+  const W = loadWorkflow();
+  let scheduled = 0;
+  const out = await W.runStage({
+    draft: buildStatsDraft(W),
+    stage: 'review',
+    profile: { maxTokens: 24000 },
+    call: async () => {
+      scheduled += 1;
+      // 13 rounds x 4 calls = 52 calls: over the stages 1-4 caps (12 rounds,
+      // 40 calls) but inside the review caps (20 rounds, 80 calls).
+      if (scheduled <= 13) {
+        return {
+          content: '',
+          toolCalls: Array.from({ length: 4 }, (_, i) => ({
+            id: `r${scheduled}-${i}`,
+            type: 'function',
+            function: { name: 'scenario_read', arguments: JSON.stringify({ target: 'summary' }) }
+          }))
+        };
+      }
+      return {
+        content: '',
+        toolCalls: [{ id: 'finish', type: 'function', function: { name: 'scenario_finish', arguments: '{}' } }]
+      };
+    }
+  });
+  assert.equal(scheduled, 14);
+  assert.equal(out.aborted, false);
+  assert.equal(out.result.ok, true, out.result.error);
+  assert.equal(out.draft.stages.review.status, 'ready');
+});
+
+test('workflow run: review cumulative budget and window-scaled single cap', async () => {
+  const W = loadWorkflow();
+  const draft = buildStatsDraft(W);
+  // 7 reads of a 40k file: above the stages 1-4 240k cumulative cap, below the
+  // review 480k cap. The 640k window raises the review single-result cap to
+  // 80k so each 40k payload is accepted.
+  draft.stages.details.data.files['dm/slice.md'] = 'q'.repeat(40000);
+  let turn = 0;
+  const out = await W.runStage({
+    draft,
+    stage: 'review',
+    profile: { maxTokens: 24000 },
+    contextWindow: 640000,
+    call: async () => {
+      turn += 1;
+      if (turn <= 7) {
+        return {
+          content: '',
+          toolCalls: [{
+            id: `read-${turn}`,
+            type: 'function',
+            function: { name: 'scenario_read', arguments: JSON.stringify({ target: 'file', path: 'dm/slice.md' }) }
+          }]
+        };
+      }
+      return {
+        content: '',
+        toolCalls: [{ id: 'finish', type: 'function', function: { name: 'scenario_finish', arguments: '{}' } }]
+      };
+    }
+  });
+  assert.equal(turn, 8);
+  assert.equal(out.result.ok, true, out.result.error);
+  assert.equal(out.draft.stages.review.status, 'ready');
+});
+
+test('workflow run: discards a tool result above the single-result cap', async () => {
+  const W = loadWorkflow();
+  const draft = buildDetailsDraft(W, (d) => {
+    d.stages.details.data.files['dm/huge.md'] = 'z'.repeat(50000);
+  });
+  const before = JSON.stringify(draft);
+  const out = await W.runStage({
+    draft,
+    stage: 'details',
+    profile: { maxTokens: 24000 },
+    call: async () => ({
+      content: '',
+      toolCalls: [{ id: 'x', type: 'function', function: { name: 'scenario_read', arguments: JSON.stringify({ target: 'file', path: 'dm/huge.md' }) } }]
+    }),
+    maxRounds: 12
+  });
+  assert.equal(out.aborted, false);
+  assert.equal(out.result.ok, false);
+  assert.match(out.result.error, /单次工具结果/);
+  assert.match(out.result.error, /40000/);
+  assert.match(out.result.hint, /limit|entity|file/);
+  // The oversized result is discarded: the draft is the pre-call draft.
+  assert.equal(JSON.stringify(out.draft), before);
+});
+
+test('workflow run: reports unsupported tool calling after two silent turns', async () => {
+  const W = loadWorkflow();
+  let turns = 0;
+  const out = await W.runStage({
+    draft: W.createDraft({ mode: 'create' }),
+    stage: 'outline',
+    profile: { maxTokens: 24000 },
+    call: async () => {
+      turns += 1;
+      return { content: '我先叙述一下，没有 JSON。', toolCalls: [] };
+    },
+    maxRounds: 12
+  });
+  assert.equal(turns, 2);
+  assert.equal(out.aborted, false);
+  assert.match(out.result.error, /当前模型不支持分阶段工具调用/);
+  assert.match(out.result.error, /快速生成/);
 });

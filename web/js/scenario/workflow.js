@@ -6118,15 +6118,23 @@
   // The loop is deterministic except for the injected model call: it owns the
   // tool budget, the repair rounds and the abort contract, so a stage run can
   // be replayed and audited without touching the network or the draft store.
+  //
+  // Hard budgets follow design 7.5: stages 1-4 allow 12 model rounds, 40 tool
+  // calls and 240k cumulative characters; stage 5 allows 20 / 80 / 480k. Only
+  // the single-result cap is window-scaled, via `toolResultLimits`.
   const DEFAULT_STAGE_ROUNDS = 12;
-  const MAX_STAGE_ROUNDS = 40;
+  const REVIEW_STAGE_ROUNDS = 20;
   const MAX_STAGE_TOOL_CALLS = 40;
-  // Cumulative budget is fixed for now (the per-result caps scale with the
-  // window, but the whole run must still stop before the context is eaten).
+  const REVIEW_STAGE_TOOL_CALLS = 80;
   const MAX_STAGE_TOOL_CHARS = 240000;
+  const REVIEW_STAGE_TOOL_CHARS = 480000;
   const MAX_HISTORY_MESSAGES = 20;
   const MAX_HISTORY_TEXT = 4000;
-  const MAX_REPAIR_ROUNDS = 2;
+  const MAX_UNPRODUCTIVE_TURNS = 2;
+  const SINGLE_RESULT_HINT = '缩小单次读取：scenario_read 用 limit/offset 分批，或改用 target=entity/file 读取单个实体或文件。';
+  // Design 7.6: a model that cannot drive the staged tools gets a diagnostic
+  // instead of another repair round.
+  const NO_TOOL_SUPPORT_MESSAGE = '当前模型不支持分阶段工具调用；请换支持 function calling 的模型，或使用快速生成。';
 
   // Chat history is replayed as plain text only: tool calls and tool results
   // from earlier runs stay in that run's messages, never in the next one.
@@ -6153,6 +6161,27 @@
     } catch (e) {
       return { ok: false };
     }
+  }
+
+  // Echoed tool calls always carry the JSON-string arguments every
+  // OpenAI-compatible provider expects, even when the adapter handed us an
+  // already-parsed object.
+  function normalizeToolCall(entry, round, index) {
+    const source = isPlainObject(entry) ? entry : {};
+    const fn = isPlainObject(source.function) ? source.function : {};
+    let args = fn.arguments;
+    if (typeof args !== 'string') {
+      try {
+        args = args == null ? '{}' : JSON.stringify(args);
+      } catch (e) {
+        args = '{}';
+      }
+    }
+    return {
+      id: oneLine(source.id, 120) || `call_${round + 1}_${index + 1}`,
+      type: 'function',
+      function: { name: oneLine(fn.name, 80), arguments: args }
+    };
   }
 
   // Stage 1 may answer with one full outline inside <scenario_json> instead of
@@ -6182,6 +6211,20 @@
     } catch (e) {
       /* ignore */
     }
+  }
+
+  // Progress events are a bounded view of one call: the draft stays in the run
+  // result, so a listener cannot accidentally persist or log a whole draft.
+  function toolEvent(name, outcome) {
+    const result = isPlainObject(outcome) && outcome.result !== undefined ? outcome.result : {};
+    return {
+      type: 'tool',
+      name,
+      ok: !!(outcome && outcome.ok),
+      result,
+      problems: asList(outcome && outcome.problems),
+      warnings: asList(outcome && outcome.warnings)
+    };
   }
 
   function abortedStageResult(draft) {
@@ -6233,32 +6276,56 @@
       );
     }
 
-    const maxRounds = DnD.clamp(DnD.intOr(opts.maxRounds, DEFAULT_STAGE_ROUNDS), 1, MAX_STAGE_ROUNDS);
+    const isReview = stage === 'review';
+    const roundCap = isReview ? REVIEW_STAGE_ROUNDS : DEFAULT_STAGE_ROUNDS;
+    const callCap = isReview ? REVIEW_STAGE_TOOL_CALLS : MAX_STAGE_TOOL_CALLS;
+    const charCap = isReview ? REVIEW_STAGE_TOOL_CHARS : MAX_STAGE_TOOL_CHARS;
+    // A missing window falls back to the default inside toolResultLimits.
+    const singleCap = toolResultLimits(stage, opts.contextWindow).single;
+    const maxRounds = DnD.clamp(DnD.intOr(opts.maxRounds, roundCap), 1, roundCap);
+
     const prompt = stagePrompt(stage, currentDraft, { feedback: opts.feedback });
+    // History is context, the brief is the instruction: the current user brief
+    // (including feedback) must stay the last user message.
     const messages = [
       { role: 'system', content: prompt.system },
-      { role: 'user', content: prompt.user },
-      ...historyMessages(opts.history)
+      ...historyMessages(opts.history),
+      { role: 'user', content: prompt.user }
     ];
     const requestOptions = {
       tools: toolsFor(stage, { research: currentDraft.mode === 'research' }),
-      maxTokens: stageMaxTokens(stage, profile.maxTokens)
+      maxTokens: stageMaxTokens(stage, profile.maxTokens),
+      signal
     };
 
     let toolCallCount = 0;
     let toolCharCount = 0;
-    let repairCount = 0;
+    let unproductiveTurns = 0;
 
-    // Every executed call is counted and reported, success or not; only a
-    // successful outcome advances the draft (last good state is the default).
+    // Count and report one executed call. A payload above the single-result cap
+    // is discarded before it can reach the message list or the draft.
     function noteTool(name, outcome) {
       const result = isPlainObject(outcome) && outcome.result !== undefined ? outcome.result : {};
       const payload = JSON.stringify(result);
       toolCallCount += 1;
       toolCharCount += payload.length;
+      if (payload.length > singleCap) {
+        const message = `单次工具结果 ${payload.length} 字符超过上限 ${singleCap} 字符，已丢弃该结果并停止本阶段。`;
+        emitStageEvent(opts.onEvent, toolEvent(name, {
+          ok: false,
+          result: { ok: false, error: message, hint: SINGLE_RESULT_HINT },
+          problems: [message],
+          warnings: []
+        }));
+        return { payload: '', oversized: message };
+      }
       if (outcome && outcome.ok && isPlainObject(outcome.draft)) currentDraft = outcome.draft;
-      emitStageEvent(opts.onEvent, { type: 'tool', name, outcome });
-      return payload;
+      emitStageEvent(opts.onEvent, toolEvent(name, outcome));
+      return { payload, oversized: '' };
+    }
+
+    function oversizedFailure(message) {
+      return failedStageResult(currentDraft, message, [message], SINGLE_RESULT_HINT);
     }
 
     function badArgumentsOutcome(name) {
@@ -6276,19 +6343,20 @@
       };
     }
 
-    function limitFailure() {
-      if (toolCallCount > MAX_STAGE_TOOL_CALLS) {
+    function callLimitFailure() {
+      return failedStageResult(
+        currentDraft,
+        `工具调用超过上限 ${callCap} 次，已停止本阶段。`,
+        [],
+        '先读 summary 再分批写入，减少工具调用次数后重新运行。'
+      );
+    }
+
+    function cumulativeFailure() {
+      if (toolCharCount > charCap) {
         return failedStageResult(
           currentDraft,
-          `工具调用超过上限 ${MAX_STAGE_TOOL_CALLS} 次，已停止本阶段。`,
-          [],
-          '先读 summary 再分批写入，减少工具调用次数后重新运行。'
-        );
-      }
-      if (toolCharCount > MAX_STAGE_TOOL_CHARS) {
-        return failedStageResult(
-          currentDraft,
-          `工具结果累计超过 ${MAX_STAGE_TOOL_CHARS} 字符上限，已停止本阶段。`,
+          `工具结果累计超过 ${charCap} 字符上限，已停止本阶段。`,
           [],
           '减少单次读取量，用 scenario_read 的 limit/范围参数分批读取。'
         );
@@ -6325,22 +6393,22 @@
       const calls = asList(result.toolCalls);
 
       if (calls.length) {
-        messages.push({ role: 'assistant', content, tool_calls: calls });
-        for (const entry of calls) {
-          const fn = isPlainObject(entry && entry.function) ? entry.function : {};
-          const name = oneLine(fn.name, 80);
-          const parsed = parseToolArguments(fn.arguments);
+        const echoed = calls.map((entry, index) => normalizeToolCall(entry, round, index));
+        messages.push({ role: 'assistant', content, tool_calls: echoed });
+        for (const entry of echoed) {
+          // Check before executing: an over-budget call must not mutate the
+          // returned draft.
+          if (toolCallCount >= callCap) return callLimitFailure();
+          const name = entry.function.name;
+          const parsed = parseToolArguments(entry.function.arguments);
           const outcome = parsed.ok
             ? executeTool(name, parsed.value, currentDraft, stage)
             : badArgumentsOutcome(name);
-          const payload = noteTool(name, outcome);
-          messages.push({
-            role: 'tool',
-            tool_call_id: oneLine(entry && entry.id, 120) || `call_${round + 1}_${toolCallCount}`,
-            content: payload
-          });
-          const stopped = limitFailure();
-          if (stopped) return stopped;
+          const noted = noteTool(name, outcome);
+          if (noted.oversized) return oversizedFailure(noted.oversized);
+          messages.push({ role: 'tool', tool_call_id: entry.id, content: noted.payload });
+          const overCumulative = cumulativeFailure();
+          if (overCumulative) return overCumulative;
           if (outcome && outcome.ok && isPlainObject(outcome.result) && outcome.result.ok && name === 'scenario_finish') {
             return { draft: currentDraft, aborted: false, result: outcome.result };
           }
@@ -6358,12 +6426,12 @@
         if (parsedOutline) {
           handledInline = true;
           const write = executeTool('scenario_write_outline', parsedOutline, currentDraft, stage);
-          noteTool('scenario_write_outline', write);
-          const stopped = limitFailure();
-          if (stopped) return stopped;
+          const wrote = noteTool('scenario_write_outline', write);
+          if (wrote.oversized) return oversizedFailure(wrote.oversized);
           if (write.ok) {
             const finish = executeTool('scenario_finish', {}, currentDraft, stage);
-            noteTool('scenario_finish', finish);
+            const finished = noteTool('scenario_finish', finish);
+            if (finished.oversized) return oversizedFailure(finished.oversized);
             if (finish.ok && finish.result && finish.result.ok) completed = finish.result;
             else problems = asList(finish.problems);
           } else {
@@ -6373,26 +6441,27 @@
       }
       if (!handledInline) {
         const finish = executeTool('scenario_finish', {}, currentDraft, stage);
-        noteTool('scenario_finish', finish);
+        const finished = noteTool('scenario_finish', finish);
+        if (finished.oversized) return oversizedFailure(finished.oversized);
         if (finish.ok && finish.result && finish.result.ok) completed = finish.result;
         else problems = asList(finish.problems);
       }
-      const stoppedAfter = limitFailure();
-      if (stoppedAfter) return stoppedAfter;
+      const overCumulative = cumulativeFailure();
+      if (overCumulative) return overCumulative;
       if (completed) return { draft: currentDraft, aborted: false, result: completed };
 
-      // Invalid reply: feed the problems back at most twice, then stop with the
-      // actionable list instead of looping until the round cap.
+      // Two unproductive no-tool turns mean the model cannot drive the staged
+      // tools at all (design 7.6), so a repair prompt would only burn rounds.
       messages.push({ role: 'assistant', content });
-      if (repairCount >= MAX_REPAIR_ROUNDS) {
+      unproductiveTurns += 1;
+      if (unproductiveTurns >= MAX_UNPRODUCTIVE_TURNS) {
         return failedStageResult(
           currentDraft,
-          '阶段内容未通过校验，已用尽修复轮次。',
+          NO_TOOL_SUPPORT_MESSAGE,
           problems,
-          '按 problems 修正后重新运行本阶段。'
+          '换用支持 function calling 的模型，或直接使用快速生成。'
         );
       }
-      repairCount += 1;
       messages.push({ role: 'user', content: stageRepairPrompt(stage, problems) });
     }
 
@@ -6400,7 +6469,7 @@
       currentDraft,
       `已达到最大轮次 ${maxRounds}，阶段仍未完成。`,
       [],
-      '检查模型是否持续缺少工具调用；补充 feedback 或提高 maxRounds 后重试。'
+      '模型可能持续调用工具却始终不 finish，或一直不调用工具；换用更可靠的 function calling 模型，补充 feedback 后重试。'
     );
   }
 
