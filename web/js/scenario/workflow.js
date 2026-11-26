@@ -5688,6 +5688,430 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* Agent prompts                                                      */
+  /* ------------------------------------------------------------------ */
+
+  // Base + stage blocks are stable: they never depend on the draft, so a stage
+  // run can reuse them across tool rounds and repair attempts. Only the user
+  // block is dynamic (brief, compact summary, validation, allowed tools).
+  const PROMPT_LIST_LIMIT = 20;
+  const PROMPT_WORLD_LIST_LIMIT = 10;
+  const PROMPT_PROBLEM_LIMIT = 20;
+  const PROMPT_TEXT_LIMIT = 300;
+
+  const BASE_SYSTEM_PROMPT = [
+    '你是「剧本专家」，为桌面角色扮演游戏创作可直接开团的剧本包。',
+    '',
+    '## 硬性规则',
+    '- 不预设结构化玩家角色、固定阵容或角色卡；需要指代参与者时写「队伍」「玩家」。',
+    '- 只处理当前剧本草稿，不读取或写入 API key、供应商配置、.env、其他剧本、存档或本地路径。',
+    '- 默认使用中文；brief.language 指定其他语言时遵循 brief。使用 SRD 或可授权规则内容，不复制受版权保护的原文。',
+    '- 人名、地名、组织、线索、事件必须具体可指认；禁止「神秘力量」「未知存在」「某个地方」这类空泛填充。',
+    '- 持久状态只通过提供的工具写入当前草稿；不要声称已保存到剧本库或磁盘。',
+    '- 先读 summary 或相关实体，再分批写入；完成阶段时调用 scenario_finish；工具失败时按 problems/hint 修复，不静默跳过。',
+    '',
+    '## 五阶段边界',
+    '1. 大纲 outline：只搭 meta、arcs、sessions、npcs、locations、events、quests、factions 的骨架。',
+    '2. 世界 world：把大纲展开成 worldSeed、seed、新增事件和 start；实体正文保持摘要级。',
+    '3. 细节 details：写 files、worldDetails、eventDetails、checkDetails、enemyDetails、bookDetails、dmNotes 和开场。',
+    '4. 数值 stats：只给已有记录补 XP、DC、敌人 statblock、fallback、路线和地点数值。',
+    '5. 汇总与修订 review：全权限跨阶段修订，跑完整校验和摘要安全检查，不自动保存。',
+    '',
+    '阶段之间按 id 衔接。已批准阶段的 id 不重命名；下游阶段只细化已有实体，除非该阶段明确允许新增或删除。',
+    '',
+    '## 安全边界',
+    '- 不输出玩家角色数据、真实个人信息或任何敏感凭据。',
+    '- 玩家可见内容和 DM 秘密保持结构隔离：秘密、真实动机、隐藏线索和数值只放 DM 字段或 dm/ 文件。',
+    '- 工具只接受当前草稿的 id/kind/path；不要尝试绝对路径、URL 或任意文件系统路径。'
+  ].join('\n');
+
+  const STAGE_SYSTEM_PROMPTS = {
+    outline: [
+      '## 阶段 1（大纲）',
+      '本阶段只写：meta、arcs、sessions、npcs、locations、events、quests、factions。',
+      '不写：worldSeed、seed、files，也不写任何数值（XP、DC、HP、AC、CR、奖励金额、时长）或长段正文。',
+      '',
+      '写作要求：',
+      '- 先立核心冲突、幕结构和 session 节奏；每个 session 说明它推进什么、玩家面对什么选择。',
+      '- session.number 从 1 连续编号，nextId 线性指向下一场，最后一场为空；id 由系统 slugify，同阶段同类型内唯一。',
+      '- 每个关键事件写清：谁在什么条件下做什么、后果是什么、发生在哪里；description 只写这些，不写数值。',
+      '- 主要 NPC 至少写 role/motivation/secretHint，主要地点写 region/type，派系写 goal/stance；任务标明 main/side。',
+      '- 任务与 session 的双向引用先在大纲里保持一致；阶段 2 会以 seed.quests.sessions 为唯一真相源再校验一次。',
+      '',
+      '完成标准：标题、前提、等级范围齐全；至少 1 个 session；id 唯一；event.sessionId、event.questId、quest.sessionIds、session.questIds、npc.locationId 都能解析。调用 scenario_finish 通过本阶段校验后再结束。'
+    ].join('\n'),
+    world: [
+      '## 阶段 2（世界框架）',
+      '本阶段把已批准的大纲展开成可检索的世界：worldSeed 的 locations、routes、npcs、factions、books、lore、handouts 七类；seed 的 quests、npcs、books、clocks、flags、dmNotes；本阶段新增的 world.events；以及 start。',
+      '',
+      '写作要求：',
+      '- 大纲里的每个地点、NPC、派系和任务都必须有同 id 的对应记录；只能新增，不能删除或覆盖大纲实体。',
+      '- 每个 worldSeed 实体写一行 summary 和 1–2 段 body；细节留给阶段 3，不写长正文。',
+      '- 每个实体都标记 visibility（dm/players）和 secret（boolean）；默认非 handout 为 dm，handout 为 players；玩家已经知道的地点/NPC/派系标为 players。',
+      '- 路线用 meta.from / meta.to 指向地点标题或 id；路线时长、危险度、遭遇率等数值留到阶段 4。',
+      '- seed.quests 引用存在的 session；clocks 写 label/value/max；flags 必须是对象；start 写地点、区域、日期、时段、天气、开场 session 和短开场。',
+      '- 阶段 2 只新增事件，不改大纲事件；历史或世界背景写进 worldSeed.lore，不新增顶层事件字段。',
+      '- 不写 files，不写 XP/DC/敌人 statblock 或任何路线/地点数值。',
+      '',
+      '完成标准：大纲地点、NPC、派系、任务全部覆盖；引用可解析；调用 scenario_finish 通过本阶段校验后再结束。'
+    ].join('\n'),
+    details: [
+      '## 阶段 3（细节填充）',
+      '本阶段写：files、worldDetails、eventDetails、checkDetails、enemyDetails、bookDetails、dmNotes 和 start.opening。',
+      '',
+      '写作要求：',
+      '- 先读 outline 和 world，按已有实体和事件细化；不新增实体 id，也不改大纲结构。',
+      '- dm/adventure.md 至少 1200 字；建议 dm/secrets.md 至少 600 字、dm/screen.md 至少 300 字。',
+      '- 把大纲的 arcs 幕结构写进 dm/adventure.md，让 DM 能按幕推进。',
+      '- 每个主要地点和主要 NPC 至少一段完整正文；每个 session 至少有一个关键事件、一条可调查线索或一个挑战。',
+      '- 写清秘密、误导、冗余线索、非战斗路径和失败推进；玩家手札只写玩家可见内容，DM 秘密只放 dm/ 文件。',
+      '- 只写 prose、线索和叙述字段；不写 ability、skill、DC、count、CR、XP、HP、AC 等数值或 statblock，留到阶段 4。',
+      '- 文件路径只能是 dm/ 或 players/ 下的 .md/.txt；不写 players/memory/。',
+      '',
+      '完成标准：事件细节覆盖全部大纲事件和阶段 2 新增事件；主要地点/NPC 有正文；文件路径与大小合法；调用 scenario_finish 通过本阶段校验后再结束。'
+    ].join('\n'),
+    stats: [
+      '## 阶段 4（数值结算）',
+      '本阶段只填机制和数值：XP 预算、事件 XP、检定、敌人 statblock、fallback、任务 XP、书籍数值、路线数值、地点难度。',
+      '',
+      '写作要求：',
+      '- 所有记录都必须引用阶段 1–3 已存在的 id；不新增故事、不改正文、不新造实体。',
+      '- 每个 session 的 fallback 必须完整：全部固定 XP 类别、五档 DC、minion/standard/elite/boss 四种敌人的 cr/xp/hp/ac/attacks。',
+      '- XP 预算参考等级区间和 session 数；实际预算可高于参考值，但不要明显低于参考值。',
+      '- DC 硬范围 1–40；敌人 count 1–24、attacks 最多 12；路线 minutes > 0、danger 为 safe/unsafe、encounterChance 0–100。',
+      '- 每个主要地点必须填 threat（safe/easy/medium/hard/deadly），可选填 level。',
+      '- 只更新工具声明的数值/枚举字段；label、trigger、notes 等叙述字段保持阶段 3 的值。',
+      '',
+      '完成标准：引用存在、fallback 完整、数值在范围内；调用 scenario_finish 通过本阶段校验和完整剧本校验后再结束。'
+    ].join('\n'),
+    review: [
+      '## 阶段 5（汇总与全权限修订）',
+      '本阶段拥有跨阶段全权限：可以修改剧情、session、任务、主要 NPC/地点/事件、世界、seed、文件、细节和数值；可以新增或删除实体、调整 session 数量、改标题和正文。',
+      '',
+      '修订要求：',
+      '- 全权限只表示可以跨阶段写当前草稿，不表示可以绕过工具、跳过校验或直接写剧本库。',
+      '- 先读 summary、当前校验和用户要求涉及的实体，再分批修改；保持 id 与引用关系，不静默重命名 id。',
+      '- 合并/拆分实体用「新建 + 删除旧 id + 更新引用」；删除被引用记录前先清理引用或显式级联，工具会返回引用清单。',
+      '- 修改后重新检查任务—session 链接、事件—检定/敌人链接和 fallback 完整性。',
+      '- 完成后运行完整 Scenario.validate、工作流覆盖校验和玩家摘要安全检查，修复所有硬性问题。',
+      '- 玩家安全摘要默认隐藏 dm/ 文件、visibility:dm 或 secret:true 的实体、真实动机、隐藏线索和数值；不要把这些内容写进玩家可见字段。',
+      '- 不自动保存；保存始终由用户显式触发。',
+      '',
+      '完成标准：完整校验无硬性问题；调用 scenario_finish 结束本轮修订，用户仍可继续提要求。'
+    ].join('\n')
+  };
+
+  function promptTitle(entry) {
+    return oneLine(entry && (entry.title || entry.name || entry.label), 160);
+  }
+
+  function promptRef(entry, extra) {
+    if (!isPlainObject(entry)) return '';
+    const parts = [oneLine(entry.id, 120), promptTitle(entry)].filter(Boolean);
+    const suffix = oneLine(extra, 160);
+    if (suffix) parts.push(suffix);
+    return parts.join(' · ');
+  }
+
+  function promptRefList(label, items, limit) {
+    const entries = asList(items).map((entry) => oneLine(entry, 200)).filter(Boolean);
+    if (!entries.length) return `- ${label}：无`;
+    const max = limit || PROMPT_LIST_LIMIT;
+    const shown = entries.slice(0, max);
+    const more = entries.length > max ? `；…（共 ${entries.length} 个，仅列前 ${max} 个）` : '';
+    return `- ${label}：${shown.join('；')}${more}`;
+  }
+
+  function promptList(label, list, extraFn, limit) {
+    const items = asList(list)
+      .filter(isPlainObject)
+      .map((entry) => promptRef(entry, extraFn ? extraFn(entry) : ''))
+      .filter(Boolean);
+    return promptRefList(label, items, limit);
+  }
+
+  function promptOutlineLines(outline) {
+    const data = isPlainObject(outline) ? outline : {};
+    const meta = isPlainObject(data.meta) ? data.meta : {};
+    const level = isPlainObject(meta.level) ? meta.level : {};
+    const lines = ['### 阶段 1 · 大纲'];
+    const overview = [];
+    if (meta.title) overview.push(`标题《${oneLine(meta.title, MAX_TITLE)}》`);
+    if (DnD.intOr(level.min, 0) > 0) {
+      overview.push(`等级 ${DnD.intOr(level.min, 1)}–${DnD.intOr(level.max, 1)}`);
+    }
+    if (meta.players) overview.push(`人数 ${oneLine(meta.players, 60)}`);
+    if (meta.sessions) overview.push(`session 数 ${oneLine(meta.sessions, 60)}`);
+    if (meta.language) overview.push(`语言 ${oneLine(meta.language, 40)}`);
+    if (meta.tone) overview.push(`基调 ${oneLine(meta.tone, 120)}`);
+    lines.push(`- 概览：${overview.join('；') || '（空）'}`);
+    if (meta.premise) lines.push(`- 前提：${oneLine(meta.premise, PROMPT_TEXT_LIMIT)}`);
+    lines.push(
+      `- 计数：sessions ${asList(data.sessions).length} · locations ${asList(data.locations).length}` +
+      ` · npcs ${asList(data.npcs).length} · events ${asList(data.events).length}` +
+      ` · quests ${asList(data.quests).length} · factions ${asList(data.factions).length}` +
+      ` · arcs ${asList(data.arcs).length}`
+    );
+    lines.push(promptList('sessions', data.sessions, (session) => {
+      const number = DnD.intOr(session.number, 0);
+      return [number > 0 ? `#${number}` : '', session.nextId ? `next=${session.nextId}` : 'next=空']
+        .filter(Boolean)
+        .join(' ');
+    }));
+    lines.push(promptList('locations', data.locations, (location) => location.region || ''));
+    lines.push(promptList('npcs', data.npcs, (npc) => (npc.locationId ? `@${npc.locationId}` : '')));
+    lines.push(promptList('events', data.events, (event) => {
+      const session = event.sessionId || '?';
+      return event.questId ? `${session}/${event.questId}` : session;
+    }));
+    lines.push(promptList('quests', data.quests, (quest) => {
+      const category = quest.category === 'side' ? '支线' : '主线';
+      const sessions = asList(quest.sessionIds).join(',');
+      return sessions ? `${category} ${sessions}` : category;
+    }));
+    lines.push(promptList('factions', data.factions));
+    if (asList(data.arcs).length) {
+      lines.push(promptList('arcs', data.arcs, (arc) => asList(arc.sessionIds).join(',')));
+    }
+    return lines;
+  }
+
+  function promptWorldLines(world) {
+    const data = isPlainObject(world) ? world : {};
+    const worldSeed = isPlainObject(data.worldSeed) ? data.worldSeed : {};
+    const seed = isPlainObject(data.seed) ? data.seed : {};
+    const start = isPlainObject(data.start) ? data.start : {};
+    const lines = ['### 阶段 2 · 世界'];
+    lines.push(`- worldSeed 计数：${WORLD_SEED_KINDS.map(([plural]) => `${plural} ${asList(worldSeed[plural]).length}`).join(' · ')}`);
+    for (const [plural] of WORLD_SEED_KINDS) {
+      if (!asList(worldSeed[plural]).length) continue;
+      lines.push(promptList(plural, worldSeed[plural], (entity) => {
+        const visibility = entity.visibility === 'players' ? 'players' : 'dm';
+        return entity.secret === true ? `${visibility} · secret` : visibility;
+      }, PROMPT_WORLD_LIST_LIMIT));
+    }
+    const clockCount = Object.keys(isPlainObject(seed.clocks) ? seed.clocks : {}).length;
+    const flagCount = Object.keys(isPlainObject(seed.flags) ? seed.flags : {}).length;
+    lines.push(
+      `- seed 计数：quests ${asList(seed.quests).length} · npcs ${asList(seed.npcs).length}` +
+      ` · books ${asList(seed.books).length} · clocks ${clockCount} · flags ${flagCount}`
+    );
+    if (asList(seed.quests).length) {
+      lines.push(promptList('seed.quests', seed.quests, (quest) => (quest.category === 'side' ? '支线' : '主线'), PROMPT_WORLD_LIST_LIMIT));
+    }
+    if (asList(seed.npcs).length) {
+      lines.push(promptList('seed.npcs', seed.npcs, (npc) => npc.location || '', PROMPT_WORLD_LIST_LIMIT));
+    }
+    if (asList(seed.books).length) {
+      lines.push(promptList('seed.books', seed.books, (book) => book.language || '', PROMPT_WORLD_LIST_LIMIT));
+    }
+    if (asList(data.events).length) {
+      lines.push(promptList('world.events', data.events, (event) => event.sessionId || '', PROMPT_WORLD_LIST_LIMIT));
+    }
+    const startBits = [];
+    if (start.currentLocation) startBits.push(`地点 ${oneLine(start.currentLocation, 160)}`);
+    if (start.region) startBits.push(`区域 ${oneLine(start.region, 120)}`);
+    if (start.inWorldDate) startBits.push(`日期 ${oneLine(start.inWorldDate, 100)}`);
+    if (start.timeOfDay) startBits.push(`时段 ${oneLine(start.timeOfDay, 60)}`);
+    if (start.weather) startBits.push(`天气 ${oneLine(start.weather, 100)}`);
+    if (start.sessionTitle) startBits.push(`开场 session ${oneLine(start.sessionTitle, 160)}`);
+    lines.push(`- start：${startBits.join('；') || '（空）'}`);
+    return lines;
+  }
+
+  function promptDetailsLines(details) {
+    const data = isPlainObject(details) ? details : {};
+    const files = isPlainObject(data.files) ? data.files : {};
+    const paths = Object.keys(files).sort();
+    const lines = ['### 阶段 3 · 细节'];
+    lines.push(
+      `- 计数：files ${paths.length} · worldDetails ${asList(data.worldDetails).length}` +
+      ` · eventDetails ${asList(data.eventDetails).length} · checkDetails ${asList(data.checkDetails).length}` +
+      ` · enemyDetails ${asList(data.enemyDetails).length} · bookDetails ${asList(data.bookDetails).length}`
+    );
+    if (paths.length) {
+      const entries = paths.map((path) => `${path}（${String(files[path] == null ? '' : files[path]).length} 字）`);
+      lines.push(promptRefList('文件', entries, PROMPT_LIST_LIMIT));
+    } else {
+      lines.push('- 文件：无');
+    }
+    lines.push(promptRefList('worldDetails', asList(data.worldDetails).map((detail) => {
+      return `${oneLine(detail.kind, 40)}:${oneLine(detail.id, 120)}`;
+    })));
+    lines.push(promptRefList('eventDetails', asList(data.eventDetails).map((detail) => {
+      return `${oneLine(detail.sessionId, 80)}:${oneLine(detail.eventId, 120)}`;
+    })));
+    lines.push(promptRefList('checkDetails', asList(data.checkDetails).map((detail) => {
+      return `${oneLine(detail.sessionId, 80)}:${oneLine(detail.checkId, 120)}`;
+    })));
+    lines.push(promptRefList('enemyDetails', asList(data.enemyDetails).map((detail) => {
+      return `${oneLine(detail.sessionId, 80)}:${oneLine(detail.enemyId, 120)}`;
+    })));
+    lines.push(promptRefList('bookDetails', asList(data.bookDetails).map((detail) => oneLine(detail.id, 120))));
+    const opening = isPlainObject(data.start) && text(data.start.opening) ? text(data.start.opening) : '';
+    lines.push(`- dmNotes：${text(data.dmNotes).length} 字 · start.opening：${opening.length} 字`);
+    return lines;
+  }
+
+  function promptStatsLines(stats, outline) {
+    const data = isPlainObject(stats) ? stats : {};
+    const source = isPlainObject(outline) ? outline : {};
+    const plan = asList(data.sessionPlan);
+    const lines = ['### 阶段 4 · 数值'];
+    const referenceXp = referenceXpPerSession(source.meta, asList(source.sessions).length);
+    if (referenceXp > 0) lines.push(`- 等级参考 XP/session：约 ${Math.round(referenceXp)}`);
+    if (plan.length) {
+      lines.push(promptRefList('sessionPlan', plan.map((session) => {
+        const id = oneLine(session.id, 80) || '?';
+        const budget = Math.max(0, DnD.intOr(session.xpBudget, 0));
+        const fallback = isPlainObject(session.fallback) ? 'fallback✓' : 'fallback✗';
+        return `${id} XP ${budget} ${fallback}`;
+      })));
+    } else {
+      lines.push('- sessionPlan：无');
+    }
+    lines.push(
+      `- 计数：quests ${asList(data.quests).length} · books ${asList(data.books).length}` +
+      ` · routes ${asList(data.routes).length} · locations ${asList(data.locations).length}`
+    );
+    if (asList(data.quests).length) {
+      lines.push(promptRefList('quests', asList(data.quests).map((quest) => {
+        return `${oneLine(quest.id, 80)} XP ${Math.max(0, DnD.intOr(quest.xp, 0))}`;
+      })));
+    }
+    if (asList(data.books).length) {
+      lines.push(promptRefList('books', asList(data.books).map((book) => {
+        return `${oneLine(book.id, 80)} ${Math.max(0, DnD.intOr(book.minutes, 0))} 分钟`;
+      })));
+    }
+    if (asList(data.routes).length) {
+      lines.push(promptRefList('routes', asList(data.routes).map((route) => {
+        return `${oneLine(route.id, 80)} ${Math.max(0, DnD.intOr(route.minutes, 0))} 分钟`;
+      })));
+    }
+    if (asList(data.locations).length) {
+      lines.push(promptRefList('locations', asList(data.locations).map((location) => {
+        return `${oneLine(location.id, 80)} ${oneLine(location.threat, 40) || '无 threat'}`;
+      })));
+    }
+    return lines;
+  }
+
+  function promptStageSummaryLines(stage, draft) {
+    const data = isPlainObject(draft) ? draft : {};
+    const outline = stageData(data, 'outline') || {};
+    const lines = [];
+    if (stage === 'review') {
+      lines.push('### 阶段状态');
+      for (const [index, name] of STAGES.entries()) {
+        const entry = isPlainObject(data.stages) && isPlainObject(data.stages[name]) ? data.stages[name] : {};
+        lines.push(`- ${index + 1}. ${STAGE_LABELS[name]}（${name}）：${entry.status || 'pending'}`);
+      }
+      lines.push('');
+    }
+    lines.push(...promptOutlineLines(outline));
+    if (stage !== 'outline') {
+      lines.push(...promptWorldLines(stageData(data, 'world')));
+    }
+    if (stage === 'details' || stage === 'stats' || stage === 'review') {
+      lines.push(...promptDetailsLines(stageData(data, 'details')));
+    }
+    if (stage === 'stats' || stage === 'review') {
+      lines.push(...promptStatsLines(stageData(data, 'stats'), outline));
+    }
+    return lines;
+  }
+
+  function promptBriefLines(draft) {
+    const data = isPlainObject(draft) ? draft : {};
+    const brief = normalizeBrief(data.brief);
+    const lines = ['## 创作 brief'];
+    lines.push(`- 模式：${MODES.includes(data.mode) ? data.mode : 'create'}`);
+    if (brief.title) lines.push(`- 标题：${brief.title}`);
+    if (brief.premise) lines.push(`- 前提：${oneLine(brief.premise, PROMPT_TEXT_LIMIT)}`);
+    if (brief.tone) lines.push(`- 基调：${brief.tone}`);
+    lines.push(`- 等级：${brief.levelMin}–${brief.levelMax} · 人数：${brief.players} · session 数：${brief.sessions} · 语言：${brief.language}`);
+    if (brief.notes) lines.push(`- 备注：${oneLine(brief.notes, PROMPT_TEXT_LIMIT)}`);
+    if (data.mode === 'file' && brief.fileName) {
+      lines.push(`- 源文件：${brief.fileName}（需要原文时用 scenario_read 的 source 目标按需读取，不要整段复述）`);
+    }
+    const sources = asList(data.sources).filter(isPlainObject).slice(-PROMPT_LIST_LIMIT);
+    if (sources.length) {
+      const titles = sources.map((source) => oneLine(source.title || source.url, 160)).filter(Boolean);
+      if (titles.length) lines.push(`- 来源：${titles.join('；')}`);
+    }
+    return lines;
+  }
+
+  function promptValidation(stage, draft) {
+    let result;
+    try {
+      result = stage === 'review' ? validateDraft(draft) : validateStage(draft, stage);
+    } catch (e) {
+      return { problems: [`无法运行校验：${e && e.message ? e.message : e}`], warnings: [] };
+    }
+    const problems = [...new Set(asList(result.problems))];
+    const warnings = [...new Set(asList(result.warnings))];
+    if (stage === 'review') {
+      try {
+        const summary = buildSummary(isPlainObject(draft) ? draft : {}, 'player');
+        for (const problem of asList(summary && summary.secretProblems)) {
+          if (!problems.includes(problem)) problems.push(problem);
+        }
+      } catch (e) {
+        problems.push(`无法生成玩家摘要：${e && e.message ? e.message : e}`);
+      }
+    }
+    return { problems, warnings };
+  }
+
+  function promptProblemLines(label, list) {
+    const items = [...new Set(asList(list).map((item) => oneLine(item, 500)).filter(Boolean))];
+    if (!items.length) return [`- ${label}：无。`];
+    const lines = [`- ${label}：`];
+    for (const item of items.slice(0, PROMPT_PROBLEM_LIMIT)) lines.push(`  - ${item}`);
+    if (items.length > PROMPT_PROBLEM_LIMIT) {
+      lines.push(`  - …（共 ${items.length} 条，仅显示前 ${PROMPT_PROBLEM_LIMIT} 条）`);
+    }
+    return lines;
+  }
+
+  function buildStageUserPrompt(stage, draft, options) {
+    const opts = isPlainObject(options) ? options : {};
+    const data = isPlainObject(draft) ? draft : {};
+    const lines = [
+      '# 本次阶段任务',
+      `- 阶段：第 ${STAGES.indexOf(stage) + 1} 阶段 · ${STAGE_LABELS[stage]}（${stage}）`,
+      ''
+    ];
+    lines.push(...promptBriefLines(data));
+    lines.push('', '## 当前草稿摘要（id、标题与计数，不含完整正文）', '');
+    lines.push(...promptStageSummaryLines(stage, data));
+    const validation = promptValidation(stage, data);
+    lines.push('', '## 当前校验', '');
+    lines.push(...promptProblemLines('硬性问题', validation.problems));
+    lines.push(...promptProblemLines('警告', validation.warnings));
+    const tools = STAGE_TOOL_NAMES[stage] || STAGE_TOOL_NAMES.outline;
+    lines.push('', '## 本阶段可用工具', '');
+    for (const name of tools) lines.push(`- ${name}`);
+    lines.push('只使用以上工具；调用未列出的工具会被系统拒绝。需要更多上下文时先用 scenario_read 的 summary/entity/file 目标按需读取。');
+    const feedback = text(opts.feedback, MAX_BRIEF_TEXT);
+    if (feedback) lines.push('', '## 用户补充要求', '', feedback);
+    return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+
+  // Returns the stable system prompt for a stage plus the dynamic user block.
+  // Unknown stages fall back to the outline prompt rather than emitting an
+  // invalid system message.
+  function stagePrompt(stage, draft, options) {
+    const key = STAGES.includes(stage) ? stage : STAGES[0];
+    return {
+      system: `${BASE_SYSTEM_PROMPT}\n\n${STAGE_SYSTEM_PROMPTS[key]}`,
+      user: buildStageUserPrompt(key, draft, options)
+    };
+  }
+
+  /* ------------------------------------------------------------------ */
   /* Draft store                                                        */
   /* ------------------------------------------------------------------ */
 
@@ -5781,6 +6205,7 @@
     validateDraft,
     assembleScenario,
     buildSummary,
+    stagePrompt,
     toolsFor,
     executeTool
   };

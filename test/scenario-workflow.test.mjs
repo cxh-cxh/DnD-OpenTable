@@ -1427,3 +1427,76 @@ test('workflow tools: stage 5 deletes unreferenced files, checks and enemies', (
   assert.equal(enemy.ok, true, enemy.problems.join(' '));
   assert.equal(enemy.draft.stages.details.data.enemyDetails.some((entry) => entry.enemyId === 'g1'), false);
 });
+
+// A seeded stage-2 draft: the outline is approved and its stubs exist, but the
+// world agent has not written anything yet.
+function buildStage2PromptDraft(W) {
+  const draft = buildOutlineDraft(W);
+  draft.stages.outline.status = 'approved';
+  return W.seedStage2(draft);
+}
+
+test('workflow prompt: stage boundaries are explicit', () => {
+  const W = loadWorkflow();
+  const outline = W.stagePrompt('outline', buildOutlineDraft(W));
+  assert.match(outline.system, /不写.*数值|阶段 1/);
+  assert.doesNotMatch(outline.user, /scenario_set_stats/);
+  assert.match(outline.user, /scenario_write_outline/);
+
+  const world = W.stagePrompt('world', buildStage2PromptDraft(W));
+  assert.match(world.system, /阶段 2|世界/);
+  assert.match(world.user, /scenario_upsert_world/);
+
+  const details = W.stagePrompt('details', buildDetailsDraft(W));
+  assert.match(details.system, /阶段 3|细节/);
+
+  const stats = W.stagePrompt('stats', buildStatsDraft(W));
+  assert.match(stats.system, /阶段 4|数值/);
+
+  const review = W.stagePrompt('review', buildStatsDraft(W));
+  assert.match(review.system, /全权限|跨阶段/);
+  assert.match(review.user, /scenario_delete/);
+});
+
+test('workflow prompt: user block is compact and carries validation and feedback', () => {
+  const W = loadWorkflow();
+  const draft = buildDetailsDraft(W);
+  const before = JSON.stringify(draft);
+  const prompt = W.stagePrompt('details', draft, { feedback: '把磨坊主人写得更可疑。' });
+
+  assert.match(prompt.user, /Mill Marsh/);
+  assert.match(prompt.user, /dm\/adventure\.md/);
+  assert.match(prompt.user, /scenario_write_file/);
+  assert.match(prompt.user, /scenario_update_detail/);
+  assert.match(prompt.user, /建议 dm\/secrets\.md 至少 600 字/);
+  assert.match(prompt.user, /用户补充要求/);
+  assert.match(prompt.user, /把磨坊主人写得更可疑/);
+  // The dynamic block lists ids, titles and counts, never full bodies/files.
+  assert.ok(!prompt.user.includes('x'.repeat(1200)));
+  assert.ok(!prompt.user.includes('The old mill stands by the marsh.'));
+  // Building a prompt derives validation but never mutates the draft.
+  assert.equal(JSON.stringify(draft), before);
+});
+
+test('workflow prompt: system blocks are stable and carry the hard rules', () => {
+  const W = loadWorkflow();
+  const outline = W.stagePrompt('outline', buildOutlineDraft(W));
+  const withFeedback = W.stagePrompt('outline', buildStatsDraft(W), { feedback: '改变标题。' });
+
+  assert.equal(outline.system, withFeedback.system);
+  assert.match(outline.system, /剧本专家/);
+  assert.match(outline.system, /玩家角色/);
+  assert.match(outline.system, /SRD/);
+  assert.doesNotMatch(outline.system, /Mill Marsh/);
+  assert.doesNotMatch(outline.system, /改变标题/);
+  assert.match(withFeedback.user, /改变标题/);
+  assert.notEqual(outline.user, withFeedback.user);
+});
+
+test('workflow prompt: review surfaces full-validation problems', () => {
+  const W = loadWorkflow();
+  const draft = buildStatsDraft(W);
+  draft.stages.outline.data.meta.premise = '';
+  const prompt = W.stagePrompt('review', draft);
+  assert.match(prompt.user, /premise/);
+});
