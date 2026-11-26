@@ -169,7 +169,10 @@ function buildDetailsDraft(W, mutate) {
       locations: [{ id: 'mill', title: 'Mill', visibility: 'players', secret: false }],
       npcs: [{ id: 'nessa', title: 'Nessa', visibility: 'dm', secret: false }]
     },
-    seed: { quests: [{ id: 'q1', title: 'Find the bell', category: 'main', sessions: ['s1'] }] },
+    seed: {
+      quests: [{ id: 'q1', title: 'Find the bell', category: 'main', sessions: ['s1'] }],
+      books: [{ id: 'b1', title: 'Mill Ledger', language: 'en' }]
+    },
     events: [],
     start: { currentLocation: 'Mill', opening: 'You arrive at the mill.' }
   });
@@ -179,12 +182,19 @@ function buildDetailsDraft(W, mutate) {
       { kind: 'location', id: 'mill', body: 'The old mill stands by the marsh.' },
       { kind: 'npc', id: 'nessa', body: 'Nessa keeps the mill.' }
     ],
-    eventDetails: [{ sessionId: 's1', eventId: 'e1', description: 'Guards stop you.', clues: ['C1'] }],
-    checkDetails: [],
-    enemyDetails: [],
-    bookDetails: [],
-    dmNotes: 'Secret',
-    start: { opening: 'Opening' }
+    eventDetails: [{
+      sessionId: 's1',
+      eventId: 'e1',
+      description: 'Guards stop you.',
+      clues: ['C1'],
+      alternatives: 'Sneak past the guards.',
+      failureForward: 'The bell rings.'
+    }],
+    checkDetails: [{ sessionId: 's1', eventId: 'e1', checkId: 'c1', label: 'Cross the yard', success: 'You cross.', failure: 'You fall.' }],
+    enemyDetails: [{ sessionId: 's1', eventId: 'e1', enemyId: 'g1', label: 'Guard', trigger: 'On alarm' }],
+    bookDetails: [{ id: 'b1', description: 'A mill ledger of debts.', possible_effects: 'Reveals who owes the mill.' }],
+    dmNotes: 'Secret detail notes',
+    start: { opening: 'Detail opening' }
   });
   if (mutate) mutate(draft);
   return draft;
@@ -228,11 +238,102 @@ test('workflow: stage 3 requires adventure length and event coverage', () => {
 
 test('workflow: assembly maps stages into dnd-open-scenario', () => {
   const W = loadWorkflow();
-  const scenario = W.assembleScenario(buildDetailsDraft(W));
+  const draft = buildDetailsDraft(W, (d) => {
+    d.stages.world.data.start.opening = 'Stage 2 opening.';
+    d.stages.world.data.seed.dmNotes = 'Stage 2 notes.';
+  });
+  const scenario = W.assembleScenario(draft);
   assert.equal(scenario.format, 'dnd-open-scenario');
   assert.equal(scenario.start.currentLocation, 'Mill');
+  assert.equal(scenario.start.opening, 'Detail opening');
   assert.equal(scenario.files['dm/adventure.md'].length >= 1200, true);
+
+  // worldSeed bodies merge, preserving stage 2 visibility/secret.
   assert.equal(scenario.worldSeed.locations[0].id, 'mill');
+  assert.equal(scenario.worldSeed.locations[0].body, 'The old mill stands by the marsh.');
+  assert.equal(scenario.worldSeed.locations[0].visibility, 'players');
+  assert.equal(scenario.worldSeed.locations[0].secret, false);
+  assert.equal(scenario.worldSeed.npcs[0].visibility, 'dm');
+
+  // details win over stage 2 high-level notes, and book details patch books.
+  assert.equal(scenario.seed.dmNotes, 'Secret detail notes');
+  const book = scenario.seed.books.find((b) => b.id === 'b1');
+  assert.ok(book);
+  assert.equal(book.description, 'A mill ledger of debts.');
+  assert.equal(book.possibleEffects, 'Reveals who owes the mill.');
+
+  // sessionPlan binds checks/enemies/quests and composes key-event text.
+  const session = scenario.sessionPlan[0];
+  assert.deepEqual([...session.questIds], ['q1']);
+  assert.equal(session.keyChecks[0].eventId, 'e1');
+  assert.equal(session.keyEnemies[0].eventId, 'e1');
+  const keyEvent = session.keyEvents.find((e) => e.id === 'e1');
+  assert.ok(keyEvent.description.includes('Guards stop you.'));
+  assert.ok(keyEvent.description.includes('线索：C1'));
+  assert.ok(keyEvent.description.includes('替代路径：Sneak past the guards.'));
+  assert.ok(keyEvent.description.includes('失败推进：The bell rings.'));
+});
+
+test('workflow: assembly keeps stage 2 body when a detail body is empty', () => {
+  const W = loadWorkflow();
+  const draft = buildDetailsDraft(W, (d) => {
+    d.stages.world.data.worldSeed.npcs[0].body = 'Seeded NPC body.';
+    d.stages.details.data.worldDetails = W.normalizeDetails({
+      worldDetails: [{ kind: 'npc', id: 'nessa', body: '' }]
+    }).worldDetails;
+  });
+  const scenario = W.assembleScenario(draft);
+  assert.equal(scenario.worldSeed.npcs[0].body, 'Seeded NPC body.');
+});
+
+test('workflow: stage 3 rejects unsafe detail files and size overflows', () => {
+  const W = loadWorkflow();
+
+  for (const path of ['../evil.md', 'players/memory/x.md', 'dm\\adventure.md', 'dm/con.md']) {
+    const draft = buildDetailsDraft(W);
+    draft.stages.details.data.files[path] = 'payload';
+    const result = W.validateStage(draft, 'details');
+    assert.equal(result.ok, false, `expected ${path} to fail`);
+    assert.ok(result.problems.some((p) => p.includes('非法文件路径')), `expected ${path} to be reported`);
+  }
+
+  const tooMany = buildDetailsDraft(W);
+  for (let i = 0; i < 48; i++) tooMany.stages.details.data.files[`dm/extra-${i}.md`] = 'x';
+  const manyResult = W.validateStage(tooMany, 'details');
+  assert.equal(manyResult.ok, false);
+  assert.ok(manyResult.problems.some((p) => p.includes('文件数量')));
+
+  const tooBig = buildDetailsDraft(W);
+  tooBig.stages.details.data.files['dm/huge.md'] = 'x'.repeat(200001);
+  const bigResult = W.validateStage(tooBig, 'details');
+  assert.equal(bigResult.ok, false);
+  assert.ok(bigResult.problems.some((p) => p.includes('单文件上限')));
+
+  const tooTotal = buildDetailsDraft(W);
+  for (let i = 0; i < 3; i++) tooTotal.stages.details.data.files[`dm/big-${i}.md`] = 'x'.repeat(200000);
+  const totalResult = W.validateStage(tooTotal, 'details');
+  assert.equal(totalResult.ok, false);
+  assert.ok(totalResult.problems.some((p) => p.includes('总字数')));
+});
+
+test('workflow: stage 3 warns per session without a non-combat path', () => {
+  const W = loadWorkflow();
+  const draft = buildDetailsDraft(W, (d) => {
+    d.stages.details.data.eventDetails[0].alternatives = '';
+  });
+  const result = W.validateStage(draft, 'details');
+  assert.ok(result.warnings.some((w) => w.includes('session s1') && w.includes('非战斗')));
+});
+
+test('workflow: stage 3 warns on orphan book details', () => {
+  const W = loadWorkflow();
+  const draft = buildDetailsDraft(W, (d) => {
+    d.stages.details.data.bookDetails.push({
+      id: 'orphan', description: 'No matching book.', possible_effects: '', discoveries: [], onComplete: {}
+    });
+  });
+  const result = W.validateStage(draft, 'details');
+  assert.ok(result.warnings.some((w) => w.includes('orphan') && w.includes('seed.books')));
 });
 
 test('workflow: stage 3 rejects structured player characters', () => {
@@ -243,4 +344,14 @@ test('workflow: stage 3 rejects structured player characters', () => {
   const result = W.validateStage(draft, 'details');
   assert.equal(result.ok, false);
   assert.ok(result.problems.some((p) => p.includes('characters')));
+});
+
+test('workflow: stage 3 rejects session-level structured characters', () => {
+  const W = loadWorkflow();
+  const draft = buildDetailsDraft(W, (d) => {
+    d.stages.outline.data.sessions[0].characters = [];
+  });
+  const result = W.validateStage(draft, 'details');
+  assert.equal(result.ok, false);
+  assert.ok(result.problems.some((p) => p.includes('sessions[0].characters')));
 });

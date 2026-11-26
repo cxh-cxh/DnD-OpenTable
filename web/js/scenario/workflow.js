@@ -600,10 +600,13 @@
   // Scenario file paths live only under dm/ or players/, as .md/.txt, with no
   // `..`, no absolute path, no backslashes, no control characters, no Windows
   // device names, and never under players/memory/. Mirrors scenario.js safePath
-  // plus the file tool's additional restrictions.
+  // (including stripping a leading `./`) plus the file tool's additional
+  // restrictions.
   function safeScenarioPath(path) {
     if (typeof path !== 'string') return '';
-    let p = path.replace(/\\/g, '/');
+    if (path.includes('\\')) return '';
+    let p = path;
+    if (p.startsWith('./')) p = p.slice(2);
     if (!/^(dm|players)\//.test(p)) return '';
     if (!/\.(md|txt)$/i.test(p)) return '';
     if (p.includes('..')) return '';
@@ -1140,11 +1143,44 @@
       problems.push(`dm/adventure.md 必须存在且至少 1200 字（当前 ${adventure.length}）。`);
     }
 
+    // Hard: every file path stays inside dm/ or players/ and within the
+    // per-file/total size caps. Validation runs against the raw draft data, so
+    // it still catches paths/sizes that bypassed normalizeDetails.
+    const filePaths = Object.keys(files);
+    if (filePaths.length > MAX_DETAIL_FILES) {
+      problems.push(`文件数量超过上限 ${MAX_DETAIL_FILES}（当前 ${filePaths.length}）。`);
+    }
+    let totalFileChars = 0;
+    for (const path of filePaths) {
+      const safe = safeScenarioPath(path);
+      if (!safe) {
+        problems.push(`非法文件路径: '${path}'。`);
+        continue;
+      }
+      const body = files[path];
+      if (typeof body !== 'string') {
+        problems.push(`文件 '${path}' 的内容必须是字符串。`);
+        continue;
+      }
+      totalFileChars += body.length;
+      if (body.length > MAX_DETAIL_FILE_CHARS) {
+        problems.push(`文件 '${path}' 超过单文件上限 ${MAX_DETAIL_FILE_CHARS} 字（当前 ${body.length}）。`);
+      }
+    }
+    if (totalFileChars > MAX_DETAIL_TOTAL_CHARS) {
+      problems.push(`文件总字数超过上限 ${MAX_DETAIL_TOTAL_CHARS}（当前 ${totalFileChars}）。`);
+    }
+
     // Hard: no structured player characters / fixed roster. Presence of the
-    // key is enough to fail, even when it is an empty array.
+    // key is enough to fail, even when it is an empty array. The outline's
+    // session-level list feeds `sessionPlan[].characters`, so it must be
+    // rejected too.
     const characterSources = [];
     const hasCharacters = (obj) => isPlainObject(obj) && Object.prototype.hasOwnProperty.call(obj, 'characters');
     if (hasCharacters(outline)) characterSources.push('characters');
+    asList(outline.sessions).forEach((s, i) => {
+      if (hasCharacters(s)) characterSources.push(`sessions[${i}].characters`);
+    });
     if (hasCharacters(seed)) characterSources.push('seed.characters');
     if (hasCharacters(worldSeed)) characterSources.push('worldSeed.characters');
     if (hasCharacters(data)) characterSources.push('details.characters');
@@ -1192,6 +1228,13 @@
       if (!detail || !text(detail.description)) problems.push(`bookDetails 缺少书籍 '${b.title || b.id}' 的描述。`);
     }
 
+    // Orphan book details are surfaced instead of silently dropped: either the
+    // id is wrong or the book is missing from stage 2.
+    const seedBookIds = new Set(asList(seed.books).map((b) => (isPlainObject(b) ? b.id : '')));
+    for (const bd of bookDetails) {
+      if (!seedBookIds.has(bd.id)) warnings.push(`bookDetails '${bd.id}' 没有对应的 seed.books 记录（孤立细化）。`);
+    }
+
     // Warnings: recommended files and content coverage.
     const secrets = files['dm/secrets.md'] || '';
     const screen = files['dm/screen.md'] || '';
@@ -1199,8 +1242,17 @@
     if (screen.length < 300) warnings.push('建议 dm/screen.md 至少 300 字。');
     const clueCount = eventDetails.reduce((n, d) => n + asList(d.clues).length, 0);
     if (clueCount < 3) warnings.push('建议至少 3 条线索。');
-    if (asList(outline.sessions).length && eventDetails.filter((d) => text(d.alternatives)).length < asList(outline.sessions).length) {
-      warnings.push('建议每个 session 至少 1 个非战斗解决路径。');
+    const eventDetailsBySession = new Map();
+    for (const d of eventDetails) {
+      if (!eventDetailsBySession.has(d.sessionId)) eventDetailsBySession.set(d.sessionId, []);
+      eventDetailsBySession.get(d.sessionId).push(d);
+    }
+    for (const s of asList(outline.sessions)) {
+      const sid = isPlainObject(s) ? s.id : '';
+      const detailsForSession = eventDetailsBySession.get(sid) || [];
+      if (!detailsForSession.some((d) => text(d.alternatives))) {
+        warnings.push(`session ${sid || '?'} 建议至少 1 个非战斗解决路径。`);
+      }
     }
     if (eventDetails.filter((d) => text(d.failureForward)).length < 2) {
       warnings.push('建议至少 2 个失败推进/阵营转向。');
@@ -1310,7 +1362,7 @@
       const plural = pluralByKind[wd.kind];
       if (!plural) continue;
       const entity = asList(worldSeed[plural]).find((e) => isPlainObject(e) && e.id === wd.id);
-      if (entity) entity.body = wd.body;
+      if (entity && text(wd.body)) entity.body = wd.body;
     }
 
     // sessionPlan ← outline.sessions + (outline.events + world.events) + details
