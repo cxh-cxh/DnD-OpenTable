@@ -476,7 +476,7 @@
       <textarea class="textarea scenario-revision-input" id="scenarioWorkflowInput" rows="3" placeholder="例如：更黑暗；增加两条线索；把故事压缩到两场；给主要 NPC 更明确的动机。" ${running ? 'disabled' : ''}></textarea>
       <div class="form-actions">
         <button class="btn btn-primary" type="button" data-action="scenario-workflow-revise" ${running ? 'disabled' : ''}>${esc(reviseLabel)}</button>
-        <button class="btn btn-sm" type="button" data-action="scenario-workflow-revise" data-text="${attr(WORKFLOW_AUTO_FEEDBACK)}" ${running || (stage !== 'review' && !entry.data) ? 'disabled' : ''}>重做本阶段</button>
+        ${stage === 'review' ? '' : `<button class="btn btn-sm" type="button" data-action="scenario-workflow-revise" data-text="${attr(WORKFLOW_AUTO_FEEDBACK)}" ${running || !entry.data ? 'disabled' : ''}>重做本阶段</button>`}
         ${next ? `<button class="btn btn-sm" type="button" data-action="scenario-workflow-next" ${canNext ? '' : 'disabled'}>下一阶段：${esc(workflowStageLabel(next))}</button>` : ''}
         <button class="btn btn-sm btn-ghost" type="button" data-action="scenario-workflow-back" ${running || workflowStageIndex(stage) <= 0 ? 'disabled' : ''}>← 上一阶段</button>
         <button class="btn btn-sm btn-ghost" type="button" data-action="scenario-workflow-undo" ${versions.length && !running ? '' : 'disabled'}>撤销上一版</button>
@@ -661,7 +661,9 @@
     const history = DnD.deepClone(workflowChat(draft, stage));
     const snapshot = DnD.deepClone(stage === 'review' ? draft : workflowStageEntry(draft, stage));
     if (stage === 'review') {
-      // versions.review stores whole-draft snapshots, so undo can restore all stages.
+      // versions.review stores flat whole-draft snapshots, so undo can restore
+      // all stages without nesting every earlier snapshot inside the next one.
+      snapshot.versions.review = [];
       pushBoundedVersion(workflowVersions(draft, 'review'), snapshot, WORKFLOW_VERSION_LIMIT);
     } else {
       pushBoundedVersion(workflowVersions(draft, stage), snapshot, WORKFLOW_VERSION_LIMIT);

@@ -35,6 +35,9 @@
     const restored = DnD.ScenarioWorkflow.normalizeDraft(previous);
     restored.id = draft.id;
     restored.currentStage = 'review';
+    // Preserve the remaining flat history so multi-step undo keeps working
+    // without nesting whole-draft snapshots inside each other.
+    restored.versions.review = DnD.deepClone(versions);
     restored.updatedAt = DnD.nowIso();
     workflowChat(restored, 'review').push({
       role: 'assistant',
@@ -87,7 +90,7 @@
     return `
       <div class="notice bad scenario-workflow-secret-banner" role="alert">
         <b>玩家摘要安全检查未通过</b>
-        <div>玩家可见内容可能暴露 DM 秘密；修复这些问题前不能保存或导出。</div>
+        <div>玩家可见内容可能暴露 DM 秘密；修复这些问题前不能保存、导出或复制。</div>
         <ul>${secretProblems.map((problem) => `<li>${esc(problem)}</li>`).join('')}</ul>
       </div>`;
   }
@@ -105,7 +108,7 @@
     const running = !!(APP.scenarioWorkflowJob && APP.scenarioWorkflowJob.running);
     const canFinalize = validation.ok && secretProblems.length === 0 && !running;
     const blockedHint = problems.length || secretProblems.length
-      ? '<div class="tiny faint scenario-workflow-review-blocked">解决上方硬性问题后才能保存或导出；右侧对话可以继续修改任意阶段。</div>'
+      ? '<div class="tiny faint scenario-workflow-review-blocked">解决上方硬性问题后才能保存、导出或复制；右侧对话可以继续修改任意阶段。</div>'
       : '';
     return `
       <div class="scenario-preview-head">
@@ -137,7 +140,7 @@
           <div class="scenario-workflow-summary-actions">
             ${summaryMode === 'dm' ? '<span class="badge badge-danger scenario-workflow-spoiler">含剧透</span>' : ''}
             ${scenarioWorkflowSummaryToggleHtml(summaryMode, running)}
-            <button class="btn btn-sm" type="button" data-action="scenario-workflow-copy-summary" ${running ? 'disabled' : ''}>复制玩家摘要</button>
+            <button class="btn btn-sm" type="button" data-action="scenario-workflow-copy-summary" ${running || secretProblems.length > 0 ? 'disabled' : ''}>复制玩家摘要</button>
           </div>
         </div>
         ${summaryMode === 'dm'
@@ -160,12 +163,17 @@
   async function copyScenarioWorkflowSummary() {
     const draft = APP.scenarioWorkflow;
     if (!draft) return toast('没有正在编辑的剧本草稿', 'bad');
-    let markdown = '';
+    let summary = null;
     try {
-      markdown = DnD.ScenarioWorkflow.buildSummary(draft, 'player').markdown || '';
+      summary = DnD.ScenarioWorkflow.buildSummary(draft, 'player');
     } catch (e) {
       return toast(`生成玩家摘要失败：${e.message}`, 'bad');
     }
+    const secretProblems = Array.isArray(summary.secretProblems) ? summary.secretProblems : [];
+    if (secretProblems.length) {
+      return toast(`玩家摘要安全检查未通过，不能复制：${secretProblems[0]}`, 'bad');
+    }
+    const markdown = summary.markdown || '';
     // Copy is always the player view, even while the DM view is on screen.
     try {
       if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {

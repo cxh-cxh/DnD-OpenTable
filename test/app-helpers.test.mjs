@@ -505,6 +505,34 @@ test('scenario workflow: stage 5 summary and full revision are wired', () => {
   assert.match(files['41-scenario-workflow.js'], /versions\.review/);
 });
 
+test('scenario workflow: review copy is gated and snapshots stay flat', () => {
+  const review = files['43-scenario-workflow-review.js'];
+  const shell = files['41-scenario-workflow.js'];
+
+  const render = bodyOf(review, 'renderReviewStage');
+  assert.match(
+    render,
+    /data-action="scenario-workflow-copy-summary" \$\{running \|\| secretProblems\.length > 0 \? 'disabled' : ''\}/
+  );
+
+  const copy = bodyOf(review, 'copyScenarioWorkflowSummary');
+  assert.match(copy, /const secretProblems = Array\.isArray\(summary\.secretProblems\)/);
+  assert.match(
+    copy,
+    /if \(secretProblems\.length\) \{\s*return toast\(`玩家摘要安全检查未通过，不能复制：\$\{secretProblems\[0\]\}`, 'bad'\);/s
+  );
+  assert.ok(
+    copy.indexOf('secretProblems.length') < copy.indexOf('navigator.clipboard'),
+    'copy must check secretProblems before touching the clipboard'
+  );
+
+  const run = bodyOf(shell, 'runWorkflowTurn');
+  assert.match(run, /snapshot\.versions\.review = \[\]/);
+
+  const undo = bodyOf(review, 'undoScenarioWorkflowReview');
+  assert.match(undo, /restored\.versions\.review = DnD\.deepClone\(versions\)/);
+});
+
 test('app helpers: scenario context window replaces the legacy budget field', () => {
   assert.match(files['70-api.js'], /setting-scenario-context-window/);
   assert.match(files['70-api.js'], /contextWindow/);
