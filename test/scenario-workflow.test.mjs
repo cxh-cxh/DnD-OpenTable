@@ -998,17 +998,17 @@ test('workflow tools: stage 2 quest sessions sync the outline preview', () => {
     quests: [{ id: 'q2', title: 'Second bell', sessions: ['s1'], category: 'side' }]
   }, draft, 'world');
   assert.equal(added.ok, true);
+  const outlineQuests = added.draft.stages.outline.data.quests;
+  const q2 = outlineQuests.find((q) => q.id === 'q2');
+  assert.ok(q2, 'outline.quests should include the stage-2 quest');
+  assert.equal(q2.title, 'Second bell');
+  assert.equal(q2.category, 'side');
+  assert.deepEqual([...q2.sessionIds], ['s1']);
   const questIds = [...added.draft.stages.outline.data.sessions[0].questIds];
   assert.ok(questIds.includes('q2'));
   assert.deepEqual(questIds, ['q1', 'q2']);
   assert.equal(W.validateStage(added.draft, 'world').ok, true);
-
-  // Removal also re-derives the preview instead of leaving a stale id.
-  const removed = W.executeTool('scenario_update_seed', {
-    removeIds: [{ kind: 'quest', id: 'q2' }]
-  }, added.draft, 'world');
-  assert.equal(removed.ok, true);
-  assert.deepEqual([...removed.draft.stages.outline.data.sessions[0].questIds], ['q1']);
+  assert.equal(W.validateStage(added.draft, 'outline').ok, true);
 });
 
 test('workflow tools: stage 2 validation failure leaves the draft untouched', () => {

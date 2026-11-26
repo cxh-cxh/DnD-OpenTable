@@ -3641,26 +3641,39 @@
     return new Set(asList(outline[plural]).map((entry) => (isPlainObject(entry) ? entry.id : '')).filter(Boolean));
   }
 
-  // `seed.quests[].sessions` is the source of truth for quest↔session links.
-  // Stage 2 cannot edit the approved outline, so after every seed write the
-  // outline's preview questIds are rebuilt deterministically instead of being
-  // left stale for validateDraft to reject.
-  function syncOutlineSessionQuestIds(draft) {
+  // `seed.quests` is the source of truth for quest↔session links. Stage 2 may
+  // add or remove quests, but it cannot edit the approved outline, so after the
+  // world passes validation the outline's quest list and per-session questIds
+  // are rebuilt deterministically as a derived preview. This must run only
+  // after validateWorld: deriving first would hide a removed main outline quest
+  // from the world coverage check (validateWorld compares against the original
+  // outline quest ids).
+  function syncOutlineQuestPreview(draft) {
     const outline = isPlainObject(draft.stages.outline.data) ? draft.stages.outline.data : null;
     const world = isPlainObject(draft.stages.world.data) ? draft.stages.world.data : null;
     if (!outline || !world || !isPlainObject(world.seed)) return;
+    const quests = [];
     const bySession = new Map();
     for (const quest of asList(world.seed.quests)) {
       if (!isPlainObject(quest)) continue;
       const questId = slugOr(quest.id);
       if (!questId) continue;
-      for (const rawSessionId of asList(quest.sessions)) {
-        const sessionId = slugOr(rawSessionId);
-        if (!sessionId) continue;
+      const sessionIds = DnD.uniqueStrings(quest.sessions, 20, 120);
+      quests.push({
+        id: questId,
+        title: oneLine(quest.title, 160),
+        category: QUEST_CATEGORIES.includes(quest.category) ? quest.category : 'main',
+        objective: text(quest.objective, MAX_WORLD_TEXT),
+        reward: oneLine(quest.reward, 500),
+        notes: text(quest.notes, MAX_WORLD_TEXT),
+        sessionIds
+      });
+      for (const sessionId of sessionIds) {
         if (!bySession.has(sessionId)) bySession.set(sessionId, new Set());
         bySession.get(sessionId).add(questId);
       }
     }
+    outline.quests = quests.slice(0, MAX_OUTLINE_QUESTS);
     for (const session of asList(outline.sessions)) {
       if (!isPlainObject(session)) continue;
       const sessionId = slugOr(session.id);
@@ -3847,7 +3860,6 @@
     if (args.dmNotes != null) seed.dmNotes = args.dmNotes;
     if (args.start != null) data.start = Object.assign({}, data.start, args.start);
     next.stages.world.data = normalizeWorld(data);
-    syncOutlineSessionQuestIds(next);
     const validation = validateWorld(next);
     if (!validation.ok) {
       return stage2Failure(draft, validation.problems, {
@@ -3855,6 +3867,7 @@
         coverage: validation.coverage
       });
     }
+    syncOutlineQuestPreview(next);
     const summary = STAGE2_SEED_ARRAYS
       .map((key) => `${key} +${counts[key].added} ~${counts[key].updated} -${counts[key].removed}`)
       .join(', ');
