@@ -269,8 +269,61 @@ test('workflow: saved scenario maps into outline/world/details/stats', () => {
   // Mapping must not mutate the saved package.
   assert.equal(JSON.stringify(raw), snapshot);
 
-  // baseScenarioId is draft-only and never leaks into the package.
+  // Assembly must not lose the mapped files, notes, stats or book mechanics.
+  const assembled = W.assembleScenario(draft);
+  assert.equal(assembled.baseScenarioId, undefined);
+  assert.equal(assembled.files['dm/secrets.md'], draft.stages.details.data.files['dm/secrets.md']);
+  assert.equal(Object.keys(assembled.files).length, 3);
+  assert.equal(assembled.seed.dmNotes, 'The bell is a warning, not a summon.');
+  assert.equal(assembled.sessionPlan.length, 2);
+  assert.equal(assembled.sessionPlan[0].xpBudget, 100);
+  assert.equal(assembled.sessionPlan[0].keyEvents[0].id, 'e1');
+  assert.equal(assembled.sessionPlan[1].keyEvents[0].id, 'e2');
+  assert.equal(assembled.seed.books[0].id, 'ledger');
+  assert.equal(assembled.seed.books[0].minutes > 0, true);
+  assert.equal(assembled.seed.books[0].onComplete.xp, 25);
+  assert.deepEqual([...assembled.seed.books[0].onComplete.features], ['bell-toll']);
+});
+
+test('workflow: max-length scenario ids survive draft round-trips', async () => {
+  const W = loadWorkflow();
+  const id = 'a'.repeat(121);
+  const scenario = sampleScenario();
+  scenario.id = id;
+  const draft = W.draftFromScenario(scenario);
+  assert.equal(draft.baseScenarioId, id);
+  assert.equal(draft.baseScenarioId.length, 121);
+
+  const store = W.createDraftStore();
+  await store.save(draft);
+  const loaded = await store.get(draft.id);
+  assert.equal(loaded.baseScenarioId, id);
+
   assert.equal(W.assembleScenario(draft).baseScenarioId, undefined);
+});
+
+test('workflow: empty world bodies do not create detail rows', () => {
+  const W = loadWorkflow();
+  const scenario = sampleScenario();
+  scenario.worldSeed.routes = [{ id: 'empty-route', title: 'Empty Route', summary: '', body: '   ', meta: {} }];
+  const draft = W.draftFromScenario(scenario);
+  assert.equal(draft.stages.details.data.worldDetails.some((row) => row.id === 'empty-route'), false);
+  assert.equal(draft.stages.details.data.worldDetails.some((row) => row.id === 'old-mill'), true);
+});
+
+test('workflow: stale sessionPlan questIds surface a review warning', () => {
+  const W = loadWorkflow();
+  const scenario = sampleScenario();
+  scenario.sessionPlan[0].questIds = [];
+  const draft = W.draftFromScenario(scenario);
+  // Seed truth still wins; the correction is visible rather than silent.
+  assert.deepEqual([...draft.stages.outline.data.sessions[0].questIds], ['find-bell']);
+  assert.equal(
+    draft.stages.review.validation.warnings.some(
+      (w) => w.includes("session 's1'") && w.includes('seed.quests.sessions')
+    ),
+    true
+  );
 });
 
 test('workflow: createDraft initializes five stages', () => {

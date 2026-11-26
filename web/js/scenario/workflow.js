@@ -64,6 +64,11 @@
   const MAX_BRIEF_TEXT = 8000;
   const MAX_SOURCE_TEXT = 150000;
   const MAX_TITLE = 200;
+  // Mirrors `DnD.Scenario`'s MAX_ID (121, web/js/scenario.js): the server id
+  // pattern accepts up to 121 characters, so a base scenario id must never be
+  // clipped to 120 — overwrite would then save a different package than the
+  // dialog promised and continue would no longer find the draft's base.
+  const MAX_SCENARIO_ID = 121;
 
   // Stage schema limits. The outline is skeleton-sized; the world is bounded by
   // the same worldSeed caps as the final scenario package.
@@ -469,7 +474,7 @@
       currentStage: STAGES.includes(input.currentStage) ? input.currentStage : STAGES[0],
       // A draft continued from a saved package remembers its source so the
       // final save can ask overwrite vs copy. Draft-only: assembly never reads it.
-      baseScenarioId: oneLine(input.baseScenarioId, 120),
+      baseScenarioId: oneLine(input.baseScenarioId, MAX_SCENARIO_ID),
       stages: {},
       summaryMode: input.summaryMode === 'dm' ? 'dm' : 'player',
       origin: normalizeOrigin(input.origin),
@@ -1310,6 +1315,24 @@
         if (!sessionQuests.get(sessionId).includes(id)) sessionQuests.get(sessionId).push(id);
       }
     }
+    // Seed truth wins, but a stale sessionPlan.questIds must stay visible in
+    // review instead of silently disappearing. This is a warning, not a
+    // problem: the mapper already corrected the links.
+    const questLinkWarnings = [];
+    if (seedQuests.length) {
+      for (const session of plan) {
+        const expected = (sessionQuests.get(session.id) || []).slice().sort();
+        const actual = asList(session.questIds)
+          .map((id) => oneLine(id, 120))
+          .filter(Boolean)
+          .sort();
+        if (expected.join('\u0000') !== actual.join('\u0000')) {
+          questLinkWarnings.push(
+            `session '${session.id}' 的 sessionPlan.questIds 与 seed.quests.sessions 不一致；已按 seed.quests 校正。`
+          );
+        }
+      }
+    }
 
     const outlineEvents = [];
     const eventDetails = [];
@@ -1377,6 +1400,9 @@
     for (const [plural, kind] of WORLD_SEED_KINDS) {
       for (const entity of asList(worldSeed[plural])) {
         if (!isPlainObject(entity) || !entity.id) continue;
+        // Only a real body is a Stage 3 detail. Emitting empty rows would mark
+        // the details stage approved with nothing authored and hide the gap.
+        if (!text(entity.body, MAX_WORLD_BODY)) continue;
         worldDetails.push({ kind, id: entity.id, body: entity.body });
       }
     }
@@ -1541,7 +1567,7 @@
       origin,
       sources: asList(origin.sourceUrls).map((url) => ({ url }))
     });
-    draft.baseScenarioId = oneLine(scenario.id, 120);
+    draft.baseScenarioId = oneLine(scenario.id, MAX_SCENARIO_ID);
 
     const now = DnD.nowIso();
     const imported = { outline, world, details, stats };
@@ -1554,6 +1580,9 @@
 
     draft.currentStage = 'review';
     const validation = validateDraft(draft);
+    for (const warning of questLinkWarnings) {
+      if (!validation.warnings.includes(warning)) validation.warnings.push(warning);
+    }
     const review = draft.stages.review;
     review.status = validation.ok ? 'ready' : 'draft';
     review.validation = DnD.deepClone(validation);
