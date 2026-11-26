@@ -107,8 +107,14 @@
     const entry = workflowStageEntry(draft, 'review');
     const running = !!(APP.scenarioWorkflowJob && APP.scenarioWorkflowJob.running);
     const canFinalize = validation.ok && secretProblems.length === 0 && !running;
+    // Hard validation problems block save/export only; player-summary secret
+    // problems also block copying, because copy always copies the player view.
     const blockedHint = problems.length || secretProblems.length
-      ? '<div class="tiny faint scenario-workflow-review-blocked">解决上方硬性问题后才能保存、导出或复制；右侧对话可以继续修改任意阶段。</div>'
+      ? `<div class="tiny faint scenario-workflow-review-blocked">${
+          problems.length ? '解决上方硬性问题后才能保存或导出' : ''
+        }${problems.length && secretProblems.length ? '；' : ''}${
+          secretProblems.length ? '修复玩家摘要的暴露问题后才能保存、导出或复制' : ''
+        }；右侧对话可以继续修改任意阶段。</div>`
       : '';
     return `
       <div class="scenario-preview-head">

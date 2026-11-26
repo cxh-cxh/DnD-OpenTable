@@ -12,3 +12,12 @@
 - 角色卡带 `progression`（「目标等级 → 升级条目」映射，键 2–20）：升级条目写 hp 增量、features、spells（cantrips/known/slots 全量快照）、asi、subclass、choices。覆盖到 `max(5, 剧本等级上限 + 2, 当前等级 + 2)`（上限 20），自由模式到 20。角色专家 `systemPrompt()` 要求生成完整 progression；游戏内升级走 `character levelup`，不能用 `character set` 改 level/xp/progression。
 - 手填角色表单和新建战役的快速角色使用 `DnD.basicProgression(20)` 生成 2–20 级基础路线（只保证 HP/熟练可结算，不发明特性/法术/子职）；之后应由角色专家补全。`Character.validate` 对缺少下一级路线只给 warning，不阻止保存；但新战役/加入战役仍要求下一级路线存在。
 - `Character.levelUpPrompt(record)` 生成升级 workshop prompt：要求专家只返回 `<levelup_json>{"entry":{...},"reason":"..."}</levelup_json>`，且不得发明 entry/职业之外的特性；供 AI 玩家做出升级选择时调用。choices 每条至少 2 个 option，专家只能在 option 内选择。
+
+## 分阶段剧本创作与三层边界
+
+剧本的「分阶段创作」（大纲 → 世界 → 细节 → 数值 → 汇总与修订）仍遵守三层架构：
+
+- **系统层**负责阶段 schema、硬校验、跨阶段引用检查，把草稿最终合并成 `dnd-open-scenario`，并生成玩家安全摘要；模型输出不直接进 DOM，草稿也不写入 `library/` 或 `saves/`。
+- **剧本专家**通过阶段工具写作，只能读写当前内存草稿。阶段 1–4 各有字段边界；阶段 5 拥有全稿修订权限，但删除和最终保存仍受系统引用检查与 `Scenario.validate` 约束。
+- **UI 只预览和预填**：阶段页、阶段对话和「继续完善」不会自动保存，也不会自动确认阶段；确认阶段、覆盖/另存和最终保存都需要用户操作。
+- 草稿存在浏览器 IndexedDB（localStorage 兜底），最终保存前不属于 `library/`；保存时才由系统合并、校验并写入剧本库。玩家安全摘要的暴露问题必须由系统拦截，不能靠专家自述保证。

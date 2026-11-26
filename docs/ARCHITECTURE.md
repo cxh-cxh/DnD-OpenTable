@@ -118,8 +118,11 @@ DnD-Open/
 │     │  ├─ 86-turn-hints.js     # DM 回合隐藏提示与 buildTurnHints
 │     │  ├─ 90-markdown.js       # 安全 Markdown
 │     │  └─ 99-exports.js        # DnD 导出表与 IIFE 收尾
-│     ├─ app/                    # 25 个 UI 切片，共享另一个 IIFE
+│     ├─ app/                    # 28 个 UI 切片，共享另一个 IIFE
 │     │  ├─ 00-base.js … 99-boot.js
+│     │  ├─ 41-scenario-workflow.js       # 分阶段创作的屏幕外壳、阶段 1 和运行循环
+│     │  ├─ 42-scenario-workflow-stages.js # 阶段 2–4 预览、自动推进和需重做
+│     │  └─ 43-scenario-workflow-review.js # 阶段 5 摘要、全稿修订与保存/导出
 │     ├─ api.js                  # OpenAI-compatible / Anthropic 适配器
 │     ├─ character.js            # 角色卡 schema、角色库、角色专家；server 模式走文件
 │     ├─ config.js               # 供应商模板、密钥库、绑定解析
@@ -128,6 +131,8 @@ DnD-Open/
 │     ├─ save-files.js           # server 模式存档适配器（/api/saves）
 │     ├─ save-store.js           # Store：IndexedDB/file/迁移/回退/订阅
 │     ├─ scenario.js             # 剧本包 schema、剧本库、剧本专家；server 模式走文件
+│     ├─ scenario/
+│     │  └─ workflow.js          # 分阶段草稿、阶段校验/合并、摘要与 agent 工具
 │     └─ adapt.js                # 开局适配专家
 ├─ prompts/                      # 构建期注入 core 的协议 prompt 文本
 ├─ test/
@@ -202,7 +207,7 @@ DnD-Open/
 | `DnD.*` 导出 API | `web/js/core/99-exports.js` | `test/structure.test.mjs` |
 | UI action 路由与归属 | `web/js/app/20-actions.js`、对应 `web/js/app/*-actions.js` | `test/action-ownership.test.mjs` |
 | DM 回合、AI 调用、上下文预算、隐藏提示组装 | `web/js/app/30-turn.js`、`web/js/core/86-turn-hints.js` | `test/core/prompts.test.mjs`、`test/core/turn-hints.test.mjs` |
-| 剧本库/剧本专家 | `web/js/app/40-scenario.js`、`web/js/scenario.js` | `test/scenario.test.mjs` |
+| 剧本库/剧本专家 | `web/js/app/40-scenario.js`、`41-scenario-workflow.js`、`42-scenario-workflow-stages.js`、`43-scenario-workflow-review.js`、`web/js/scenario.js`、`web/js/scenario/workflow.js` | `test/scenario.test.mjs`、`test/scenario-workflow.test.mjs` |
 | 角色库/角色表单/角色工坊 | `web/js/app/50-character-library.js`、`52-character-form.js`、`54-character-wizard.js`、`55-character-actions.js`、`web/js/character.js` | `test/character.test.mjs` |
 | 文件库、迁移标记、只读回退、`/api/library` | `web/js/core/09-library-engine.js`、`web/js/library-files.js`、`web/js/scenario.js`、`web/js/character.js`、`tools/library-store.mjs`、`tools/library-http.mjs`、`server.mjs` | `test/core/library-engine.test.mjs`、`test/library-store.test.mjs`、`test/library-http.test.mjs`、`test/library-files.test.mjs` |
 | 本地存档文件、path 身份、迁移、回退恢复、自动保存接口 | `web/js/save-store.js`、`web/js/save-files.js`、`tools/save-store.mjs`、`tools/save-http.mjs`、`web/js/app/00-base.js`、`web/js/app/35-save.js`、`web/js/core/41-save.js` | `test/save-store.test.mjs`、`test/save-http.test.mjs`、`test/save-files.test.mjs`、`test/save-store-client.test.mjs`、`test/core/save-files.test.mjs` |

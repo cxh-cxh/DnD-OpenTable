@@ -33,6 +33,9 @@ Architecture overview and “change X → read Y” live in
 | `34-modals.js` | Generic modal helpers |
 | `35-save.js` | Save, backup and export UI |
 | `40-scenario.js` | Scenario library and scenario expert |
+| `41-scenario-workflow.js` | Staged scenario workflow shell, Stage 1, stage run loop and resume |
+| `42-scenario-workflow-stages.js` | Stages 2–4 previews, auto-run, stale handling |
+| `43-scenario-workflow-review.js` | Stage 5 player/DM summary, full-draft revision, save/export |
 | `50-character-library.js` | Character library, join/import actions |
 | `52-character-form.js` | Character form parsing and save |
 | `54-character-wizard.js` | Character workshop, review and adaptation handoff |
@@ -47,6 +50,8 @@ Architecture overview and “change X → read Y” live in
 | `86-new-game-import.js` | New game, save import |
 | `88-content.js` | Content browser, logs, notes |
 | `99-boot.js` | Boot, debug hook, IIFE close |
+
+`40-scenario.js` owns the library and entry point, `41-scenario-workflow.js` the workflow shell and Stage 1, `42-scenario-workflow-stages.js` Stages 2–4, and `43-scenario-workflow-review.js` Stage 5.
 
 ## Action handlers
 
