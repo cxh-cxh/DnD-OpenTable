@@ -157,7 +157,7 @@ function buildDetailsDraft(W, mutate) {
   const draft = W.createDraft({ mode: 'create' });
   draft.stages.outline.data = W.normalizeOutline({
     meta: { title: 'Mill Marsh', premise: 'A bell rings.', level: { min: 1, max: 3 } },
-    sessions: [{ id: 's1', number: 1, title: 'Arrival', nextId: '' }],
+    sessions: [{ id: 's1', number: 1, title: 'Arrival', nextId: '', questIds: ['q1'] }],
     locations: [{ id: 'mill', title: 'Mill' }],
     npcs: [{ id: 'nessa', name: 'Nessa' }],
     events: [{ id: 'e1', sessionId: 's1', label: 'Gate', description: 'Guards stop the party.' }],
@@ -192,7 +192,17 @@ function buildDetailsDraft(W, mutate) {
     }],
     checkDetails: [{ sessionId: 's1', eventId: 'e1', checkId: 'c1', label: 'Cross the yard', success: 'You cross.', failure: 'You fall.' }],
     enemyDetails: [{ sessionId: 's1', eventId: 'e1', enemyId: 'g1', label: 'Guard', trigger: 'On alarm' }],
-    bookDetails: [{ id: 'b1', description: 'A mill ledger of debts.', possible_effects: 'Reveals who owes the mill.' }],
+    bookDetails: [{
+      id: 'b1',
+      description: 'A mill ledger of debts.',
+      possible_effects: 'Reveals who owes the mill.',
+      onComplete: {
+        spells: ['Light'],
+        features: ['Ledger Sense'],
+        tags: ['lore'],
+        notes: 'Authored by stage 3'
+      }
+    }],
     dmNotes: 'Secret detail notes',
     start: { opening: 'Detail opening' }
   });
@@ -230,9 +240,21 @@ function buildStatsDraft(W) {
         }
       }
     }],
-    quests: [{ id: 'q1', xp: 450, xpScope: 'party' }],
-    books: [{ id: 'b1', minutes: 120, check: null, save: null, onComplete: { xp: 50, abilities: { int: 1 } } }],
-    routes: [{ id: 'r1', minutes: 600, danger: 'unsafe', encounterChance: 20, checkinMinutes: 360, waypoints: [{ atTravelMinute: 360, name: 'Ford', stop: true }] }],
+    quests: [{ id: 'q1', xp: 450, xpScope: 'participants' }],
+    books: [{
+      id: 'b1',
+      minutes: 120,
+      check: {
+        ability: 'int',
+        dc: 12,
+        timing: 'completion',
+        scope: 'each',
+        fail: { wasteMinutes: 10, progressMinutes: 0, result: 'You close the ledger.' }
+      },
+      save: { ability: 'wis', dc: 11 },
+      onComplete: { xp: 50, abilities: { int: 1 } }
+    }],
+    routes: [{ id: 'r1', minutes: 600, danger: 'safe', encounterChance: 20, checkinMinutes: 360, waypoints: [{ atTravelMinute: 360, name: 'Ford', stop: true }] }],
     locations: [{ id: 'mill', threat: 'hard', level: 3 }]
   });
   return draft;
@@ -270,20 +292,54 @@ test('workflow: normalizeStats keeps session, quest, book, route and location va
   assert.equal(stats.sessionPlan[0].keyEnemies[0].hp, 13);
   assert.equal(stats.routes[0].minutes, 600);
   assert.equal(stats.locations[0].threat, 'hard');
+  // Stage 4 normalizes only the onComplete fields it owns.
+  assert.deepEqual(Object.keys(stats.books[0].onComplete).sort(), ['abilities', 'xp']);
+  assert.equal(stats.books[0].onComplete.xp, 50);
+  assert.equal(stats.books[0].onComplete.abilities.int, 1);
 });
 
 test('workflow: assembly merges stats into sessionPlan, quests, books, routes and locations', () => {
   const W = loadWorkflow();
   const scenario = W.assembleScenario(buildStatsDraft(W));
-  assert.equal(scenario.sessionPlan[0].xpBudget, 300);
-  assert.equal(scenario.sessionPlan[0].keyEvents[0].xp, 25);
-  assert.equal(scenario.sessionPlan[0].keyChecks[0].dc, 14);
-  assert.equal(scenario.sessionPlan[0].keyEnemies[0].hp, 13);
-  assert.equal(scenario.sessionPlan[0].fallback.xp.none, 0);
+  const plan = scenario.sessionPlan[0];
+  const enemy = plan.keyEnemies[0];
+  const book = scenario.seed.books[0];
+  assert.equal(plan.xpBudget, 300);
+  assert.equal(plan.keyEvents[0].xp, 25);
+  assert.equal(plan.keyChecks[0].dc, 14);
+  assert.equal(plan.keyChecks[0].success, 'You cross.');
+  assert.equal(enemy.hp, 13);
+  assert.equal(enemy.count, 2);
+  assert.equal(enemy.role, 'standard');
+  assert.equal(enemy.cr, 0.5);
+  assert.equal(enemy.xp, 100);
+  assert.equal(enemy.ac, 13);
+  assert.equal(enemy.attacks[0].name, 'Spear');
+  assert.equal(enemy.trigger, 'On alarm');
+  assert.equal(plan.fallback.xp.none, 0);
+  assert.equal(plan.fallback.xp.combat_major, 75);
+  assert.equal(plan.questIds[0], 'q1');
   assert.equal(scenario.seed.quests[0].xp, 450);
-  assert.equal(scenario.seed.books[0].minutes, 120);
-  assert.equal(scenario.worldSeed.routes[0].meta.minutes, 600);
+  assert.equal(scenario.seed.quests[0].xpScope, 'participants');
+  assert.equal(book.minutes, 120);
+  assert.equal(book.check.dc, 12);
+  assert.equal(book.save.ability, 'wis');
+  // Stage 4 owns only onComplete.xp/abilities; stage-3 book content survives.
+  assert.deepEqual([...book.onComplete.spells], ['Light']);
+  assert.deepEqual([...book.onComplete.features], ['Ledger Sense']);
+  assert.deepEqual([...book.onComplete.tags], ['lore']);
+  assert.equal(book.onComplete.notes, 'Authored by stage 3');
+  assert.equal(book.onComplete.xp, 50);
+  assert.equal(book.onComplete.abilities.int, 1);
+  const routeMeta = scenario.worldSeed.routes[0].meta;
+  assert.equal(routeMeta.minutes, 600);
+  assert.equal(routeMeta.danger, 'safe');
+  assert.equal(routeMeta.encounterChance, 20);
+  assert.equal(routeMeta.checkinMinutes, 360);
+  assert.equal(routeMeta.waypoints[0].atTravelMinute, 360);
+  assert.equal(routeMeta.waypoints[0].name, 'Ford');
   assert.equal(scenario.worldSeed.locations[0].meta.threat, 'hard');
+  assert.equal(scenario.worldSeed.locations[0].meta.level, 3);
   assert.equal(scenario.origin.kind, 'agent');
 });
 

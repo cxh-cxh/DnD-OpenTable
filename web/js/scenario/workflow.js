@@ -848,7 +848,9 @@
   }
 
   // Book mechanics reuse the core book normalizer so check/save/onComplete keep
-  // the same shape as the final scenario package.
+  // the same shape as the final scenario package. Stage 4 owns only xp and
+  // abilities inside onComplete; spells, features, tags and notes are authored
+  // by stage 3, so they are not read here.
   function normalizeStatsBook(raw) {
     const b = isPlainObject(raw) ? raw : {};
     const id = slugOr(b.id);
@@ -869,7 +871,10 @@
       check: normalized.check,
       save: normalized.save,
       // Absent stats must not wipe an onComplete set by stage 3 book details.
-      onComplete: hasOnComplete ? normalized.onComplete : null
+      onComplete: hasOnComplete ? {
+        xp: normalized.onComplete.xp,
+        abilities: DnD.deepClone(normalized.onComplete.abilities)
+      } : null
     };
   }
 
@@ -1614,7 +1619,14 @@
       book.minutes = stat.minutes;
       book.check = DnD.deepClone(stat.check);
       book.save = DnD.deepClone(stat.save);
-      if (stat.onComplete) book.onComplete = DnD.deepClone(stat.onComplete);
+      // Stage 3 owns spells/features/tags/notes in onComplete; stage 4 overlays
+      // only the xp and abilities it owns.
+      if (stat.onComplete) {
+        const onComplete = isPlainObject(book.onComplete) ? DnD.deepClone(book.onComplete) : {};
+        onComplete.xp = stat.onComplete.xp;
+        onComplete.abilities = DnD.deepClone(stat.onComplete.abilities);
+        book.onComplete = onComplete;
+      }
     }
 
     // worldSeed ← world.worldSeed + details.worldDetails (bodies by kind+id),
