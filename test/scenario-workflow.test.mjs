@@ -150,3 +150,97 @@ test('workflow: stage validation reports coverage counts and missing ids', () =>
   assert.equal(typeof outline.coverage.sessions, 'number');
   assert.equal(outline.coverage.locations, 1);
 });
+
+// Builds a draft whose outline/world/details stages are valid under stage-3
+// rules. Tests mutate the returned draft to provoke specific failures.
+function buildDetailsDraft(W, mutate) {
+  const draft = W.createDraft({ mode: 'create' });
+  draft.stages.outline.data = W.normalizeOutline({
+    meta: { title: 'Mill Marsh', premise: 'A bell rings.', level: { min: 1, max: 3 } },
+    sessions: [{ id: 's1', number: 1, title: 'Arrival', nextId: '' }],
+    locations: [{ id: 'mill', title: 'Mill' }],
+    npcs: [{ id: 'nessa', name: 'Nessa' }],
+    events: [{ id: 'e1', sessionId: 's1', label: 'Gate', description: 'Guards stop the party.' }],
+    quests: [{ id: 'q1', title: 'Find the bell', category: 'main', sessionIds: ['s1'] }]
+  });
+  draft.stages.outline.status = 'approved';
+  draft.stages.world.data = W.normalizeWorld({
+    worldSeed: {
+      locations: [{ id: 'mill', title: 'Mill', visibility: 'players', secret: false }],
+      npcs: [{ id: 'nessa', title: 'Nessa', visibility: 'dm', secret: false }]
+    },
+    seed: { quests: [{ id: 'q1', title: 'Find the bell', category: 'main', sessions: ['s1'] }] },
+    events: [],
+    start: { currentLocation: 'Mill', opening: 'You arrive at the mill.' }
+  });
+  draft.stages.details.data = W.normalizeDetails({
+    files: { 'dm/adventure.md': '# Adventure\n\n' + 'x'.repeat(1200) },
+    worldDetails: [
+      { kind: 'location', id: 'mill', body: 'The old mill stands by the marsh.' },
+      { kind: 'npc', id: 'nessa', body: 'Nessa keeps the mill.' }
+    ],
+    eventDetails: [{ sessionId: 's1', eventId: 'e1', description: 'Guards stop you.', clues: ['C1'] }],
+    checkDetails: [],
+    enemyDetails: [],
+    bookDetails: [],
+    dmNotes: 'Secret',
+    start: { opening: 'Opening' }
+  });
+  if (mutate) mutate(draft);
+  return draft;
+}
+
+test('workflow: details normalize files and detail records', () => {
+  const W = loadWorkflow();
+  const details = W.normalizeDetails({
+    files: { '../evil.md': 'x', 'dm/adventure.md': '# A\n\n' + 'x'.repeat(1200) },
+    worldDetails: [{ kind: 'location', id: 'mill', body: 'Mill body' }],
+    eventDetails: [{ sessionId: 's1', eventId: 'e1', description: 'D', clues: ['C'] }],
+    checkDetails: [{ sessionId: 's1', eventId: 'e1', checkId: 'c1', label: 'L', success: 'S', failure: 'F', note: '' }],
+    enemyDetails: [{ sessionId: 's1', eventId: 'e1', enemyId: 'g1', label: 'G', trigger: 'T', notes: '' }],
+    bookDetails: [{ id: 'b1', description: 'Book', possible_effects: 'Effect', discoveries: [] }],
+    dmNotes: 'Secret',
+    start: { opening: 'Opening' }
+  });
+  assert.equal(details.files['../evil.md'], undefined);
+  assert.equal(details.files['dm/adventure.md'].length >= 1200, true);
+  assert.equal(details.checkDetails[0].eventId, 'e1');
+});
+
+test('workflow: stage 3 requires adventure length and event coverage', () => {
+  const W = loadWorkflow();
+
+  const short = buildDetailsDraft(W, (draft) => {
+    draft.stages.details.data = W.normalizeDetails({ files: { 'dm/adventure.md': 'too short' } });
+  });
+  const shortResult = W.validateStage(short, 'details');
+  assert.equal(shortResult.ok, false);
+  assert.ok(shortResult.problems.some((p) => p.includes('adventure')));
+
+  const missingEvent = buildDetailsDraft(W);
+  missingEvent.stages.outline.data.events.push({
+    id: 'e2', sessionId: 's1', label: 'Bell', kind: '', once: true, questId: '', description: 'The bell tolls.'
+  });
+  const result = W.validateStage(missingEvent, 'details');
+  assert.equal(result.ok, false);
+  assert.ok(result.problems.some((p) => p.includes('eventDetails')));
+});
+
+test('workflow: assembly maps stages into dnd-open-scenario', () => {
+  const W = loadWorkflow();
+  const scenario = W.assembleScenario(buildDetailsDraft(W));
+  assert.equal(scenario.format, 'dnd-open-scenario');
+  assert.equal(scenario.start.currentLocation, 'Mill');
+  assert.equal(scenario.files['dm/adventure.md'].length >= 1200, true);
+  assert.equal(scenario.worldSeed.locations[0].id, 'mill');
+});
+
+test('workflow: stage 3 rejects structured player characters', () => {
+  const W = loadWorkflow();
+  const draft = buildDetailsDraft(W, (d) => {
+    d.stages.world.data.seed.characters = [];
+  });
+  const result = W.validateStage(draft, 'details');
+  assert.equal(result.ok, false);
+  assert.ok(result.problems.some((p) => p.includes('characters')));
+});

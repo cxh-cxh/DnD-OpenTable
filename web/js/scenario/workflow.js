@@ -63,6 +63,19 @@
   const MAX_CLOCKS = 20;
   const MAX_WORLD_TEXT = 2000;
 
+  // Stage 3 (details) file caps mirror the final scenario package.
+  const MAX_DETAIL_FILES = 48;
+  const MAX_DETAIL_FILE_CHARS = 200000;
+  const MAX_DETAIL_TOTAL_CHARS = 500000;
+  const WORLD_DETAIL_KINDS = ['location', 'route', 'npc', 'faction', 'book', 'lore', 'handout'];
+  // Windows-reserved device names, matched case-insensitively on the stem
+  // before the first dot (see scenario.js RESERVED_IDS).
+  const RESERVED_PATH_IDS = new Set([
+    'con', 'prn', 'aux', 'nul',
+    'com1', 'com2', 'com3', 'com4', 'com5', 'com6', 'com7', 'com8', 'com9',
+    'lpt1', 'lpt2', 'lpt3', 'lpt4', 'lpt5', 'lpt6', 'lpt7', 'lpt8', 'lpt9'
+  ]);
+
   const WORLD_SEED_KINDS = [
     ['locations', 'location'],
     ['routes', 'route'],
@@ -581,6 +594,126 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* Stage 3 details                                                    */
+  /* ------------------------------------------------------------------ */
+
+  // Scenario file paths live only under dm/ or players/, as .md/.txt, with no
+  // `..`, no absolute path, no backslashes, no control characters, no Windows
+  // device names, and never under players/memory/. Mirrors scenario.js safePath
+  // plus the file tool's additional restrictions.
+  function safeScenarioPath(path) {
+    if (typeof path !== 'string') return '';
+    let p = path.replace(/\\/g, '/');
+    if (!/^(dm|players)\//.test(p)) return '';
+    if (!/\.(md|txt)$/i.test(p)) return '';
+    if (p.includes('..')) return '';
+    if (p.startsWith('/')) return '';
+    if (/[\u0000-\u001f\u007f]/.test(p)) return '';
+    if (p.startsWith('players/memory/')) return '';
+    const parts = p.split('/');
+    for (const part of parts) {
+      const lower = part.toLowerCase();
+      if (RESERVED_PATH_IDS.has(lower.split('.')[0])) return '';
+      if (lower === '__proto__' || lower === 'prototype' || lower === 'constructor') return '';
+    }
+    return p;
+  }
+
+  function normalizeDetailFiles(raw) {
+    const files = {};
+    let total = 0;
+    let count = 0;
+    for (const [rawPath, rawBody] of Object.entries(isPlainObject(raw) ? raw : {})) {
+      if (count >= MAX_DETAIL_FILES) break;
+      const path = safeScenarioPath(rawPath);
+      if (!path || typeof rawBody !== 'string') continue;
+      const body = rawBody.replace(/^\uFEFF/, '').replace(/\u0000/g, '');
+      if (!body.trim()) continue;
+      const clipped = body.slice(0, MAX_DETAIL_FILE_CHARS);
+      if (total + clipped.length > MAX_DETAIL_TOTAL_CHARS) continue;
+      files[path] = clipped;
+      total += clipped.length;
+      count++;
+    }
+    return files;
+  }
+
+  function normalizeWorldDetail(raw) {
+    const d = isPlainObject(raw) ? raw : {};
+    const kind = oneLine(d.kind, 40);
+    if (!WORLD_DETAIL_KINDS.includes(kind)) return null;
+    const id = slugOr(d.id);
+    if (!id) return null;
+    return { kind, id, body: text(d.body, MAX_WORLD_BODY) };
+  }
+
+  function normalizeEventDetail(raw) {
+    const d = isPlainObject(raw) ? raw : {};
+    return {
+      sessionId: slugOr(d.sessionId),
+      eventId: slugOr(d.eventId),
+      description: text(d.description, MAX_WORLD_TEXT),
+      clues: DnD.uniqueStrings(d.clues, 20, 400),
+      alternatives: text(d.alternatives, MAX_WORLD_TEXT),
+      failureForward: text(d.failureForward, MAX_WORLD_TEXT)
+    };
+  }
+
+  function normalizeCheckDetail(raw) {
+    const c = isPlainObject(raw) ? raw : {};
+    return {
+      sessionId: slugOr(c.sessionId),
+      eventId: slugOr(c.eventId),
+      checkId: slugOr(c.checkId),
+      label: oneLine(c.label, 160),
+      success: text(c.success, 1000),
+      failure: text(c.failure, 1000),
+      note: text(c.note, 1000)
+    };
+  }
+
+  function normalizeEnemyDetail(raw) {
+    const e = isPlainObject(raw) ? raw : {};
+    return {
+      sessionId: slugOr(e.sessionId),
+      eventId: slugOr(e.eventId),
+      enemyId: slugOr(e.enemyId),
+      label: oneLine(e.label, 160),
+      trigger: text(e.trigger, 300),
+      notes: text(e.notes, 2000)
+    };
+  }
+
+  function normalizeBookDetail(raw) {
+    const b = isPlainObject(raw) ? raw : {};
+    const id = slugOr(b.id);
+    if (!id) return null;
+    const onComplete = isPlainObject(b.onComplete || b.on_complete) ? b.onComplete || b.on_complete : {};
+    return {
+      id,
+      description: text(b.description, 4000),
+      possible_effects: text(b.possible_effects || b.possibleEffects, 4000),
+      discoveries: asList(b.discoveries).map((entry) => (isPlainObject(entry) ? DnD.deepClone(entry) : null)).filter(Boolean),
+      onComplete: DnD.deepClone(onComplete)
+    };
+  }
+
+  function normalizeDetails(raw) {
+    const input = isPlainObject(raw) ? raw : {};
+    const start = isPlainObject(input.start) ? input.start : {};
+    return {
+      files: normalizeDetailFiles(input.files),
+      worldDetails: asList(input.worldDetails).map(normalizeWorldDetail).filter(Boolean),
+      eventDetails: asList(input.eventDetails).map(normalizeEventDetail),
+      checkDetails: asList(input.checkDetails).map(normalizeCheckDetail),
+      enemyDetails: asList(input.enemyDetails).map(normalizeEnemyDetail),
+      bookDetails: asList(input.bookDetails).map(normalizeBookDetail).filter(Boolean),
+      dmNotes: text(input.dmNotes, 12000),
+      start: { opening: text(start.opening, 8000) }
+    };
+  }
+
+  /* ------------------------------------------------------------------ */
   /* Stage 2 seeding                                                    */
   /* ------------------------------------------------------------------ */
 
@@ -978,12 +1111,282 @@
     return { ok: problems.length === 0, problems, warnings, coverage };
   }
 
+  function validateDetails(draft) {
+    const problems = [];
+    const warnings = [];
+    const outline = isPlainObject(draft && draft.stages && draft.stages.outline && draft.stages.outline.data)
+      ? draft.stages.outline.data
+      : {};
+    const world = isPlainObject(draft && draft.stages && draft.stages.world && draft.stages.world.data)
+      ? draft.stages.world.data
+      : {};
+    const data = isPlainObject(draft && draft.stages && draft.stages.details && draft.stages.details.data)
+      ? draft.stages.details.data
+      : null;
+
+    const files = data && isPlainObject(data.files) ? data.files : {};
+    const worldDetails = data ? asList(data.worldDetails) : [];
+    const eventDetails = data ? asList(data.eventDetails) : [];
+    const checkDetails = data ? asList(data.checkDetails) : [];
+    const enemyDetails = data ? asList(data.enemyDetails) : [];
+    const bookDetails = data ? asList(data.bookDetails) : [];
+
+    const seed = world && isPlainObject(world.seed) ? world.seed : {};
+    const worldSeed = world && isPlainObject(world.worldSeed) ? world.worldSeed : {};
+
+    // Hard: the adventure file exists and is long enough to run a session.
+    const adventure = files['dm/adventure.md'] || '';
+    if (adventure.length < 1200) {
+      problems.push(`dm/adventure.md 必须存在且至少 1200 字（当前 ${adventure.length}）。`);
+    }
+
+    // Hard: no structured player characters / fixed roster. Presence of the
+    // key is enough to fail, even when it is an empty array.
+    const characterSources = [];
+    const hasCharacters = (obj) => isPlainObject(obj) && Object.prototype.hasOwnProperty.call(obj, 'characters');
+    if (hasCharacters(outline)) characterSources.push('characters');
+    if (hasCharacters(seed)) characterSources.push('seed.characters');
+    if (hasCharacters(worldSeed)) characterSources.push('worldSeed.characters');
+    if (hasCharacters(data)) characterSources.push('details.characters');
+    if (characterSources.length) {
+      problems.push(`${characterSources.join('、')} 不允许预设结构化玩家角色。`);
+    }
+
+    // Hard: every outline + world event has a detail record with a description,
+    // and every session has at least one key event.
+    const outlineEvents = asList(outline.events);
+    const worldEvents = asList(world.events);
+    const allEvents = [...outlineEvents, ...worldEvents];
+    const sessionIds = new Set(asList(outline.sessions).map((s) => (isPlainObject(s) ? s.id : '')));
+    const eventDetailByKey = new Map(eventDetails.map((d) => [`${d.sessionId}:${d.eventId}`, d]));
+    for (const e of allEvents) {
+      if (!e.id) continue;
+      if (!eventDetailByKey.has(`${e.sessionId}:${e.id}`)) {
+        problems.push(`eventDetails 缺少事件 ${e.id}（session ${e.sessionId}）的细节。`);
+      }
+      const detail = eventDetailByKey.get(`${e.sessionId}:${e.id}`);
+      if (!text(detail ? detail.description : e.description)) {
+        problems.push(`事件 ${e.id} 缺少 description。`);
+      }
+    }
+    for (const sid of sessionIds) {
+      if (!allEvents.some((e) => e.sessionId === sid)) {
+        problems.push(`session ${sid} 没有关键事件。`);
+      }
+    }
+
+    // Hard: each main location/NPC has a fleshed-out body.
+    const worldDetailByKey = new Map(worldDetails.map((d) => [`${d.kind}:${d.id}`, d]));
+    for (const l of asList(outline.locations)) {
+      const detail = worldDetailByKey.get(`location:${l.id}`);
+      if (!detail || !text(detail.body)) problems.push(`worldDetails 缺少主要地点 '${l.title || l.id}' 的正文。`);
+    }
+    for (const n of asList(outline.npcs)) {
+      const detail = worldDetailByKey.get(`npc:${n.id}`);
+      if (!detail || !text(detail.body)) problems.push(`worldDetails 缺少主要 NPC '${n.name || n.id}' 的正文。`);
+    }
+
+    // Hard: every readable book has a description.
+    for (const b of asList(seed.books)) {
+      const detail = bookDetails.find((bd) => bd.id === b.id);
+      if (!detail || !text(detail.description)) problems.push(`bookDetails 缺少书籍 '${b.title || b.id}' 的描述。`);
+    }
+
+    // Warnings: recommended files and content coverage.
+    const secrets = files['dm/secrets.md'] || '';
+    const screen = files['dm/screen.md'] || '';
+    if (secrets.length < 600) warnings.push('建议 dm/secrets.md 至少 600 字。');
+    if (screen.length < 300) warnings.push('建议 dm/screen.md 至少 300 字。');
+    const clueCount = eventDetails.reduce((n, d) => n + asList(d.clues).length, 0);
+    if (clueCount < 3) warnings.push('建议至少 3 条线索。');
+    if (asList(outline.sessions).length && eventDetails.filter((d) => text(d.alternatives)).length < asList(outline.sessions).length) {
+      warnings.push('建议每个 session 至少 1 个非战斗解决路径。');
+    }
+    if (eventDetails.filter((d) => text(d.failureForward)).length < 2) {
+      warnings.push('建议至少 2 个失败推进/阵营转向。');
+    }
+
+    const coverage = {
+      files: Object.keys(files).length,
+      adventureLength: adventure.length,
+      events: {
+        expected: allEvents.length,
+        detailed: allEvents.filter((e) => eventDetailByKey.has(`${e.sessionId}:${e.id}`)).length
+      },
+      worldDetails: {
+        locations: asList(outline.locations).filter((l) => {
+          const d = worldDetailByKey.get(`location:${l.id}`);
+          return d && text(d.body);
+        }).length,
+        npcs: asList(outline.npcs).filter((n) => {
+          const d = worldDetailByKey.get(`npc:${n.id}`);
+          return d && text(d.body);
+        }).length
+      },
+      checks: checkDetails.length,
+      enemies: enemyDetails.length
+    };
+
+    return { ok: problems.length === 0, problems, warnings, coverage };
+  }
+
   function validateStage(draft, stage) {
     if (stage === 'outline') {
       return validateOutline(draft && draft.stages && draft.stages.outline && draft.stages.outline.data);
     }
     if (stage === 'world') return validateWorld(draft);
+    if (stage === 'details') return validateDetails(draft);
     return { ok: true, problems: [], warnings: [], coverage: {} };
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Assembly                                                           */
+  /* ------------------------------------------------------------------ */
+
+  function composeEventDescription(event, detail) {
+    const parts = [];
+    const description = detail && text(detail.description) ? detail.description : (event ? text(event.description) : '');
+    if (description) parts.push(description);
+    if (detail) {
+      const clues = asList(detail.clues);
+      if (clues.length) parts.push('线索：' + clues.join('；'));
+      if (text(detail.alternatives)) parts.push('替代路径：' + detail.alternatives);
+      if (text(detail.failureForward)) parts.push('失败推进：' + detail.failureForward);
+    }
+    return parts.join('\n\n');
+  }
+
+  function assembleOrigin(draft) {
+    const mode = draft && draft.mode ? draft.mode : 'create';
+    const kind = mode === 'file' ? 'file' : mode === 'research' ? 'research' : 'agent';
+    const origin = draft && isPlainObject(draft.origin) ? draft.origin : {};
+    const sources = draft ? asList(draft.sources) : [];
+    return {
+      kind,
+      model: oneLine(origin.model, 160),
+      providerId: oneLine(origin.providerId, 120),
+      sourceUrls: sources.map((s) => (isPlainObject(s) ? text(s.url, 2000) : '')).filter(Boolean),
+      notes: ['分阶段工作流', text(origin.notes, 1000)].filter(Boolean).join('；')
+    };
+  }
+
+  function assembleScenario(draft) {
+    const outline = isPlainObject(draft && draft.stages && draft.stages.outline && draft.stages.outline.data)
+      ? draft.stages.outline.data
+      : {};
+    const world = isPlainObject(draft && draft.stages && draft.stages.world && draft.stages.world.data)
+      ? draft.stages.world.data
+      : {};
+    const details = isPlainObject(draft && draft.stages && draft.stages.details && draft.stages.details.data)
+      ? draft.stages.details.data
+      : {};
+
+    // meta ← outline.meta (title/subtitle/level/… spread onto the top level).
+    const meta = isPlainObject(outline.meta) ? outline.meta : {};
+
+    // start ← world.start + details.start.opening (details wins when non-empty).
+    const start = DnD.deepClone(isPlainObject(world.start) ? world.start : {});
+    const detailStart = isPlainObject(details.start) ? details.start : {};
+    if (text(detailStart.opening)) start.opening = detailStart.opening;
+
+    // seed ← world.seed + details.bookDetails + details.dmNotes.
+    const seed = DnD.deepClone(isPlainObject(world.seed) ? world.seed : {});
+    if (text(details.dmNotes)) seed.dmNotes = details.dmNotes;
+    for (const bd of asList(details.bookDetails)) {
+      const book = asList(seed.books).find((b) => isPlainObject(b) && b.id === bd.id);
+      if (!book) continue;
+      book.description = bd.description;
+      book.possible_effects = bd.possible_effects;
+      book.discoveries = bd.discoveries;
+      book.onComplete = bd.onComplete;
+    }
+
+    // worldSeed ← world.worldSeed + details.worldDetails (bodies by kind+id),
+    // preserving each entity's visibility/secret.
+    const worldSeed = DnD.deepClone(isPlainObject(world.worldSeed) ? world.worldSeed : {});
+    const pluralByKind = {};
+    for (const [plural, kind] of WORLD_SEED_KINDS) pluralByKind[kind] = plural;
+    for (const wd of asList(details.worldDetails)) {
+      const plural = pluralByKind[wd.kind];
+      if (!plural) continue;
+      const entity = asList(worldSeed[plural]).find((e) => isPlainObject(e) && e.id === wd.id);
+      if (entity) entity.body = wd.body;
+    }
+
+    // sessionPlan ← outline.sessions + (outline.events + world.events) + details
+    // check/enemy details. questIds derive from seed.quests.sessions.
+    const eventsBySession = new Map();
+    for (const e of [...asList(outline.events), ...asList(world.events)]) {
+      if (!isPlainObject(e) || !e.sessionId) continue;
+      if (!eventsBySession.has(e.sessionId)) eventsBySession.set(e.sessionId, []);
+      eventsBySession.get(e.sessionId).push(e);
+    }
+    const eventDetailByKey = new Map(asList(details.eventDetails).map((d) => [`${d.sessionId}:${d.eventId}`, d]));
+    const questIdsBySession = new Map();
+    for (const q of asList(seed.quests)) {
+      if (!isPlainObject(q) || !q.id) continue;
+      for (const sid of asList(q.sessions)) {
+        if (!questIdsBySession.has(sid)) questIdsBySession.set(sid, []);
+        if (!questIdsBySession.get(sid).includes(q.id)) questIdsBySession.get(sid).push(q.id);
+      }
+    }
+
+    const sessionPlan = asList(outline.sessions).map((s) => {
+      const sid = isPlainObject(s) ? s.id : '';
+      const keyEvents = (eventsBySession.get(sid) || []).map((e) => {
+        const detail = eventDetailByKey.get(`${sid}:${e.id}`);
+        return {
+          id: e.id,
+          label: e.label,
+          kind: e.kind,
+          once: e.once,
+          questId: e.questId,
+          description: composeEventDescription(e, detail)
+        };
+      });
+      const keyChecks = asList(details.checkDetails)
+        .filter((c) => c.sessionId === sid)
+        .map((c) => ({
+          id: c.checkId,
+          label: c.label,
+          eventId: c.eventId,
+          success: c.success,
+          failure: c.failure,
+          note: c.note
+        }));
+      const keyEnemies = asList(details.enemyDetails)
+        .filter((en) => en.sessionId === sid)
+        .map((en) => ({
+          id: en.enemyId,
+          label: en.label,
+          eventId: en.eventId,
+          trigger: en.trigger,
+          notes: en.notes
+        }));
+      return {
+        id: s.id,
+        number: s.number,
+        title: s.title,
+        summary: s.summary,
+        nextId: s.nextId,
+        keyEvents,
+        keyChecks,
+        keyEnemies,
+        questIds: questIdsBySession.get(sid) || []
+      };
+    });
+
+    const assembled = {
+      ...meta,
+      start,
+      seed,
+      worldSeed,
+      sessionPlan,
+      files: isPlainObject(details.files) ? details.files : {},
+      origin: assembleOrigin(draft)
+    };
+
+    return DnD.Scenario.normalize(assembled);
   }
 
   /* ------------------------------------------------------------------ */
@@ -1069,7 +1472,9 @@
     createDraftStore,
     normalizeOutline,
     normalizeWorld,
+    normalizeDetails,
     seedStage2,
-    validateStage
+    validateStage,
+    assembleScenario
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
