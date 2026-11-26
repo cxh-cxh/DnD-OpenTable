@@ -582,7 +582,10 @@
         objective: text(q.objective, MAX_WORLD_TEXT),
         reward: oneLine(q.reward, 500),
         notes: text(q.notes, MAX_WORLD_TEXT),
-        sessionIds: DnD.uniqueStrings(q.sessionIds, 20, 120)
+        sessionIds: DnD.uniqueStrings(q.sessionIds, 20, 120),
+        // Draft-only marker: a quest promoted from stage 2 is removable there;
+        // authored stage-1 quests stay protected. Final assembly uses seed.quests.
+        derived: q.derived === true
       };
     });
   }
@@ -3638,47 +3641,98 @@
 
   function stage2OutlineIds(draft, plural) {
     const outline = stageData(draft, 'outline') || {};
-    return new Set(asList(outline[plural]).map((entry) => (isPlainObject(entry) ? entry.id : '')).filter(Boolean));
+    // `derived` marks a stage-2 preview quest; only authored stage-1 entities
+    // are protected from stage-2 removal.
+    return new Set(asList(outline[plural])
+      .filter((entry) => isPlainObject(entry) && entry.derived !== true)
+      .map((entry) => entry.id)
+      .filter(Boolean));
   }
 
   // `seed.quests` is the source of truth for quest↔session links. Stage 2 may
   // add or remove quests, but it cannot edit the approved outline, so after the
   // world passes validation the outline's quest list and per-session questIds
-  // are rebuilt deterministically as a derived preview. This must run only
-  // after validateWorld: deriving first would hide a removed main outline quest
-  // from the world coverage check (validateWorld compares against the original
-  // outline quest ids).
+  // are rebuilt as a derived preview: authored quests keep `derived: false`,
+  // stage-2 additions are marked `derived: true`, and a derived quest disappears
+  // once its seed record is gone. This must run only after validateWorld:
+  // deriving first would hide a removed main outline quest from the world
+  // coverage check (validateWorld compares against the original outline ids).
+  function stage2OutlineQuestPreview(seedQuest, questId, derived) {
+    return {
+      id: questId,
+      title: oneLine(seedQuest.title, 160),
+      category: QUEST_CATEGORIES.includes(seedQuest.category) ? seedQuest.category : 'main',
+      objective: text(seedQuest.objective, MAX_WORLD_TEXT),
+      reward: oneLine(seedQuest.reward, 500),
+      notes: text(seedQuest.notes, MAX_WORLD_TEXT),
+      sessionIds: DnD.uniqueStrings(seedQuest.sessions, 20, 120),
+      derived
+    };
+  }
+
   function syncOutlineQuestPreview(draft) {
     const outline = isPlainObject(draft.stages.outline.data) ? draft.stages.outline.data : null;
     const world = isPlainObject(draft.stages.world.data) ? draft.stages.world.data : null;
     if (!outline || !world || !isPlainObject(world.seed)) return;
-    const quests = [];
-    const bySession = new Map();
+    const seedById = new Map();
     for (const quest of asList(world.seed.quests)) {
       if (!isPlainObject(quest)) continue;
       const questId = slugOr(quest.id);
-      if (!questId) continue;
-      const sessionIds = DnD.uniqueStrings(quest.sessions, 20, 120);
-      quests.push({
-        id: questId,
-        title: oneLine(quest.title, 160),
-        category: QUEST_CATEGORIES.includes(quest.category) ? quest.category : 'main',
-        objective: text(quest.objective, MAX_WORLD_TEXT),
-        reward: oneLine(quest.reward, 500),
-        notes: text(quest.notes, MAX_WORLD_TEXT),
-        sessionIds
-      });
-      for (const sessionId of sessionIds) {
-        if (!bySession.has(sessionId)) bySession.set(sessionId, new Set());
-        bySession.get(sessionId).add(questId);
+      if (!questId || seedById.has(questId)) continue;
+      seedById.set(questId, quest);
+    }
+    const quests = [];
+    const seen = new Set();
+    for (const existing of asList(outline.quests)) {
+      if (!isPlainObject(existing)) continue;
+      const questId = slugOr(existing.id);
+      if (!questId || seen.has(questId)) continue;
+      const derived = existing.derived === true;
+      const seedQuest = seedById.get(questId);
+      if (!seedQuest) {
+        // A non-derived quest without a seed record is a validation failure;
+        // keep it as authored rather than silently dropping it here.
+        if (derived) continue;
+        seen.add(questId);
+        quests.push(Object.assign({}, existing, { id: questId, derived: false }));
+        continue;
       }
+      seen.add(questId);
+      quests.push(stage2OutlineQuestPreview(seedQuest, questId, derived));
+    }
+    for (const [questId, seedQuest] of seedById) {
+      if (seen.has(questId)) continue;
+      seen.add(questId);
+      quests.push(stage2OutlineQuestPreview(seedQuest, questId, true));
     }
     outline.quests = quests.slice(0, MAX_OUTLINE_QUESTS);
+    const bySession = new Map();
+    for (const quest of outline.quests) {
+      for (const sessionId of asList(quest.sessionIds)) {
+        if (!bySession.has(sessionId)) bySession.set(sessionId, new Set());
+        bySession.get(sessionId).add(quest.id);
+      }
+    }
     for (const session of asList(outline.sessions)) {
       if (!isPlainObject(session)) continue;
       const sessionId = slugOr(session.id);
       session.questIds = [...(bySession.get(sessionId) || [])].sort();
     }
+  }
+
+  // Before stage-2 world validation, drop derived preview quests whose seed
+  // records were removed so coverage does not demand a quest the agent just
+  // deleted. Authored (non-derived) outline quests are never pruned.
+  function pruneDerivedOutlineQuests(draft) {
+    const outline = isPlainObject(draft.stages.outline.data) ? draft.stages.outline.data : null;
+    const world = isPlainObject(draft.stages.world.data) ? draft.stages.world.data : null;
+    if (!outline || !world || !isPlainObject(world.seed)) return;
+    const seedIds = new Set(asList(world.seed.quests)
+      .map((quest) => (isPlainObject(quest) ? slugOr(quest.id) : ''))
+      .filter(Boolean));
+    outline.quests = asList(outline.quests).filter((quest) => (
+      !isPlainObject(quest) || quest.derived !== true || seedIds.has(slugOr(quest.id))
+    ));
   }
 
   function commitStage2World(next, stage, tool, summary, validation) {
@@ -3860,6 +3914,7 @@
     if (args.dmNotes != null) seed.dmNotes = args.dmNotes;
     if (args.start != null) data.start = Object.assign({}, data.start, args.start);
     next.stages.world.data = normalizeWorld(data);
+    pruneDerivedOutlineQuests(next);
     const validation = validateWorld(next);
     if (!validation.ok) {
       return stage2Failure(draft, validation.problems, {

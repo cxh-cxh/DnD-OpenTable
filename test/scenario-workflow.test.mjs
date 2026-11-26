@@ -1003,12 +1003,30 @@ test('workflow tools: stage 2 quest sessions sync the outline preview', () => {
   assert.ok(q2, 'outline.quests should include the stage-2 quest');
   assert.equal(q2.title, 'Second bell');
   assert.equal(q2.category, 'side');
+  assert.equal(q2.derived, true);
   assert.deepEqual([...q2.sessionIds], ['s1']);
+  const q1 = outlineQuests.find((q) => q.id === 'q1');
+  assert.equal(q1.derived, false);
   const questIds = [...added.draft.stages.outline.data.sessions[0].questIds];
   assert.ok(questIds.includes('q2'));
   assert.deepEqual(questIds, ['q1', 'q2']);
   assert.equal(W.validateStage(added.draft, 'world').ok, true);
   assert.equal(W.validateStage(added.draft, 'outline').ok, true);
+
+  // Derived stage-2 quests stay removable; authored outline quests do not.
+  const removed = W.executeTool('scenario_update_seed', {
+    removeIds: [{ kind: 'quest', id: 'q2' }]
+  }, added.draft, 'world');
+  assert.equal(removed.ok, true);
+  assert.equal(removed.draft.stages.outline.data.quests.some((q) => q.id === 'q2'), false);
+  assert.deepEqual([...removed.draft.stages.outline.data.sessions[0].questIds], ['q1']);
+  assert.equal(W.validateStage(removed.draft, 'outline').ok, true);
+
+  const blocked = W.executeTool('scenario_update_seed', {
+    removeIds: [{ kind: 'quest', id: 'q1' }]
+  }, removed.draft, 'world');
+  assert.equal(blocked.ok, false);
+  assert.deepEqual(blocked.draft, removed.draft);
 });
 
 test('workflow tools: stage 2 validation failure leaves the draft untouched', () => {
