@@ -2253,6 +2253,23 @@
     const seed = isPlainObject(world.seed) ? world.seed : {};
     const worldSeed = isPlainObject(world.worldSeed) ? world.worldSeed : {};
     const files = isPlainObject(details.files) ? details.files : {};
+    const detailStart = isPlainObject(details.start) ? details.start : {};
+    const worldDetailByKey = new Map();
+    for (const detail of asList(details.worldDetails)) {
+      if (!isPlainObject(detail) || !detail.kind || !detail.id) continue;
+      worldDetailByKey.set(`${detail.kind}:${detail.id}`, detail);
+    }
+    const detailKindByPlural = {};
+    for (const [plural, kind] of WORLD_SEED_KINDS) detailKindByPlural[plural] = kind;
+    // Stage 3 owns the authoritative body; fall back to the Stage 2 body only
+    // when the detail body is empty, matching assembleScenario.
+    const entityBody = (plural, entity) => {
+      const kind = detailKindByPlural[plural];
+      const id = isPlainObject(entity) ? entity.id : '';
+      const detail = kind && id ? worldDetailByKey.get(`${kind}:${id}`) : null;
+      const detailBody = detail ? text(detail.body) : '';
+      return detailBody || (isPlainObject(entity) ? text(entity.body) : '');
+    };
     const sections = [];
     const playerFields = [];
 
@@ -2283,7 +2300,7 @@
     summaryField(startSection, '时段', start.timeOfDay, playerFields, 60);
     summaryField(startSection, '天气', start.weather, playerFields, 100);
     summaryField(startSection, '开场 session', start.sessionTitle, playerFields, 160);
-    const opening = text(start.opening, 8000);
+    const opening = text(detailStart.opening, 8000) || text(start.opening, 8000);
     if (opening) {
       startSection.lines.push('');
       for (const line of opening.replace(/\r\n/g, '\n').split('\n')) startSection.lines.push(line);
@@ -2302,7 +2319,7 @@
         const summary = oneLine(entity.summary, 500);
         playerFields.push({ label: `${summaryKindLabel(plural)} '${title}'`, value: `${title} ${summary}` });
         // The player view is title/summary only; the DM view adds the body.
-        if (view === 'dm') appendSummaryBody(worldSection, entity.body, MAX_SUMMARY_TEXT);
+        if (view === 'dm') appendSummaryBody(worldSection, entityBody(plural, entity), MAX_SUMMARY_TEXT);
       }
     }
 
@@ -2347,6 +2364,7 @@
 
     // -- DM-only content -----------------------------------------------
     const hiddenSection = { id: 'hidden', title: '隐藏实体（DM）', lines: [] };
+    const extraSection = { id: 'worldVisible', title: '玩家可见路线与书籍（DM）', lines: [] };
     const fileSection = { id: 'files', title: 'DM 文件', lines: [] };
     const notesSection = { id: 'dmNotes', title: 'DM 备注', lines: [] };
     const eventSection = { id: 'events', title: '事件细节（DM）', lines: [] };
@@ -2355,13 +2373,25 @@
     const statsSection = { id: 'stats', title: '数值（DM）', lines: [] };
 
     if (view === 'dm') {
+      // Player-visible routes and books are not in the player view, so the DM
+      // view lists them here to stay a superset of player-safe content.
+      for (const plural of ['routes', 'books']) {
+        for (const entity of asList(worldSeed[plural])) {
+          if (!isPlayerVisible(entity)) continue;
+          const line = summaryEntityLine(entity, plural, false);
+          if (!line) continue;
+          extraSection.lines.push(line);
+          appendSummaryBody(extraSection, entityBody(plural, entity), MAX_SUMMARY_TEXT);
+        }
+      }
+
       for (const [plural] of WORLD_SEED_KINDS) {
         for (const entity of asList(worldSeed[plural])) {
           if (!isPlainObject(entity) || isPlayerVisible(entity)) continue;
           const line = summaryEntityLine(entity, plural, true);
           if (!line) continue;
           hiddenSection.lines.push(line);
-          appendSummaryBody(hiddenSection, entity.body, MAX_SUMMARY_TEXT);
+          appendSummaryBody(hiddenSection, entityBody(plural, entity), MAX_SUMMARY_TEXT);
         }
       }
 
@@ -2534,7 +2564,7 @@
       addSummarySection(sections, section);
     }
     if (view === 'dm') {
-      for (const section of [hiddenSection, fileSection, notesSection, eventSection, checkSection, enemySection, statsSection]) {
+      for (const section of [extraSection, hiddenSection, fileSection, notesSection, eventSection, checkSection, enemySection, statsSection]) {
         addSummarySection(sections, section);
       }
     }

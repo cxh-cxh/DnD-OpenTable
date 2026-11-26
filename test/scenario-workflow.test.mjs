@@ -274,6 +274,30 @@ function buildSummaryDraft(W) {
     }
   }).worldSeed.npcs;
   draft.stages.world.data.worldSeed.npcs.push(...extraNpcs);
+  // Distinct stage-2/stage-3 texts make the precedence assertions unambiguous.
+  draft.stages.world.data.start.opening = 'STAGE TWO OPENING';
+  draft.stages.details.data.start.opening = 'STAGE THREE OPENING';
+  const visibleNpc = draft.stages.world.data.worldSeed.npcs.find((npc) => npc.id === 'visible-npc');
+  const hiddenNpc = draft.stages.world.data.worldSeed.npcs.find((npc) => npc.id === 'hidden-npc');
+  visibleNpc.body = 'STAGE TWO VISIBLE NPC BODY';
+  hiddenNpc.body = 'STAGE TWO HIDDEN NPC BODY';
+  draft.stages.details.data.worldDetails.push(
+    { kind: 'npc', id: 'visible-npc', body: 'STAGE THREE VISIBLE NPC BODY' },
+    { kind: 'npc', id: 'hidden-npc', body: 'STAGE THREE HIDDEN NPC BODY' }
+  );
+  // Player-visible routes/books only appear in the DM view.
+  draft.stages.world.data.worldSeed.routes[0].visibility = 'players';
+  draft.stages.details.data.worldDetails.push(
+    { kind: 'route', id: 'r1', body: 'STAGE THREE ROUTE BODY' }
+  );
+  draft.stages.world.data.worldSeed.books = W.normalizeWorld({
+    worldSeed: {
+      books: [{ id: 'visible-book', title: 'Visible Tome', summary: 'A visible tome.', visibility: 'players' }]
+    }
+  }).worldSeed.books;
+  draft.stages.details.data.worldDetails.push(
+    { kind: 'book', id: 'visible-book', body: 'STAGE THREE BOOK BODY' }
+  );
   draft.stages.world.data.worldSeed.locations[0].summary = 'A visible mill 【DM】 note.';
   return draft;
 }
@@ -606,4 +630,44 @@ test('workflow: player summary flags secret markers in visible fields', () => {
   const summary = W.buildSummary(buildSummaryDraft(W), 'player');
   assert.equal(summary.secretProblems.length > 0, true);
   assert.ok(summary.secretProblems.some((p) => p.includes('【DM】')));
+});
+
+test('workflow: dm summary renders stage-3 entity bodies instead of stage 2', () => {
+  const W = loadWorkflow();
+  const draft = buildSummaryDraft(W);
+  const player = W.buildSummary(draft, 'player');
+  const dm = W.buildSummary(draft, 'dm');
+  // Player-visible entity body: authoritative stage 3 wins in the DM view.
+  assert.equal(dm.markdown.includes('STAGE THREE VISIBLE NPC BODY'), true);
+  assert.equal(dm.markdown.includes('STAGE TWO VISIBLE NPC BODY'), false);
+  // Hidden entity body follows the same precedence.
+  assert.equal(dm.markdown.includes('STAGE THREE HIDDEN NPC BODY'), true);
+  assert.equal(dm.markdown.includes('STAGE TWO HIDDEN NPC BODY'), false);
+  // The player view still carries no entity bodies at all.
+  assert.equal(player.markdown.includes('STAGE THREE VISIBLE NPC BODY'), false);
+  assert.equal(player.markdown.includes('STAGE TWO VISIBLE NPC BODY'), false);
+});
+
+test('workflow: summaries prefer the stage-3 opening', () => {
+  const W = loadWorkflow();
+  const draft = buildSummaryDraft(W);
+  const player = W.buildSummary(draft, 'player');
+  const dm = W.buildSummary(draft, 'dm');
+  assert.equal(player.markdown.includes('STAGE THREE OPENING'), true);
+  assert.equal(dm.markdown.includes('STAGE THREE OPENING'), true);
+  assert.equal(player.markdown.includes('STAGE TWO OPENING'), false);
+  assert.equal(dm.markdown.includes('STAGE TWO OPENING'), false);
+});
+
+test('workflow: dm summary lists player-visible routes and books', () => {
+  const W = loadWorkflow();
+  const draft = buildSummaryDraft(W);
+  const player = W.buildSummary(draft, 'player');
+  const dm = W.buildSummary(draft, 'dm');
+  assert.equal(dm.markdown.includes('Ford Road'), true);
+  assert.equal(dm.markdown.includes('STAGE THREE ROUTE BODY'), true);
+  assert.equal(dm.markdown.includes('Visible Tome'), true);
+  assert.equal(dm.markdown.includes('STAGE THREE BOOK BODY'), true);
+  assert.equal(player.markdown.includes('Ford Road'), false);
+  assert.equal(player.markdown.includes('Visible Tome'), false);
 });
