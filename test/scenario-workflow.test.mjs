@@ -1045,3 +1045,61 @@ test('workflow tools: stage 2 validation failure leaves the draft untouched', ()
   assert.deepEqual(result.draft, draft);
   assert.ok(result.problems.some((p) => p.includes('Missing')));
 });
+
+test('workflow tools: stage 3 exposes file/detail tools', () => {
+  const W = loadWorkflow();
+  const names = W.toolsFor('details').map((t) => t.function.name);
+  assert.deepEqual([...names].sort(), [
+    'scenario_finish', 'scenario_read', 'scenario_search',
+    'scenario_update_detail', 'scenario_write_file'
+  ]);
+});
+
+test('workflow tools: stage 3 writes and appends files safely', () => {
+  const W = loadWorkflow();
+  const draft = buildDetailsDraft(W);
+  const file = W.executeTool('scenario_write_file', {
+    path: 'dm/adventure.md',
+    content: '# Adventure\n\n' + 'x'.repeat(1200)
+  }, draft, 'details');
+  assert.equal(file.ok, true);
+  const append = W.executeTool('scenario_write_file', {
+    path: 'dm/adventure.md', mode: 'append', content: '\nMore.'
+  }, file.draft, 'details');
+  assert.equal(append.ok, true);
+  assert.ok(append.draft.stages.details.data.files['dm/adventure.md'].endsWith('More.'));
+  const evil = W.executeTool('scenario_write_file', { path: '../evil.md', content: 'x' }, draft, 'details');
+  assert.equal(evil.ok, false);
+  const del = W.executeTool('scenario_write_file', { path: 'dm/adventure.md', mode: 'delete' }, append.draft, 'details');
+  assert.equal(del.ok, false);
+});
+
+test('workflow tools: stage 3 upserts detail records', () => {
+  const W = loadWorkflow();
+  const draft = buildDetailsDraft(W);
+  const check = W.executeTool('scenario_update_detail', {
+    target: 'check',
+    items: [{ sessionId: 's1', eventId: 'e1', checkId: 'c1', label: 'Look', success: 'S', failure: 'F', note: '' }]
+  }, draft, 'details');
+  assert.equal(check.ok, true);
+  const enemy = W.executeTool('scenario_update_detail', {
+    target: 'enemy',
+    items: [{ sessionId: 's1', eventId: 'e1', enemyId: 'g1', label: 'Guard', trigger: 'On alarm', notes: '' }]
+  }, check.draft, 'details');
+  assert.equal(enemy.ok, true);
+  const notes = W.executeTool('scenario_update_detail', { target: 'dmNotes', items: [{ text: 'Full DM notes' }] }, enemy.draft, 'details');
+  assert.equal(notes.ok, true);
+  const opening = W.executeTool('scenario_update_detail', { target: 'start', items: [{ opening: 'Opening' }] }, notes.draft, 'details');
+  assert.equal(opening.ok, true);
+});
+
+test('workflow tools: stage 3 bad detail ref is atomic', () => {
+  const W = loadWorkflow();
+  const draft = buildDetailsDraft(W);
+  const result = W.executeTool('scenario_update_detail', {
+    target: 'check',
+    items: [{ sessionId: 's1', eventId: 'missing', checkId: 'c1', label: 'L', success: 'S', failure: 'F', note: '' }]
+  }, draft, 'details');
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.draft, draft);
+});

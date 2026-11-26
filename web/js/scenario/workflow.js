@@ -85,6 +85,14 @@
   // Stage 2 incremental writes are batched: one tool call touches at most 12
   // entities so a model cannot dump a whole stage in a single result.
   const MAX_STAGE2_ITEMS = 12;
+  // Stage 3 writes are incremental too: one detail call touches at most 12
+  // records and one file call writes at most 30k characters.
+  const MAX_STAGE3_ITEMS = 12;
+  const MAX_STAGE3_FILE_CHARS = 30000;
+  const MAX_DETAIL_DM_NOTES = 12000;
+  const MAX_DETAIL_OPENING = 8000;
+  const FILE_WRITE_MODES = ['replace', 'append', 'delete'];
+  const DETAIL_TARGETS = ['worldEntity', 'event', 'check', 'enemy', 'book', 'dmNotes', 'start'];
 
   // Summary view caps: a summary is rendered in the UI and copied, so bodies
   // and files are clipped instead of dumping the whole draft.
@@ -170,6 +178,15 @@
   ];
   const STAGE2_WORLD_KINDS = WORLD_SEED_KINDS.map(([plural]) => plural);
   const STAGE2_SEED_ARRAYS = ['quests', 'npcs', 'books'];
+  // Stage 3 targets map a singular detail kind/target to the array it appends to.
+  const DETAIL_ARRAYS = {
+    worldEntity: 'worldDetails',
+    event: 'eventDetails',
+    check: 'checkDetails',
+    enemy: 'enemyDetails',
+    book: 'bookDetails'
+  };
+  const WORLD_DETAIL_PLURALS = Object.fromEntries(WORLD_SEED_KINDS.map(([plural, kind]) => [kind, plural]));
   const STAGE2_REMOVE_KINDS = {
     quest: 'quests',
     quests: 'quests',
@@ -2774,7 +2791,7 @@
       'scenario_upsert_world', 'scenario_update_seed', 'scenario_upsert_events',
       'scenario_finish'
     ],
-    details: ['scenario_read', 'scenario_search', 'scenario_finish'],
+    details: ['scenario_read', 'scenario_search', 'scenario_write_file', 'scenario_update_detail', 'scenario_finish'],
     stats: ['scenario_read', 'scenario_search', 'scenario_finish'],
     review: ['scenario_read', 'scenario_search', 'scenario_write_outline', 'scenario_finish']
   };
@@ -2915,6 +2932,36 @@
     );
   }
 
+  function toolWriteFileSchema() {
+    return toolSchema(
+      'scenario_write_file',
+      '写入阶段 3 的 dm/ 或 players/ 文件；单次 content 最多 30000 字。append 自动补换行；delete 只删除已存在的文件，dm/adventure.md 不可删除。写入在克隆上执行，检查通过才提交；失败时草稿不变。',
+      {
+        path: { type: 'string', description: '相对路径，必须位于 dm/ 或 players/ 下并以 .md/.txt 结尾' },
+        content: { type: 'string', description: '文件内容；delete 时忽略' },
+        mode: { type: 'string', enum: FILE_WRITE_MODES, description: '写入模式，默认 replace' }
+      },
+      ['path']
+    );
+  }
+
+  function toolUpdateDetailSchema() {
+    return toolSchema(
+      'scenario_update_detail',
+      '增量写入阶段 3 细节：只合并传入字段，按目标 id upsert。校验目标存在、局部引用与 id 唯一；通过才提交，失败时草稿不变。',
+      {
+        target: { type: 'string', enum: DETAIL_TARGETS, description: '细节类型' },
+        items: {
+          type: 'array',
+          maxItems: MAX_STAGE3_ITEMS,
+          items: { type: 'object' },
+          description: `细节记录，最多 ${MAX_STAGE3_ITEMS} 条`
+        }
+      },
+      ['target', 'items']
+    );
+  }
+
   const SCENARIO_TOOL_SCHEMAS = {
     scenario_read: toolReadSchema,
     scenario_search: toolSearchSchema,
@@ -2922,6 +2969,8 @@
     scenario_upsert_world: toolUpsertWorldSchema,
     scenario_update_seed: toolUpdateSeedSchema,
     scenario_upsert_events: toolUpsertEventsSchema,
+    scenario_write_file: toolWriteFileSchema,
+    scenario_update_detail: toolUpdateDetailSchema,
     scenario_finish: toolFinishSchema
   };
 
@@ -4011,6 +4060,397 @@
     return { ok: true, draft: next, result, problems: [], warnings: asList(validation.warnings) };
   }
 
+  /* ------------------------------------------------------------------ */
+  /* Stage 3 tools                                                      */
+  /* ------------------------------------------------------------------ */
+
+  function stage3Failure(draft, problems) {
+    const list = asList(problems).filter(Boolean);
+    const result = {
+      ok: false,
+      problems: list,
+      warnings: [],
+      error: list[0] || '阶段 3 写入失败。'
+    };
+    return { ok: false, draft, result, problems: list, warnings: [] };
+  }
+
+  // Stage-3 writes only normalize and check their own change. Full details
+  // coverage (every event body, adventure length, ...) is the job of
+  // scenario_finish so incremental authoring is not blocked by missing rows.
+  function detailsDraft(draft) {
+    const next = DnD.deepClone(draft);
+    next.stages.details.data = normalizeDetails(next.stages.details.data || {});
+    return next;
+  }
+
+  function commitDetails(next, stage, tool, summary) {
+    const now = DnD.nowIso();
+    next.stages.details.status = 'draft';
+    next.stages.details.updatedAt = now;
+    // `local` marks that only the incremental check ran; scenario_finish stores
+    // the full validateDetails result later.
+    next.stages.details.validation = DnD.deepClone({
+      ok: true,
+      problems: [],
+      warnings: [],
+      local: true
+    });
+    next.updatedAt = now;
+    next.audit.push({
+      at: now,
+      stage: STAGES.includes(stage) ? stage : 'details',
+      tool,
+      summary,
+      ok: true
+    });
+    while (next.audit.length > MAX_AUDIT) next.audit.shift();
+    return { ok: true, problems: [], warnings: [], local: true };
+  }
+
+  function writeFileTool(draft, args, stage) {
+    const rawPath = typeof args.path === 'string' ? args.path : '';
+    const path = safeScenarioPath(rawPath);
+    if (!path) {
+      return stage3Failure(draft, [
+        `非法文件路径: '${rawPath}'。只允许 dm/ 或 players/ 下的 .md/.txt。`
+      ]);
+    }
+    const mode = args.mode == null ? 'replace' : oneLine(args.mode, 20);
+    if (!FILE_WRITE_MODES.includes(mode)) {
+      return stage3Failure(draft, [`mode 必须是 ${FILE_WRITE_MODES.join('/')}。`]);
+    }
+
+    const next = detailsDraft(draft);
+    const data = next.stages.details.data;
+    const files = isPlainObject(data.files) ? data.files : {};
+    const exists = Object.prototype.hasOwnProperty.call(files, path);
+    const existing = exists ? String(files[path] == null ? '' : files[path]) : '';
+
+    if (mode === 'delete') {
+      if (path === 'dm/adventure.md') {
+        return stage3Failure(draft, ['dm/adventure.md 不允许删除。']);
+      }
+      if (!exists) return stage3Failure(draft, [`文件不存在: '${path}'。`]);
+      delete files[path];
+      data.files = files;
+      next.stages.details.data = normalizeDetails(data);
+      if (Object.prototype.hasOwnProperty.call(next.stages.details.data.files, path)) {
+        return stage3Failure(draft, [`文件删除失败: '${path}'。`]);
+      }
+      const result = commitDetails(next, stage, 'scenario_write_file', `delete ${path}`);
+      Object.assign(result, { path, mode, chars: 0 });
+      return { ok: true, draft: next, result, problems: [], warnings: [] };
+    }
+
+    if (typeof args.content !== 'string') {
+      return stage3Failure(draft, ['content 必须是字符串。']);
+    }
+    if (args.content.length > MAX_STAGE3_FILE_CHARS) {
+      return stage3Failure(draft, [
+        `单次 content 最多 ${MAX_STAGE3_FILE_CHARS} 字（当前 ${args.content.length}）。`
+      ]);
+    }
+    if (!args.content.trim()) {
+      return stage3Failure(draft, ['content 不能为空；删除文件请用 mode=delete。']);
+    }
+
+    const body = mode === 'append' && existing ? `${existing}\n${args.content}` : args.content;
+    const paths = Object.keys(files);
+    if (!exists && paths.length >= MAX_DETAIL_FILES) {
+      return stage3Failure(draft, [`文件数量已到上限 ${MAX_DETAIL_FILES}。`]);
+    }
+    if (body.length > MAX_DETAIL_FILE_CHARS) {
+      return stage3Failure(draft, [
+        `文件 '${path}' 超过单文件上限 ${MAX_DETAIL_FILE_CHARS} 字（当前 ${body.length}）。`
+      ]);
+    }
+    let total = body.length;
+    for (const other of paths) {
+      if (other === path) continue;
+      total += String(files[other] == null ? '' : files[other]).length;
+    }
+    if (total > MAX_DETAIL_TOTAL_CHARS) {
+      return stage3Failure(draft, [
+        `文件总字数超过上限 ${MAX_DETAIL_TOTAL_CHARS}（当前 ${total}）。`
+      ]);
+    }
+
+    files[path] = body;
+    data.files = files;
+    next.stages.details.data = normalizeDetails(data);
+    const stored = next.stages.details.data.files[path];
+    if (typeof stored !== 'string' || !stored) {
+      return stage3Failure(draft, [`文件写入后为空或无法保存: '${path}'。`]);
+    }
+    const result = commitDetails(
+      next,
+      stage,
+      'scenario_write_file',
+      `${mode} ${path} (${body.length} chars)`
+    );
+    Object.assign(result, { path, mode, chars: body.length });
+    return { ok: true, draft: next, result, problems: [], warnings: [] };
+  }
+
+  // References that a stage-3 detail record may point at: outline+world events
+  // per session, stage-2 worldSeed entities per kind, and seed books.
+  function detailRefs(draft) {
+    const outline = stageData(draft, 'outline') || {};
+    const world = stageData(draft, 'world') || {};
+    const worldSeed = isPlainObject(world.worldSeed) ? world.worldSeed : {};
+    const seed = isPlainObject(world.seed) ? world.seed : {};
+    const eventsBySession = new Map();
+    for (const entry of [...asList(outline.events), ...asList(world.events)]) {
+      if (!isPlainObject(entry)) continue;
+      const sessionId = slugOr(entry.sessionId);
+      const eventId = slugOr(entry.id);
+      if (!sessionId || !eventId) continue;
+      if (!eventsBySession.has(sessionId)) eventsBySession.set(sessionId, new Set());
+      eventsBySession.get(sessionId).add(eventId);
+    }
+    const worldIds = {};
+    for (const [plural, kind] of WORLD_SEED_KINDS) {
+      worldIds[kind] = new Set(
+        asList(worldSeed[plural]).map((entry) => slugOr(entry && entry.id)).filter(Boolean)
+      );
+    }
+    const bookIds = new Set(
+      asList(seed.books).map((entry) => slugOr(entry && entry.id)).filter(Boolean)
+    );
+    return { eventsBySession, worldIds, bookIds };
+  }
+
+  function detailKey(target, item) {
+    if (!isPlainObject(item)) return '';
+    if (target === 'worldEntity') {
+      const kind = oneLine(item.kind, 40);
+      const id = slugOr(item.id);
+      return kind && id ? `${kind}:${id}` : '';
+    }
+    if (target === 'event') {
+      const sessionId = slugOr(item.sessionId);
+      const eventId = slugOr(item.eventId);
+      return sessionId && eventId ? `${sessionId}:${eventId}` : '';
+    }
+    if (target === 'check') {
+      const sessionId = slugOr(item.sessionId);
+      const checkId = slugOr(item.checkId);
+      return sessionId && checkId ? `${sessionId}:${checkId}` : '';
+    }
+    if (target === 'enemy') {
+      const sessionId = slugOr(item.sessionId);
+      const enemyId = slugOr(item.enemyId);
+      return sessionId && enemyId ? `${sessionId}:${enemyId}` : '';
+    }
+    if (target === 'book') return slugOr(item.id);
+    return '';
+  }
+
+  function eventExistsInSession(refs, sessionId, eventId) {
+    return (refs.eventsBySession.get(sessionId) || new Set()).has(eventId);
+  }
+
+  function updateDetailTool(draft, args, stage) {
+    const target = oneLine(args.target, 40);
+    if (!DETAIL_TARGETS.includes(target)) {
+      return stage3Failure(draft, [`target 必须是 ${DETAIL_TARGETS.join('/')}。`]);
+    }
+    if (!Array.isArray(args.items)) return stage3Failure(draft, ['items 必须是数组。']);
+    if (!args.items.length) return stage3Failure(draft, ['items 不能为空。']);
+    if (args.items.length > MAX_STAGE3_ITEMS) {
+      return stage3Failure(draft, [`items 每次最多 ${MAX_STAGE3_ITEMS} 条。`]);
+    }
+    if (args.items.some((entry) => !isPlainObject(entry))) {
+      return stage3Failure(draft, ['items 的每一项必须是对象。']);
+    }
+    if ((target === 'dmNotes' || target === 'start') && args.items.length !== 1) {
+      return stage3Failure(draft, [`${target} 每次只能写 1 条。`]);
+    }
+
+    const next = detailsDraft(draft);
+    const data = next.stages.details.data;
+    const refs = detailRefs(next);
+
+    if (target === 'dmNotes') {
+      const value = args.items[0].text;
+      if (typeof value !== 'string' || !value.trim()) {
+        return stage3Failure(draft, ['dmNotes 需要非空 text。']);
+      }
+      if (value.length > MAX_DETAIL_DM_NOTES) {
+        return stage3Failure(draft, [`dmNotes 超过上限 ${MAX_DETAIL_DM_NOTES} 字。`]);
+      }
+      data.dmNotes = value;
+      next.stages.details.data = normalizeDetails(data);
+      const result = commitDetails(next, stage, 'scenario_update_detail', `dmNotes (${value.length} chars)`);
+      Object.assign(result, { target, chars: value.length });
+      return { ok: true, draft: next, result, problems: [], warnings: [] };
+    }
+
+    if (target === 'start') {
+      const opening = args.items[0].opening;
+      if (typeof opening !== 'string' || !opening.trim()) {
+        return stage3Failure(draft, ['start 需要非空 opening。']);
+      }
+      if (opening.length > MAX_DETAIL_OPENING) {
+        return stage3Failure(draft, [`start.opening 超过上限 ${MAX_DETAIL_OPENING} 字。`]);
+      }
+      data.start = { opening };
+      next.stages.details.data = normalizeDetails(data);
+      const result = commitDetails(next, stage, 'scenario_update_detail', `start.opening (${opening.length} chars)`);
+      Object.assign(result, { target, chars: opening.length });
+      return { ok: true, draft: next, result, problems: [], warnings: [] };
+    }
+
+    // Validate every item and its references before mutating the clone.
+    for (const item of args.items) {
+      if (target === 'worldEntity') {
+        const kind = oneLine(item.kind, 40);
+        if (!WORLD_DETAIL_KINDS.includes(kind)) {
+          return stage3Failure(draft, [`worldEntity.kind 必须是 ${WORLD_DETAIL_KINDS.join('/')}。`]);
+        }
+        const id = slugOr(item.id);
+        if (!id) return stage3Failure(draft, ['worldEntity.id 不能为空。']);
+        const known = refs.worldIds[kind];
+        if (!known || !known.has(id)) {
+          const plural = WORLD_DETAIL_PLURALS[kind] || kind;
+          return stage3Failure(draft, [
+            `worldSeed.${plural} 中不存在 ${kind} '${id}'；阶段 3 只能细化已有实体。`
+          ]);
+        }
+        if (typeof item.body !== 'string' || !item.body.trim()) {
+          return stage3Failure(draft, [`worldEntity '${id}' 需要非空 body。`]);
+        }
+        continue;
+      }
+
+      if (target === 'event') {
+        const sessionId = slugOr(item.sessionId);
+        const eventId = slugOr(item.eventId);
+        if (!sessionId || !eventId) {
+          return stage3Failure(draft, ['event 需要 sessionId 与 eventId。']);
+        }
+        if (!eventExistsInSession(refs, sessionId, eventId)) {
+          return stage3Failure(draft, [
+            `session '${sessionId}' 中不存在事件 '${eventId}'；阶段 3 不能新建事件。`
+          ]);
+        }
+        for (const field of ['description', 'alternatives', 'failureForward']) {
+          if (item[field] != null && typeof item[field] !== 'string') {
+            return stage3Failure(draft, [`event.${field} 必须是字符串。`]);
+          }
+        }
+        if (item.clues != null && !Array.isArray(item.clues)) {
+          return stage3Failure(draft, ['event.clues 必须是数组。']);
+        }
+        continue;
+      }
+
+      if (target === 'check' || target === 'enemy') {
+        const idField = target === 'check' ? 'checkId' : 'enemyId';
+        const sessionId = slugOr(item.sessionId);
+        const eventId = slugOr(item.eventId);
+        const detailId = slugOr(item[idField]);
+        if (!sessionId || !eventId || !detailId) {
+          return stage3Failure(draft, [`${target} 需要 sessionId、eventId 与 ${idField}。`]);
+        }
+        if (!eventExistsInSession(refs, sessionId, eventId)) {
+          return stage3Failure(draft, [
+            `session '${sessionId}' 中不存在事件 '${eventId}'；${target} 必须挂到本 session 的事件。`
+          ]);
+        }
+        const fields = target === 'check'
+          ? ['label', 'success', 'failure', 'note']
+          : ['label', 'trigger', 'notes'];
+        for (const field of fields) {
+          if (item[field] != null && typeof item[field] !== 'string') {
+            return stage3Failure(draft, [`${target}.${field} 必须是字符串。`]);
+          }
+        }
+        continue;
+      }
+
+      if (target === 'book') {
+        const id = slugOr(item.id);
+        if (!id) return stage3Failure(draft, ['book.id 不能为空。']);
+        if (!refs.bookIds.has(id)) {
+          return stage3Failure(draft, [`seed.books 中不存在书籍 '${id}'；阶段 3 不能新建书籍。`]);
+        }
+        for (const field of ['description', 'possible_effects', 'possibleEffects']) {
+          if (item[field] != null && typeof item[field] !== 'string') {
+            return stage3Failure(draft, [`book.${field} 必须是字符串。`]);
+          }
+        }
+        if (item.discoveries != null && !Array.isArray(item.discoveries)) {
+          return stage3Failure(draft, ['book.discoveries 必须是数组。']);
+        }
+        if (item.onComplete != null && !isPlainObject(item.onComplete)) {
+          return stage3Failure(draft, ['book.onComplete 必须是对象。']);
+        }
+      }
+    }
+
+    const arrayKey = DETAIL_ARRAYS[target];
+    const list = asList(data[arrayKey]).map((entry) => DnD.deepClone(entry));
+    let added = 0;
+    let updated = 0;
+    for (const item of args.items) {
+      const key = detailKey(target, item);
+      if (!key) return stage3Failure(draft, [`无法推导 ${target} 的记录 id。`]);
+      let found = -1;
+      for (let i = 0; i < list.length; i++) {
+        if (detailKey(target, list[i]) === key) {
+          found = i;
+          break;
+        }
+      }
+      if (found < 0) {
+        list.push(DnD.deepClone(item));
+        added++;
+      } else {
+        list[found] = Object.assign({}, list[found], item);
+        updated++;
+      }
+    }
+    data[arrayKey] = list;
+    next.stages.details.data = normalizeDetails(data);
+
+    const normalizedList = asList(next.stages.details.data[arrayKey]);
+    for (const item of args.items) {
+      const key = detailKey(target, item);
+      if (!normalizedList.some((entry) => detailKey(target, entry) === key)) {
+        return stage3Failure(draft, [`${target} 写入后不存在或 id 非法: ${key}。`]);
+      }
+    }
+
+    // check/enemy ids are unique inside one session; event details are unique
+    // per session+event. Duplicates can only come from pre-existing bad data.
+    if (target === 'event' || target === 'check' || target === 'enemy') {
+      const seen = new Set();
+      const duplicates = [];
+      for (const entry of normalizedList) {
+        const key = detailKey(target, entry);
+        if (!key) continue;
+        if (seen.has(key)) duplicates.push(key);
+        else seen.add(key);
+      }
+      if (duplicates.length) {
+        return stage3Failure(draft, [
+          `${target} id 重复: ${[...new Set(duplicates)].join(', ')}。`
+        ]);
+      }
+    }
+
+    const result = commitDetails(
+      next,
+      stage,
+      'scenario_update_detail',
+      `${target}: +${added} ~${updated}`
+    );
+    Object.assign(result, { target, added, updated });
+    return { ok: true, draft: next, result, problems: [], warnings: [] };
+  }
+
   function finishTool(draft, args, stage) {
     const validation = validateStage(draft, stage);
     const problems = asList(validation.problems);
@@ -4073,6 +4513,8 @@
     if (tool === 'scenario_upsert_world') return upsertWorldTool(base, input, current);
     if (tool === 'scenario_update_seed') return updateSeedTool(base, input, current);
     if (tool === 'scenario_upsert_events') return upsertEventsTool(base, input, current);
+    if (tool === 'scenario_write_file') return writeFileTool(base, input, current);
+    if (tool === 'scenario_update_detail') return updateDetailTool(base, input, current);
     if (tool === 'scenario_finish') return finishTool(base, input, current);
     return toolFailure(base, `未实现的工具 ${tool}。`, 'tool_not_implemented');
   }
