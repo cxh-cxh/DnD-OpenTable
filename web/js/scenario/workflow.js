@@ -29,6 +29,26 @@
   };
   const DEFAULT_CONTEXT_WINDOW = 200000;
   const MAX_CONTEXT_WINDOW = 2000000;
+  const MIN_CONTEXT_WINDOW = 32000;
+
+  // Per-stage output budgets (design 7.5): stage 1/4 8k, stage 2 12k,
+  // stage 3/5 16k, never below 4k so a small profile cannot starve a stage.
+  const STAGE_MAX_TOKENS = {
+    outline: 8000,
+    world: 12000,
+    details: 16000,
+    stats: 8000,
+    review: 16000
+  };
+  const MIN_STAGE_MAX_TOKENS = 4096;
+
+  // Tool result caps scale with the model window (design 7.8). Stage 5 may
+  // read more per call; the cumulative cap stays clamped to 800k.
+  const TOOL_SINGLE_MIN = 40000;
+  const TOOL_SINGLE_MAX = 160000;
+  const TOOL_SINGLE_MAX_REVIEW = 240000;
+  const TOOL_CUMULATIVE_MIN = 240000;
+  const TOOL_CUMULATIVE_MAX = 800000;
 
   const MODES = ['create', 'file', 'research', 'revise'];
   const DRAFT_STATUSES = ['active', 'saved', 'discarded'];
@@ -181,6 +201,81 @@
 
   function newDraftId() {
     return DnD.uid('draft').replace(/^draft_/, 'draft-');
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Context budget                                                     */
+  /* ------------------------------------------------------------------ */
+
+  // Provider /models responses expose context length under a few names. Only
+  // positive finite integers count; missing metadata stays 0 (unknown).
+  function contextWindowFromMeta(meta) {
+    if (isPlainObject(meta)) {
+      for (const key of ['contextWindow', 'contextLength', 'context_length', 'maxContextLength', 'max_context_length']) {
+        const value = DnD.intOr(meta[key], 0);
+        if (value > 0) return value;
+      }
+      return 0;
+    }
+    const value = DnD.intOr(meta, 0);
+    return value > 0 ? value : 0;
+  }
+
+  // `provider.modelMeta` is keyed by model id; `provider.models` may hold
+  // strings or entries with an id/name plus context metadata.
+  function providerContextWindow(provider, model) {
+    if (!model) return 0;
+    const meta = isPlainObject(provider && provider.modelMeta) ? provider.modelMeta : null;
+    if (meta) {
+      const direct = contextWindowFromMeta(meta[model]);
+      if (direct) return direct;
+    }
+    for (const entry of asList(provider && provider.models)) {
+      if (!isPlainObject(entry)) continue;
+      const id = oneLine(entry.id || entry.name || entry.model, 200);
+      if (id !== model) continue;
+      const value = contextWindowFromMeta(entry);
+      if (value) return value;
+    }
+    return 0;
+  }
+
+  // Precedence (design 7.8): explicit binding (or settings binding) ->
+  // provider model metadata -> built-in default. 0/empty means auto; every
+  // resolved window is clamped to 32k–2M.
+  function resolveContextWindow(options) {
+    const opts = isPlainObject(options) ? options : {};
+    const assignment = isPlainObject(opts.assignment) ? opts.assignment : {};
+    const settings = isPlainObject(opts.settings) ? opts.settings : {};
+    const settingsBinding = isPlainObject(settings.assignments) && isPlainObject(settings.assignments.scenario)
+      ? settings.assignments.scenario
+      : {};
+    const explicit = DnD.intOr(assignment.contextWindow, DnD.intOr(settingsBinding.contextWindow, 0));
+    if (explicit > 0) return DnD.clamp(explicit, MIN_CONTEXT_WINDOW, MAX_CONTEXT_WINDOW);
+    const provider = isPlainObject(opts.provider) ? opts.provider : {};
+    const fromProvider = providerContextWindow(provider, oneLine(opts.model, 200));
+    if (fromProvider > 0) return DnD.clamp(fromProvider, MIN_CONTEXT_WINDOW, MAX_CONTEXT_WINDOW);
+    return DEFAULT_CONTEXT_WINDOW;
+  }
+
+  // Request maxTokens for a stage: stage budget capped by the profile value,
+  // with a hard floor so an undersized profile still leaves room to answer.
+  function stageMaxTokens(stage, profileMaxTokens) {
+    const budget = STAGE_MAX_TOKENS[stage] || STAGE_MAX_TOKENS.outline;
+    const profile = DnD.intOr(profileMaxTokens, 0);
+    if (!(profile > 0)) return budget;
+    return Math.max(MIN_STAGE_MAX_TOKENS, Math.min(budget, profile));
+  }
+
+  // Tool result caps derived from the resolved window. `single` bounds one
+  // tool result; `cumulative` bounds a whole stage run.
+  function toolResultLimits(stage, window) {
+    const size = DnD.clamp(DnD.intOr(window, DEFAULT_CONTEXT_WINDOW), MIN_CONTEXT_WINDOW, MAX_CONTEXT_WINDOW);
+    const singleMax = stage === 'review' ? TOOL_SINGLE_MAX_REVIEW : TOOL_SINGLE_MAX;
+    return {
+      single: DnD.clamp(Math.floor(size / 8), TOOL_SINGLE_MIN, singleMax),
+      cumulative: DnD.clamp(Math.round(size * 1.5), TOOL_CUMULATIVE_MIN, TOOL_CUMULATIVE_MAX)
+    };
   }
 
   function normalizeBrief(raw) {
@@ -2696,9 +2791,13 @@
     STAGE_LABELS,
     DEFAULT_CONTEXT_WINDOW,
     MAX_CONTEXT_WINDOW,
+    MIN_CONTEXT_WINDOW,
     MAX_CHAT_PER_STAGE,
     MAX_VERSIONS_PER_STAGE,
     MAX_AUDIT,
+    resolveContextWindow,
+    stageMaxTokens,
+    toolResultLimits,
     createDraft,
     normalizeDraft,
     createDraftStore,

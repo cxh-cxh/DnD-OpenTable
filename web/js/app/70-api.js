@@ -251,9 +251,9 @@
           <div class="section-sub">只负责创作、改编和研究剧本；不创建角色，不运行游戏。建议用长上下文、写作能力强的模型。</div>
           ${assignmentFieldsHtml('scenario', scenarioAgent)}
           <div class="field">
-            <label>上下文预算（tokens）</label>
-            <input class="input" type="number" min="32000" max="200000" id="setting-scenario-context-budget" value="${attr(APP.settings.scenarioContextBudgetTokens || 96000)}">
-            <div class="hint">系统提示 + 源材料 + 输出预算；超出时先裁源材料。默认 96000。</div>
+            <label>模型上下文窗口（tokens）</label>
+            <input class="input" type="number" min="0" max="2000000" step="1000" id="setting-scenario-context-window" value="${attr(scenarioAgent.contextWindow || 0)}" placeholder="留空 = 自动">
+            <div class="hint">留空/0 = 自动；供应商不返回时填模型文档最大值。范围 32,000–2,000,000。</div>
           </div>
         </div>
         <div class="profile-box">
@@ -635,9 +635,9 @@
         timeout: role === 'scenario' || role === 'character' || role === 'adapt'
       });
     }
-    const scenarioBudget = $('#setting-scenario-context-budget')?.value;
-    if (scenarioBudget !== undefined && scenarioBudget !== '') {
-      APP.settings.scenarioContextBudgetTokens = DnD.clamp(DnD.intOr(scenarioBudget, 96000), 32000, 200000);
+    const scenarioWindowInput = $('#setting-scenario-context-window');
+    if (scenarioWindowInput) {
+      APP.settings.assignments.scenario.contextWindow = DnD.clamp(DnD.intOr(scenarioWindowInput.value, 0), 0, 2000000);
     }
 
     if (APP.game) {

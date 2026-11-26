@@ -448,3 +448,9 @@ test('app helpers: adaptation repair also demands a progression route', () => {
   assert.match(files['60-adapt.js'], /DnD\.Adapt\.adaptationProblems/);
   assert.match(files['54-character-wizard.js'], /problemsFor/);
 });
+
+test('app helpers: scenario context window replaces the legacy budget field', () => {
+  assert.match(files['70-api.js'], /setting-scenario-context-window/);
+  assert.match(files['70-api.js'], /contextWindow/);
+  assert.doesNotMatch(files['70-api.js'], /setting-scenario-context-budget/);
+});

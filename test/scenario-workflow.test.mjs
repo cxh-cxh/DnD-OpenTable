@@ -671,3 +671,19 @@ test('workflow: dm summary lists player-visible routes and books', () => {
   assert.equal(player.markdown.includes('Ford Road'), false);
   assert.equal(player.markdown.includes('Visible Tome'), false);
 });
+
+test('workflow: context window precedence and clamping', () => {
+  const W = loadWorkflow();
+  assert.equal(W.resolveContextWindow({ assignment: { contextWindow: 128000 } }), 128000);
+  assert.equal(W.resolveContextWindow({ assignment: { contextWindow: 0 }, provider: { modelMeta: { m: { contextWindow: 1000000 } } }, model: 'm' }), 1000000);
+  assert.equal(W.resolveContextWindow({ assignment: { contextWindow: 0 }, provider: { models: ['unknown'] }, model: 'unknown' }), 200000);
+  assert.equal(W.resolveContextWindow({ assignment: { contextWindow: 9999999 } }), 2000000);
+});
+
+test('workflow: stage token limits and tool caps', () => {
+  const W = loadWorkflow();
+  assert.equal(W.stageMaxTokens('outline', 24000), 8000);
+  assert.equal(W.stageMaxTokens('details', 24000), 16000);
+  assert.deepEqual({ ...W.toolResultLimits('outline', 200000) }, { single: 40000, cumulative: 300000 });
+  assert.equal(W.toolResultLimits('review', 1000000).single, 125000);
+});

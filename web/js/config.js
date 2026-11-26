@@ -617,6 +617,7 @@
       model: bindingModel(binding, provider),
       temperature: clamp(binding?.temperature, 0, 2, 0.8),
       maxTokens: clamp(binding?.maxTokens, 1, 32000, 1600),
+      contextWindow: Math.trunc(clamp(binding?.contextWindow, 0, 2000000, 0)),
       toolMode: ['native', 'text', 'auto', 'none'].includes(binding?.toolMode) ? binding.toolMode : 'auto',
       timeoutMs: clamp(binding?.timeoutMs, 10000, 600000, provider.timeoutMs || 180000),
       transport: state.mode === 'server' ? 'server' : 'direct',
