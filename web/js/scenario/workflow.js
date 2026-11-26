@@ -148,6 +148,14 @@
   const LOCATION_THREATS = ['safe', 'easy', 'medium', 'hard', 'deadly'];
   const MAX_KEY_ENEMY_COUNT = 24;
   const MAX_KEY_ENEMY_ATTACKS = 12;
+  // Stage 4 writes are incremental like stages 2–3: at most 20 mechanic
+  // records per call. Targets map to the stats collections they merge into.
+  const MAX_STAGE4_ITEMS = 20;
+  const STATS_TARGETS = [
+    'session', 'event', 'check', 'enemy', 'fallback',
+    'quest', 'route', 'location', 'book'
+  ];
+  const MAX_STATS_ROUTE_MINUTES = 100000;
   // System reference ranges for key enemies (design 8.3): a fixed warning
   // baseline derived from the fallback examples for levels 1–4, never the
   // model's own fallback (so a bad fallback cannot justify bad enemies).
@@ -2792,7 +2800,7 @@
       'scenario_finish'
     ],
     details: ['scenario_read', 'scenario_search', 'scenario_write_file', 'scenario_update_detail', 'scenario_finish'],
-    stats: ['scenario_read', 'scenario_search', 'scenario_finish'],
+    stats: ['scenario_read', 'scenario_search', 'scenario_set_stats', 'scenario_finish'],
     review: ['scenario_read', 'scenario_search', 'scenario_write_outline', 'scenario_finish']
   };
 
@@ -2962,6 +2970,23 @@
     );
   }
 
+  function toolSetStatsSchema() {
+    return toolSchema(
+      'scenario_set_stats',
+      '增量写入阶段 4 数值：按 target 合并到 sessionPlan/quests/books/routes/locations。只填机制，不改叙事；每次最多 20 条。目标与 id 必须已存在于前三个阶段，本地校验通过才提交，失败时草稿不变。',
+      {
+        target: { type: 'string', enum: STATS_TARGETS, description: '数值类型' },
+        items: {
+          type: 'array',
+          maxItems: MAX_STAGE4_ITEMS,
+          items: { type: 'object' },
+          description: `数值记录，最多 ${MAX_STAGE4_ITEMS} 条；按 id 合并`
+        }
+      },
+      ['target', 'items']
+    );
+  }
+
   const SCENARIO_TOOL_SCHEMAS = {
     scenario_read: toolReadSchema,
     scenario_search: toolSearchSchema,
@@ -2971,6 +2996,7 @@
     scenario_upsert_events: toolUpsertEventsSchema,
     scenario_write_file: toolWriteFileSchema,
     scenario_update_detail: toolUpdateDetailSchema,
+    scenario_set_stats: toolSetStatsSchema,
     scenario_finish: toolFinishSchema
   };
 
@@ -4451,6 +4477,546 @@
     return { ok: true, draft: next, result, problems: [], warnings: [] };
   }
 
+  /* ------------------------------------------------------------------ */
+  /* Stage 4 tools                                                      */
+  /* ------------------------------------------------------------------ */
+
+  function stage4Failure(draft, problems) {
+    const list = asList(problems).filter(Boolean);
+    const result = {
+      ok: false,
+      problems: list,
+      warnings: [],
+      error: list[0] || '阶段 4 写入失败。'
+    };
+    return { ok: false, draft, result, problems: list, warnings: [] };
+  }
+
+  // Strict numeric readers for the write tool: normalization clamps silently,
+  // so a bad value must be rejected before it can be stored as a clamped one.
+  function statsInteger(value) {
+    return typeof value === 'number' && Number.isFinite(value) && Number.isInteger(value) ? value : null;
+  }
+
+  function statsNumber(value) {
+    return typeof value === 'number' && Number.isFinite(value) ? value : null;
+  }
+
+  function statsNonNegativeIntProblem(label, value) {
+    const int = statsInteger(value);
+    if (int == null) return `${label} 必须是整数。`;
+    if (int < 0) return `${label} 不能为负（当前 ${int}）。`;
+    return '';
+  }
+
+  function statsIntRangeProblem(label, value, min, max) {
+    const int = statsInteger(value);
+    if (int == null) return `${label} 必须是整数。`;
+    if (int < min || int > max) return `${label} 必须在 ${min}–${max} 之间（当前 ${int}）。`;
+    return '';
+  }
+
+  // Local references for stage 4: every id must already exist in outline,
+  // world or details. Stage 4 never creates narrative entities.
+  function statsRefs(draft) {
+    const outline = stageData(draft, 'outline') || {};
+    const world = stageData(draft, 'world') || {};
+    const details = stageData(draft, 'details') || {};
+    const worldSeed = isPlainObject(world.worldSeed) ? world.worldSeed : {};
+    const seed = isPlainObject(world.seed) ? world.seed : {};
+    const idsBySession = (list, idField) => {
+      const out = new Map();
+      for (const entry of asList(list)) {
+        if (!isPlainObject(entry)) continue;
+        const sessionId = slugOr(entry.sessionId);
+        const entryId = slugOr(entry[idField]);
+        if (!sessionId || !entryId) continue;
+        if (!out.has(sessionId)) out.set(sessionId, new Set());
+        out.get(sessionId).add(entryId);
+      }
+      return out;
+    };
+    const eventsBySession = new Map();
+    for (const event of [...asList(outline.events), ...asList(world.events)]) {
+      if (!isPlainObject(event)) continue;
+      const sessionId = slugOr(event.sessionId);
+      const eventId = slugOr(event.id);
+      if (!sessionId || !eventId) continue;
+      if (!eventsBySession.has(sessionId)) eventsBySession.set(sessionId, new Set());
+      eventsBySession.get(sessionId).add(eventId);
+    }
+    return {
+      sessionIds: idSet(outline.sessions),
+      eventsBySession,
+      checksBySession: idsBySession(details.checkDetails, 'checkId'),
+      enemiesBySession: idsBySession(details.enemyDetails, 'enemyId'),
+      questIds: new Set([
+        ...idSet(outline.quests),
+        ...idSet(seed.quests)
+      ]),
+      bookIds: idSet(seed.books),
+      routeIds: idSet(worldSeed.routes),
+      locationIds: idSet(worldSeed.locations)
+    };
+  }
+
+  function statsFallbackProblem(item, sessionId) {
+    if (item.xp == null && item.dc == null && item.enemy == null) {
+      return `fallback '${sessionId}' 需要 xp/dc/enemy 至少一项。`;
+    }
+    if (item.xp != null) {
+      if (!isPlainObject(item.xp)) return `fallback '${sessionId}'.xp 必须是对象。`;
+      for (const [key, value] of Object.entries(item.xp)) {
+        if (!FALLBACK_XP_KEYS.includes(key)) return `fallback.xp 含未知键 '${key}'。`;
+        const problem = statsNonNegativeIntProblem(`fallback.xp.${key}`, value);
+        if (problem) return problem;
+      }
+    }
+    if (item.dc != null) {
+      if (!isPlainObject(item.dc)) return `fallback '${sessionId}'.dc 必须是对象。`;
+      for (const [key, value] of Object.entries(item.dc)) {
+        if (!FALLBACK_DC_KEYS.includes(key)) return `fallback.dc 含未知键 '${key}'。`;
+        const problem = statsIntRangeProblem(`fallback.dc.${key}`, value, 1, 40);
+        if (problem) return problem;
+      }
+    }
+    if (item.enemy != null) {
+      if (!isPlainObject(item.enemy)) return `fallback '${sessionId}'.enemy 必须是对象。`;
+      for (const [role, template] of Object.entries(item.enemy)) {
+        if (!ENEMY_ROLES.includes(role)) return `fallback.enemy 含未知角色 '${role}'。`;
+        if (!isPlainObject(template)) return `fallback.enemy.${role} 必须是对象。`;
+        for (const field of ['cr', 'xp', 'hp', 'ac']) {
+          if (template[field] == null) continue;
+          if (!isPlainObject(template[field])) return `fallback.enemy.${role}.${field} 必须是 { min, max }。`;
+          const numeric = field === 'cr' ? statsNumber : statsInteger;
+          for (const edge of ['min', 'max']) {
+            if (template[field][edge] == null) continue;
+            const value = numeric(template[field][edge]);
+            if (value == null || value < 0) {
+              return `fallback.enemy.${role}.${field}.${edge} 必须是非负${field === 'cr' ? '数字' : '整数'}。`;
+            }
+          }
+        }
+        if (template.attacks != null) {
+          if (!Array.isArray(template.attacks)) return `fallback.enemy.${role}.attacks 必须是数组。`;
+          if (template.attacks.length > MAX_KEY_ENEMY_ATTACKS) {
+            return `fallback.enemy.${role}.attacks 最多 ${MAX_KEY_ENEMY_ATTACKS} 条。`;
+          }
+          if (template.attacks.some((attack) => !isPlainObject(attack))) {
+            return `fallback.enemy.${role}.attacks 的每一项必须是对象。`;
+          }
+        }
+      }
+    }
+    return '';
+  }
+
+  function statsBookRollProblem(label, roll) {
+    if (roll == null) return '';
+    if (!isPlainObject(roll)) return `${label} 必须是对象或 null。`;
+    if (roll.ability != null && !DnD.ABILITY_KEYS.includes(oneLine(roll.ability, 20))) {
+      return `${label}.ability 必须是六项属性之一。`;
+    }
+    if (roll.dc != null) {
+      const problem = statsIntRangeProblem(`${label}.dc`, roll.dc, 1, 40);
+      if (problem) return problem;
+    }
+    return '';
+  }
+
+  // Returns '' when the item is valid. Validation happens against local refs
+  // only; the full stage gate stays in scenario_finish.
+  function statsItemProblem(target, item, refs) {
+    if (!isPlainObject(item)) return 'items 的每一项必须是对象。';
+    if (target === 'session') {
+      const id = slugOr(item.id);
+      if (!id) return 'session.id 不能为空。';
+      if (!refs.sessionIds.has(id)) return `session '${id}' 不存在于大纲；阶段 4 不能新建 session。`;
+      if (item.xpBudget != null) return statsNonNegativeIntProblem(`session '${id}'.xpBudget`, item.xpBudget);
+      return '';
+    }
+    if (target === 'event') {
+      const sessionId = slugOr(item.sessionId);
+      const eventId = slugOr(item.eventId);
+      if (!sessionId || !eventId) return 'event 需要 sessionId 与 eventId。';
+      if (!refs.sessionIds.has(sessionId)) return `session '${sessionId}' 不存在于大纲。`;
+      if (!(refs.eventsBySession.get(sessionId) || new Set()).has(eventId)) {
+        return `session '${sessionId}' 中不存在事件 '${eventId}'；阶段 4 不能新建事件。`;
+      }
+      if (item.xp != null) return statsNonNegativeIntProblem(`event '${eventId}'.xp`, item.xp);
+      return '';
+    }
+    if (target === 'check') {
+      const sessionId = slugOr(item.sessionId);
+      const checkId = slugOr(item.checkId);
+      if (!sessionId || !checkId) return 'check 需要 sessionId 与 checkId。';
+      if (!refs.sessionIds.has(sessionId)) return `session '${sessionId}' 不存在于大纲。`;
+      if (!(refs.checksBySession.get(sessionId) || new Set()).has(checkId)) {
+        return `session '${sessionId}' 中不存在检定 '${checkId}'；阶段 4 不能新建检定。`;
+      }
+      const type = item.type == null ? 'check' : oneLine(item.type, 20);
+      if (!CHECK_TYPES.includes(type)) return `check '${checkId}'.type 必须是 check 或 save。`;
+      if (!DnD.ABILITY_KEYS.includes(item.ability)) {
+        return `check '${checkId}'.ability 必须是六项属性之一。`;
+      }
+      if (type === 'check' && !DnD.SKILLS.includes(item.skill)) {
+        return `check '${checkId}'.skill 不是已知技能。`;
+      }
+      if (type === 'save' && item.skill != null && oneLine(item.skill, 60)) {
+        return `check '${checkId}' 是 save，不使用 skill。`;
+      }
+      if (item.dc == null) return `check '${checkId}'.dc 不能为空。`;
+      return statsIntRangeProblem(`check '${checkId}'.dc`, item.dc, 1, 40);
+    }
+    if (target === 'enemy') {
+      const sessionId = slugOr(item.sessionId);
+      const enemyId = slugOr(item.enemyId);
+      if (!sessionId || !enemyId) return 'enemy 需要 sessionId 与 enemyId。';
+      if (!refs.sessionIds.has(sessionId)) return `session '${sessionId}' 不存在于大纲。`;
+      if (!(refs.enemiesBySession.get(sessionId) || new Set()).has(enemyId)) {
+        return `session '${sessionId}' 中不存在敌人 '${enemyId}'；阶段 4 不能新建敌人。`;
+      }
+      if (item.role != null && !ENEMY_ROLES.includes(item.role)) {
+        return `enemy '${enemyId}'.role 必须是 ${ENEMY_ROLES.join('/')}。`;
+      }
+      if (item.count != null) {
+        const problem = statsIntRangeProblem(`enemy '${enemyId}'.count`, item.count, 1, MAX_KEY_ENEMY_COUNT);
+        if (problem) return problem;
+      }
+      if (item.cr != null) {
+        const cr = statsNumber(item.cr);
+        if (cr == null || cr < 0) return `enemy '${enemyId}'.cr 必须是非负数字。`;
+      }
+      for (const field of ['xp', 'hp', 'ac']) {
+        if (item[field] == null) continue;
+        const problem = statsNonNegativeIntProblem(`enemy '${enemyId}'.${field}`, item[field]);
+        if (problem) return problem;
+      }
+      if (item.attacks != null) {
+        if (!Array.isArray(item.attacks)) return `enemy '${enemyId}'.attacks 必须是数组。`;
+        if (item.attacks.length > MAX_KEY_ENEMY_ATTACKS) {
+          return `enemy '${enemyId}'.attacks 最多 ${MAX_KEY_ENEMY_ATTACKS} 条。`;
+        }
+        for (const attack of item.attacks) {
+          if (!isPlainObject(attack)) return `enemy '${enemyId}'.attacks 的每一项必须是对象。`;
+          if (attack.name != null && typeof attack.name !== 'string') return `enemy '${enemyId}'.attacks.name 必须是字符串。`;
+          if (attack.bonus != null && statsInteger(attack.bonus) == null) {
+            return `enemy '${enemyId}'.attacks.bonus 必须是整数。`;
+          }
+          if (attack.damage != null && typeof attack.damage !== 'string') {
+            return `enemy '${enemyId}'.attacks.damage 必须是字符串。`;
+          }
+        }
+      }
+      return '';
+    }
+    if (target === 'fallback') {
+      const sessionId = slugOr(item.sessionId);
+      if (!sessionId) return 'fallback 需要 sessionId。';
+      if (!refs.sessionIds.has(sessionId)) return `session '${sessionId}' 不存在于大纲。`;
+      return statsFallbackProblem(item, sessionId);
+    }
+    if (target === 'quest') {
+      const id = slugOr(item.id);
+      if (!id) return 'quest.id 不能为空。';
+      if (!refs.questIds.has(id)) return `任务 '${id}' 不存在于大纲或 seed.quests；阶段 4 不能新建任务。`;
+      if (item.xp != null) {
+        const problem = statsNonNegativeIntProblem(`quest '${id}'.xp`, item.xp);
+        if (problem) return problem;
+      }
+      if (item.xpScope != null && !DnD.XP_SCOPES.includes(item.xpScope)) {
+        return `quest '${id}'.xpScope 必须是 ${DnD.XP_SCOPES.join('/')}。`;
+      }
+      return '';
+    }
+    if (target === 'route') {
+      const id = slugOr(item.id);
+      if (!id) return 'route.id 不能为空。';
+      if (!refs.routeIds.has(id)) return `路线 '${id}' 不存在于 worldSeed.routes；阶段 4 不能新建路线。`;
+      if (item.minutes != null) {
+        const problem = statsIntRangeProblem(`route '${id}'.minutes`, item.minutes, 0, MAX_STATS_ROUTE_MINUTES);
+        if (problem) return problem;
+      }
+      if (item.danger != null && !ROUTE_DANGERS.includes(item.danger)) {
+        return `route '${id}'.danger 必须是 ${ROUTE_DANGERS.join('/')}。`;
+      }
+      if (item.encounterChance != null) {
+        const problem = statsIntRangeProblem(`route '${id}'.encounterChance`, item.encounterChance, 0, 100);
+        if (problem) return problem;
+      }
+      if (item.checkinMinutes != null) {
+        const problem = statsNonNegativeIntProblem(`route '${id}'.checkinMinutes`, item.checkinMinutes);
+        if (problem) return problem;
+      }
+      if (item.waypoints != null) {
+        if (!Array.isArray(item.waypoints)) return `route '${id}'.waypoints 必须是数组。`;
+        for (const waypoint of item.waypoints) {
+          if (!isPlainObject(waypoint)) return `route '${id}'.waypoints 的每一项必须是对象。`;
+          if (waypoint.atTravelMinute != null) {
+            const problem = statsNonNegativeIntProblem(`route '${id}'.waypoints.atTravelMinute`, waypoint.atTravelMinute);
+            if (problem) return problem;
+          }
+          if (waypoint.name != null && typeof waypoint.name !== 'string') {
+            return `route '${id}'.waypoints.name 必须是字符串。`;
+          }
+          if (waypoint.stop != null && typeof waypoint.stop !== 'boolean') {
+            return `route '${id}'.waypoints.stop 必须是布尔值。`;
+          }
+        }
+      }
+      return '';
+    }
+    if (target === 'location') {
+      const id = slugOr(item.id);
+      if (!id) return 'location.id 不能为空。';
+      if (!refs.locationIds.has(id)) return `地点 '${id}' 不存在于 worldSeed.locations；阶段 4 不能新建地点。`;
+      if (item.threat != null && !LOCATION_THREATS.includes(item.threat)) {
+        return `location '${id}'.threat 必须是 ${LOCATION_THREATS.join('/')}。`;
+      }
+      if (item.level != null) {
+        const problem = statsIntRangeProblem(`location '${id}'.level`, item.level, 0, 20);
+        if (problem) return problem;
+      }
+      return '';
+    }
+    if (target === 'book') {
+      const id = slugOr(item.id);
+      if (!id) return 'book.id 不能为空。';
+      if (!refs.bookIds.has(id)) return `书籍 '${id}' 不存在于 seed.books；阶段 4 不能新建书籍。`;
+      if (item.minutes != null) {
+        const problem = statsNonNegativeIntProblem(`book '${id}'.minutes`, item.minutes);
+        if (problem) return problem;
+      }
+      for (const field of ['check', 'save']) {
+        const problem = statsBookRollProblem(`book '${id}'.${field}`, item[field]);
+        if (problem) return problem;
+      }
+      if (item.onComplete != null) {
+        if (!isPlainObject(item.onComplete)) return `book '${id}'.onComplete 必须是对象或 null。`;
+        if (item.onComplete.xp != null) {
+          const problem = statsNonNegativeIntProblem(`book '${id}'.onComplete.xp`, item.onComplete.xp);
+          if (problem) return problem;
+        }
+        if (item.onComplete.abilities != null) {
+          if (!isPlainObject(item.onComplete.abilities)) {
+            return `book '${id}'.onComplete.abilities 必须是对象。`;
+          }
+          for (const [key, amount] of Object.entries(item.onComplete.abilities)) {
+            if (!DnD.ABILITY_KEYS.includes(key)) {
+              return `book '${id}'.onComplete.abilities 含未知属性 '${key}'。`;
+            }
+            const problem = statsIntRangeProblem(`book '${id}'.onComplete.abilities.${key}`, amount, -20, 20);
+            if (problem) return problem;
+          }
+        }
+      }
+      return '';
+    }
+    return `未知 target: ${target}。`;
+  }
+
+  function statsPick(item, fields) {
+    const out = {};
+    for (const field of fields) {
+      if (item[field] !== undefined) out[field] = DnD.deepClone(item[field]);
+    }
+    return out;
+  }
+
+  // Merge a stats row by `id`, preserving fields the caller did not send.
+  function statsCollectionUpsert(list, id, patch) {
+    const out = asList(list).map((entry) => DnD.deepClone(entry));
+    for (let i = 0; i < out.length; i++) {
+      if (!isPlainObject(out[i]) || slugOr(out[i].id) !== id) continue;
+      out[i] = Object.assign({}, out[i], patch, { id: out[i].id || id });
+      return { list: out, added: 0, updated: 1 };
+    }
+    out.push(Object.assign({ id }, patch));
+    return { list: out, added: 1, updated: 0 };
+  }
+
+  function statsPlanRow(plan, sessionId) {
+    for (const row of plan) {
+      if (isPlainObject(row) && slugOr(row.id) === sessionId) return row;
+    }
+    const row = { id: sessionId };
+    plan.push(row);
+    return row;
+  }
+
+  function statsNestedUpsert(row, key, id, patch) {
+    const merged = statsCollectionUpsert(row[key], id, patch);
+    row[key] = merged.list;
+    return merged;
+  }
+
+  function setStatsTool(draft, args, stage) {
+    const target = oneLine(args.target, 40);
+    if (!STATS_TARGETS.includes(target)) {
+      return stage4Failure(draft, [`target 必须是 ${STATS_TARGETS.join('/')}。`]);
+    }
+    if (!Array.isArray(args.items)) return stage4Failure(draft, ['items 必须是数组。']);
+    if (!args.items.length) return stage4Failure(draft, ['items 不能为空。']);
+    if (args.items.length > MAX_STAGE4_ITEMS) {
+      return stage4Failure(draft, [`items 每次最多 ${MAX_STAGE4_ITEMS} 条。`]);
+    }
+
+    // Validate every item against local refs and ranges before touching the clone.
+    const refs = statsRefs(draft);
+    for (const item of args.items) {
+      const problem = statsItemProblem(target, item, refs);
+      if (problem) return stage4Failure(draft, [problem]);
+    }
+
+    const next = DnD.deepClone(draft);
+    const data = isPlainObject(next.stages.stats.data) ? next.stages.stats.data : {};
+    let added = 0;
+    let updated = 0;
+
+    if (target === 'session' || target === 'event' || target === 'check' ||
+        target === 'enemy' || target === 'fallback') {
+      const plan = asList(data.sessionPlan).map((row) => DnD.deepClone(row));
+      for (const item of args.items) {
+        const sessionId = slugOr(item.sessionId || item.id);
+        const row = statsPlanRow(plan, sessionId);
+        if (target === 'session') {
+          const patch = statsPick(item, ['xpBudget']);
+          const had = Object.keys(row).length > 1 || Object.prototype.hasOwnProperty.call(row, 'xpBudget');
+          Object.assign(row, patch);
+          if (had) updated++;
+          else added++;
+        } else if (target === 'event') {
+          const merged = statsNestedUpsert(row, 'keyEvents', slugOr(item.eventId), statsPick(item, ['xp']));
+          added += merged.added;
+          updated += merged.updated;
+        } else if (target === 'check') {
+          const type = item.type == null ? 'check' : oneLine(item.type, 20);
+          const patch = statsPick(item, ['type', 'ability', 'dc']);
+          patch.type = type;
+          if (type === 'check') patch.skill = oneLine(item.skill, 60);
+          else patch.skill = '';
+          const merged = statsNestedUpsert(row, 'keyChecks', slugOr(item.checkId), patch);
+          added += merged.added;
+          updated += merged.updated;
+        } else if (target === 'enemy') {
+          const merged = statsNestedUpsert(
+            row,
+            'keyEnemies',
+            slugOr(item.enemyId),
+            statsPick(item, ['count', 'role', 'cr', 'xp', 'hp', 'ac', 'attacks'])
+          );
+          added += merged.added;
+          updated += merged.updated;
+        } else {
+          const fallback = isPlainObject(row.fallback) ? DnD.deepClone(row.fallback) : {};
+          if (isPlainObject(item.xp)) {
+            fallback.xp = Object.assign({}, isPlainObject(fallback.xp) ? fallback.xp : {}, DnD.deepClone(item.xp));
+          }
+          if (isPlainObject(item.dc)) {
+            fallback.dc = Object.assign({}, isPlainObject(fallback.dc) ? fallback.dc : {}, DnD.deepClone(item.dc));
+          }
+          if (isPlainObject(item.enemy)) {
+            const enemy = isPlainObject(fallback.enemy) ? fallback.enemy : {};
+            for (const [role, template] of Object.entries(item.enemy)) {
+              enemy[role] = Object.assign(
+                {},
+                isPlainObject(enemy[role]) ? enemy[role] : {},
+                DnD.deepClone(template)
+              );
+            }
+            fallback.enemy = enemy;
+          }
+          row.fallback = fallback;
+          added++;
+        }
+      }
+      data.sessionPlan = plan;
+    } else {
+      const collection = target === 'quest' ? 'quests'
+        : target === 'route' ? 'routes'
+          : target === 'location' ? 'locations' : 'books';
+      let list = asList(data[collection]).map((entry) => DnD.deepClone(entry));
+      for (const item of args.items) {
+        const id = slugOr(item.id);
+        const fields = target === 'quest' ? ['xp', 'xpScope']
+          : target === 'route' ? ['minutes', 'danger', 'encounterChance', 'checkinMinutes', 'waypoints']
+            : target === 'location' ? ['threat', 'level']
+              : ['minutes', 'check', 'save', 'onComplete'];
+        const merged = statsCollectionUpsert(list, id, statsPick(item, fields));
+        list = merged.list;
+        added += merged.added;
+        updated += merged.updated;
+      }
+      data[collection] = list;
+    }
+
+    next.stages.stats.data = normalizeStats(data);
+
+    // Guard normalization: it must not silently drop a record the tool accepted.
+    const stored = next.stages.stats.data;
+    const missing = [];
+    const planHas = (sessionId, key, id) => {
+      const row = asList(stored.sessionPlan).find((entry) => isPlainObject(entry) && slugOr(entry.id) === sessionId);
+      return !!row && asList(row[key]).some((entry) => isPlainObject(entry) && slugOr(entry.id) === id);
+    };
+    for (const item of args.items) {
+      if (target === 'session') {
+        if (!asList(stored.sessionPlan).some((row) => isPlainObject(row) && slugOr(row.id) === slugOr(item.id))) {
+          missing.push(`session '${slugOr(item.id)}'`);
+        }
+      } else if (target === 'event') {
+        if (!planHas(slugOr(item.sessionId), 'keyEvents', slugOr(item.eventId))) {
+          missing.push(`event '${slugOr(item.eventId)}'`);
+        }
+      } else if (target === 'check') {
+        if (!planHas(slugOr(item.sessionId), 'keyChecks', slugOr(item.checkId))) {
+          missing.push(`check '${slugOr(item.checkId)}'`);
+        }
+      } else if (target === 'enemy') {
+        if (!planHas(slugOr(item.sessionId), 'keyEnemies', slugOr(item.enemyId))) {
+          missing.push(`enemy '${slugOr(item.enemyId)}'`);
+        }
+      } else if (target === 'fallback') {
+        if (!asList(stored.sessionPlan).some((row) => isPlainObject(row) && slugOr(row.id) === slugOr(item.sessionId))) {
+          missing.push(`fallback '${slugOr(item.sessionId)}'`);
+        }
+      } else {
+        const collection = target === 'quest' ? 'quests'
+          : target === 'route' ? 'routes'
+            : target === 'location' ? 'locations' : 'books';
+        if (!asList(stored[collection]).some((entry) => isPlainObject(entry) && slugOr(entry.id) === slugOr(item.id))) {
+          missing.push(`${target} '${slugOr(item.id)}'`);
+        }
+      }
+    }
+    if (missing.length) {
+      return stage4Failure(draft, [`阶段 4 写入后不存在或 id 非法: ${[...new Set(missing)].join(', ')}。`]);
+    }
+
+    const now = DnD.nowIso();
+    next.stages.stats.status = 'draft';
+    next.stages.stats.updatedAt = now;
+    // `local` marks that only the incremental checks ran; scenario_finish stores
+    // the full validateStats result later.
+    next.stages.stats.validation = DnD.deepClone({
+      ok: true,
+      problems: [],
+      warnings: [],
+      local: true
+    });
+    next.updatedAt = now;
+    next.audit.push({
+      at: now,
+      stage: STAGES.includes(stage) ? stage : 'stats',
+      tool: 'scenario_set_stats',
+      summary: `${target}: +${added} ~${updated}`,
+      ok: true
+    });
+    while (next.audit.length > MAX_AUDIT) next.audit.shift();
+    const result = { ok: true, target, added, updated, problems: [], warnings: [], local: true };
+    return { ok: true, draft: next, result, problems: [], warnings: [] };
+  }
+
   function finishTool(draft, args, stage) {
     const validation = validateStage(draft, stage);
     const problems = asList(validation.problems);
@@ -4515,6 +5081,7 @@
     if (tool === 'scenario_upsert_events') return upsertEventsTool(base, input, current);
     if (tool === 'scenario_write_file') return writeFileTool(base, input, current);
     if (tool === 'scenario_update_detail') return updateDetailTool(base, input, current);
+    if (tool === 'scenario_set_stats') return setStatsTool(base, input, current);
     if (tool === 'scenario_finish') return finishTool(base, input, current);
     return toolFailure(base, `未实现的工具 ${tool}。`, 'tool_not_implemented');
   }

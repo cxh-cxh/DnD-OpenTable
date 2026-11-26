@@ -1103,3 +1103,52 @@ test('workflow tools: stage 3 bad detail ref is atomic', () => {
   assert.equal(result.ok, false);
   assert.deepEqual(result.draft, draft);
 });
+
+test('workflow tools: stage 4 exposes stats tools', () => {
+  const W = loadWorkflow();
+  const names = W.toolsFor('stats').map((t) => t.function.name);
+  assert.deepEqual([...names].sort(), ['scenario_finish', 'scenario_read', 'scenario_search', 'scenario_set_stats']);
+});
+
+test('workflow tools: stage 4 sets check/enemy/fallback and rejects bad ranges', () => {
+  const W = loadWorkflow();
+  // A cleared stats stage: stage 4 must be able to fill it incrementally.
+  const draft = buildStatsDraft(W);
+  draft.stages.stats.data = null;
+  const check = W.executeTool('scenario_set_stats', {
+    target: 'check',
+    items: [{ sessionId: 's1', checkId: 'c1', type: 'check', ability: 'wis', skill: 'insight', dc: 14 }]
+  }, draft, 'stats');
+  assert.equal(check.ok, true);
+  assert.equal(check.draft.stages.stats.status, 'draft');
+  assert.equal(check.draft.stages.stats.data.sessionPlan[0].keyChecks[0].dc, 14);
+  const enemy = W.executeTool('scenario_set_stats', {
+    target: 'enemy',
+    items: [{ sessionId: 's1', enemyId: 'g1', count: 2, role: 'standard', cr: 0.5, xp: 100, hp: 13, ac: 13, attacks: [{ name: 'Spear', bonus: 4, damage: '1d6+2' }] }]
+  }, check.draft, 'stats');
+  assert.equal(enemy.ok, true);
+  assert.equal(enemy.draft.stages.stats.data.sessionPlan[0].keyEnemies[0].hp, 13);
+  const bad = W.executeTool('scenario_set_stats', {
+    target: 'check',
+    items: [{ sessionId: 's1', checkId: 'c1', type: 'check', ability: 'wis', skill: 'insight', dc: 99 }]
+  }, enemy.draft, 'stats');
+  assert.equal(bad.ok, false);
+  assert.deepEqual(bad.draft, enemy.draft);
+});
+
+test('workflow tools: stage 4 sets quest/book/route/location values', () => {
+  const W = loadWorkflow();
+  const draft = buildStatsDraft(W);
+  const quest = W.executeTool('scenario_set_stats', { target: 'quest', items: [{ id: 'q1', xp: 450, xpScope: 'party' }] }, draft, 'stats');
+  assert.equal(quest.ok, true);
+  assert.equal(quest.draft.stages.stats.data.quests[0].xpScope, 'party');
+  const book = W.executeTool('scenario_set_stats', { target: 'book', items: [{ id: 'b1', minutes: 120, check: null, save: null, onComplete: { xp: 50, abilities: { int: 1 } } }] }, quest.draft, 'stats');
+  assert.equal(book.ok, true);
+  assert.equal(book.draft.stages.stats.data.books[0].onComplete.xp, 50);
+  const route = W.executeTool('scenario_set_stats', { target: 'route', items: [{ id: 'r1', minutes: 600, danger: 'unsafe', encounterChance: 20, checkinMinutes: 360, waypoints: [{ atTravelMinute: 360, name: 'Ford', stop: true }] }] }, book.draft, 'stats');
+  assert.equal(route.ok, true);
+  assert.equal(route.draft.stages.stats.data.routes[0].danger, 'unsafe');
+  const location = W.executeTool('scenario_set_stats', { target: 'location', items: [{ id: 'mill', threat: 'hard', level: 3 }] }, route.draft, 'stats');
+  assert.equal(location.ok, true);
+  assert.equal(location.draft.stages.stats.data.locations[0].threat, 'hard');
+});
