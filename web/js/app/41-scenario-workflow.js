@@ -12,6 +12,12 @@
   APP.scenarioWorkflowAutoRun = APP.scenarioWorkflowAutoRun === true;
   APP.scenarioWorkflowSummaryMode = APP.scenarioWorkflowSummaryMode || 'player';
   APP.scenarioWorkflowNotice = APP.scenarioWorkflowNotice || null;
+  APP.scenarioWorkflowLastLog = APP.scenarioWorkflowLastLog || [];
+
+  // Escape must close the workflow, not the scenario library behind it. Capture
+  // phase runs before 20-actions.js, so stopPropagation prevents the hidden
+  // library's Escape handler from firing as well. A modal still gets priority.
+  document.addEventListener('keydown', workflowDocumentKeydown, true);
 
   const WORKFLOW_STAGES = DnD.ScenarioWorkflow.STAGES.slice();
   const WORKFLOW_STAGE_LABELS = DnD.ScenarioWorkflow.STAGE_LABELS;
@@ -73,6 +79,16 @@
     if (event.target?.id !== 'scenarioWorkflowInput') return;
     event.preventDefault();
     reviseScenarioWorkflow();
+  }
+
+  function workflowDocumentKeydown(event) {
+    if (!event || event.key !== 'Escape') return;
+    const screen = $('#scenarioWorkflowScreen');
+    if (!screen || screen.classList.contains('hidden')) return;
+    if (APP.modals.length) return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeScenarioWorkflow();
   }
 
   function workflowStageIndex(stage) {
@@ -317,6 +333,7 @@
   function workflowFactionListHtml(outline) {
     const factions = outline.factions || [];
     const arcs = outline.arcs || [];
+    const sessionTitle = new Map((outline.sessions || []).map((s) => [s.id, s.title]));
     if (!factions.length && !arcs.length) return '<div class="empty">还没有派系或故事线。</div>';
     return `
       ${factions.map((faction) => `
@@ -328,7 +345,7 @@
       ${arcs.map((arc) => `
         <div class="scenario-workflow-line">
           <b>故事线 · ${esc(arc.title)}</b>
-          <span class="tiny faint">${esc((arc.sessionIds || []).join(' · ') || '未绑定 session')}</span>
+          <span class="tiny faint">${esc((arc.sessionIds || []).map((id) => sessionTitle.get(id) || id).join(' · ') || '未绑定 session')}</span>
           ${arc.summary ? `<p>${esc(arc.summary)}</p>` : ''}
         </div>`).join('')}`;
   }
@@ -476,9 +493,11 @@
   }
 
   function handleWorkflowStageEvent(event, job) {
+    // A discarded or replaced run must not write into the new screen.
+    if (!job || APP.scenarioWorkflowJob !== job) return;
     const line = workflowToolLogLine(event);
     if (!line) return;
-    if (job && Array.isArray(job.log)) {
+    if (Array.isArray(job.log)) {
       job.log.push(line);
       if (job.log.length > WORKFLOW_LOG_LIMIT) job.log.shift();
     }
@@ -487,8 +506,12 @@
   }
 
   function workflowLogHtml(job) {
-    const lines = job && Array.isArray(job.log) ? job.log.slice(-WORKFLOW_LOG_LIMIT) : [];
-    return lines.map((line) => `<div class="scenario-log-line">${esc(line)}</div>`).join('');
+    const source = job && Array.isArray(job.log)
+      ? job.log
+      : (Array.isArray(APP.scenarioWorkflowLastLog) ? APP.scenarioWorkflowLastLog : []);
+    return source.slice(-WORKFLOW_LOG_LIMIT)
+      .map((line) => `<div class="scenario-log-line">${esc(line)}</div>`)
+      .join('');
   }
 
   function workflowChatHtml(draft, stage) {
@@ -541,10 +564,14 @@
     }).join('<span class="scenario-step-line"></span>')}</div>`;
   }
 
-  function renderScenarioWorkflow() {
+  function renderScenarioWorkflow(options) {
     const screen = $('#scenarioWorkflowScreen');
     const draft = APP.scenarioWorkflow;
     if (!screen || !draft) return;
+    const preserveInput = options?.preserveInput === true;
+    const previousInput = preserveInput ? $('#scenarioWorkflowInput') : null;
+    const inputValue = previousInput ? previousInput.value : '';
+    const inputFocused = previousInput ? document.activeElement === previousInput : false;
     const stage = workflowCurrentStage(draft);
     APP.scenarioWorkflowStage = stage;
     draft.currentStage = stage;
@@ -562,7 +589,7 @@
             </div>
           </div>
           <span class="spacer"></span>
-          <button class="btn btn-sm ${APP.scenarioWorkflowAutoRun ? 'btn-primary' : ''}" type="button" data-action="scenario-workflow-auto-run" aria-pressed="${APP.scenarioWorkflowAutoRun ? 'true' : 'false'}">自动推进：${APP.scenarioWorkflowAutoRun ? '开' : '关'}</button>
+          <button class="btn btn-sm" type="button" data-action="scenario-workflow-auto-run" disabled aria-disabled="true" title="自动推进将在后续阶段接入">自动推进：待接入</button>
           <button class="btn btn-sm" type="button" data-action="scenario-workflow-save">保存草稿</button>
           <button class="btn btn-sm btn-ghost" type="button" data-action="scenario-workflow-discard">丢弃</button>
         </header>
@@ -579,16 +606,32 @@
     const log = $('#scenarioWorkflowChatLog');
     if (log) log.scrollTop = log.scrollHeight;
     if (entry.status === 'ready' || APP.scenarioWorkflowNotice) screen.scrollTop = 0;
+    if (preserveInput) {
+      const input = $('#scenarioWorkflowInput');
+      if (input) {
+        input.value = inputValue;
+        if (inputFocused || inputValue) {
+          input.focus();
+          input.setSelectionRange(input.value.length, input.value.length);
+        }
+      }
+    }
   }
 
   function openScenarioWorkflow(draft) {
     if (!draft) return toast('没有可打开的剧本草稿', 'bad');
+    // Detach any previous run before replacing the draft. Its finally block
+    // checks identity and therefore cannot save or render over this one.
+    const previousJob = APP.scenarioWorkflowJob;
+    if (previousJob?.running) previousJob.controller?.abort();
+    APP.scenarioWorkflowJob = null;
     closeAllModals();
     closeSidebar();
     const normalized = DnD.ScenarioWorkflow.normalizeDraft(draft);
     APP.scenarioWorkflow = normalized;
     APP.scenarioWorkflowStage = workflowNormalizeStage(normalized.currentStage);
     APP.scenarioWorkflowNotice = null;
+    APP.scenarioWorkflowLastLog = [];
     APP.scenarioScreenOpen = true;
     $('#scenarioScreen')?.classList.add('hidden');
     const screen = workflowScreen();
@@ -685,15 +728,18 @@
     };
     APP.scenarioWorkflowJob = job;
     APP.scenarioWorkflowNotice = null;
+    APP.scenarioWorkflowLastLog = [];
     renderScenarioWorkflow();
     const label = workflowStageLabel(stage);
     setWorkflowRunningStatus(`正在生成「${label}」…`);
     let nextDraft = draft;
+    let result = null;
     let outcome = null;
     let aborted = false;
     let dropSnapshot = false;
+    let notice = null;
     try {
-      const result = await DnD.ScenarioWorkflow.runStage({
+      result = await DnD.ScenarioWorkflow.runStage({
         draft,
         stage,
         profile,
@@ -714,18 +760,18 @@
       const ok = !aborted && !!outcome && outcome.ok === true;
       if (aborted) {
         dropSnapshot = true;
-        APP.scenarioWorkflowNotice = { kind: '', text: '已停止，当前写入的进度已保留。' };
+        notice = { kind: '', text: '已停止，当前写入的进度已保留。' };
         workflowChat(nextDraft, stage).push({ role: 'assistant', text: '已停止生成；已经写入草稿的内容已保留。' });
       } else if (!ok) {
         dropSnapshot = true;
         const message = outcome?.error || outcome?.message || '阶段没有完成，请检查对话中的错误后重试。';
-        APP.scenarioWorkflowNotice = { kind: 'bad', text: String(message).split('\n')[0] };
+        notice = { kind: 'bad', text: String(message).split('\n')[0] };
         nextDraft.stages[stage] = nextDraft.stages[stage] || workflowStageEntry(nextDraft, stage);
         nextDraft.stages[stage].validation = outcome ? DnD.deepClone(outcome) : null;
         workflowChat(nextDraft, stage).push({ role: 'error', text: message });
       } else {
         const warnings = Array.isArray(outcome.warnings) ? outcome.warnings : [];
-        APP.scenarioWorkflowNotice = { kind: 'ok', text: `阶段「${label}」已就绪。` };
+        notice = { kind: 'ok', text: `阶段「${label}」已就绪。` };
         workflowChat(nextDraft, stage).push({
           role: 'assistant',
           text: `阶段「${label}」已完成${warnings.length ? `，有 ${warnings.length} 条提醒` : ''}。检查预览后确认进入下一阶段，或继续告诉我怎么改。`
@@ -735,26 +781,40 @@
     } catch (e) {
       const wasAborted = job.controller.signal.aborted || e?.name === 'AbortError' || e?.kind === 'aborted';
       dropSnapshot = true;
-      nextDraft = draft;
+      // runStage normally returns partial drafts instead of throwing. If it did
+      // throw after a result was captured, keep that draft's writes; otherwise
+      // there is no newer draft to adopt.
+      nextDraft = result?.draft || draft;
       const message = wasAborted ? '已停止生成；已经写入草稿的内容已保留。' : DnD.API.friendlyError(e);
-      APP.scenarioWorkflowNotice = {
+      notice = {
         kind: wasAborted ? '' : 'bad',
         text: String(message).split('\n')[0]
       };
       workflowChat(nextDraft, stage).push({ role: wasAborted ? 'assistant' : 'error', text: message });
     } finally {
-      if (dropSnapshot) {
-        // A failed or stopped run may still have written partial data, so only
-        // drop the snapshot when the stage entry is untouched.
-        dropWorkflowVersionIfUnchanged(nextDraft, stage, snapshot);
+      // The draft may have been discarded, or another draft opened, while the
+      // model was running. In that case this run no longer owns APP state and
+      // must not save or render over the replacement.
+      if (APP.scenarioWorkflowJob === job && APP.scenarioWorkflow === draft) {
+        if (dropSnapshot) {
+          // A failed or stopped run may still have written partial data, so only
+          // drop the snapshot when the stage entry is untouched.
+          dropWorkflowVersionIfUnchanged(nextDraft, stage, snapshot);
+        }
+        trimWorkflowChat(nextDraft, stage);
+        APP.scenarioWorkflow = nextDraft;
+        APP.scenarioWorkflowStage = stage;
+        nextDraft.currentStage = stage;
+        APP.scenarioWorkflowNotice = notice;
+        APP.scenarioWorkflowLastLog = Array.isArray(job.log)
+          ? job.log.slice(-WORKFLOW_LOG_LIMIT)
+          : [];
+        APP.scenarioWorkflowJob = null;
+        await saveScenarioWorkflowDraft(false);
+        renderScenarioWorkflow();
+      } else if (APP.scenarioWorkflowJob === job) {
+        APP.scenarioWorkflowJob = null;
       }
-      trimWorkflowChat(nextDraft, stage);
-      APP.scenarioWorkflow = nextDraft;
-      APP.scenarioWorkflowStage = stage;
-      nextDraft.currentStage = stage;
-      APP.scenarioWorkflowJob = null;
-      await saveScenarioWorkflowDraft(false);
-      renderScenarioWorkflow();
     }
   }
 
@@ -835,7 +895,11 @@
     const draft = APP.scenarioWorkflow;
     if (!draft) return toast('没有可丢弃的草稿');
     if (!confirm(`丢弃草稿《${workflowDraftTitle(draft)}》？保存的草稿会被删除，不能恢复。`)) return;
-    if (APP.scenarioWorkflowJob?.running) APP.scenarioWorkflowJob.controller?.abort();
+    // Detach before the await: a run finishing mid-remove must not re-save the
+    // draft that is about to be deleted.
+    const job = APP.scenarioWorkflowJob;
+    if (job?.running) job.controller?.abort();
+    APP.scenarioWorkflowJob = null;
     try {
       await workflowStore().remove(draft.id);
     } catch (e) {
@@ -843,9 +907,9 @@
       return;
     }
     APP.scenarioWorkflow = null;
-    APP.scenarioWorkflowJob = null;
     APP.scenarioWorkflowStage = 'outline';
     APP.scenarioWorkflowNotice = null;
+    APP.scenarioWorkflowLastLog = [];
     closeScenarioWorkflow();
     toast('草稿已丢弃');
   }
@@ -866,7 +930,7 @@
 
   function toggleScenarioWorkflowAutoRun() {
     APP.scenarioWorkflowAutoRun = !APP.scenarioWorkflowAutoRun;
-    renderScenarioWorkflow();
+    renderScenarioWorkflow({ preserveInput: true });
     toast(`自动推进已${APP.scenarioWorkflowAutoRun ? '开启' : '关闭'}`);
   }
 
@@ -940,8 +1004,17 @@
       openApiScreen();
       return;
     }
+    const mode = input.mode || 'create';
+    const brief = { ...input, mode };
+    // A previous file/research adaptation must not leak source material into a
+    // plain create draft.
+    if (mode !== 'file' && mode !== 'research') {
+      brief.fileName = '';
+      brief.sourceText = '';
+      brief.sourceKind = '';
+    }
     const draft = DnD.ScenarioWorkflow.createDraft(
-      { ...input, mode: input.mode || 'create' },
+      brief,
       { origin: { kind: 'agent', model: profile.model, providerId: profile.providerId } }
     );
     let saved = draft;
