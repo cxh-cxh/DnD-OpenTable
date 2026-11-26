@@ -178,6 +178,16 @@
     book: 'books',
     books: 'books'
   };
+  // Effective-id fallbacks mirror the stage-2 normalizers so an id-less upsert
+  // resolves to the same record across repeated calls instead of appending a
+  // duplicate that only gains an id after normalization.
+  const STAGE2_WORLD_KEY_FIELDS = ['title', 'name', 'label'];
+  const STAGE2_SEED_KEY_FIELDS = {
+    quests: ['title'],
+    npcs: ['name', 'title'],
+    books: ['title']
+  };
+  const STAGE2_EVENT_KEY_FIELDS = ['label'];
   const QUEST_CATEGORIES = ['main', 'side'];
 
   const DRAFT_STORE = {
@@ -3552,32 +3562,62 @@
     return next;
   }
 
-  // Upsert by id, preserving fields the caller did not send. Nested `meta` is
-  // merged one level so a later write cannot drop route from/to or location
-  // region by sending a partial meta object.
-  function stage2Upsert(list, items) {
+  // The effective id of an item that has not been normalized yet: explicit id
+  // first, then the same title/name/label fallbacks its normalizer uses.
+  function stage2ItemKey(item, fields) {
+    if (!isPlainObject(item)) return '';
+    const explicit = slugOr(item.id);
+    if (explicit) return explicit;
+    for (const field of fields) {
+      const value = slugOr(item[field]);
+      if (value) return value;
+    }
+    return '';
+  }
+
+  function stage2InvalidKeyMessage(label, indices, fields) {
+    const shown = indices.map((index) => index + 1).join(', ');
+    return `${label} 的第 ${shown} 项无法推导 id（需要 id 或 ${fields.join('/')}）。`;
+  }
+
+  // Upsert by effective id, preserving fields the caller did not send. Nested
+  // `meta` is merged one level so a later write cannot drop route from/to or
+  // location region by sending a partial meta object.
+  function stage2Upsert(list, items, fields) {
+    const keyFields = asList(fields);
     const out = asList(list).map((entry) => DnD.deepClone(entry));
     let added = 0;
     let updated = 0;
-    for (const raw of asList(items)) {
+    const invalid = [];
+    asList(items).forEach((raw, index) => {
       const item = DnD.deepClone(raw);
-      const id = slugOr(item.id);
-      let index = -1;
-      if (id) index = out.findIndex((entry) => isPlainObject(entry) && entry.id === id);
-      if (index < 0) {
+      const key = stage2ItemKey(item, keyFields);
+      if (!key) {
+        invalid.push(index);
+        return;
+      }
+      if (!slugOr(item.id)) item.id = key;
+      let found = -1;
+      for (let i = 0; i < out.length; i++) {
+        if (isPlainObject(out[i]) && stage2ItemKey(out[i], keyFields) === key) {
+          found = i;
+          break;
+        }
+      }
+      if (found < 0) {
         out.push(item);
         added++;
-        continue;
+        return;
       }
-      const existing = out[index];
-      const merged = Object.assign({}, existing, item, { id: existing.id });
+      const existing = out[found];
+      const merged = Object.assign({}, existing, item, { id: existing.id || key });
       if (isPlainObject(existing.meta) && isPlainObject(item.meta)) {
         merged.meta = Object.assign({}, existing.meta, item.meta);
       }
-      out[index] = merged;
+      out[found] = merged;
       updated++;
-    }
-    return { list: out, added, updated };
+    });
+    return { list: out, added, updated, invalid };
   }
 
   function stage2Remove(list, rawIds) {
@@ -3599,6 +3639,33 @@
   function stage2OutlineIds(draft, plural) {
     const outline = stageData(draft, 'outline') || {};
     return new Set(asList(outline[plural]).map((entry) => (isPlainObject(entry) ? entry.id : '')).filter(Boolean));
+  }
+
+  // `seed.quests[].sessions` is the source of truth for quest↔session links.
+  // Stage 2 cannot edit the approved outline, so after every seed write the
+  // outline's preview questIds are rebuilt deterministically instead of being
+  // left stale for validateDraft to reject.
+  function syncOutlineSessionQuestIds(draft) {
+    const outline = isPlainObject(draft.stages.outline.data) ? draft.stages.outline.data : null;
+    const world = isPlainObject(draft.stages.world.data) ? draft.stages.world.data : null;
+    if (!outline || !world || !isPlainObject(world.seed)) return;
+    const bySession = new Map();
+    for (const quest of asList(world.seed.quests)) {
+      if (!isPlainObject(quest)) continue;
+      const questId = slugOr(quest.id);
+      if (!questId) continue;
+      for (const rawSessionId of asList(quest.sessions)) {
+        const sessionId = slugOr(rawSessionId);
+        if (!sessionId) continue;
+        if (!bySession.has(sessionId)) bySession.set(sessionId, new Set());
+        bySession.get(sessionId).add(questId);
+      }
+    }
+    for (const session of asList(outline.sessions)) {
+      if (!isPlainObject(session)) continue;
+      const sessionId = slugOr(session.id);
+      session.questIds = [...(bySession.get(sessionId) || [])].sort();
+    }
   }
 
   function commitStage2World(next, stage, tool, summary, validation) {
@@ -3653,7 +3720,12 @@
 
     const next = stage2Draft(draft);
     const data = next.stages.world.data;
-    const merged = stage2Upsert(data.worldSeed[kind], rawItems);
+    const merged = stage2Upsert(data.worldSeed[kind], rawItems, STAGE2_WORLD_KEY_FIELDS);
+    if (merged.invalid.length) {
+      return stage2Failure(draft, [
+        stage2InvalidKeyMessage(`worldSeed.${kind}`, merged.invalid, STAGE2_WORLD_KEY_FIELDS)
+      ]);
+    }
     const removed = stage2Remove(merged.list, removeIds);
     if (removed.missing.length) {
       return stage2Failure(draft, [`worldSeed.${kind} 中不存在 id: ${removed.missing.join(', ')}。`]);
@@ -3745,7 +3817,11 @@
     const seed = data.seed;
     const counts = {};
     for (const key of STAGE2_SEED_ARRAYS) {
-      const merged = stage2Upsert(seed[key], provided[key] || []);
+      const fields = STAGE2_SEED_KEY_FIELDS[key];
+      const merged = stage2Upsert(seed[key], provided[key] || [], fields);
+      if (merged.invalid.length) {
+        return stage2Failure(draft, [stage2InvalidKeyMessage(`seed.${key}`, merged.invalid, fields)]);
+      }
       seed[key] = merged.list;
       counts[key] = { added: merged.added, updated: merged.updated, removed: 0 };
     }
@@ -3771,6 +3847,7 @@
     if (args.dmNotes != null) seed.dmNotes = args.dmNotes;
     if (args.start != null) data.start = Object.assign({}, data.start, args.start);
     next.stages.world.data = normalizeWorld(data);
+    syncOutlineSessionQuestIds(next);
     const validation = validateWorld(next);
     if (!validation.ok) {
       return stage2Failure(draft, validation.problems, {
@@ -3806,9 +3883,17 @@
     if (rawEvents.some((entry) => !isPlainObject(entry))) {
       return stage2Failure(draft, ['events 的每一项必须是对象。']);
     }
+    const eventKeys = rawEvents.map((entry) => stage2ItemKey(entry, STAGE2_EVENT_KEY_FIELDS));
+    const invalidKeys = eventKeys
+      .map((key, index) => (key ? -1 : index))
+      .filter((index) => index >= 0);
+    if (invalidKeys.length) {
+      return stage2Failure(draft, [
+        stage2InvalidKeyMessage('events', invalidKeys, STAGE2_EVENT_KEY_FIELDS)
+      ]);
+    }
     const outlineEventIds = stage2OutlineIds(draft, 'events');
-    const eventIds = rawEvents.map((entry) => entityId(entry.id, entry.label));
-    const collided = [...new Set(eventIds.filter((id) => outlineEventIds.has(id)))];
+    const collided = [...new Set(eventKeys.filter((id) => outlineEventIds.has(id)))];
     if (collided.length) {
       return stage2Failure(draft, [
         `不能修改大纲事件: ${collided.join(', ')}；阶段 2 只能新增独立事件。`
@@ -3823,8 +3908,9 @@
     const next = stage2Draft(draft);
     const data = next.stages.world.data;
     const existingById = new Map(asList(data.events).map((entry) => [entry.id, entry]));
-    for (const entry of rawEvents) {
-      const id = entityId(entry.id, entry.label);
+    for (let index = 0; index < rawEvents.length; index++) {
+      const entry = rawEvents[index];
+      const id = eventKeys[index];
       const existing = existingById.get(id);
       const description = Object.prototype.hasOwnProperty.call(entry, 'description')
         ? entry.description
@@ -3833,7 +3919,7 @@
         return stage2Failure(draft, [`world.events '${id}' 缺少 description。`]);
       }
     }
-    const merged = stage2Upsert(data.events, rawEvents);
+    const merged = stage2Upsert(data.events, rawEvents, STAGE2_EVENT_KEY_FIELDS);
     const removed = stage2Remove(merged.list, removeIds);
     if (removed.missing.length) {
       return stage2Failure(draft, [`world.events 中不存在 id: ${removed.missing.join(', ')}。`]);

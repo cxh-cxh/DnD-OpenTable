@@ -933,3 +933,97 @@ test('workflow tools: stage 2 failing write is atomic', () => {
   assert.deepEqual(result.draft, draft);
   assert.ok(result.problems.some((p) => p.includes('quest') || p.includes('缺少')));
 });
+
+test('workflow tools: id-less event upserts merge instead of duplicating', () => {
+  const W = loadWorkflow();
+  const draft = buildWorldDraft(W);
+
+  const first = W.executeTool('scenario_upsert_events', {
+    events: [{ sessionId: 's1', label: 'Bell', description: 'First toll.' }]
+  }, draft, 'world');
+  assert.equal(first.ok, true);
+  assert.equal(first.draft.stages.world.data.events.length, 1);
+  assert.equal(first.draft.stages.world.data.events[0].id, 'bell');
+
+  // Same id-less call again: the title-derived key must resolve to the record
+  // the first call created.
+  const second = W.executeTool('scenario_upsert_events', {
+    events: [{ sessionId: 's1', label: 'Bell', description: 'Second toll.' }]
+  }, first.draft, 'world');
+  assert.equal(second.ok, true);
+  assert.equal(second.draft.stages.world.data.events.length, 1);
+  assert.equal(second.draft.stages.world.data.events[0].description, 'Second toll.');
+
+  // Without id or label there is no stable key, so the write fails locally.
+  const before = JSON.stringify(second.draft.stages.world);
+  const noKey = W.executeTool('scenario_upsert_events', {
+    events: [{ sessionId: 's1', description: 'No label.' }]
+  }, second.draft, 'world');
+  assert.equal(noKey.ok, false);
+  assert.deepEqual(noKey.draft, second.draft);
+  assert.equal(JSON.stringify(noKey.draft.stages.world), before);
+});
+
+test('workflow tools: id-less quest upserts merge instead of duplicating', () => {
+  const W = loadWorkflow();
+  const draft = buildWorldDraft(W);
+
+  const first = W.executeTool('scenario_update_seed', {
+    quests: [{ title: 'Side errand', sessions: ['s1'] }]
+  }, draft, 'world');
+  assert.equal(first.ok, true);
+  assert.equal(first.draft.stages.world.data.seed.quests.length, 2);
+  const firstQuest = first.draft.stages.world.data.seed.quests.find((q) => q.id === 'side-errand');
+  assert.ok(firstQuest);
+
+  const second = W.executeTool('scenario_update_seed', {
+    quests: [{ title: 'Side errand', objective: 'Fetch water' }]
+  }, first.draft, 'world');
+  assert.equal(second.ok, true);
+  const quests = second.draft.stages.world.data.seed.quests;
+  assert.equal(quests.length, 2);
+  const merged = quests.filter((q) => q.id === 'side-errand');
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].objective, 'Fetch water');
+  // Omitted fields keep the first write's value.
+  assert.deepEqual([...merged[0].sessions], ['s1']);
+});
+
+test('workflow tools: stage 2 quest sessions sync the outline preview', () => {
+  const W = loadWorkflow();
+  const draft = buildWorldDraft(W);
+  assert.deepEqual([...draft.stages.outline.data.sessions[0].questIds], ['q1']);
+
+  const added = W.executeTool('scenario_update_seed', {
+    quests: [{ id: 'q2', title: 'Second bell', sessions: ['s1'], category: 'side' }]
+  }, draft, 'world');
+  assert.equal(added.ok, true);
+  const questIds = [...added.draft.stages.outline.data.sessions[0].questIds];
+  assert.ok(questIds.includes('q2'));
+  assert.deepEqual(questIds, ['q1', 'q2']);
+  assert.equal(W.validateStage(added.draft, 'world').ok, true);
+
+  // Removal also re-derives the preview instead of leaving a stale id.
+  const removed = W.executeTool('scenario_update_seed', {
+    removeIds: [{ kind: 'quest', id: 'q2' }]
+  }, added.draft, 'world');
+  assert.equal(removed.ok, true);
+  assert.deepEqual([...removed.draft.stages.outline.data.sessions[0].questIds], ['q1']);
+});
+
+test('workflow tools: stage 2 validation failure leaves the draft untouched', () => {
+  const W = loadWorkflow();
+  const draft = buildWorldDraft(W);
+  const result = W.executeTool('scenario_upsert_world', {
+    kind: 'routes',
+    items: [{
+      id: 'bad-road',
+      title: 'Bad Road',
+      summary: 'A road to nowhere.',
+      meta: { from: 'Missing', to: 'Mill' }
+    }]
+  }, draft, 'world');
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.draft, draft);
+  assert.ok(result.problems.some((p) => p.includes('Missing')));
+});
