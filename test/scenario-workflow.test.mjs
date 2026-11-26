@@ -1500,3 +1500,120 @@ test('workflow prompt: review surfaces full-validation problems', () => {
   const prompt = W.stagePrompt('review', draft);
   assert.match(prompt.user, /premise/);
 });
+
+// --- Stage run loop -------------------------------------------------------
+
+test('workflow run: executes tool calls then finish', async () => {
+  const W = loadWorkflow();
+  const calls = [
+    { content: '', toolCalls: [{ id: '1', type: 'function', function: { name: 'scenario_write_outline', arguments: JSON.stringify(validOutlineInput()) } }] },
+    { content: '', toolCalls: [{ id: '2', type: 'function', function: { name: 'scenario_finish', arguments: '{}' } }] }
+  ];
+  const events = [];
+  const out = await W.runStage({
+    draft: W.createDraft({ mode: 'create' }),
+    stage: 'outline',
+    profile: { maxTokens: 24000 },
+    call: async () => calls.shift(),
+    maxRounds: 5,
+    onEvent: (event) => events.push(event)
+  });
+  assert.equal(out.draft.stages.outline.status, 'ready');
+  assert.equal(out.aborted, false);
+  assert.deepEqual([...events.map((e) => e.name)], ['scenario_write_outline', 'scenario_finish']);
+  assert.equal(events[0].type, 'tool');
+});
+
+test('workflow run: aborts cleanly and keeps last good draft', async () => {
+  const W = loadWorkflow();
+  const controller = new AbortController();
+  controller.abort();
+  const out = await W.runStage({
+    draft: W.createDraft({ mode: 'create' }),
+    stage: 'outline',
+    profile: { maxTokens: 24000 },
+    call: async () => { throw Object.assign(new Error('aborted'), { name: 'AbortError' }); },
+    signal: controller.signal
+  });
+  assert.equal(out.aborted, true);
+  assert.equal(out.result, null);
+});
+
+test('workflow run: accepts a full stage JSON without tool calls', async () => {
+  const W = loadWorkflow();
+  const out = await W.runStage({
+    draft: W.createDraft({ mode: 'create' }),
+    stage: 'outline',
+    profile: { maxTokens: 24000 },
+    call: async () => ({ content: `<scenario_json>${JSON.stringify(validOutlineInput())}</scenario_json>`, toolCalls: [] }),
+    maxRounds: 2
+  });
+  assert.equal(out.draft.stages.outline.status, 'ready');
+});
+
+test('workflow run: repairs an invalid reply before finishing', async () => {
+  const W = loadWorkflow();
+  let seen = 0;
+  const out = await W.runStage({
+    draft: W.createDraft({ mode: 'create' }),
+    stage: 'outline',
+    profile: { maxTokens: 24000 },
+    call: async (messages) => {
+      seen += 1;
+      if (seen === 1) {
+        assert.equal(messages.some((m) => m.role === 'user' && m.content.includes('没有通过校验')), false);
+        return { content: '我先想想。', toolCalls: [] };
+      }
+      const repair = messages.filter((m) => m.role === 'user').pop();
+      assert.match(repair.content, /大纲/);
+      return { content: `<scenario_json>${JSON.stringify(validOutlineInput())}</scenario_json>`, toolCalls: [] };
+    },
+    maxRounds: 4
+  });
+  assert.equal(seen, 2);
+  assert.equal(out.draft.stages.outline.status, 'ready');
+});
+
+test('workflow run: stops with an error after too many tool calls', async () => {
+  const W = loadWorkflow();
+  let rounds = 0;
+  const out = await W.runStage({
+    draft: buildOutlineDraft(W),
+    stage: 'outline',
+    profile: { maxTokens: 24000 },
+    call: async () => {
+      rounds += 1;
+      return {
+        content: '',
+        toolCalls: Array.from({ length: 10 }, (_, i) => ({
+          id: `r${rounds}-${i}`,
+          type: 'function',
+          function: { name: 'scenario_read', arguments: JSON.stringify({ target: 'summary' }) }
+        }))
+      };
+    },
+    maxRounds: 12
+  });
+  assert.equal(out.aborted, false);
+  assert.equal(out.result.ok, false);
+  assert.match(out.result.error, /40/);
+});
+
+test('workflow run: stops when cumulative tool output exceeds its budget', async () => {
+  const W = loadWorkflow();
+  const draft = buildDetailsDraft(W, (d) => {
+    d.stages.details.data.files['dm/long.md'] = 'y'.repeat(50000);
+  });
+  const out = await W.runStage({
+    draft,
+    stage: 'details',
+    profile: { maxTokens: 24000 },
+    call: async () => ({
+      content: '',
+      toolCalls: [{ id: 'x', type: 'function', function: { name: 'scenario_read', arguments: JSON.stringify({ target: 'file', path: 'dm/long.md' }) } }]
+    }),
+    maxRounds: 12
+  });
+  assert.equal(out.result.ok, false);
+  assert.match(out.result.error, /字符/);
+});

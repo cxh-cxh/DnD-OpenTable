@@ -6112,6 +6112,299 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* Stage run loop                                                     */
+  /* ------------------------------------------------------------------ */
+
+  // The loop is deterministic except for the injected model call: it owns the
+  // tool budget, the repair rounds and the abort contract, so a stage run can
+  // be replayed and audited without touching the network or the draft store.
+  const DEFAULT_STAGE_ROUNDS = 12;
+  const MAX_STAGE_ROUNDS = 40;
+  const MAX_STAGE_TOOL_CALLS = 40;
+  // Cumulative budget is fixed for now (the per-result caps scale with the
+  // window, but the whole run must still stop before the context is eaten).
+  const MAX_STAGE_TOOL_CHARS = 240000;
+  const MAX_HISTORY_MESSAGES = 20;
+  const MAX_HISTORY_TEXT = 4000;
+  const MAX_REPAIR_ROUNDS = 2;
+
+  // Chat history is replayed as plain text only: tool calls and tool results
+  // from earlier runs stay in that run's messages, never in the next one.
+  function historyMessages(raw) {
+    return asList(raw)
+      .filter(isPlainObject)
+      .slice(-MAX_HISTORY_MESSAGES)
+      .map((entry) => {
+        const content = text(entry.content != null ? entry.content : entry.text, MAX_HISTORY_TEXT);
+        if (!content) return null;
+        return { role: entry.role === 'assistant' ? 'assistant' : 'user', content };
+      })
+      .filter(Boolean);
+  }
+
+  function parseToolArguments(raw) {
+    if (isPlainObject(raw)) return { ok: true, value: raw };
+    if (raw == null) return { ok: true, value: {} };
+    if (typeof raw !== 'string') return { ok: false };
+    if (!raw.trim()) return { ok: true, value: {} };
+    try {
+      const parsed = JSON.parse(raw);
+      return isPlainObject(parsed) ? { ok: true, value: parsed } : { ok: false };
+    } catch (e) {
+      return { ok: false };
+    }
+  }
+
+  // Stage 1 may answer with one full outline inside <scenario_json> instead of
+  // calling scenario_write_outline. A bare JSON object and a fenced block are
+  // tolerated; anything else is treated as a repairable miss.
+  function extractScenarioJson(content) {
+    const body = typeof content === 'string' ? content : '';
+    const tagged = body.match(/<scenario_json>([\s\S]*?)<\/scenario_json>/i);
+    let candidate = (tagged ? tagged[1] : body).trim();
+    if (!candidate) return null;
+    const fenced = candidate.match(/^```(?:json)?\s*([\s\S]*?)```$/i);
+    if (fenced) candidate = fenced[1].trim();
+    if (!tagged && !candidate.startsWith('{')) return null;
+    try {
+      const parsed = JSON.parse(candidate);
+      return isPlainObject(parsed) ? parsed : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function emitStageEvent(onEvent, event) {
+    if (typeof onEvent !== 'function') return;
+    // Progress callbacks are UI only; a throwing listener must not kill a run.
+    try {
+      onEvent(event);
+    } catch (e) {
+      /* ignore */
+    }
+  }
+
+  function abortedStageResult(draft) {
+    return { draft, aborted: true, result: null };
+  }
+
+  function failedStageResult(draft, error, problems, hint) {
+    const message = text(error, 1000) || '阶段运行失败。';
+    const list = [...new Set(asList(problems).map((p) => oneLine(p, 500)).filter(Boolean))];
+    const result = {
+      ok: false,
+      error: message,
+      message,
+      problems: list.length ? list : [message]
+    };
+    const next = oneLine(hint, 300);
+    if (next) result.hint = next;
+    return { draft, aborted: false, result };
+  }
+
+  function stageRepairPrompt(stage, problems) {
+    const label = STAGE_LABELS[stage] || stage;
+    const lines = [`上一次回复没有让「${label}」阶段通过校验。`, '硬性问题：'];
+    const list = [...new Set(asList(problems).map((p) => oneLine(p, 500)).filter(Boolean))];
+    for (const problem of list.slice(0, PROMPT_PROBLEM_LIMIT)) lines.push(`- ${problem}`);
+    if (!list.length) lines.push('- 没有可用的工具调用，也没有返回可解析的阶段内容。');
+    lines.push('请修正这些问题：只使用本阶段允许的工具分批写入，然后调用 scenario_finish。');
+    if (stage === 'outline') lines.push('也可以用 <scenario_json>{...}</scenario_json> 返回完整大纲。');
+    return lines.join('\n');
+  }
+
+  // Runs one stage: model call -> tool calls -> validation/finish. The API call
+  // is injected as `input.call(messages, options)` and returns
+  // `{ content, toolCalls }`. Nothing here reaches the network or the store.
+  async function runStage(input) {
+    const opts = isPlainObject(input) ? input : {};
+    const stage = STAGES.includes(opts.stage) ? opts.stage : STAGES[0];
+    const profile = isPlainObject(opts.profile) ? opts.profile : {};
+    const call = opts.call;
+    const signal = opts.signal;
+    let currentDraft = isPlainObject(opts.draft) ? opts.draft : createDraft({ mode: 'create' });
+
+    if (typeof call !== 'function') {
+      return failedStageResult(
+        currentDraft,
+        '缺少 call 注入：runStage 需要 input.call(messages, options)。',
+        [],
+        '由调用方注入 API 适配器；本模块不直接访问网络。'
+      );
+    }
+
+    const maxRounds = DnD.clamp(DnD.intOr(opts.maxRounds, DEFAULT_STAGE_ROUNDS), 1, MAX_STAGE_ROUNDS);
+    const prompt = stagePrompt(stage, currentDraft, { feedback: opts.feedback });
+    const messages = [
+      { role: 'system', content: prompt.system },
+      { role: 'user', content: prompt.user },
+      ...historyMessages(opts.history)
+    ];
+    const requestOptions = {
+      tools: toolsFor(stage, { research: currentDraft.mode === 'research' }),
+      maxTokens: stageMaxTokens(stage, profile.maxTokens)
+    };
+
+    let toolCallCount = 0;
+    let toolCharCount = 0;
+    let repairCount = 0;
+
+    // Every executed call is counted and reported, success or not; only a
+    // successful outcome advances the draft (last good state is the default).
+    function noteTool(name, outcome) {
+      const result = isPlainObject(outcome) && outcome.result !== undefined ? outcome.result : {};
+      const payload = JSON.stringify(result);
+      toolCallCount += 1;
+      toolCharCount += payload.length;
+      if (outcome && outcome.ok && isPlainObject(outcome.draft)) currentDraft = outcome.draft;
+      emitStageEvent(opts.onEvent, { type: 'tool', name, outcome });
+      return payload;
+    }
+
+    function badArgumentsOutcome(name) {
+      return {
+        ok: false,
+        draft: currentDraft,
+        result: {
+          ok: false,
+          error: `${name || '(空)'} 的工具参数不是有效 JSON 对象。`,
+          code: 'bad_arguments',
+          hint: 'arguments 必须是 JSON 对象字符串。'
+        },
+        problems: [`${name || '(空)'} 的工具参数不是有效 JSON 对象。`],
+        warnings: []
+      };
+    }
+
+    function limitFailure() {
+      if (toolCallCount > MAX_STAGE_TOOL_CALLS) {
+        return failedStageResult(
+          currentDraft,
+          `工具调用超过上限 ${MAX_STAGE_TOOL_CALLS} 次，已停止本阶段。`,
+          [],
+          '先读 summary 再分批写入，减少工具调用次数后重新运行。'
+        );
+      }
+      if (toolCharCount > MAX_STAGE_TOOL_CHARS) {
+        return failedStageResult(
+          currentDraft,
+          `工具结果累计超过 ${MAX_STAGE_TOOL_CHARS} 字符上限，已停止本阶段。`,
+          [],
+          '减少单次读取量，用 scenario_read 的 limit/范围参数分批读取。'
+        );
+      }
+      return null;
+    }
+
+    for (let round = 0; round < maxRounds; round += 1) {
+      if (signal && signal.aborted) return abortedStageResult(currentDraft);
+
+      let response;
+      try {
+        response = await call(messages, requestOptions);
+      } catch (err) {
+        if (
+          (err && err.name === 'AbortError') ||
+          (err && err.code === 'ABORT_ERR') ||
+          (signal && signal.aborted)
+        ) {
+          return abortedStageResult(currentDraft);
+        }
+        const message = text(err && err.message ? err.message : err, 1000) || '模型调用失败。';
+        return failedStageResult(
+          currentDraft,
+          message,
+          [message],
+          '检查供应商配置与网络后重试；已写入的工具结果仍保留在草稿中。'
+        );
+      }
+      if (signal && signal.aborted) return abortedStageResult(currentDraft);
+
+      const result = isPlainObject(response) ? response : {};
+      const content = typeof result.content === 'string' ? result.content : '';
+      const calls = asList(result.toolCalls);
+
+      if (calls.length) {
+        messages.push({ role: 'assistant', content, tool_calls: calls });
+        for (const entry of calls) {
+          const fn = isPlainObject(entry && entry.function) ? entry.function : {};
+          const name = oneLine(fn.name, 80);
+          const parsed = parseToolArguments(fn.arguments);
+          const outcome = parsed.ok
+            ? executeTool(name, parsed.value, currentDraft, stage)
+            : badArgumentsOutcome(name);
+          const payload = noteTool(name, outcome);
+          messages.push({
+            role: 'tool',
+            tool_call_id: oneLine(entry && entry.id, 120) || `call_${round + 1}_${toolCallCount}`,
+            content: payload
+          });
+          const stopped = limitFailure();
+          if (stopped) return stopped;
+          if (outcome && outcome.ok && isPlainObject(outcome.result) && outcome.result.ok && name === 'scenario_finish') {
+            return { draft: currentDraft, aborted: false, result: outcome.result };
+          }
+        }
+        continue;
+      }
+
+      // No tool calls: accept the stage payload directly. Stage 1 may ship a
+      // full <scenario_json>; every other stage finishes from the current draft.
+      let completed = null;
+      let problems = [];
+      let handledInline = false;
+      if (stage === 'outline') {
+        const parsedOutline = extractScenarioJson(content);
+        if (parsedOutline) {
+          handledInline = true;
+          const write = executeTool('scenario_write_outline', parsedOutline, currentDraft, stage);
+          noteTool('scenario_write_outline', write);
+          const stopped = limitFailure();
+          if (stopped) return stopped;
+          if (write.ok) {
+            const finish = executeTool('scenario_finish', {}, currentDraft, stage);
+            noteTool('scenario_finish', finish);
+            if (finish.ok && finish.result && finish.result.ok) completed = finish.result;
+            else problems = asList(finish.problems);
+          } else {
+            problems = asList(write.problems);
+          }
+        }
+      }
+      if (!handledInline) {
+        const finish = executeTool('scenario_finish', {}, currentDraft, stage);
+        noteTool('scenario_finish', finish);
+        if (finish.ok && finish.result && finish.result.ok) completed = finish.result;
+        else problems = asList(finish.problems);
+      }
+      const stoppedAfter = limitFailure();
+      if (stoppedAfter) return stoppedAfter;
+      if (completed) return { draft: currentDraft, aborted: false, result: completed };
+
+      // Invalid reply: feed the problems back at most twice, then stop with the
+      // actionable list instead of looping until the round cap.
+      messages.push({ role: 'assistant', content });
+      if (repairCount >= MAX_REPAIR_ROUNDS) {
+        return failedStageResult(
+          currentDraft,
+          '阶段内容未通过校验，已用尽修复轮次。',
+          problems,
+          '按 problems 修正后重新运行本阶段。'
+        );
+      }
+      repairCount += 1;
+      messages.push({ role: 'user', content: stageRepairPrompt(stage, problems) });
+    }
+
+    return failedStageResult(
+      currentDraft,
+      `已达到最大轮次 ${maxRounds}，阶段仍未完成。`,
+      [],
+      '检查模型是否持续缺少工具调用；补充 feedback 或提高 maxRounds 后重试。'
+    );
+  }
+
+  /* ------------------------------------------------------------------ */
   /* Draft store                                                        */
   /* ------------------------------------------------------------------ */
 
@@ -6207,6 +6500,7 @@
     buildSummary,
     stagePrompt,
     toolsFor,
-    executeTool
+    executeTool,
+    runStage
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
