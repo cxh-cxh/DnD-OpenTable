@@ -870,3 +870,66 @@ test('workflow tools: audit stays capped after a write', () => {
   assert.equal(written.draft.audit.length, W.MAX_AUDIT);
   assert.equal(written.draft.audit[W.MAX_AUDIT - 1].tool, 'scenario_write_outline');
 });
+
+// A seeded stage-2 draft: the valid 1-session outline (mill/nessa/e1/q1) plus
+// the world-stage stubs created by seedStage2.
+function buildWorldDraft(W) {
+  const draft = W.createDraft({ mode: 'create' });
+  draft.stages.outline.data = W.normalizeOutline(validOutlineInput());
+  draft.stages.outline.status = 'approved';
+  return W.seedStage2(draft);
+}
+
+test('workflow tools: stage 2 exposes world tools', () => {
+  const W = loadWorkflow();
+  const names = W.toolsFor('world').map((t) => t.function.name);
+  assert.deepEqual([...names].sort(), [
+    'scenario_finish', 'scenario_read', 'scenario_search',
+    'scenario_update_seed', 'scenario_upsert_events', 'scenario_upsert_world'
+  ]);
+});
+
+test('workflow tools: stage 2 upserts world, seed and events', () => {
+  const W = loadWorkflow();
+  const draft = buildWorldDraft(W);
+  const world = W.executeTool('scenario_upsert_world', {
+    kind: 'locations',
+    items: [{ id: 'mill', title: 'Mill', summary: 'A mill', body: 'Mill body' }]
+  }, draft, 'world');
+  assert.equal(world.ok, true);
+  assert.equal(world.draft.stages.world.data.worldSeed.locations[0].body, 'Mill body');
+
+  const seed = W.executeTool('scenario_update_seed', {
+    quests: [{ id: 'q1', title: 'Find the bell', sessions: ['s1'], category: 'main' }],
+    flags: { bellFound: false }
+  }, world.draft, 'world');
+  assert.equal(seed.ok, true);
+  assert.equal(seed.draft.stages.world.data.seed.flags.bellFound, false);
+
+  const events = W.executeTool('scenario_upsert_events', {
+    events: [{ id: 'e2', sessionId: 's1', label: 'Bell', description: 'The bell tolls.' }]
+  }, seed.draft, 'world');
+  assert.equal(events.ok, true);
+  assert.equal(events.draft.stages.world.data.events[0].id, 'e2');
+});
+
+test('workflow tools: stage 2 cannot edit outline events', () => {
+  const W = loadWorkflow();
+  const draft = buildWorldDraft(W);
+  const result = W.executeTool('scenario_upsert_events', {
+    events: [{ id: 'e1', sessionId: 's1', label: 'Changed', description: 'X' }]
+  }, draft, 'world');
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.draft, draft);
+});
+
+test('workflow tools: stage 2 failing write is atomic', () => {
+  const W = loadWorkflow();
+  const draft = buildWorldDraft(W);
+  const result = W.executeTool('scenario_update_seed', {
+    removeIds: [{ kind: 'quest', id: 'q1' }]
+  }, draft, 'world');
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.draft, draft);
+  assert.ok(result.problems.some((p) => p.includes('quest') || p.includes('缺少')));
+});

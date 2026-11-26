@@ -82,6 +82,9 @@
   const MAX_WORLD_EVENTS = 100;
   const MAX_CLOCKS = 20;
   const MAX_WORLD_TEXT = 2000;
+  // Stage 2 incremental writes are batched: one tool call touches at most 12
+  // entities so a model cannot dump a whole stage in a single result.
+  const MAX_STAGE2_ITEMS = 12;
 
   // Summary view caps: a summary is rendered in the UI and copied, so bodies
   // and files are clipped instead of dumping the whole draft.
@@ -165,6 +168,16 @@
     ['lore', 'lore'],
     ['handouts', 'handout']
   ];
+  const STAGE2_WORLD_KINDS = WORLD_SEED_KINDS.map(([plural]) => plural);
+  const STAGE2_SEED_ARRAYS = ['quests', 'npcs', 'books'];
+  const STAGE2_REMOVE_KINDS = {
+    quest: 'quests',
+    quests: 'quests',
+    npc: 'npcs',
+    npcs: 'npcs',
+    book: 'books',
+    books: 'books'
+  };
   const QUEST_CATEGORIES = ['main', 'side'];
 
   const DRAFT_STORE = {
@@ -2739,11 +2752,15 @@
   /* Agent tools                                                        */
   /* ------------------------------------------------------------------ */
 
-  // Stage 1 only exposes the read/search pair plus the outline writer and the
-  // finish gate. Later slices append their own writers to stages 2–5.
+  // Each stage exposes only its own read/search pair plus its writers and the
+  // finish gate. Later slices append their own writers to stages 3–5.
   const STAGE_TOOL_NAMES = {
     outline: ['scenario_read', 'scenario_search', 'scenario_write_outline', 'scenario_finish'],
-    world: ['scenario_read', 'scenario_search', 'scenario_finish'],
+    world: [
+      'scenario_read', 'scenario_search',
+      'scenario_upsert_world', 'scenario_update_seed', 'scenario_upsert_events',
+      'scenario_finish'
+    ],
     details: ['scenario_read', 'scenario_search', 'scenario_finish'],
     stats: ['scenario_read', 'scenario_search', 'scenario_finish'],
     review: ['scenario_read', 'scenario_search', 'scenario_write_outline', 'scenario_finish']
@@ -2802,6 +2819,79 @@
     );
   }
 
+  function toolUpsertWorldSchema() {
+    return toolSchema(
+      'scenario_upsert_world',
+      '按 id 增量写入阶段 2 世界实体。只合并传入字段；removeIds 只能删除阶段 2 新增、未被大纲引用的实体。校验通过才提交，失败时草稿不变。',
+      {
+        kind: { type: 'string', enum: STAGE2_WORLD_KINDS, description: 'worldSeed 集合名（复数）' },
+        items: {
+          type: 'array',
+          maxItems: MAX_STAGE2_ITEMS,
+          items: { type: 'object' },
+          description: `实体数组，最多 ${MAX_STAGE2_ITEMS} 个；按 id upsert`
+        },
+        removeIds: {
+          type: 'array',
+          maxItems: MAX_STAGE2_ITEMS,
+          items: { type: 'string' },
+          description: '要删除的阶段 2 实体 id'
+        }
+      },
+      ['kind']
+    );
+  }
+
+  function toolUpdateSeedSchema() {
+    return toolSchema(
+      'scenario_update_seed',
+      '增量更新阶段 2 的 seed：任务/可交互 NPC/书籍按 id upsert，clocks/flags/start 合并字段，dmNotes 整体替换。校验通过才提交。',
+      {
+        quests: { type: 'array', maxItems: MAX_STAGE2_ITEMS, items: { type: 'object' }, description: '任务；按 id upsert，sessions 引用存在的 session' },
+        npcs: { type: 'array', maxItems: MAX_STAGE2_ITEMS, items: { type: 'object' }, description: '可交互 NPC；按 id upsert' },
+        books: { type: 'array', maxItems: MAX_STAGE2_ITEMS, items: { type: 'object' }, description: '书籍；按 id upsert' },
+        clocks: { type: 'object', description: '时钟表，按名称合并' },
+        flags: { type: 'object', description: '初始 flag 表，按 key 合并' },
+        dmNotes: { type: 'string', description: '完整 DM 备注' },
+        start: { type: 'object', description: '开场字段，按字段合并' },
+        removeIds: {
+          type: 'array',
+          maxItems: MAX_STAGE2_ITEMS,
+          items: {
+            type: 'object',
+            properties: {
+              kind: { type: 'string', enum: ['quest', 'npc', 'book'] },
+              id: { type: 'string' }
+            },
+            required: ['kind', 'id']
+          },
+          description: '删除阶段 2 新增的 quest/npc/book'
+        }
+      }
+    );
+  }
+
+  function toolUpsertEventsSchema() {
+    return toolSchema(
+      'scenario_upsert_events',
+      '增量写入阶段 2 的 world.events（新增关键事件，不改大纲事件）。按 id upsert；description 必填；校验通过才提交。',
+      {
+        events: {
+          type: 'array',
+          maxItems: MAX_STAGE2_ITEMS,
+          items: { type: 'object' },
+          description: `事件数组，最多 ${MAX_STAGE2_ITEMS} 个；id 不能与大纲事件重复`
+        },
+        removeIds: {
+          type: 'array',
+          maxItems: MAX_STAGE2_ITEMS,
+          items: { type: 'string' },
+          description: '只删除阶段 2 新增事件'
+        }
+      }
+    );
+  }
+
   function toolFinishSchema() {
     return toolSchema(
       'scenario_finish',
@@ -2816,6 +2906,9 @@
     scenario_read: toolReadSchema,
     scenario_search: toolSearchSchema,
     scenario_write_outline: toolWriteOutlineSchema,
+    scenario_upsert_world: toolUpsertWorldSchema,
+    scenario_update_seed: toolUpdateSeedSchema,
+    scenario_upsert_events: toolUpsertEventsSchema,
     scenario_finish: toolFinishSchema
   };
 
@@ -3431,6 +3524,339 @@
     return { ok: true, draft: next, result, problems: [], warnings };
   }
 
+  /* ------------------------------------------------------------------ */
+  /* Stage 2 tools                                                      */
+  /* ------------------------------------------------------------------ */
+
+  function stage2Failure(draft, problems, options) {
+    const opts = isPlainObject(options) ? options : {};
+    const list = asList(problems).filter(Boolean);
+    const warnings = asList(opts.warnings);
+    const result = {
+      ok: false,
+      problems: list,
+      warnings,
+      error: list[0] || '阶段 2 写入失败。'
+    };
+    if (opts.coverage) result.coverage = DnD.deepClone(opts.coverage);
+    return { ok: false, draft, result, problems: list, warnings };
+  }
+
+  // Stage-2 writes start from the seeded world. A draft that reaches the stage
+  // without data gets the same outline-derived stubs; existing data is only
+  // re-normalized so every writer can rely on the four world keys.
+  function stage2Draft(draft) {
+    const next = DnD.deepClone(draft);
+    if (!isPlainObject(next.stages.world.data)) seedStage2(next);
+    else next.stages.world.data = normalizeWorld(next.stages.world.data);
+    return next;
+  }
+
+  // Upsert by id, preserving fields the caller did not send. Nested `meta` is
+  // merged one level so a later write cannot drop route from/to or location
+  // region by sending a partial meta object.
+  function stage2Upsert(list, items) {
+    const out = asList(list).map((entry) => DnD.deepClone(entry));
+    let added = 0;
+    let updated = 0;
+    for (const raw of asList(items)) {
+      const item = DnD.deepClone(raw);
+      const id = slugOr(item.id);
+      let index = -1;
+      if (id) index = out.findIndex((entry) => isPlainObject(entry) && entry.id === id);
+      if (index < 0) {
+        out.push(item);
+        added++;
+        continue;
+      }
+      const existing = out[index];
+      const merged = Object.assign({}, existing, item, { id: existing.id });
+      if (isPlainObject(existing.meta) && isPlainObject(item.meta)) {
+        merged.meta = Object.assign({}, existing.meta, item.meta);
+      }
+      out[index] = merged;
+      updated++;
+    }
+    return { list: out, added, updated };
+  }
+
+  function stage2Remove(list, rawIds) {
+    const ids = [];
+    for (const raw of asList(rawIds)) {
+      const id = slugOr(raw);
+      if (id && !ids.includes(id)) ids.push(id);
+    }
+    const wanted = new Set(ids);
+    const existing = new Set(asList(list).map((entry) => (isPlainObject(entry) ? entry.id : '')).filter(Boolean));
+    const out = asList(list).filter((entry) => !(isPlainObject(entry) && wanted.has(entry.id)));
+    return {
+      list: out,
+      removed: asList(list).length - out.length,
+      missing: ids.filter((id) => !existing.has(id))
+    };
+  }
+
+  function stage2OutlineIds(draft, plural) {
+    const outline = stageData(draft, 'outline') || {};
+    return new Set(asList(outline[plural]).map((entry) => (isPlainObject(entry) ? entry.id : '')).filter(Boolean));
+  }
+
+  function commitStage2World(next, stage, tool, summary, validation) {
+    const now = DnD.nowIso();
+    const warnings = asList(validation.warnings);
+    next.stages.world.status = 'draft';
+    next.stages.world.updatedAt = now;
+    next.stages.world.validation = DnD.deepClone({
+      ok: true,
+      problems: [],
+      warnings,
+      coverage: validation.coverage
+    });
+    next.updatedAt = now;
+    next.audit.push({
+      at: now,
+      stage: STAGES.includes(stage) ? stage : 'world',
+      tool,
+      summary,
+      ok: true
+    });
+    while (next.audit.length > MAX_AUDIT) next.audit.shift();
+    return { ok: true, problems: [], warnings, coverage: DnD.deepClone(validation.coverage || {}) };
+  }
+
+  function upsertWorldTool(draft, args, stage) {
+    const kind = oneLine(args.kind, 40);
+    if (!STAGE2_WORLD_KINDS.includes(kind)) {
+      return stage2Failure(draft, [`kind 必须是 ${STAGE2_WORLD_KINDS.join('/')}。`]);
+    }
+    const rawItems = args.items == null ? [] : args.items;
+    const rawRemove = args.removeIds == null ? [] : args.removeIds;
+    if (!Array.isArray(rawItems)) return stage2Failure(draft, ['items 必须是数组。']);
+    if (!Array.isArray(rawRemove)) return stage2Failure(draft, ['removeIds 必须是数组。']);
+    if (rawItems.length > MAX_STAGE2_ITEMS || rawRemove.length > MAX_STAGE2_ITEMS) {
+      return stage2Failure(draft, [`items / removeIds 每次最多 ${MAX_STAGE2_ITEMS} 条。`]);
+    }
+    if (!rawItems.length && !rawRemove.length) {
+      return stage2Failure(draft, ['items 与 removeIds 至少提供一个。']);
+    }
+    if (rawItems.some((entry) => !isPlainObject(entry))) {
+      return stage2Failure(draft, ['items 的每一项必须是对象。']);
+    }
+    const removeIds = rawRemove.map((id) => slugOr(id)).filter(Boolean);
+    const outlineIds = stage2OutlineIds(draft, kind);
+    const blocked = removeIds.filter((id) => outlineIds.has(id));
+    if (blocked.length) {
+      return stage2Failure(draft, [
+        `大纲 ${kind} 的 id 不能由阶段 2 删除: ${blocked.join(', ')}；请回阶段 1 处理。`
+      ]);
+    }
+
+    const next = stage2Draft(draft);
+    const data = next.stages.world.data;
+    const merged = stage2Upsert(data.worldSeed[kind], rawItems);
+    const removed = stage2Remove(merged.list, removeIds);
+    if (removed.missing.length) {
+      return stage2Failure(draft, [`worldSeed.${kind} 中不存在 id: ${removed.missing.join(', ')}。`]);
+    }
+    data.worldSeed[kind] = removed.list;
+    next.stages.world.data = normalizeWorld(data);
+    const validation = validateWorld(next);
+    if (!validation.ok) {
+      return stage2Failure(draft, validation.problems, {
+        warnings: validation.warnings,
+        coverage: validation.coverage
+      });
+    }
+    const result = commitStage2World(
+      next,
+      stage,
+      'scenario_upsert_world',
+      `worldSeed.${kind}: +${merged.added} ~${merged.updated} -${removed.removed}`,
+      validation
+    );
+    return { ok: true, draft: next, result, problems: [], warnings: asList(validation.warnings) };
+  }
+
+  function updateSeedTool(draft, args, stage) {
+    const provided = {};
+    for (const key of STAGE2_SEED_ARRAYS) {
+      if (args[key] == null) continue;
+      if (!Array.isArray(args[key])) return stage2Failure(draft, [`seed.${key} 必须是数组。`]);
+      if (args[key].length > MAX_STAGE2_ITEMS) {
+        return stage2Failure(draft, [`seed.${key} 每次最多 ${MAX_STAGE2_ITEMS} 条。`]);
+      }
+      if (args[key].some((entry) => !isPlainObject(entry))) {
+        return stage2Failure(draft, [`seed.${key} 的每一项必须是对象。`]);
+      }
+      provided[key] = args[key];
+    }
+    if (args.clocks != null && !isPlainObject(args.clocks)) {
+      return stage2Failure(draft, ['clocks 必须是对象。']);
+    }
+    if (args.flags != null && !isPlainObject(args.flags)) {
+      return stage2Failure(draft, ['flags 必须是对象。']);
+    }
+    if (args.start != null && !isPlainObject(args.start)) {
+      return stage2Failure(draft, ['start 必须是对象。']);
+    }
+    if (args.dmNotes != null && typeof args.dmNotes !== 'string') {
+      return stage2Failure(draft, ['dmNotes 必须是字符串。']);
+    }
+    const rawRemove = args.removeIds == null ? [] : args.removeIds;
+    if (!Array.isArray(rawRemove)) return stage2Failure(draft, ['removeIds 必须是数组。']);
+    if (rawRemove.length > MAX_STAGE2_ITEMS) {
+      return stage2Failure(draft, [`removeIds 每次最多 ${MAX_STAGE2_ITEMS} 条。`]);
+    }
+    const removes = [];
+    const seenRemoves = new Set();
+    for (const entry of rawRemove) {
+      if (!isPlainObject(entry)) {
+        return stage2Failure(draft, ['removeIds 的每一项必须是 { kind, id }。']);
+      }
+      const listKey = STAGE2_REMOVE_KINDS[oneLine(entry.kind, 20)];
+      if (!listKey) return stage2Failure(draft, ['removeIds.kind 必须是 quest/npc/book。']);
+      const id = slugOr(entry.id);
+      if (!id) return stage2Failure(draft, ['removeIds.id 不能为空。']);
+      const key = `${listKey}:${id}`;
+      if (seenRemoves.has(key)) continue;
+      seenRemoves.add(key);
+      removes.push({ list: listKey, id });
+    }
+    if (!Object.keys(provided).length && args.clocks == null && args.flags == null &&
+        args.dmNotes == null && args.start == null && !removes.length) {
+      return stage2Failure(draft, ['至少提供一个更新字段或 removeIds。']);
+    }
+
+    // Outline quests and NPCs belong to stage 1; stage 2 may flesh them out but
+    // never delete them. Other outline entities are not stored in seed lists.
+    const outlineQuests = stage2OutlineIds(draft, 'quests');
+    const outlineNpcs = stage2OutlineIds(draft, 'npcs');
+    const blocked = removes.filter((entry) => (
+      (entry.list === 'quests' && outlineQuests.has(entry.id)) ||
+      (entry.list === 'npcs' && outlineNpcs.has(entry.id))
+    ));
+    if (blocked.length) {
+      const labels = blocked.map((entry) => `seed.${entry.list}/${entry.id}`).join(', ');
+      return stage2Failure(draft, [`大纲引用的记录不能由阶段 2 删除: ${labels}；请回阶段 1 处理。`]);
+    }
+
+    const next = stage2Draft(draft);
+    const data = next.stages.world.data;
+    const seed = data.seed;
+    const counts = {};
+    for (const key of STAGE2_SEED_ARRAYS) {
+      const merged = stage2Upsert(seed[key], provided[key] || []);
+      seed[key] = merged.list;
+      counts[key] = { added: merged.added, updated: merged.updated, removed: 0 };
+    }
+    for (const entry of removes) {
+      const removed = stage2Remove(seed[entry.list], [entry.id]);
+      if (removed.missing.length) {
+        return stage2Failure(draft, [`seed.${entry.list} 中不存在 id: ${entry.id}。`]);
+      }
+      seed[entry.list] = removed.list;
+      counts[entry.list].removed += removed.removed;
+    }
+    if (args.clocks != null) {
+      const mergedClocks = Object.assign({}, seed.clocks);
+      for (const [name, rawClock] of Object.entries(args.clocks)) {
+        const key = DnD.slugify(oneLine(name, 80));
+        if (!key) continue;
+        const current = isPlainObject(mergedClocks[key]) ? mergedClocks[key] : {};
+        mergedClocks[key] = isPlainObject(rawClock) ? Object.assign({}, current, rawClock) : rawClock;
+      }
+      seed.clocks = mergedClocks;
+    }
+    if (args.flags != null) seed.flags = Object.assign({}, seed.flags, args.flags);
+    if (args.dmNotes != null) seed.dmNotes = args.dmNotes;
+    if (args.start != null) data.start = Object.assign({}, data.start, args.start);
+    next.stages.world.data = normalizeWorld(data);
+    const validation = validateWorld(next);
+    if (!validation.ok) {
+      return stage2Failure(draft, validation.problems, {
+        warnings: validation.warnings,
+        coverage: validation.coverage
+      });
+    }
+    const summary = STAGE2_SEED_ARRAYS
+      .map((key) => `${key} +${counts[key].added} ~${counts[key].updated} -${counts[key].removed}`)
+      .join(', ');
+    const result = commitStage2World(
+      next,
+      stage,
+      'scenario_update_seed',
+      summary,
+      validation
+    );
+    Object.assign(result, { changed: DnD.deepClone(counts) });
+    return { ok: true, draft: next, result, problems: [], warnings: asList(validation.warnings) };
+  }
+
+  function upsertEventsTool(draft, args, stage) {
+    const rawEvents = args.events == null ? [] : args.events;
+    const rawRemove = args.removeIds == null ? [] : args.removeIds;
+    if (!Array.isArray(rawEvents)) return stage2Failure(draft, ['events 必须是数组。']);
+    if (!Array.isArray(rawRemove)) return stage2Failure(draft, ['removeIds 必须是数组。']);
+    if (rawEvents.length > MAX_STAGE2_ITEMS || rawRemove.length > MAX_STAGE2_ITEMS) {
+      return stage2Failure(draft, [`events / removeIds 每次最多 ${MAX_STAGE2_ITEMS} 条。`]);
+    }
+    if (!rawEvents.length && !rawRemove.length) {
+      return stage2Failure(draft, ['events 与 removeIds 至少提供一个。']);
+    }
+    if (rawEvents.some((entry) => !isPlainObject(entry))) {
+      return stage2Failure(draft, ['events 的每一项必须是对象。']);
+    }
+    const outlineEventIds = stage2OutlineIds(draft, 'events');
+    const eventIds = rawEvents.map((entry) => entityId(entry.id, entry.label));
+    const collided = [...new Set(eventIds.filter((id) => outlineEventIds.has(id)))];
+    if (collided.length) {
+      return stage2Failure(draft, [
+        `不能修改大纲事件: ${collided.join(', ')}；阶段 2 只能新增独立事件。`
+      ]);
+    }
+    const removeIds = rawRemove.map((id) => slugOr(id)).filter(Boolean);
+    const blockedRemoves = removeIds.filter((id) => outlineEventIds.has(id));
+    if (blockedRemoves.length) {
+      return stage2Failure(draft, [`不能删除大纲事件: ${blockedRemoves.join(', ')}。`]);
+    }
+
+    const next = stage2Draft(draft);
+    const data = next.stages.world.data;
+    const existingById = new Map(asList(data.events).map((entry) => [entry.id, entry]));
+    for (const entry of rawEvents) {
+      const id = entityId(entry.id, entry.label);
+      const existing = existingById.get(id);
+      const description = Object.prototype.hasOwnProperty.call(entry, 'description')
+        ? entry.description
+        : (existing ? existing.description : '');
+      if (!text(description)) {
+        return stage2Failure(draft, [`world.events '${id}' 缺少 description。`]);
+      }
+    }
+    const merged = stage2Upsert(data.events, rawEvents);
+    const removed = stage2Remove(merged.list, removeIds);
+    if (removed.missing.length) {
+      return stage2Failure(draft, [`world.events 中不存在 id: ${removed.missing.join(', ')}。`]);
+    }
+    data.events = removed.list;
+    next.stages.world.data = normalizeWorld(data);
+    const validation = validateWorld(next);
+    if (!validation.ok) {
+      return stage2Failure(draft, validation.problems, {
+        warnings: validation.warnings,
+        coverage: validation.coverage
+      });
+    }
+    const result = commitStage2World(
+      next,
+      stage,
+      'scenario_upsert_events',
+      `world.events: +${merged.added} ~${merged.updated} -${removed.removed}`,
+      validation
+    );
+    return { ok: true, draft: next, result, problems: [], warnings: asList(validation.warnings) };
+  }
+
   function finishTool(draft, args, stage) {
     const validation = validateStage(draft, stage);
     const problems = asList(validation.problems);
@@ -3490,6 +3916,9 @@
       return found.ok ? toolSuccess(base, found.results) : toolFailure(base, found.error, 'search_failed');
     }
     if (tool === 'scenario_write_outline') return writeOutlineTool(base, input, current);
+    if (tool === 'scenario_upsert_world') return upsertWorldTool(base, input, current);
+    if (tool === 'scenario_update_seed') return updateSeedTool(base, input, current);
+    if (tool === 'scenario_upsert_events') return upsertEventsTool(base, input, current);
     if (tool === 'scenario_finish') return finishTool(base, input, current);
     return toolFailure(base, `未实现的工具 ${tool}。`, 'tool_not_implemented');
   }
