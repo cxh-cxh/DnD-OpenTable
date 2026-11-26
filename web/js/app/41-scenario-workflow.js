@@ -783,21 +783,31 @@
 
   // The single stage-transition primitive shared by the confirm button and the
   // auto-run chain. Persists the transition and leaves rendering to the caller.
+  // `approved` is accepted so auto-run can move past a stage the user revisited
+  // without regenerating it or marking its downstream stale again.
   async function confirmWorkflowStage() {
     const draft = APP.scenarioWorkflow;
     if (!draft) return false;
     if (APP.scenarioWorkflowJob?.running) return false;
     const stage = workflowCurrentStage(draft);
     const entry = workflowStageEntry(draft, stage);
-    if (entry.status !== 'ready') return false;
+    if (entry.status !== 'ready' && entry.status !== 'approved') return false;
     const next = workflowNextStage(stage);
     if (!next) return false;
-    entry.status = 'approved';
-    entry.updatedAt = DnD.nowIso();
-    if (stage === 'outline') DnD.ScenarioWorkflow.seedStage2(draft);
+    const wasApproved = entry.status === 'approved';
+    if (!wasApproved) {
+      entry.status = 'approved';
+      entry.updatedAt = DnD.nowIso();
+      if (stage === 'outline') DnD.ScenarioWorkflow.seedStage2(draft);
+    }
     draft.currentStage = next;
     APP.scenarioWorkflowStage = next;
-    APP.scenarioWorkflowNotice = { kind: 'ok', text: `已确认「${workflowStageLabel(stage)}」。` };
+    APP.scenarioWorkflowNotice = {
+      kind: 'ok',
+      text: wasApproved
+        ? `「${workflowStageLabel(stage)}」已确认，继续${workflowStageLabel(next)}阶段。`
+        : `已确认「${workflowStageLabel(stage)}」。`
+    };
     await saveScenarioWorkflowDraft(false);
     return true;
   }
@@ -917,9 +927,11 @@
     renderScenarioWorkflow({ preserveInput: true });
   }
 
-  // Continue the chain after a successful run: confirm the ready stage, then
-  // start the next one. Stage 5 is never auto-run, and a stale next stage stops
-  // the chain so an upstream edit is inspected before it is overwritten.
+  // Continue the chain after a successful run: confirm the ready (or already
+  // approved) stage, then advance. Stage 5 is never auto-run: when the next
+  // stage is review, the current one is confirmed first and the chain stops.
+  // A stale next stage stops the chain so an upstream edit is inspected before
+  // it is overwritten.
   async function workflowAutoRunAdvance(previousStage) {
     const autoRun = APP.scenarioWorkflowAutoRun;
     if (!autoRun) return;
@@ -927,7 +939,7 @@
     if (!draft || APP.scenarioWorkflowJob?.running) return;
     if (workflowCurrentStage(draft) !== previousStage) return;
     const entry = workflowStageEntry(draft, previousStage);
-    if (entry.status !== 'ready') {
+    if (entry.status !== 'ready' && entry.status !== 'approved') {
       workflowAutoRunStop(`「${workflowStageLabel(previousStage)}」还没有就绪，自动推进已停止。`);
       return;
     }
@@ -937,7 +949,11 @@
       return;
     }
     if (next === 'review') {
-      workflowAutoRunStop('四个创作阶段已就绪；自动推进停在汇总与修订阶段。');
+      if (!(await confirmWorkflowStage())) {
+        workflowAutoRunStop('确认阶段失败，自动推进已停止。', 'bad');
+        return;
+      }
+      workflowAutoRunStop('四个创作阶段已完成并确认；自动推进停在汇总与修订阶段。');
       return;
     }
     if (workflowStageEntry(draft, next).status === 'stale') {
@@ -949,7 +965,9 @@
       return;
     }
     renderScenarioWorkflow();
-    await runWorkflowTurn('');
+    // Re-enter the starter on the new current stage: it confirms further
+    // ready/approved stages and only generates the first stage that needs work.
+    await workflowAutoRunStart();
   }
 
   async function workflowAutoRunStart() {
@@ -962,7 +980,7 @@
       return;
     }
     const entry = workflowStageEntry(draft, stage);
-    if (entry.status === 'ready') {
+    if (entry.status === 'ready' || entry.status === 'approved') {
       await workflowAutoRunAdvance(stage);
       return;
     }
@@ -971,6 +989,11 @@
   }
 
   function toggleScenarioWorkflowAutoRun() {
+    const draft = APP.scenarioWorkflow;
+    if (!APP.scenarioWorkflowAutoRun && draft) {
+      const outlineApproved = workflowStageEntry(draft, 'outline').status === 'approved';
+      if (!outlineApproved && !confirm('自动推进可能连续调用多次付费模型并生成多个阶段。确定开启？')) return;
+    }
     APP.scenarioWorkflowAutoRun = !APP.scenarioWorkflowAutoRun;
     APP.scenarioWorkflowNotice = {
       kind: '',

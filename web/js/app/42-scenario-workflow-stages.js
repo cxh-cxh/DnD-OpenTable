@@ -37,13 +37,13 @@
     npcs: 'NPC'
   };
   const WORKFLOW_WORLD_KINDS = [
-    ['npcs', 'NPC', '仅 DM 可见'],
-    ['locations', '地点', '地点'],
-    ['factions', '派系', '仅 DM 可见'],
-    ['books', '书籍', '书籍'],
-    ['lore', '设定 / 传说', '仅 DM 可见'],
-    ['handouts', '手札', '手札'],
-    ['routes', '路线', '路线']
+    ['npcs', 'NPC'],
+    ['locations', '地点'],
+    ['factions', '派系'],
+    ['books', '书籍'],
+    ['lore', '设定 / 传说'],
+    ['handouts', '手札'],
+    ['routes', '路线']
   ];
   const WORKFLOW_DC_LABELS = {
     very_easy: '极易',
@@ -508,16 +508,17 @@
     const paths = Object.keys(files || {}).sort();
     if (!paths.length) return '<div class="empty">还没有写入任何文件。</div>';
     const groups = [
-      ['dm', '仅 DM 可见', 'badge-ai', paths.filter((filePath) => filePath.startsWith('dm/'))],
-      ['players', '玩家可见', 'badge-human', paths.filter((filePath) => filePath.startsWith('players/'))]
+      ['dm/', '仅 DM 可见', 'badge-ai', paths.filter((filePath) => filePath.startsWith('dm/'))],
+      ['players/', '玩家可见', 'badge-human', paths.filter((filePath) => filePath.startsWith('players/'))],
+      ['其他路径', '未归类', '', paths.filter((filePath) => !filePath.startsWith('dm/') && !filePath.startsWith('players/'))]
     ];
     return `
       <div class="scenario-workflow-file-tree">
         ${groups.filter(([, , , list]) => list.length).map(([group, label, kind, list]) => `
           <details class="scenario-workflow-file-group" open>
             <summary>
-              <b>${esc(group)}/</b>
-              <span class="badge ${kind}">${esc(label)}</span>
+              <b>${esc(group)}</b>
+              <span class="badge${kind ? ` ${kind}` : ''}">${esc(label)}</span>
               <span class="tiny faint">${list.length} 个文件</span>
             </summary>
             ${list.map((filePath) => {
@@ -627,7 +628,7 @@
             <b>${esc(book.id)}</b>
             ${book.description ? `<p>${esc(book.description)}</p>` : '<p class="tiny faint">缺少描述。</p>'}
             ${book.possible_effects ? `<p class="tiny faint">可能效果：${esc(book.possible_effects)}</p>` : ''}
-            <span class="tiny faint">${(book.discoveries || []).length} 条发现 · on_complete ${workflowMetaSummary(book.onComplete) || '未设置'}</span>
+            <span class="tiny faint">${(book.discoveries || []).length} 条发现 · on_complete ${esc(workflowMetaSummary(book.onComplete) || '未设置')}</span>
           </div>`, '还没有书籍细节。')}
       </section>
       <section class="scenario-workflow-section">
@@ -671,15 +672,15 @@
     const enemies = fallback.enemy || {};
     const enemyRows = Object.entries(enemies).map(([role, template]) => {
       const range = (value) => `${value?.min ?? 0}–${value?.max ?? 0}`;
-      const attacks = (template.attacks || [])
+      const attacks = (template && Array.isArray(template.attacks) ? template.attacks : [])
         .map((attack) => `${attack.name} +${attack.bonus}（${(attack.damage || []).join('/')}）`)
         .join('；');
       return [
         esc(WORKFLOW_ENEMY_ROLE_LABELS[role] || role),
-        esc(range(template.cr)),
-        esc(range(template.xp)),
-        esc(range(template.hp)),
-        esc(range(template.ac)),
+        esc(range(template?.cr)),
+        esc(range(template?.xp)),
+        esc(range(template?.hp)),
+        esc(range(template?.ac)),
         `<span class="wrap">${esc(attacks || '—')}</span>`
       ];
     });
@@ -771,7 +772,9 @@
     const routeRows = (data.routes || []).map((route) => [
       esc(routeTitle.get(route.id) || route.id || '?'),
       esc(route.minutes),
-      esc(route.danger === 'safe' ? '安全' : '危险'),
+      esc(route.danger === 'safe' ? '安全'
+        : route.danger === 'unsafe' ? '危险'
+          : route.danger || '—'),
       `${esc(route.encounterChance)}%`,
       esc(route.checkinMinutes),
       esc((route.waypoints || []).length)

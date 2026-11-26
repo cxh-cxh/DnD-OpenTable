@@ -471,11 +471,31 @@ test('scenario workflow: a late run cannot re-save a discarded or replaced draft
 });
 
 test('scenario workflow: stages 2-4 render and auto-run are wired', () => {
-  assert.match(files['41-scenario-workflow.js'], /renderWorldStage/);
-  assert.match(files['41-scenario-workflow.js'], /renderDetailsStage/);
-  assert.match(files['41-scenario-workflow.js'], /renderStatsStage/);
-  assert.match(files['41-scenario-workflow.js'], /autoRun/);
-  assert.match(files['41-scenario-workflow.js'], /stale/);
+  const shell = files['41-scenario-workflow.js'];
+  const stages = files['42-scenario-workflow-stages.js'];
+  assert.ok(stages, '42-scenario-workflow-stages.js is missing');
+  assert.match(shell, /renderWorldStage/);
+  assert.match(shell, /renderDetailsStage/);
+  assert.match(shell, /renderStatsStage/);
+  assert.match(shell, /autoRun/);
+  assert.match(shell, /stale/);
+  assert.match(stages, /function renderWorldStage/);
+  assert.match(stages, /function renderDetailsStage/);
+  assert.match(stages, /function renderStatsStage/);
+
+  // Regression: the book on_complete summary is model text and must be escaped.
+  assert.match(stages, /on_complete \$\{esc\(workflowMetaSummary\(book\.onComplete\)/);
+  assert.doesNotMatch(stages, /\$\{workflowMetaSummary\(/);
+
+  // Auto-run must advance an approved stage instead of regenerating it, and it
+  // must confirm Stage 4 before stopping at the Stage 5 summary.
+  const confirm = bodyOf(shell, 'confirmWorkflowStage');
+  assert.match(confirm, /entry\.status !== 'ready' && entry\.status !== 'approved'/);
+  const advance = bodyOf(shell, 'workflowAutoRunAdvance');
+  assert.match(advance, /entry\.status !== 'ready' && entry\.status !== 'approved'/);
+  assert.match(advance, /四个创作阶段已完成并确认/);
+  const start = bodyOf(shell, 'workflowAutoRunStart');
+  assert.match(start, /entry\.status === 'ready' \|\| entry\.status === 'approved'/);
 });
 
 test('app helpers: scenario context window replaces the legacy budget field', () => {
