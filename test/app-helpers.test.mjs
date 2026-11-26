@@ -458,7 +458,7 @@ test('scenario workflow: entry, state and stage 1 shell are wired', () => {
 
 test('scenario workflow: a late run cannot re-save a discarded or replaced draft', () => {
   const source = files['41-scenario-workflow.js'];
-  assert.match(source, /APP\.scenarioWorkflowJob === job && APP\.scenarioWorkflow === draft/);
+  assert.match(source, /APP\.scenarioWorkflowJob === job && APP\.scenarioWorkflow\?\.id === draft\.id/);
   assert.match(source, /event\.stopPropagation\(\)/);
 
   const open = bodyOf(source, 'openScenarioWorkflow');
@@ -468,6 +468,14 @@ test('scenario workflow: a late run cannot re-save a discarded or replaced draft
   const discard = bodyOf(source, 'discardScenarioWorkflow');
   assert.match(discard, /controller\?\.abort\(\)/);
   assert.match(discard, /APP\.scenarioWorkflowJob = null/);
+});
+
+test('scenario workflow: stages 2-4 render and auto-run are wired', () => {
+  assert.match(files['41-scenario-workflow.js'], /renderWorldStage/);
+  assert.match(files['41-scenario-workflow.js'], /renderDetailsStage/);
+  assert.match(files['41-scenario-workflow.js'], /renderStatsStage/);
+  assert.match(files['41-scenario-workflow.js'], /autoRun/);
+  assert.match(files['41-scenario-workflow.js'], /stale/);
 });
 
 test('app helpers: scenario context window replaces the legacy budget field', () => {

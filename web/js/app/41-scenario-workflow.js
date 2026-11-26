@@ -52,6 +52,7 @@
     scenario_delete: '删除记录',
     scenario_finish: '校验并完成'
   };
+  const WORKFLOW_AUTO_FEEDBACK = '请按校验问题重做本阶段';
 
   function workflowStore() {
     if (!APP.scenarioWorkflowStore) {
@@ -149,48 +150,6 @@
     const d = new Date(iso || '');
     if (Number.isNaN(d.getTime())) return '';
     return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-  }
-
-  function workflowPreviewCounts(draft, stage) {
-    const entry = workflowStageEntry(draft, stage);
-    const data = entry.data || {};
-    if (stage === 'world') {
-      const worldSeed = data.worldSeed || {};
-      const seed = data.seed || {};
-      return [
-        ['地点', (worldSeed.locations || []).length],
-        ['路线', (worldSeed.routes || []).length],
-        ['人物', (worldSeed.npcs || []).length],
-        ['派系', (worldSeed.factions || []).length],
-        ['书籍', (worldSeed.books || []).length],
-        ['习俗与设定', (worldSeed.lore || []).length],
-        ['手札', (worldSeed.handouts || []).length],
-        ['任务', (seed.quests || []).length],
-        ['事件', (data.events || []).length]
-      ];
-    }
-    if (stage === 'details') {
-      return [
-        ['文件', Object.keys(data.files || {}).length],
-        ['世界细节', (data.worldDetails || []).length],
-        ['事件细节', (data.eventDetails || []).length],
-        ['检定细节', (data.checkDetails || []).length],
-        ['敌人细节', (data.enemyDetails || []).length],
-        ['书籍细节', (data.bookDetails || []).length]
-      ];
-    }
-    if (stage === 'stats') {
-      return [
-        ['Session 数值', (data.sessionPlan || []).length],
-        ['任务数值', (data.quests || []).length],
-        ['书籍数值', (data.books || []).length],
-        ['路线数值', (data.routes || []).length],
-        ['地点难度', (data.locations || []).length]
-      ];
-    }
-    return WORKFLOW_STAGES
-      .filter((s) => s !== 'review')
-      .map((s) => [`${workflowStageLabel(s)}状态`, workflowStatusLabel(workflowStageEntry(draft, s).status)]);
   }
 
   function workflowValidationFor(draft, stage) {
@@ -413,35 +372,13 @@
       </section>`;
   }
 
-  function workflowGenericPreviewHtml(draft, stage) {
-    const entry = workflowStageEntry(draft, stage);
-    const validation = workflowValidationFor(draft, stage);
-    const counts = workflowPreviewCounts(draft, stage).filter(([, value]) => value !== 0);
-    return `
-      <div class="scenario-preview-head">
-        <div>
-          <div class="badge-row"><span class="badge">${esc(workflowStageLabel(stage))}</span>${workflowBadgeHtml(entry.status)}</div>
-          <h2 class="scenario-title">${esc(workflowDraftTitle(draft))}</h2>
-          <div class="scenario-subtitle">阶段 ${workflowStageIndex(stage) + 1} · ${esc(workflowStageLabel(stage))}</div>
-        </div>
-        <div class="scenario-actions">
-          <button class="btn" type="button" data-action="scenario-workflow-back">← 上一阶段</button>
-        </div>
-      </div>
-      ${validation ? workflowValidationHtml(validation) : ''}
-      ${counts.length ? `<div class="scenario-workflow-coverage">${counts.map(([label, value]) => `<span>${esc(label)} ${esc(value)}</span>`).join('')}</div>` : ''}
-      <div class="scenario-workflow-empty">
-        <p>${entry.status === 'pending'
-          ? '这个阶段还没有生成。在右侧对话里补充要求，然后开始生成。'
-          : '内容已写入草稿。继续用右侧对话修改，校验通过后确认进入下一阶段。'}</p>
-        ${entry.updatedAt ? `<p class="tiny faint">更新时间 ${esc(workflowTimeLabel(entry.updatedAt))}</p>` : ''}
-      </div>`;
-  }
-
   function workflowStagePreviewHtml(draft, stage) {
-    return stage === 'outline'
-      ? workflowOutlinePreviewHtml(draft)
-      : workflowGenericPreviewHtml(draft, stage);
+    const body = stage === 'outline' ? workflowOutlinePreviewHtml(draft)
+      : stage === 'world' ? renderWorldStage(draft)
+        : stage === 'details' ? renderDetailsStage(draft)
+          : stage === 'stats' ? renderStatsStage(draft)
+            : workflowGenericPreviewHtml(draft, stage);
+    return `${workflowStaleBannerHtml(draft, stage)}${body}`;
   }
 
   function workflowNoticeKind() {
@@ -451,15 +388,16 @@
 
   function workflowStatusText(draft, stage) {
     const job = APP.scenarioWorkflowJob;
-    if (job && job.running) return `正在生成「${workflowStageLabel(stage)}」…`;
+    if (job && job.running) return `正在生成「${workflowStageLabel(stage)}」…${APP.scenarioWorkflowAutoRun ? '（自动推进）' : ''}`;
     if (APP.scenarioWorkflowNotice) return APP.scenarioWorkflowNotice.text;
+    const auto = APP.scenarioWorkflowAutoRun ? ' 自动推进已开启。' : '';
     const entry = workflowStageEntry(draft, stage);
-    if (entry.status === 'ready') return '本阶段已就绪，确认后可进入下一阶段。';
-    if (entry.status === 'approved') return '本阶段已确认。';
-    if (entry.status === 'stale') return '上游阶段已修改，本阶段需要重做。';
-    if (entry.status === 'error') return '上次生成失败，可以重试。';
-    if (entry.status === 'draft') return '已有部分草稿，可继续生成或修改。';
-    return '还没有生成。';
+    if (entry.status === 'ready') return `本阶段已就绪，确认后可进入下一阶段。${auto}`;
+    if (entry.status === 'approved') return `本阶段已确认。${auto}`;
+    if (entry.status === 'stale') return `上游阶段已修改，本阶段需要重做。${auto}`;
+    if (entry.status === 'error') return `上次生成失败，可以重试。${auto}`;
+    if (entry.status === 'draft') return `已有部分草稿，可继续生成或修改。${auto}`;
+    return `还没有生成。${auto}`;
   }
 
   function workflowToolLogLine(event) {
@@ -534,6 +472,7 @@
       <textarea class="textarea scenario-revision-input" id="scenarioWorkflowInput" rows="3" placeholder="例如：更黑暗；增加两条线索；把故事压缩到两场；给主要 NPC 更明确的动机。" ${running ? 'disabled' : ''}></textarea>
       <div class="form-actions">
         <button class="btn btn-primary" type="button" data-action="scenario-workflow-revise" ${running ? 'disabled' : ''}>${esc(reviseLabel)}</button>
+        <button class="btn btn-sm" type="button" data-action="scenario-workflow-revise" data-text="${attr(WORKFLOW_AUTO_FEEDBACK)}" ${running || !entry.data ? 'disabled' : ''}>重做本阶段</button>
         <button class="btn btn-sm" type="button" data-action="scenario-workflow-next" ${canNext ? '' : 'disabled'}>${next ? `下一阶段：${esc(workflowStageLabel(next))}` : '完成'}</button>
         <button class="btn btn-sm btn-ghost" type="button" data-action="scenario-workflow-back" ${running || workflowStageIndex(stage) <= 0 ? 'disabled' : ''}>← 上一阶段</button>
         <button class="btn btn-sm btn-ghost" type="button" data-action="scenario-workflow-undo" ${versions.length && !running ? '' : 'disabled'}>撤销上一版</button>
@@ -589,7 +528,7 @@
             </div>
           </div>
           <span class="spacer"></span>
-          <button class="btn btn-sm" type="button" data-action="scenario-workflow-auto-run" disabled aria-disabled="true" title="自动推进将在后续阶段接入">自动推进：待接入</button>
+          <button class="btn btn-sm ${APP.scenarioWorkflowAutoRun ? 'scenario-workflow-auto-on' : ''}" type="button" data-action="scenario-workflow-auto-run" aria-pressed="${APP.scenarioWorkflowAutoRun ? 'true' : 'false'}" title="${APP.scenarioWorkflowAutoRun ? '自动推进已开启：每阶段校验通过后确认并进入下一阶段，停在汇总与修订阶段。' : '开启后自动确认每个通过的阶段并继续生成下一阶段；不会自动运行汇总与修订阶段。'}">自动推进：${APP.scenarioWorkflowAutoRun ? '开启' : '关闭'}</button>
           <button class="btn btn-sm" type="button" data-action="scenario-workflow-save">保存草稿</button>
           <button class="btn btn-sm btn-ghost" type="button" data-action="scenario-workflow-discard">丢弃</button>
         </header>
@@ -737,6 +676,7 @@
     let outcome = null;
     let aborted = false;
     let dropSnapshot = false;
+    let autoContinue = false;
     let notice = null;
     try {
       result = await DnD.ScenarioWorkflow.runStage({
@@ -777,6 +717,7 @@
           text: `阶段「${label}」已完成${warnings.length ? `，有 ${warnings.length} 条提醒` : ''}。检查预览后确认进入下一阶段，或继续告诉我怎么改。`
         });
         markLaterWorkflowStagesStale(nextDraft, stage);
+        autoContinue = APP.scenarioWorkflowAutoRun && stage !== 'review';
       }
     } catch (e) {
       const wasAborted = job.controller.signal.aborted || e?.name === 'AbortError' || e?.kind === 'aborted';
@@ -794,8 +735,9 @@
     } finally {
       // The draft may have been discarded, or another draft opened, while the
       // model was running. In that case this run no longer owns APP state and
-      // must not save or render over the replacement.
-      if (APP.scenarioWorkflowJob === job && APP.scenarioWorkflow === draft) {
+      // must not save or render over the replacement. Identity is the draft id,
+      // not the object: a concurrent save swaps in a normalized clone.
+      if (APP.scenarioWorkflowJob === job && APP.scenarioWorkflow?.id === draft.id) {
         if (dropSnapshot) {
           // A failed or stopped run may still have written partial data, so only
           // drop the snapshot when the stage entry is untouched.
@@ -812,18 +754,52 @@
         APP.scenarioWorkflowJob = null;
         await saveScenarioWorkflowDraft(false);
         renderScenarioWorkflow();
+        if (autoContinue) await workflowAutoRunAdvance(stage);
       } else if (APP.scenarioWorkflowJob === job) {
+        // The draft was replaced or discarded while this run was in flight but
+        // the job still owns the screen: clear it and repaint so the new draft
+        // cannot be left stuck in the running state. This run's writes are
+        // intentionally dropped (the replacement is newer).
         APP.scenarioWorkflowJob = null;
+        if (APP.scenarioWorkflow) renderScenarioWorkflow({ preserveInput: true });
       }
     }
   }
 
   function reviseScenarioWorkflow(el) {
     if (APP.scenarioWorkflowJob?.running) return;
+    const draft = APP.scenarioWorkflow;
+    if (!draft) return;
+    const stage = workflowCurrentStage(draft);
     const input = $('#scenarioWorkflowInput');
     const typed = String(input?.value || '').trim();
     const suggested = String(el?.dataset?.text || '').trim();
-    return runWorkflowTurn(typed || suggested);
+    // An empty send on a stage that already has content means "regenerate";
+    // repair the current validation problems instead of guessing.
+    const feedback = typed || suggested
+      || (workflowStageEntry(draft, stage).data ? WORKFLOW_AUTO_FEEDBACK : '');
+    return runWorkflowTurn(feedback);
+  }
+
+  // The single stage-transition primitive shared by the confirm button and the
+  // auto-run chain. Persists the transition and leaves rendering to the caller.
+  async function confirmWorkflowStage() {
+    const draft = APP.scenarioWorkflow;
+    if (!draft) return false;
+    if (APP.scenarioWorkflowJob?.running) return false;
+    const stage = workflowCurrentStage(draft);
+    const entry = workflowStageEntry(draft, stage);
+    if (entry.status !== 'ready') return false;
+    const next = workflowNextStage(stage);
+    if (!next) return false;
+    entry.status = 'approved';
+    entry.updatedAt = DnD.nowIso();
+    if (stage === 'outline') DnD.ScenarioWorkflow.seedStage2(draft);
+    draft.currentStage = next;
+    APP.scenarioWorkflowStage = next;
+    APP.scenarioWorkflowNotice = { kind: 'ok', text: `已确认「${workflowStageLabel(stage)}」。` };
+    await saveScenarioWorkflowDraft(false);
+    return true;
   }
 
   async function nextScenarioWorkflowStage() {
@@ -835,27 +811,28 @@
     if (entry.status !== 'ready') return toast('当前阶段还没有就绪；先生成并通过校验', 'bad');
     const next = workflowNextStage(stage);
     if (!next) return toast('已经到最后阶段', 'bad');
-    entry.status = 'approved';
-    entry.updatedAt = DnD.nowIso();
-    if (stage === 'outline') DnD.ScenarioWorkflow.seedStage2(draft);
-    draft.currentStage = next;
-    APP.scenarioWorkflowStage = next;
-    APP.scenarioWorkflowNotice = { kind: 'ok', text: `已确认「${workflowStageLabel(stage)}」。` };
-    await saveScenarioWorkflowDraft(false);
+    const label = workflowStageLabel(stage);
+    if (!(await confirmWorkflowStage())) return toast('当前阶段还没有就绪；先生成并通过校验', 'bad');
     renderScenarioWorkflow();
     const screen = $('#scenarioWorkflowScreen');
     if (screen) screen.scrollTop = 0;
-    toast(`已确认「${workflowStageLabel(stage)}」`);
+    toast(`已确认「${label}」`);
   }
 
-  async function backScenarioWorkflowStage() {
+  async function backScenarioWorkflowStage(el) {
     const draft = APP.scenarioWorkflow;
     if (!draft) return;
     if (APP.scenarioWorkflowJob?.running) return toast('先停止当前生成或等它结束', 'bad');
     const stage = workflowCurrentStage(draft);
     const index = workflowStageIndex(stage);
     if (index <= 0) return toast('已经是第一阶段');
-    const previous = WORKFLOW_STAGES[index - 1];
+    // The stale banner can jump to any earlier stage; the regular back button
+    // passes no stage and falls back to the previous one.
+    const requested = String(el?.dataset?.stage || '');
+    const requestedIndex = WORKFLOW_STAGES.indexOf(requested);
+    const previous = requestedIndex >= 0 && requestedIndex < index
+      ? requested
+      : WORKFLOW_STAGES[index - 1];
     draft.currentStage = previous;
     APP.scenarioWorkflowStage = previous;
     APP.scenarioWorkflowNotice = null;
@@ -903,6 +880,13 @@
     try {
       await workflowStore().remove(draft.id);
     } catch (e) {
+      // The abort and job detach above are not rolled back. Re-render so the
+      // screen leaves the running state; writes still in flight may be lost.
+      APP.scenarioWorkflowNotice = {
+        kind: 'bad',
+        text: `删除草稿失败：${e.message}。当前运行已停止，部分写入可能丢失。`
+      };
+      renderScenarioWorkflow({ preserveInput: true });
       toast(`删除草稿失败：${e.message}`, 'bad');
       return;
     }
@@ -928,10 +912,82 @@
     toast(`已继续《${workflowDraftTitle(draft)}》`);
   }
 
+  function workflowAutoRunStop(text, kind) {
+    APP.scenarioWorkflowNotice = { kind: kind || '', text };
+    renderScenarioWorkflow({ preserveInput: true });
+  }
+
+  // Continue the chain after a successful run: confirm the ready stage, then
+  // start the next one. Stage 5 is never auto-run, and a stale next stage stops
+  // the chain so an upstream edit is inspected before it is overwritten.
+  async function workflowAutoRunAdvance(previousStage) {
+    const autoRun = APP.scenarioWorkflowAutoRun;
+    if (!autoRun) return;
+    const draft = APP.scenarioWorkflow;
+    if (!draft || APP.scenarioWorkflowJob?.running) return;
+    if (workflowCurrentStage(draft) !== previousStage) return;
+    const entry = workflowStageEntry(draft, previousStage);
+    if (entry.status !== 'ready') {
+      workflowAutoRunStop(`「${workflowStageLabel(previousStage)}」还没有就绪，自动推进已停止。`);
+      return;
+    }
+    const next = workflowNextStage(previousStage);
+    if (!next) {
+      workflowAutoRunStop('已经到最后阶段，自动推进已停止。');
+      return;
+    }
+    if (next === 'review') {
+      workflowAutoRunStop('四个创作阶段已就绪；自动推进停在汇总与修订阶段。');
+      return;
+    }
+    if (workflowStageEntry(draft, next).status === 'stale') {
+      workflowAutoRunStop(`「${workflowStageLabel(next)}」被标记为需重做，自动推进已停止；请先检查上游修改。`);
+      return;
+    }
+    if (!(await confirmWorkflowStage())) {
+      workflowAutoRunStop('确认阶段失败，自动推进已停止。', 'bad');
+      return;
+    }
+    renderScenarioWorkflow();
+    await runWorkflowTurn('');
+  }
+
+  async function workflowAutoRunStart() {
+    if (!APP.scenarioWorkflowAutoRun) return;
+    const draft = APP.scenarioWorkflow;
+    if (!draft || APP.scenarioWorkflowJob?.running) return;
+    const stage = workflowCurrentStage(draft);
+    if (stage === 'review') {
+      workflowAutoRunStop('汇总与修订阶段不自动生成；请手动开始。');
+      return;
+    }
+    const entry = workflowStageEntry(draft, stage);
+    if (entry.status === 'ready') {
+      await workflowAutoRunAdvance(stage);
+      return;
+    }
+    // Pending, partial, stale or failed: generate the current stage first.
+    await runWorkflowTurn('');
+  }
+
   function toggleScenarioWorkflowAutoRun() {
     APP.scenarioWorkflowAutoRun = !APP.scenarioWorkflowAutoRun;
+    APP.scenarioWorkflowNotice = {
+      kind: '',
+      text: APP.scenarioWorkflowAutoRun
+        ? '自动推进已开启：每个阶段校验通过后自动确认并生成下一阶段，停在汇总与修订阶段。'
+        : '自动推进已关闭；当前生成不会被中断。'
+    };
     renderScenarioWorkflow({ preserveInput: true });
     toast(`自动推进已${APP.scenarioWorkflowAutoRun ? '开启' : '关闭'}`);
+    if (!APP.scenarioWorkflowAutoRun) return;
+    workflowAutoRunStart().catch((e) => {
+      APP.scenarioWorkflowNotice = {
+        kind: 'bad',
+        text: `自动推进失败：${e?.message || e}`
+      };
+      renderScenarioWorkflow({ preserveInput: true });
+    });
   }
 
   async function openScenarioWorkflowCreateChoice() {
@@ -1047,7 +1103,7 @@
         await nextScenarioWorkflowStage();
         return;
       case 'scenario-workflow-back':
-        await backScenarioWorkflowStage();
+        await backScenarioWorkflowStage(el);
         return;
       case 'scenario-workflow-revise':
         await reviseScenarioWorkflow(el);

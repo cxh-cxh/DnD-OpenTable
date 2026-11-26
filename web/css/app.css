@@ -999,6 +999,52 @@ details[open] > summary { margin-bottom: 9px; }
 .scenario-workflow-resume-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 9px; background: rgba(0, 0, 0, 0.1); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .scenario-workflow-resume-row:hover { border-color: var(--line-2); background: var(--panel-2); }
 .scenario-workflow-resume-row small { display: block; margin-top: 2px; font-size: 10px; color: var(--faint); }
+.scenario-workflow-auto-on { border-color: var(--gold); background: var(--gold-dim); color: var(--gold-2); }
+.scenario-workflow-tabs { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.scenario-workflow-tab { border: 1px solid var(--line); border-radius: 10px; background: rgba(0, 0, 0, 0.1); overflow: hidden; }
+.scenario-workflow-tab > summary { display: flex; align-items: center; gap: 8px; padding: 8px 11px; cursor: pointer; font-size: 12px; color: var(--ink-2); list-style: none; }
+.scenario-workflow-tab > summary::-webkit-details-marker { display: none; }
+.scenario-workflow-tab > summary b { font-size: 12px; }
+.scenario-workflow-tab[open] > summary { border-bottom: 1px solid var(--line); background: var(--gold-dim); }
+.scenario-workflow-entity-list { display: flex; flex-direction: column; gap: 6px; padding: 9px 10px; }
+.scenario-workflow-entity-list .scenario-workflow-card { background: rgba(0, 0, 0, 0.06); }
+.scenario-workflow-entity-meta { display: block; margin-top: 4px; font-size: 10px; color: var(--faint); word-break: break-word; }
+.scenario-workflow-entity-body { margin-top: 6px; }
+.scenario-workflow-entity-body > summary { cursor: pointer; font-size: 10px; color: var(--muted); }
+.scenario-workflow-body { margin-top: 5px; font-size: 11px; line-height: 1.65; color: var(--muted); white-space: normal; word-break: break-word; }
+.scenario-workflow-body h1, .scenario-workflow-body h2, .scenario-workflow-body h3, .scenario-workflow-body h4 { margin: 8px 0 4px; font-size: 12px; color: var(--ink-2); }
+.scenario-workflow-body p { margin: 4px 0; }
+.scenario-workflow-body ul, .scenario-workflow-body ol { margin: 4px 0; padding-left: 20px; }
+.scenario-workflow-file-tree { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.scenario-workflow-file-group { border: 1px solid var(--line); border-radius: 10px; background: rgba(0, 0, 0, 0.08); overflow: hidden; }
+.scenario-workflow-file-group > summary { display: flex; align-items: center; gap: 8px; padding: 8px 11px; cursor: pointer; font-size: 12px; color: var(--ink-2); list-style: none; }
+.scenario-workflow-file-group > summary::-webkit-details-marker { display: none; }
+.scenario-workflow-file { border-top: 1px solid var(--line); }
+.scenario-workflow-file > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 12px; cursor: pointer; font-size: 11px; color: var(--muted); list-style: none; }
+.scenario-workflow-file > summary::-webkit-details-marker { display: none; }
+.scenario-workflow-file-path { color: var(--ink-2); word-break: break-all; }
+.scenario-workflow-file-preview { max-height: 320px; overflow: auto; padding: 8px 12px 12px; border-top: 1px dashed var(--line); font-size: 11px; line-height: 1.65; color: var(--muted); }
+.scenario-workflow-file-preview h1, .scenario-workflow-file-preview h2, .scenario-workflow-file-preview h3 { margin: 6px 0 4px; font-size: 12px; color: var(--ink-2); }
+.scenario-workflow-table-wrap { margin-top: 8px; overflow-x: auto; border: 1px solid var(--line); border-radius: 9px; }
+.scenario-workflow-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.scenario-workflow-table th, .scenario-workflow-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; white-space: nowrap; }
+.scenario-workflow-table th { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: rgba(0, 0, 0, 0.12); }
+.scenario-workflow-table tbody tr:last-child td { border-bottom: 0; }
+.scenario-workflow-table td .wrap { display: inline-block; max-width: 220px; white-space: normal; word-break: break-word; }
+.scenario-workflow-stale { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; padding: 9px 12px; border: 1px solid rgba(201, 162, 39, 0.5); border-radius: 10px; background: var(--gold-dim); color: var(--ink-2); font-size: 11px; }
+.scenario-workflow-stale b { margin-right: 6px; color: var(--gold-2); }
+.scenario-workflow-stale-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.scenario-workflow-coverage-matrix { width: 100%; margin-top: 10px; border-collapse: collapse; font-size: 11px; }
+.scenario-workflow-coverage-matrix th, .scenario-workflow-coverage-matrix td { padding: 5px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.scenario-workflow-coverage-matrix th { width: 22%; font-size: 10px; font-weight: 600; color: var(--muted); }
+.scenario-workflow-coverage-matrix td:last-child { width: 1%; white-space: nowrap; }
+.scenario-workflow-prominent { margin-bottom: 10px; }
+.scenario-workflow-fallback { margin-top: 6px; border: 1px solid var(--line); border-radius: 9px; background: rgba(0, 0, 0, 0.08); overflow: hidden; }
+.scenario-workflow-fallback > summary { display: flex; align-items: center; gap: 8px; padding: 7px 10px; cursor: pointer; font-size: 11px; color: var(--ink-2); list-style: none; }
+.scenario-workflow-fallback > summary::-webkit-details-marker { display: none; }
+.scenario-workflow-fallback.missing > summary { color: var(--gold-2); }
+.scenario-workflow-fallback-body { padding: 8px 10px 10px; border-top: 1px solid var(--line); }
+.scenario-workflow-fallback-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
 
 /* Character library / workshop */
 .character-sheet { margin-top: 16px; }
@@ -1182,6 +1228,13 @@ details[open] > summary { margin-bottom: 9px; }
   .adapt-controls { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; align-items: center; }
   .adapt-controls .select { flex: 1; min-width: 160px; }
   .adapt-eval.empty { align-items: flex-start; flex-direction: column; }
+}
+
+@media (max-width: 900px) {
+  .scenario-workflow-stale { align-items: flex-start; flex-direction: column; }
+  .scenario-workflow-table th, .scenario-workflow-table td { white-space: normal; }
+  .scenario-workflow-table td .wrap { max-width: none; }
+  .scenario-workflow-coverage-matrix th { width: 30%; }
 }
 
 @media (max-width: 760px) {
