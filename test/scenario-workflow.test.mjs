@@ -775,3 +775,98 @@ test('workflow tools: stage 1 finish returns ready and problems', () => {
   assert.ok(bad.result.problems.length > 0);
   assert.notEqual(bad.draft.stages.outline.status, 'ready');
 });
+
+test('workflow tools: failed finish leaves the draft untouched', () => {
+  const W = loadWorkflow();
+  const written = W.executeTool('scenario_write_outline', validOutlineInput(), W.createDraft({ mode: 'create' }), 'outline');
+  assert.equal(written.ok, true);
+  const outlineBefore = JSON.stringify(written.draft.stages.outline);
+  const auditBefore = written.draft.audit.length;
+
+  // Wrong-stage finish: the world stage has no data yet.
+  const wrongStage = W.executeTool('scenario_finish', {}, written.draft, 'world');
+  assert.equal(wrongStage.result.ok, false);
+  assert.deepEqual(wrongStage.draft, written.draft);
+  assert.equal(JSON.stringify(wrongStage.draft.stages.outline), outlineBefore);
+  assert.equal(wrongStage.draft.audit.length, auditBefore);
+  assert.equal(wrongStage.result.nextStage, undefined);
+  assert.equal(Object.prototype.hasOwnProperty.call(wrongStage.result, 'nextStage'), false);
+
+  // Invalid current-stage draft: same no-op contract.
+  const broken = buildOutlineDraft(W, (draft) => {
+    draft.stages.outline.data.sessions = [];
+  });
+  const brokenBefore = JSON.stringify(broken);
+  const failed = W.executeTool('scenario_finish', {}, broken, 'outline');
+  assert.equal(failed.result.ok, false);
+  assert.ok(failed.result.problems.length > 0);
+  assert.deepEqual(failed.draft, broken);
+  assert.equal(JSON.stringify(failed.draft), brokenBefore);
+  assert.equal(failed.result.nextStage, undefined);
+});
+
+test('workflow tools: source and file reads are capped by characters', () => {
+  const W = loadWorkflow();
+  const sourceDraft = buildSourceDraft(W);
+  sourceDraft.brief.sourceText = 'x'.repeat(50000);
+  const source = W.executeTool('scenario_read', { target: 'source' }, sourceDraft, 'outline');
+  assert.equal(source.ok, true);
+  assert.equal(source.result.truncated, true);
+  assert.ok(source.result.content.length <= 40000);
+
+  const details = buildDetailsDraft(W, (draft) => {
+    draft.stages.details.data.files['dm/long.md'] = 'y'.repeat(50000);
+  });
+  const file = W.executeTool('scenario_read', { target: 'file', path: 'dm/long.md' }, details, 'details');
+  assert.equal(file.ok, true);
+  assert.equal(file.result.truncated, true);
+  assert.ok(file.result.content.length <= 40000);
+
+  // Multi-line files resume at a line boundary instead of skipping lines.
+  const lineDraft = buildDetailsDraft(W, (draft) => {
+    draft.stages.details.data.files['dm/lines.md'] = Array.from({ length: 400 }, (_, i) => `${i}:`.padEnd(200, 'z')).join('\n');
+  });
+  const lines = W.executeTool('scenario_read', { target: 'file', path: 'dm/lines.md' }, lineDraft, 'details');
+  assert.equal(lines.ok, true);
+  assert.equal(lines.result.truncated, true);
+  assert.ok(lines.result.content.length <= 40000);
+  assert.ok(lines.result.nextOffset > 0 && lines.result.nextOffset < 400);
+});
+
+test('workflow tools: failures carry message and hint', () => {
+  const W = loadWorkflow();
+  const denied = W.executeTool('scenario_write_outline', {}, W.createDraft({ mode: 'create' }), 'world');
+  assert.equal(denied.ok, false);
+  assert.equal(denied.result.message, denied.result.error);
+  assert.equal(typeof denied.result.hint, 'string');
+  assert.ok(denied.result.hint.length > 0);
+});
+
+test('workflow tools: entity read finds seed npcs and books', () => {
+  const W = loadWorkflow();
+  const draft = W.createDraft({ mode: 'create' });
+  draft.stages.world.data = W.normalizeWorld({
+    seed: {
+      npcs: [{ id: 'nessa', name: 'Nessa', attitude: 'friendly' }],
+      books: [{ id: 'b1', title: 'Mill Ledger', language: 'en' }]
+    }
+  });
+  const npc = W.executeTool('scenario_read', { target: 'entity', kind: 'npc', id: 'nessa' }, draft, 'outline');
+  assert.equal(npc.ok, true);
+  assert.equal(npc.result.seed.name, 'Nessa');
+  const book = W.executeTool('scenario_read', { target: 'entity', kind: 'book', id: 'b1' }, draft, 'outline');
+  assert.equal(book.ok, true);
+  assert.equal(book.result.seed.title, 'Mill Ledger');
+});
+
+test('workflow tools: audit stays capped after a write', () => {
+  const W = loadWorkflow();
+  const draft = W.createDraft({ mode: 'create' });
+  for (let i = 0; i < W.MAX_AUDIT; i++) {
+    draft.audit.push({ at: '2026-01-01T00:00:00.000Z', stage: 'outline', tool: 'seed', summary: String(i), ok: true });
+  }
+  const written = W.executeTool('scenario_write_outline', validOutlineInput(), draft, 'outline');
+  assert.equal(written.ok, true);
+  assert.equal(written.draft.audit.length, W.MAX_AUDIT);
+  assert.equal(written.draft.audit[W.MAX_AUDIT - 1].tool, 'scenario_write_outline');
+});

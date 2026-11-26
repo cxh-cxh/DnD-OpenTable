@@ -111,6 +111,10 @@
   const READ_DEFAULT_LINES = 200;
   const READ_MAX_LINES = 400;
   const MAX_STAGE_READ_CHARS = 40000;
+  // A file/source slice is bounded by characters as well as lines: one long
+  // line must not exceed the single-result budget. This mirrors the design's
+  // 40k single-result floor.
+  const MAX_LINE_READ_CHARS = 40000;
   const MAX_ENTITY_READ_CHARS = 12000;
   const SEARCH_DEFAULT_LIMIT = 20;
   const SEARCH_MAX_LIMIT = 50;
@@ -2824,10 +2828,21 @@
     return { ok: true, draft, result, problems: [], warnings: asList(warnings) };
   }
 
+  // Actionable failures: `error` stays for compatibility, `message` mirrors it
+  // for the model, and `hint` says what to do next.
+  const TOOL_FAILURE_HINTS = {
+    tool_not_allowed: '只能调用当前阶段允许的工具；先用 scenario_read target=summary 确认阶段与状态。',
+    read_failed: '检查 target/kind/id/path 参数；先用 scenario_read target=summary 取得有效 id 与路径。',
+    search_failed: 'scenario_search 需要非空 query；可先用 summary 确认要查的名称。',
+    tool_not_implemented: '该工具尚未开放；请使用当前阶段允许的工具。'
+  };
+
   function toolFailure(draft, error, code, extra) {
-    const result = { ok: false, error };
+    const result = { ok: false, error, message: error };
     if (code) result.code = code;
     if (isPlainObject(extra)) Object.assign(result, extra);
+    if (!result.message) result.message = error;
+    if (!result.hint) result.hint = TOOL_FAILURE_HINTS[code] || '检查参数后重试。';
     return { ok: false, draft, result, problems: [error], warnings: asList(extra && extra.warnings) };
   }
 
@@ -3122,7 +3137,14 @@
         const detail = asList(details.worldDetails).find((d) => isPlainObject(d) && d.kind === kind && slugMatch(d.id, id));
         if (detail) take(detail, 'worldDetail');
       }
+      // Stage 2 also owns playable seed records for NPCs and books.
+      if (kind === 'npc') {
+        const seedNpc = asList(seed.npcs).find((n) => isPlainObject(n) && slugMatch(n.id, id));
+        if (seedNpc) take(seedNpc, 'seed');
+      }
       if (kind === 'book') {
+        const seedBook = asList(seed.books).find((b) => isPlainObject(b) && slugMatch(b.id, id));
+        if (seedBook) take(seedBook, 'seed');
         const bookDetail = asList(details.bookDetails).find((d) => isPlainObject(d) && slugMatch(d.id, id));
         if (bookDetail) take(bookDetail, 'bookDetail');
       }
@@ -3136,15 +3158,36 @@
     const offset = DnD.clamp(DnD.intOr(rawOffset, 0), 0, Math.max(0, lines.length));
     const limit = DnD.clamp(DnD.intOr(rawLimit, READ_DEFAULT_LINES), 1, READ_MAX_LINES);
     const end = Math.min(lines.length, offset + limit);
-    const content = lines.slice(offset, end).join('\n');
+    const selected = lines.slice(offset, end);
+    const joined = selected.join('\n');
+    let content = joined;
+    let truncated = end < lines.length;
+    let nextOffset = truncated ? end : null;
+    if (joined.length > MAX_LINE_READ_CHARS) {
+      // Fit whole lines into the character budget so `nextOffset` is a real
+      // resume point. A single line longer than the budget is clipped; its
+      // remainder cannot be addressed by line offset.
+      let count = 0;
+      let used = 0;
+      for (const line of selected) {
+        const cost = count === 0 ? line.length : line.length + 1;
+        if (used + cost > MAX_LINE_READ_CHARS) break;
+        used += cost;
+        count++;
+      }
+      content = count > 0 ? selected.slice(0, count).join('\n') : selected[0].slice(0, MAX_LINE_READ_CHARS);
+      const resume = offset + Math.max(1, count);
+      nextOffset = resume < lines.length ? resume : null;
+      truncated = true;
+    }
     return {
       ...(isPlainObject(extra) ? extra : {}),
       offset,
       limit,
       totalLines: lines.length,
       content,
-      truncated: end < lines.length,
-      nextOffset: end < lines.length ? end : null
+      truncated,
+      nextOffset
     };
   }
 
@@ -3370,6 +3413,7 @@
       summary: outlineAuditSummary(normalized),
       ok: true
     });
+    while (next.audit.length > MAX_AUDIT) next.audit.shift();
     const result = {
       ok: true,
       problems: [],
@@ -3392,24 +3436,36 @@
     const problems = asList(validation.problems);
     const warnings = asList(validation.warnings);
     const coverage = DnD.deepClone(validation.coverage || {});
+    const label = STAGE_LABELS[stage] || stage;
+    // A failed finish is a no-op: return the original draft untouched, with no
+    // validation/status/audit mutation and no next stage to advance to.
+    if (!validation.ok) {
+      const result = {
+        ok: false,
+        problems,
+        warnings,
+        coverage,
+        error: problems[0] || `${label} 校验失败。`
+      };
+      return { ok: false, draft, result, problems, warnings };
+    }
     const now = DnD.nowIso();
     const next = DnD.deepClone(draft);
     const entry = next.stages[stage] || normalizeStage(null, stage);
-    entry.validation = DnD.deepClone({ ok: validation.ok, problems, warnings, coverage });
+    entry.validation = DnD.deepClone({ ok: true, problems: [], warnings, coverage });
     entry.updatedAt = now;
-    if (validation.ok) entry.status = 'ready';
+    entry.status = 'ready';
     next.stages[stage] = entry;
     next.updatedAt = now;
-    const label = STAGE_LABELS[stage] || stage;
-    const summary = oneLine(args.summary, 300) ||
-      (validation.ok ? `${label} 完成` : `${label} 未完成：${problems[0] || ''}`);
-    next.audit.push({ at: now, stage, tool: 'scenario_finish', summary, ok: validation.ok });
+    const summary = oneLine(args.summary, 300) || `${label} 完成`;
+    next.audit.push({ at: now, stage, tool: 'scenario_finish', summary, ok: true });
+    while (next.audit.length > MAX_AUDIT) next.audit.shift();
     const nextStage = stage === 'outline' ? 'world'
       : stage === 'world' ? 'details'
         : stage === 'details' ? 'stats'
           : stage === 'stats' ? 'review' : '';
-    const result = { ok: validation.ok, problems, warnings, coverage, nextStage };
-    return { ok: validation.ok, draft: next, result, problems, warnings };
+    const result = { ok: true, problems: [], warnings, coverage, nextStage };
+    return { ok: true, draft: next, result, problems: [], warnings };
   }
 
   // Single entry point for the model-facing tools. The stage allowlist is
