@@ -106,6 +106,21 @@
   const MAX_DETAIL_TOTAL_CHARS = 500000;
   const WORLD_DETAIL_KINDS = ['location', 'route', 'npc', 'faction', 'book', 'lore', 'handout'];
 
+  // Read tool caps: summaries list ids/titles, bodies come from `entity` or
+  // bounded line slices, and search returns short snippets rather than files.
+  const READ_DEFAULT_LINES = 200;
+  const READ_MAX_LINES = 400;
+  const MAX_STAGE_READ_CHARS = 40000;
+  const MAX_ENTITY_READ_CHARS = 12000;
+  const SEARCH_DEFAULT_LIMIT = 20;
+  const SEARCH_MAX_LIMIT = 50;
+  const MAX_PROBLEM_PREVIEW = 20;
+  const READ_TARGETS = ['summary', 'stage', 'entity', 'file', 'source', 'problems'];
+  const READ_ENTITY_KINDS = [
+    'location', 'route', 'npc', 'faction', 'book', 'lore', 'handout',
+    'session', 'event', 'check', 'enemy', 'quest'
+  ];
+
   // Stage 4 (stats) enumerations mirror scenario.js and the travel schema.
   const CHECK_TYPES = ['check', 'save'];
   const ENEMY_ROLES = ['minion', 'standard', 'elite', 'boss'];
@@ -2717,6 +2732,713 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* Agent tools                                                        */
+  /* ------------------------------------------------------------------ */
+
+  // Stage 1 only exposes the read/search pair plus the outline writer and the
+  // finish gate. Later slices append their own writers to stages 2–5.
+  const STAGE_TOOL_NAMES = {
+    outline: ['scenario_read', 'scenario_search', 'scenario_write_outline', 'scenario_finish'],
+    world: ['scenario_read', 'scenario_search', 'scenario_finish'],
+    details: ['scenario_read', 'scenario_search', 'scenario_finish'],
+    stats: ['scenario_read', 'scenario_search', 'scenario_finish'],
+    review: ['scenario_read', 'scenario_search', 'scenario_write_outline', 'scenario_finish']
+  };
+
+  function toolSchema(name, description, properties, required) {
+    const parameters = { type: 'object', properties: properties || {} };
+    if (asList(required).length) parameters.required = required;
+    return { type: 'function', function: { name, description, parameters } };
+  }
+
+  function toolReadSchema() {
+    return toolSchema(
+      'scenario_read',
+      '读取当前草稿。先读 summary 了解阶段状态、实体 id/标题与校验问题；stage 只返回有界结构；entity/file/source 按 id 或路径读取细节。不要一次读全稿。',
+      {
+        target: { type: 'string', enum: READ_TARGETS, description: '读取目标，默认 summary' },
+        stage: { type: 'string', enum: ['outline', 'world', 'details', 'stats'], description: 'stage 目标使用的阶段，默认当前阶段' },
+        kind: { type: 'string', enum: READ_ENTITY_KINDS, description: 'entity 目标的类型' },
+        id: { type: 'string', description: 'entity 目标的 id' },
+        sessionId: { type: 'string', description: 'check/enemy 跨 session 同名时用于定位' },
+        path: { type: 'string', description: 'file 目标的相对路径，例如 dm/adventure.md' },
+        offset: { type: 'integer', minimum: 0, description: 'file/source 起始行，默认 0' },
+        limit: { type: 'integer', minimum: 1, maximum: READ_MAX_LINES, description: `file/source 行数，默认 ${READ_DEFAULT_LINES}` }
+      }
+    );
+  }
+
+  function toolSearchSchema() {
+    return toolSchema(
+      'scenario_search',
+      '在当前草稿的 id、标题、摘要、正文、文件名和文件内容中搜索，用于一致性检查。返回有界匹配片段，不返回整份文件。',
+      {
+        query: { type: 'string', description: '搜索词' },
+        scope: { type: 'string', enum: ['all', 'outline', 'world', 'details', 'files'], description: '搜索范围，默认 all' },
+        limit: { type: 'integer', minimum: 1, maximum: SEARCH_MAX_LIMIT, description: `最多返回条数，默认 ${SEARCH_DEFAULT_LIMIT}` }
+      },
+      ['query']
+    );
+  }
+
+  function toolWriteOutlineSchema() {
+    return toolSchema(
+      'scenario_write_outline',
+      '全量替换阶段 1 大纲。写入在克隆上执行，校验通过才提交；失败时草稿不变并返回问题。',
+      {
+        meta: { type: 'object', description: '标题/副标题/前提/等级/人数/session 数/语言/基调/标签/内容提示' },
+        arcs: { type: 'array', items: { type: 'object' }, description: '故事弧' },
+        sessions: { type: 'array', items: { type: 'object' }, description: 'session；需要连续 number 和线性 nextId' },
+        npcs: { type: 'array', items: { type: 'object' }, description: '主要 NPC' },
+        locations: { type: 'array', items: { type: 'object' }, description: '主要地点' },
+        events: { type: 'array', items: { type: 'object' }, description: '关键事件；必须绑定存在的 session' },
+        quests: { type: 'array', items: { type: 'object' }, description: '任务；sessionIds 必须存在' },
+        factions: { type: 'array', items: { type: 'object' }, description: '派系' }
+      }
+    );
+  }
+
+  function toolFinishSchema() {
+    return toolSchema(
+      'scenario_finish',
+      '结束当前阶段。系统校验当前阶段；通过则标记 ready 并返回下一阶段，失败则返回问题且保持阶段状态。',
+      {
+        summary: { type: 'string', description: '可选：一句话说明本阶段完成内容' }
+      }
+    );
+  }
+
+  const SCENARIO_TOOL_SCHEMAS = {
+    scenario_read: toolReadSchema,
+    scenario_search: toolSearchSchema,
+    scenario_write_outline: toolWriteOutlineSchema,
+    scenario_finish: toolFinishSchema
+  };
+
+  function toolsFor(stage) {
+    const current = STAGES.includes(stage) ? stage : STAGES[0];
+    return asList(STAGE_TOOL_NAMES[current]).map((name) => DnD.deepClone(SCENARIO_TOOL_SCHEMAS[name]()));
+  }
+
+  function toolSuccess(draft, result, warnings) {
+    return { ok: true, draft, result, problems: [], warnings: asList(warnings) };
+  }
+
+  function toolFailure(draft, error, code, extra) {
+    const result = { ok: false, error };
+    if (code) result.code = code;
+    if (isPlainObject(extra)) Object.assign(result, extra);
+    return { ok: false, draft, result, problems: [error], warnings: asList(extra && extra.warnings) };
+  }
+
+  function stageStatusView(draft) {
+    const out = {};
+    for (const stage of STAGES) {
+      const entry = isPlainObject(draft && draft.stages && draft.stages[stage]) ? draft.stages[stage] : {};
+      out[stage] = {
+        status: STAGE_STATUSES.includes(entry.status) ? entry.status : 'pending',
+        hasData: stage === 'review' ? false : entry.data != null
+      };
+    }
+    return out;
+  }
+
+  function validationPreview(validation) {
+    const problems = asList(validation && validation.problems);
+    const warnings = asList(validation && validation.warnings);
+    return {
+      ok: !(validation && validation.ok === false),
+      problemCount: problems.length,
+      warningCount: warnings.length,
+      problems: problems.slice(0, MAX_PROBLEM_PREVIEW),
+      warnings: warnings.slice(0, MAX_PROBLEM_PREVIEW)
+    };
+  }
+
+  function compactOutlineView(outline) {
+    const data = isPlainObject(outline) ? outline : {};
+    const meta = isPlainObject(data.meta) ? data.meta : {};
+    const level = isPlainObject(meta.level) ? meta.level : {};
+    return {
+      meta: {
+        title: oneLine(meta.title, MAX_TITLE),
+        subtitle: oneLine(meta.subtitle, MAX_TITLE),
+        premise: text(meta.premise, 600),
+        tone: oneLine(meta.tone, 200),
+        level: { min: DnD.intOr(level.min, 1), max: DnD.intOr(level.max, 3) },
+        players: oneLine(meta.players, 60),
+        sessions: oneLine(meta.sessions, 60),
+        language: oneLine(meta.language, 40)
+      },
+      sessions: asList(data.sessions).map((s) => ({
+        id: s.id,
+        number: s.number,
+        title: s.title,
+        summary: oneLine(s.summary, 160),
+        nextId: s.nextId,
+        questIds: asList(s.questIds).slice()
+      })),
+      npcs: asList(data.npcs).map((n) => ({ id: n.id, name: n.name, role: n.role, locationId: n.locationId })),
+      locations: asList(data.locations).map((l) => ({ id: l.id, title: l.title, region: l.region, type: l.type })),
+      events: asList(data.events).map((e) => ({ id: e.id, sessionId: e.sessionId, label: e.label, kind: e.kind, questId: e.questId })),
+      quests: asList(data.quests).map((q) => ({ id: q.id, title: q.title, category: q.category, sessionIds: asList(q.sessionIds).slice() })),
+      factions: asList(data.factions).map((f) => ({ id: f.id, title: f.title })),
+      arcs: asList(data.arcs).map((a) => ({ id: a.id, title: a.title, sessionIds: asList(a.sessionIds).slice() }))
+    };
+  }
+
+  function compactWorldView(world) {
+    const data = isPlainObject(world) ? world : {};
+    const worldSeed = isPlainObject(data.worldSeed) ? data.worldSeed : {};
+    const seed = isPlainObject(data.seed) ? data.seed : {};
+    const start = isPlainObject(data.start) ? data.start : {};
+    const seedLists = {};
+    for (const [plural] of WORLD_SEED_KINDS) {
+      seedLists[plural] = asList(worldSeed[plural]).map((e) => ({
+        id: e.id,
+        title: e.title,
+        visibility: e.visibility,
+        secret: e.secret
+      }));
+    }
+    return {
+      worldSeed: seedLists,
+      seed: {
+        quests: asList(seed.quests).map((q) => ({ id: q.id, title: q.title, category: q.category, sessions: asList(q.sessions).slice() })),
+        npcs: asList(seed.npcs).map((n) => ({ id: n.id, name: n.name, attitude: n.attitude, location: n.location })),
+        books: asList(seed.books).map((b) => ({ id: b.id, title: b.title, language: b.language })),
+        clocks: Object.keys(isPlainObject(seed.clocks) ? seed.clocks : {}),
+        flags: Object.keys(isPlainObject(seed.flags) ? seed.flags : {}),
+        dmNotesChars: text(seed.dmNotes).length
+      },
+      events: asList(data.events).map((e) => ({ id: e.id, sessionId: e.sessionId, label: e.label, kind: e.kind })),
+      start: {
+        currentLocation: start.currentLocation,
+        region: start.region,
+        inWorldDate: start.inWorldDate,
+        timeOfDay: start.timeOfDay,
+        sessionTitle: start.sessionTitle,
+        openingChars: text(start.opening).length
+      }
+    };
+  }
+
+  function compactDetailsView(details) {
+    const data = isPlainObject(details) ? details : {};
+    const files = isPlainObject(data.files) ? data.files : {};
+    const start = isPlainObject(data.start) ? data.start : {};
+    return {
+      files: Object.keys(files).sort().map((path) => ({ path, chars: String(files[path] == null ? '' : files[path]).length })),
+      worldDetails: asList(data.worldDetails).map((d) => ({ kind: d.kind, id: d.id, chars: text(d.body).length })),
+      eventDetails: asList(data.eventDetails).map((d) => ({ sessionId: d.sessionId, eventId: d.eventId, clues: asList(d.clues).length })),
+      checkDetails: asList(data.checkDetails).map((d) => ({ sessionId: d.sessionId, eventId: d.eventId, checkId: d.checkId })),
+      enemyDetails: asList(data.enemyDetails).map((d) => ({ sessionId: d.sessionId, eventId: d.eventId, enemyId: d.enemyId })),
+      bookDetails: asList(data.bookDetails).map((d) => ({ id: d.id })),
+      dmNotesChars: text(data.dmNotes).length,
+      startOpeningChars: text(start.opening).length
+    };
+  }
+
+  function compactStatsView(stats) {
+    const data = isPlainObject(stats) ? stats : {};
+    return {
+      sessionPlan: asList(data.sessionPlan).map((s) => ({
+        id: s.id,
+        xpBudget: s.xpBudget,
+        keyEvents: asList(s.keyEvents).length,
+        keyChecks: asList(s.keyChecks).length,
+        keyEnemies: asList(s.keyEnemies).length
+      })),
+      quests: asList(data.quests).map((q) => ({ id: q.id, xp: q.xp, xpScope: q.xpScope })),
+      books: asList(data.books).map((b) => ({ id: b.id, minutes: b.minutes })),
+      routes: asList(data.routes).map((r) => ({ id: r.id, minutes: r.minutes, danger: r.danger })),
+      locations: asList(data.locations).map((l) => ({ id: l.id, threat: l.threat, level: l.level }))
+    };
+  }
+
+  function readSummary(draft, stage) {
+    const outline = stageData(draft, 'outline') || {};
+    const world = stageData(draft, 'world') || {};
+    const details = stageData(draft, 'details') || {};
+    const stats = stageData(draft, 'stats') || {};
+    const worldSeed = isPlainObject(world.worldSeed) ? world.worldSeed : {};
+    const validation = validateStage(draft, stage);
+    let worldEntities = 0;
+    for (const [plural] of WORLD_SEED_KINDS) worldEntities += asList(worldSeed[plural]).length;
+    return {
+      stage,
+      stages: stageStatusView(draft),
+      outline: compactOutlineView(outline),
+      world: compactWorldView(world),
+      details: compactDetailsView(details),
+      stats: compactStatsView(stats),
+      counts: {
+        sessions: asList(outline.sessions).length,
+        locations: asList(outline.locations).length,
+        npcs: asList(outline.npcs).length,
+        events: asList(outline.events).length + asList(world.events).length,
+        quests: asList(outline.quests).length,
+        factions: asList(outline.factions).length,
+        worldEntities,
+        files: Object.keys(isPlainObject(details.files) ? details.files : {}).length,
+        checks: asList(details.checkDetails).length,
+        enemies: asList(details.enemyDetails).length
+      },
+      validation: validationPreview(validation)
+    };
+  }
+
+  function normalizeStageForRead(stage, raw) {
+    if (stage === 'outline') return normalizeOutline(raw || {});
+    if (stage === 'world') return normalizeWorld(raw || {});
+    if (stage === 'details') return normalizeDetails(raw || {});
+    if (stage === 'stats') return normalizeStats(raw || {});
+    return null;
+  }
+
+  function compactTopLevel(data) {
+    if (!isPlainObject(data)) return { data: data == null ? null : oneLine(data, 500) };
+    const out = {};
+    for (const [key, value] of Object.entries(data)) {
+      if (Array.isArray(value)) {
+        out[key] = {
+          count: value.length,
+          ids: value
+            .map((entry) => (isPlainObject(entry) ? oneLine(entry.id || entry.checkId || entry.enemyId || entry.eventId, 120) : ''))
+            .filter(Boolean)
+            .slice(0, 20)
+        };
+      } else if (isPlainObject(value)) {
+        out[key] = { keys: Object.keys(value).slice(0, 20) };
+      } else {
+        out[key] = oneLine(value, 200);
+      }
+    }
+    return out;
+  }
+
+  function readStage(draft, stage) {
+    const target = STAGES.includes(stage) ? stage : (STAGES.includes(draft.currentStage) ? draft.currentStage : STAGES[0]);
+    const raw = stageData(draft, target);
+    if (target === 'review') {
+      return { stage: target, status: draft.stages.review.status, data: null, validation: validationPreview(validateStage(draft, target)) };
+    }
+    if (raw == null) {
+      return { stage: target, status: draft.stages[target].status, data: null, chars: 0, validation: validationPreview(validateStage(draft, target)) };
+    }
+    const data = normalizeStageForRead(target, raw);
+    const chars = JSON.stringify(data).length;
+    const base = {
+      stage: target,
+      status: draft.stages[target].status,
+      chars,
+      validation: validationPreview(validateStage(draft, target))
+    };
+    if (chars <= MAX_STAGE_READ_CHARS) return Object.assign(base, { data });
+    return Object.assign(base, {
+      data: null,
+      truncated: true,
+      overview: compactTopLevel(data),
+      note: '阶段数据超过单次读取上限，请用 entity/file 目标按 id 或路径读取。'
+    });
+  }
+
+  function slugMatch(left, right) {
+    const a = oneLine(left, 160);
+    const b = oneLine(right, 160);
+    if (!a || !b) return false;
+    return a === b || DnD.slugify(a) === DnD.slugify(b);
+  }
+
+  function clipDeep(value, max, depth) {
+    if (depth > 6) return '';
+    if (typeof value === 'string') return value.length > max ? `${value.slice(0, max)}…（已截断）` : value;
+    if (Array.isArray(value)) return value.slice(0, 40).map((entry) => clipDeep(entry, max, depth + 1));
+    if (isPlainObject(value)) {
+      const out = {};
+      for (const [key, entry] of Object.entries(value).slice(0, 60)) out[key] = clipDeep(entry, max, depth + 1);
+      return out;
+    }
+    return value;
+  }
+
+  function readEntity(draft, args) {
+    const kind = oneLine(args.kind, 40);
+    const id = oneLine(args.id, 120);
+    if (!READ_ENTITY_KINDS.includes(kind)) return { ok: false, error: `未知实体类型: ${kind || '(空)'}。` };
+    if (!id) return { ok: false, error: 'entity 目标需要 id。' };
+    const sessionId = oneLine(args.sessionId, 120);
+    const outline = stageData(draft, 'outline') || {};
+    const world = stageData(draft, 'world') || {};
+    const details = stageData(draft, 'details') || {};
+    const worldSeed = isPlainObject(world.worldSeed) ? world.worldSeed : {};
+    const seed = isPlainObject(world.seed) ? world.seed : {};
+    const pluralByKind = {
+      location: 'locations', route: 'routes', npc: 'npcs', faction: 'factions',
+      book: 'books', lore: 'lore', handout: 'handouts'
+    };
+    const found = { kind, id };
+    let any = false;
+    const take = (entry, slot) => {
+      if (!isPlainObject(found[slot])) found[slot] = entry;
+      any = true;
+    };
+
+    if (kind === 'session') {
+      const hit = asList(outline.sessions).find((s) => isPlainObject(s) && slugMatch(s.id, id));
+      if (hit) take(hit, 'outline');
+    } else if (kind === 'event') {
+      const matches = (list) => asList(list)
+        .filter((e) => isPlainObject(e) && slugMatch(e.id, id) && (!sessionId || e.sessionId === sessionId));
+      const outlineEvents = matches(outline.events);
+      const worldEvents = matches(world.events);
+      if (outlineEvents.length) take(outlineEvents[0], 'outline');
+      if (worldEvents.length) take(worldEvents[0], 'world');
+      const all = [...outlineEvents, ...worldEvents];
+      if (all.length > 1) found.matches = all;
+    } else if (kind === 'quest') {
+      const outlineQuest = asList(outline.quests).find((q) => isPlainObject(q) && slugMatch(q.id, id));
+      if (outlineQuest) take(outlineQuest, 'outline');
+      const seedQuest = asList(seed.quests).find((q) => isPlainObject(q) && slugMatch(q.id, id));
+      if (seedQuest) take(seedQuest, 'seed');
+    } else if (kind === 'check' || kind === 'enemy') {
+      const key = kind === 'check' ? 'checkId' : 'enemyId';
+      const list = kind === 'check' ? details.checkDetails : details.enemyDetails;
+      const matches = asList(list)
+        .filter((entry) => isPlainObject(entry) && slugMatch(entry[key], id) && (!sessionId || entry.sessionId === sessionId));
+      if (matches.length) {
+        take(matches[0], 'detail');
+        if (matches.length > 1) found.matches = matches;
+      }
+    } else {
+      const plural = pluralByKind[kind];
+      if (plural && kind !== 'route' && kind !== 'book' && kind !== 'lore' && kind !== 'handout') {
+        const outlineEntity = asList(outline[plural]).find((e) => isPlainObject(e) && slugMatch(e.id, id));
+        if (outlineEntity) take(outlineEntity, 'outline');
+      }
+      if (plural) {
+        const worldEntity = asList(worldSeed[plural]).find((e) => isPlainObject(e) && slugMatch(e.id, id));
+        if (worldEntity) take(worldEntity, 'world');
+        const detail = asList(details.worldDetails).find((d) => isPlainObject(d) && d.kind === kind && slugMatch(d.id, id));
+        if (detail) take(detail, 'worldDetail');
+      }
+      if (kind === 'book') {
+        const bookDetail = asList(details.bookDetails).find((d) => isPlainObject(d) && slugMatch(d.id, id));
+        if (bookDetail) take(bookDetail, 'bookDetail');
+      }
+    }
+    if (!any) return { ok: false, error: `未找到 ${kind} '${id}'。` };
+    return { ok: true, value: clipDeep(found, MAX_ENTITY_READ_CHARS, 0) };
+  }
+
+  function sliceLines(body, rawOffset, rawLimit, extra) {
+    const lines = String(body == null ? '' : body).replace(/\r\n/g, '\n').split('\n');
+    const offset = DnD.clamp(DnD.intOr(rawOffset, 0), 0, Math.max(0, lines.length));
+    const limit = DnD.clamp(DnD.intOr(rawLimit, READ_DEFAULT_LINES), 1, READ_MAX_LINES);
+    const end = Math.min(lines.length, offset + limit);
+    const content = lines.slice(offset, end).join('\n');
+    return {
+      ...(isPlainObject(extra) ? extra : {}),
+      offset,
+      limit,
+      totalLines: lines.length,
+      content,
+      truncated: end < lines.length,
+      nextOffset: end < lines.length ? end : null
+    };
+  }
+
+  function readFile(draft, args) {
+    const details = stageData(draft, 'details') || {};
+    const files = isPlainObject(details.files) ? details.files : {};
+    const path = typeof args.path === 'string' ? args.path : '';
+    const safe = safeScenarioPath(path);
+    if (!safe) return { ok: false, error: `非法或缺失的文件路径: '${path}'。` };
+    if (!Object.prototype.hasOwnProperty.call(files, safe)) {
+      return { ok: false, error: `草稿中没有文件 '${safe}'。` };
+    }
+    return { ok: true, value: sliceLines(files[safe], args.offset, args.limit, { path: safe }) };
+  }
+
+  function readSource(draft, args) {
+    if (draft.mode !== 'file') return { ok: false, error: 'source 目标仅适用于 file 模式草稿。' };
+    const brief = isPlainObject(draft.brief) ? draft.brief : {};
+    if (!text(brief.sourceText)) return { ok: false, error: '草稿没有源材料。' };
+    return {
+      ok: true,
+      value: sliceLines(brief.sourceText, args.offset, args.limit, {
+        fileName: brief.fileName,
+        sourceKind: brief.sourceKind
+      })
+    };
+  }
+
+  function readProblems(draft, stage) {
+    const validation = validateStage(draft, stage);
+    return {
+      stage,
+      ok: validation.ok !== false,
+      problems: asList(validation.problems).slice(),
+      warnings: asList(validation.warnings).slice(),
+      coverage: DnD.deepClone(validation.coverage || {})
+    };
+  }
+
+  function readTarget(draft, stage, args) {
+    const target = oneLine(args.target, 40) || 'summary';
+    if (!READ_TARGETS.includes(target)) return { ok: false, error: `未知读取目标: ${target}。` };
+    if (target === 'summary') return { ok: true, value: readSummary(draft, stage) };
+    if (target === 'stage') {
+      const targetStage = STAGES.includes(args.stage) ? args.stage : stage;
+      return { ok: true, value: readStage(draft, targetStage) };
+    }
+    if (target === 'entity') return readEntity(draft, args);
+    if (target === 'file') return readFile(draft, args);
+    if (target === 'source') return readSource(draft, args);
+    return { ok: true, value: readProblems(draft, stage) };
+  }
+
+  function searchStrings(value) {
+    const out = [];
+    const walk = (node, depth) => {
+      if (out.length >= 40 || depth > 5) return;
+      if (typeof node === 'string') {
+        const s = node.trim();
+        if (s) out.push(s);
+        return;
+      }
+      if (Array.isArray(node)) {
+        for (const entry of node.slice(0, 50)) walk(entry, depth + 1);
+        return;
+      }
+      if (isPlainObject(node)) {
+        for (const [key, entry] of Object.entries(node).slice(0, 60)) {
+          if (key === 'at' || key === 'createdAt' || key === 'updatedAt') continue;
+          walk(entry, depth + 1);
+        }
+      }
+    };
+    walk(value, 0);
+    return out;
+  }
+
+  function searchSnippet(value, needle) {
+    const raw = String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
+    const at = raw.toLowerCase().indexOf(needle);
+    if (at < 0) return '';
+    const start = Math.max(0, at - 60);
+    const end = Math.min(raw.length, at + needle.length + 100);
+    return `${start > 0 ? '…' : ''}${raw.slice(start, end)}${end < raw.length ? '…' : ''}`;
+  }
+
+  function searchEntryId(entry) {
+    if (!isPlainObject(entry)) return '';
+    return oneLine(entry.id || entry.checkId || entry.enemyId || entry.eventId || '', 120);
+  }
+
+  function searchEntryTitle(entry) {
+    if (!isPlainObject(entry)) return '';
+    return oneLine(entry.title || entry.name || entry.label || entry.eventId || entry.checkId || entry.enemyId || '', 160);
+  }
+
+  function searchCollections(draft) {
+    const outline = stageData(draft, 'outline') || {};
+    const world = stageData(draft, 'world') || {};
+    const details = stageData(draft, 'details') || {};
+    const worldSeed = isPlainObject(world.worldSeed) ? world.worldSeed : {};
+    const seed = isPlainObject(world.seed) ? world.seed : {};
+    const kindByPlural = {
+      locations: 'location', routes: 'route', npcs: 'npc', factions: 'faction',
+      books: 'book', lore: 'lore', handouts: 'handout'
+    };
+    const collections = [
+      { scope: 'outline', kind: 'session', path: 'outline.sessions', list: outline.sessions },
+      { scope: 'outline', kind: 'location', path: 'outline.locations', list: outline.locations },
+      { scope: 'outline', kind: 'npc', path: 'outline.npcs', list: outline.npcs },
+      { scope: 'outline', kind: 'event', path: 'outline.events', list: outline.events },
+      { scope: 'outline', kind: 'quest', path: 'outline.quests', list: outline.quests },
+      { scope: 'outline', kind: 'faction', path: 'outline.factions', list: outline.factions },
+      { scope: 'outline', kind: 'arc', path: 'outline.arcs', list: outline.arcs }
+    ];
+    for (const [plural] of WORLD_SEED_KINDS) {
+      collections.push({ scope: 'world', kind: kindByPlural[plural], path: `world.worldSeed.${plural}`, list: worldSeed[plural] });
+    }
+    collections.push(
+      { scope: 'world', kind: 'quest', path: 'world.seed.quests', list: seed.quests },
+      { scope: 'world', kind: 'npc', path: 'world.seed.npcs', list: seed.npcs },
+      { scope: 'world', kind: 'book', path: 'world.seed.books', list: seed.books },
+      { scope: 'world', kind: 'event', path: 'world.events', list: world.events },
+      { scope: 'details', kind: 'worldDetail', path: 'details.worldDetails', list: details.worldDetails },
+      { scope: 'details', kind: 'event', path: 'details.eventDetails', list: details.eventDetails },
+      { scope: 'details', kind: 'check', path: 'details.checkDetails', list: details.checkDetails },
+      { scope: 'details', kind: 'enemy', path: 'details.enemyDetails', list: details.enemyDetails },
+      { scope: 'details', kind: 'book', path: 'details.bookDetails', list: details.bookDetails }
+    );
+    return collections;
+  }
+
+  function scenarioSearch(draft, args) {
+    const query = oneLine(args.query, 200);
+    if (!query) return { ok: false, error: 'search 需要 query。' };
+    const needle = query.toLowerCase();
+    const scope = ['all', 'outline', 'world', 'details', 'files'].includes(args.scope) ? args.scope : 'all';
+    const limit = DnD.clamp(DnD.intOr(args.limit, SEARCH_DEFAULT_LIMIT), 1, SEARCH_MAX_LIMIT);
+    const results = [];
+
+    if (scope !== 'files') {
+      for (const collection of searchCollections(draft)) {
+        if (scope !== 'all' && collection.scope !== scope) continue;
+        asList(collection.list).forEach((entry, index) => {
+          if (results.length >= limit) return;
+          const id = searchEntryId(entry);
+          const title = searchEntryTitle(entry);
+          const strings = [title, id, ...searchStrings(entry)];
+          let snippet = '';
+          for (const value of strings) {
+            if (!value) continue;
+            if (!value.toLowerCase().includes(needle)) continue;
+            snippet = searchSnippet(value, needle);
+            break;
+          }
+          if (!snippet) return;
+          results.push({
+            scope: collection.scope,
+            kind: collection.kind,
+            id,
+            title,
+            path: `${collection.path}[${index}]`,
+            snippet
+          });
+        });
+      }
+    }
+
+    if ((scope === 'all' || scope === 'files') && results.length < limit) {
+      const details = stageData(draft, 'details') || {};
+      const files = isPlainObject(details.files) ? details.files : {};
+      for (const path of Object.keys(files).sort()) {
+        if (results.length >= limit) break;
+        const body = String(files[path] == null ? '' : files[path]);
+        let snippet = '';
+        if (path.toLowerCase().includes(needle)) snippet = searchSnippet(path, needle);
+        else if (body.toLowerCase().includes(needle)) snippet = searchSnippet(body, needle);
+        if (!snippet) continue;
+        results.push({ scope: 'files', kind: 'file', id: path, title: path, path, snippet });
+      }
+    }
+
+    return { ok: true, results };
+  }
+
+  function outlineAuditSummary(outline) {
+    return `outline ${asList(outline.sessions).length} sessions, ` +
+      `${asList(outline.npcs).length} npcs, ${asList(outline.locations).length} locations, ` +
+      `${asList(outline.events).length} events, ${asList(outline.quests).length} quests`;
+  }
+
+  function writeOutlineTool(draft, args, stage) {
+    const normalized = normalizeOutline(args);
+    const validation = validateOutline(normalized);
+    const problems = asList(validation.problems);
+    const warnings = asList(validation.warnings);
+    if (!validation.ok) {
+      const result = {
+        ok: false,
+        problems,
+        warnings,
+        coverage: DnD.deepClone(validation.coverage || {}),
+        error: problems[0] || '大纲校验失败。'
+      };
+      return { ok: false, draft, result, problems, warnings };
+    }
+    const now = DnD.nowIso();
+    const next = DnD.deepClone(draft);
+    next.stages.outline.data = normalized;
+    next.stages.outline.status = 'draft';
+    next.stages.outline.updatedAt = now;
+    next.stages.outline.validation = DnD.deepClone({
+      ok: true,
+      problems: [],
+      warnings,
+      coverage: validation.coverage
+    });
+    next.updatedAt = now;
+    next.audit.push({
+      at: now,
+      stage: STAGES.includes(stage) ? stage : 'outline',
+      tool: 'scenario_write_outline',
+      summary: outlineAuditSummary(normalized),
+      ok: true
+    });
+    const result = {
+      ok: true,
+      problems: [],
+      warnings,
+      coverage: DnD.deepClone(validation.coverage || {}),
+      ids: {
+        sessions: normalized.sessions.map((s) => s.id),
+        npcs: normalized.npcs.map((n) => n.id),
+        locations: normalized.locations.map((l) => l.id),
+        events: normalized.events.map((e) => e.id),
+        quests: normalized.quests.map((q) => q.id),
+        factions: normalized.factions.map((f) => f.id)
+      }
+    };
+    return { ok: true, draft: next, result, problems: [], warnings };
+  }
+
+  function finishTool(draft, args, stage) {
+    const validation = validateStage(draft, stage);
+    const problems = asList(validation.problems);
+    const warnings = asList(validation.warnings);
+    const coverage = DnD.deepClone(validation.coverage || {});
+    const now = DnD.nowIso();
+    const next = DnD.deepClone(draft);
+    const entry = next.stages[stage] || normalizeStage(null, stage);
+    entry.validation = DnD.deepClone({ ok: validation.ok, problems, warnings, coverage });
+    entry.updatedAt = now;
+    if (validation.ok) entry.status = 'ready';
+    next.stages[stage] = entry;
+    next.updatedAt = now;
+    const label = STAGE_LABELS[stage] || stage;
+    const summary = oneLine(args.summary, 300) ||
+      (validation.ok ? `${label} 完成` : `${label} 未完成：${problems[0] || ''}`);
+    next.audit.push({ at: now, stage, tool: 'scenario_finish', summary, ok: validation.ok });
+    const nextStage = stage === 'outline' ? 'world'
+      : stage === 'world' ? 'details'
+        : stage === 'details' ? 'stats'
+          : stage === 'stats' ? 'review' : '';
+    const result = { ok: validation.ok, problems, warnings, coverage, nextStage };
+    return { ok: validation.ok, draft: next, result, problems, warnings };
+  }
+
+  // Single entry point for the model-facing tools. The stage allowlist is
+  // checked before dispatch; reads never touch the draft, writes clone first
+  // and only return the clone when the stage validator accepts it.
+  function executeTool(name, args, draft, stage) {
+    const tool = oneLine(name, 80);
+    const base = isPlainObject(draft) ? draft : createDraft({ mode: 'create' });
+    const current = STAGES.includes(stage) ? stage : (STAGES.includes(base.currentStage) ? base.currentStage : STAGES[0]);
+    const allowed = STAGE_TOOL_NAMES[current] || [];
+    const input = isPlainObject(args) ? args : {};
+    if (!allowed.includes(tool)) {
+      return toolFailure(base, `当前阶段不允许工具 ${tool || '(空)'}。`, 'tool_not_allowed');
+    }
+
+    if (tool === 'scenario_read') {
+      const read = readTarget(base, current, input);
+      return read.ok ? toolSuccess(base, read.value) : toolFailure(base, read.error, 'read_failed');
+    }
+    if (tool === 'scenario_search') {
+      const found = scenarioSearch(base, input);
+      return found.ok ? toolSuccess(base, found.results) : toolFailure(base, found.error, 'search_failed');
+    }
+    if (tool === 'scenario_write_outline') return writeOutlineTool(base, input, current);
+    if (tool === 'scenario_finish') return finishTool(base, input, current);
+    return toolFailure(base, `未实现的工具 ${tool}。`, 'tool_not_implemented');
+  }
+
+  /* ------------------------------------------------------------------ */
   /* Draft store                                                        */
   /* ------------------------------------------------------------------ */
 
@@ -2809,6 +3531,8 @@
     validateStage,
     validateDraft,
     assembleScenario,
-    buildSummary
+    buildSummary,
+    toolsFor,
+    executeTool
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

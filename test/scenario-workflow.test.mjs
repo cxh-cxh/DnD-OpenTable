@@ -687,3 +687,91 @@ test('workflow: stage token limits and tool caps', () => {
   assert.deepEqual({ ...W.toolResultLimits('outline', 200000) }, { single: 40000, cumulative: 300000 });
   assert.equal(W.toolResultLimits('review', 1000000).single, 125000);
 });
+
+// Stage-1 outline input used by the tool tests. It passes `validateOutline`:
+// one linear session, an event bound to it, and a quest linked both ways.
+function validOutlineInput() {
+  return {
+    meta: { title: 'T', premise: 'P', level: { min: 1, max: 3 } },
+    sessions: [{ id: 's1', number: 1, title: 'One', nextId: '', questIds: ['q1'] }],
+    locations: [{ id: 'mill', title: 'Mill' }],
+    npcs: [{ id: 'nessa', name: 'Nessa' }],
+    events: [{ id: 'e1', sessionId: 's1', label: 'Gate', description: 'Guards stop the party.' }],
+    quests: [{ id: 'q1', title: 'Q', category: 'main', sessionIds: ['s1'] }]
+  };
+}
+
+function buildOutlineDraft(W, mutate) {
+  const draft = W.createDraft({ mode: 'create' });
+  draft.stages.outline.data = W.normalizeOutline(validOutlineInput());
+  if (mutate) mutate(draft);
+  return draft;
+}
+
+// A file-mode draft with line-numbered source text so offset/limit is visible.
+function buildSourceDraft(W) {
+  const draft = W.createDraft({ mode: 'file', title: 'T', premise: 'P' });
+  draft.brief.sourceText = Array.from({ length: 10 }, (_, i) => `source line ${i + 1}`).join('\n');
+  return draft;
+}
+
+test('workflow tools: stage 1 exposes only stage 1 tools', () => {
+  const W = loadWorkflow();
+  const names = W.toolsFor('outline').map((t) => t.function.name);
+  assert.deepEqual([...names].sort(), ['scenario_finish', 'scenario_read', 'scenario_search', 'scenario_write_outline']);
+});
+
+test('workflow tools: read summary and search current draft', () => {
+  const W = loadWorkflow();
+  const draft = buildOutlineDraft(W);
+  const result = W.executeTool('scenario_read', { target: 'summary' }, draft, 'outline');
+  assert.equal(result.ok, true);
+  assert.equal(result.result.outline.npcs.length, 1);
+  const found = W.executeTool('scenario_search', { query: 'Nessa' }, draft, 'outline');
+  assert.equal(found.ok, true);
+  assert.equal(found.result[0].id, 'nessa');
+});
+
+test('workflow tools: read file, source and problems targets', () => {
+  const W = loadWorkflow();
+  const details = buildDetailsDraft(W);
+  const file = W.executeTool('scenario_read', { target: 'file', path: 'dm/adventure.md', limit: 5 }, details, 'details');
+  assert.equal(file.ok, true);
+  assert.equal(file.result.path, 'dm/adventure.md');
+  assert.equal(file.result.content.split('\n').length <= 5, true);
+  const source = W.executeTool('scenario_read', { target: 'source', limit: 5 }, buildSourceDraft(W), 'outline');
+  assert.equal(source.ok, true);
+  assert.equal(source.result.content.startsWith('source line 1'), true);
+  const problems = W.executeTool('scenario_read', { target: 'problems' }, buildOutlineDraft(W), 'outline');
+  assert.equal(problems.ok, true);
+  assert.equal(problems.result.ok, true);
+});
+
+test('workflow tools: outline write is atomic and validates', () => {
+  const W = loadWorkflow();
+  const draft = W.createDraft({ mode: 'create' });
+  const ok = W.executeTool('scenario_write_outline', validOutlineInput(), draft, 'outline');
+  assert.equal(ok.ok, true);
+  assert.equal(ok.draft.stages.outline.data.sessions[0].id, 's1');
+  assert.equal(ok.draft.stages.outline.status, 'draft');
+  const duplicateSessions = validOutlineInput();
+  duplicateSessions.sessions = [
+    { id: 's1', number: 1, title: 'One', nextId: 's1' },
+    { id: 's1', number: 2, title: 'Two', nextId: '' }
+  ];
+  const bad = W.executeTool('scenario_write_outline', duplicateSessions, draft, 'outline');
+  assert.equal(bad.ok, false);
+  assert.ok(bad.result.problems.some((p) => p.includes('重复')));
+  assert.deepEqual(bad.draft, draft);
+});
+
+test('workflow tools: stage 1 finish returns ready and problems', () => {
+  const W = loadWorkflow();
+  const ok = W.executeTool('scenario_finish', {}, buildOutlineDraft(W), 'outline');
+  assert.equal(ok.result.ok, true);
+  assert.equal(ok.draft.stages.outline.status, 'ready');
+  const bad = W.executeTool('scenario_finish', {}, W.createDraft({ mode: 'create' }), 'outline');
+  assert.equal(bad.result.ok, false);
+  assert.ok(bad.result.problems.length > 0);
+  assert.notEqual(bad.draft.stages.outline.status, 'ready');
+});
