@@ -115,7 +115,7 @@
           <h2>还没有剧本</h2>
           <p class="muted">剧本是战役的第一层：它定义世界、开场、秘密和 DM 材料，但不包含任何玩家角色。</p>
           <div class="form-actions">
-            <button class="btn btn-primary" type="button" data-action="scenario-agent-create">让 agent 创作</button>
+            <button class="btn btn-primary" type="button" data-action="scenario-workflow-create">让 agent 创作</button>
             <button class="btn" type="button" data-action="scenario-agent-file">从文件改编</button>
             <button class="btn btn-ghost" type="button" data-action="scenario-import">导入 JSON</button>
           </div>
@@ -197,7 +197,7 @@
       title: '剧本专家 agent',
       apiAction: 'scenario-open-api',
       actions: `
-        <button class="btn btn-sm" type="button" data-action="scenario-agent-create">原创</button>
+        <button class="btn btn-sm" type="button" data-action="scenario-workflow-create">原创</button>
         <button class="btn btn-sm" type="button" data-action="scenario-agent-file">改编文件</button>
         <button class="btn btn-sm" type="button" data-action="scenario-agent-research">联网研究</button>`,
       hint: '专家只写剧本，不创建角色，也看不到 API 配置或密钥。'
@@ -250,7 +250,7 @@
           </div>
           <span class="spacer"></span>
           <span class="badge">${list.length} 个剧本</span>
-          <button class="btn" type="button" data-action="scenario-agent-create">✦ 让 agent 创作</button>
+          <button class="btn" type="button" data-action="scenario-workflow-create">✦ 让 agent 创作</button>
           <button class="btn" type="button" data-action="scenario-agent-research">🌐 联网研究</button>
           <button class="btn btn-ghost" type="button" data-action="scenario-agent-file">📄 从文件改编</button>
           <button class="btn btn-ghost" type="button" data-action="scenario-import">导入 JSON</button>
@@ -938,7 +938,7 @@
   }
 
 
-  const SCENARIO_ACTIONS = new Set(['open-scenario', 'scenario-back', 'scenario-select', 'scenario-adapt', 'scenario-use', 'scenario-export', 'scenario-duplicate', 'scenario-delete', 'scenario-import', 'scenario-refresh', 'scenario-agent-create', 'scenario-agent-file', 'scenario-agent-research', 'scenario-generate', 'scenario-cancel-job', 'scenario-save-draft', 'scenario-resume-draft', 'scenario-revise', 'scenario-suggest', 'scenario-undo', 'scenario-discard-draft', 'scenario-open-api']);
+  const SCENARIO_ACTIONS = new Set(['open-scenario', 'scenario-back', 'scenario-select', 'scenario-adapt', 'scenario-use', 'scenario-export', 'scenario-duplicate', 'scenario-delete', 'scenario-import', 'scenario-refresh', 'scenario-agent-create', 'scenario-agent-file', 'scenario-agent-research', 'scenario-generate', 'scenario-cancel-job', 'scenario-save-draft', 'scenario-resume-draft', 'scenario-revise', 'scenario-suggest', 'scenario-undo', 'scenario-discard-draft', 'scenario-open-api', 'scenario-workflow-create', 'scenario-workflow-brief', 'scenario-quick-create', 'scenario-workflow-start', 'scenario-workflow-next', 'scenario-workflow-back', 'scenario-workflow-revise', 'scenario-workflow-undo', 'scenario-workflow-stop', 'scenario-workflow-save', 'scenario-workflow-discard', 'scenario-workflow-resume', 'scenario-workflow-close', 'scenario-workflow-auto-run']);
 
   async function handleScenarioAction(action, el, event) {
     switch (action) {
@@ -1023,6 +1023,22 @@
         return;
       case 'scenario-open-api':
         openApiScreen();
+        return;
+      case 'scenario-workflow-create':
+      case 'scenario-workflow-brief':
+      case 'scenario-quick-create':
+      case 'scenario-workflow-start':
+      case 'scenario-workflow-next':
+      case 'scenario-workflow-back':
+      case 'scenario-workflow-revise':
+      case 'scenario-workflow-undo':
+      case 'scenario-workflow-stop':
+      case 'scenario-workflow-save':
+      case 'scenario-workflow-discard':
+      case 'scenario-workflow-resume':
+      case 'scenario-workflow-close':
+      case 'scenario-workflow-auto-run':
+        await handleScenarioWorkflowAction(action, el, event);
         return;
     }
   }

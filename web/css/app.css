@@ -944,6 +944,62 @@ details[open] > summary { margin-bottom: 9px; }
 .scenario-draft-chat .scenario-job-status.bad { color: var(--blood); }
 .scenario-draft-chat .scenario-job-status.ok { color: var(--moss); }
 
+/* Scenario workflow */
+.scenario-workflow-shell { width: min(1400px, 100%); }
+.scenario-stepper { display: flex; align-items: stretch; gap: 5px; margin: 18px 0 2px; padding-bottom: 4px; overflow-x: auto; }
+.scenario-step { flex: 1 0 112px; display: flex; align-items: center; gap: 8px; min-width: 112px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: rgba(0, 0, 0, 0.1); color: var(--muted); }
+.scenario-step-index { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border: 1px solid var(--line-2); border-radius: 50%; font-size: 11px; }
+.scenario-step-body { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.scenario-step-body b { font-size: 12px; color: var(--ink-2); white-space: nowrap; }
+.scenario-step-body small { font-size: 9px; color: var(--faint); white-space: nowrap; }
+.scenario-step.active { border-color: rgba(201, 162, 39, 0.72); background: var(--gold-dim); }
+.scenario-step.active .scenario-step-index { border-color: var(--gold); color: var(--gold-2); }
+.scenario-step.done { border-color: rgba(127, 154, 106, 0.45); }
+.scenario-step.done .scenario-step-index { border-color: rgba(127, 154, 106, 0.6); color: var(--moss); }
+.scenario-step.ready .scenario-step-index { border-color: rgba(201, 162, 39, 0.55); color: var(--gold-2); }
+.scenario-step.stale { border-color: rgba(201, 162, 39, 0.35); }
+.scenario-step.stale .scenario-step-body small { color: var(--gold-2); }
+.scenario-step.error { border-color: rgba(177, 74, 63, 0.5); }
+.scenario-step-line { flex: none; align-self: center; width: 10px; height: 1px; background: var(--line); }
+.scenario-stage-main { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(340px, 0.65fr); gap: 18px; align-items: start; padding-top: 18px; }
+.scenario-stage-preview { min-width: 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: rgba(0, 0, 0, 0.08); }
+.scenario-stage-chat { position: sticky; top: 88px; display: flex; flex-direction: column; gap: 9px; min-width: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: rgba(0, 0, 0, 0.14); }
+.scenario-stage-chat .scenario-chat-log { max-height: 340px; }
+.scenario-stage-chat .scenario-log { max-height: 130px; }
+.scenario-workflow-section { margin-top: 16px; }
+.scenario-workflow-section > h3 { margin: 0 0 8px; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.scenario-workflow-session { margin-bottom: 8px; padding: 8px 0 8px 12px; border-left: 2px solid var(--gold); }
+.scenario-workflow-session-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.scenario-workflow-session-head b { font-size: 12px; color: var(--ink-2); }
+.scenario-workflow-session p { margin: 4px 0 0; font-size: 11px; line-height: 1.6; color: var(--muted); }
+.scenario-workflow-event-list { display: flex; flex-direction: column; gap: 2px; margin-top: 5px; }
+.scenario-workflow-event { display: flex; align-items: center; gap: 7px; font-size: 11px; color: var(--ink-2); }
+.scenario-workflow-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.scenario-workflow-card { min-width: 0; padding: 9px 10px; border: 1px solid var(--line); border-radius: 9px; background: rgba(0, 0, 0, 0.1); font-size: 11px; color: var(--muted); }
+.scenario-workflow-card b { display: block; margin-bottom: 3px; font-size: 12px; color: var(--ink-2); }
+.scenario-workflow-card .badge { margin: 2px 0 4px; }
+.scenario-workflow-card p { margin: 4px 0 0; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
+.scenario-workflow-card .scenario-workflow-secret { color: var(--gold-2); }
+.scenario-workflow-line { padding: 7px 0; border-bottom: 1px dashed rgba(255, 255, 255, 0.05); font-size: 11px; color: var(--muted); }
+.scenario-workflow-line:last-child { border-bottom: 0; }
+.scenario-workflow-line b { color: var(--ink-2); font-size: 12px; margin-right: 6px; }
+.scenario-workflow-line p { margin: 4px 0 0; line-height: 1.55; }
+.scenario-workflow-coverage { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0 0; font-size: 10px; color: var(--muted); }
+.scenario-workflow-coverage span { padding: 2px 7px; border: 1px solid var(--line); border-radius: 999px; }
+.scenario-workflow-empty { padding: 22px 8px; text-align: center; }
+.scenario-workflow-empty h3 { margin: 0 0 8px; font-family: var(--serif); }
+.scenario-workflow-empty p { margin: 8px auto; max-width: 620px; font-size: 12px; line-height: 1.65; color: var(--muted); }
+.scenario-workflow-brief { padding-left: 12px; border-left: 3px solid var(--gold); color: var(--ink-2); text-align: left; }
+.scenario-workflow-choice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.scenario-workflow-choice { display: flex; flex-direction: column; gap: 5px; width: 100%; padding: 14px 15px; border: 1px solid var(--line); border-radius: 11px; background: rgba(0, 0, 0, 0.12); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.scenario-workflow-choice:hover { border-color: var(--gold); background: var(--gold-dim); }
+.scenario-workflow-choice b { font-size: 13px; }
+.scenario-workflow-choice span { font-size: 11px; line-height: 1.5; color: var(--muted); }
+.scenario-workflow-resume { display: flex; flex-direction: column; gap: 6px; }
+.scenario-workflow-resume-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 9px; background: rgba(0, 0, 0, 0.1); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.scenario-workflow-resume-row:hover { border-color: var(--line-2); background: var(--panel-2); }
+.scenario-workflow-resume-row small { display: block; margin-top: 2px; font-size: 10px; color: var(--faint); }
+
 /* Character library / workshop */
 .character-sheet { margin-top: 16px; }
 .character-hpbar { height: 8px; margin: 8px 0 14px; }
@@ -1118,6 +1174,8 @@ details[open] > summary { margin-bottom: 9px; }
   .scenario-draft-layout { grid-template-columns: 1fr; }
   .scenario-draft-preview { max-height: none; border-bottom: 1px solid var(--line); }
   .scenario-draft-chat { border-left: 0; max-height: none; }
+  .scenario-stage-main { grid-template-columns: 1fr; }
+  .scenario-stage-chat { position: static; }
   .character-two-col { grid-template-columns: 1fr; }
   .character-choices { grid-template-columns: 1fr; }
   .adapt-row { grid-template-columns: 36px minmax(0, 1fr); }
@@ -1167,6 +1225,11 @@ details[open] > summary { margin-bottom: 9px; }
   .scenario-layout { gap: 14px; }
   .scenario-draft-preview, .scenario-draft-chat { padding: 12px; }
   .scenario-chat-log { max-height: 260px; }
+  .scenario-stepper { flex-wrap: wrap; }
+  .scenario-step { flex: 1 1 calc(50% - 10px); }
+  .scenario-step-line { display: none; }
+  .scenario-workflow-grid, .scenario-workflow-choice-grid { grid-template-columns: 1fr; }
+  .scenario-stage-preview, .scenario-stage-chat { padding: 12px; }
   .character-check-grid { grid-template-columns: 1fr; }
   .character-pick-list { max-height: 42vh; }
   .character-options { max-height: 200px; }

@@ -449,6 +449,13 @@ test('app helpers: adaptation repair also demands a progression route', () => {
   assert.match(files['54-character-wizard.js'], /problemsFor/);
 });
 
+test('scenario workflow: entry, state and stage 1 shell are wired', () => {
+  assert.match(files['41-scenario-workflow.js'], /APP\.scenarioWorkflow/);
+  assert.match(files['41-scenario-workflow.js'], /function openScenarioWorkflow/);
+  assert.match(files['41-scenario-workflow.js'], /function runWorkflowTurn/);
+  assert.match(files['40-scenario.js'], /scenario-workflow-create/);
+});
+
 test('app helpers: scenario context window replaces the legacy budget field', () => {
   assert.match(files['70-api.js'], /setting-scenario-context-window/);
   assert.match(files['70-api.js'], /contextWindow/);

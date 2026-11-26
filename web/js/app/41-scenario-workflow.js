@@ -1,0 +1,1008 @@
+  /* ------------------------------------------------------------------ */
+  /* Scenario authoring workflow                                        */
+  /* ------------------------------------------------------------------ */
+
+  // The workflow state lives here instead of 00-base.js because that slice is
+  // a WIP file. These fields survive a slice reload and are the only UI state
+  // the staged builder adds to APP.
+  APP.scenarioWorkflow = APP.scenarioWorkflow || null;
+  APP.scenarioWorkflowJob = APP.scenarioWorkflowJob || null;
+  APP.scenarioWorkflowStage = APP.scenarioWorkflowStage || 'outline';
+  APP.scenarioWorkflowStore = APP.scenarioWorkflowStore || null;
+  APP.scenarioWorkflowAutoRun = APP.scenarioWorkflowAutoRun === true;
+  APP.scenarioWorkflowSummaryMode = APP.scenarioWorkflowSummaryMode || 'player';
+  APP.scenarioWorkflowNotice = APP.scenarioWorkflowNotice || null;
+
+  const WORKFLOW_STAGES = DnD.ScenarioWorkflow.STAGES.slice();
+  const WORKFLOW_STAGE_LABELS = DnD.ScenarioWorkflow.STAGE_LABELS;
+  const WORKFLOW_CHAT_LIMIT = DnD.ScenarioWorkflow.MAX_CHAT_PER_STAGE || 40;
+  const WORKFLOW_VERSION_LIMIT = DnD.ScenarioWorkflow.MAX_VERSIONS_PER_STAGE || 10;
+  const WORKFLOW_LOG_LIMIT = 60;
+  const WORKFLOW_STATUS_LABELS = {
+    pending: '待生成',
+    draft: '草稿',
+    ready: '待确认',
+    approved: '已确认',
+    stale: '需重做',
+    error: '失败'
+  };
+  const WORKFLOW_NEXT_STAGE = {
+    outline: 'world',
+    world: 'details',
+    details: 'stats',
+    stats: 'review',
+    review: ''
+  };
+  const WORKFLOW_TOOL_LABELS = {
+    scenario_read: '读取草稿',
+    scenario_search: '搜索草稿',
+    scenario_write_outline: '写入大纲',
+    scenario_upsert_world: '写入世界',
+    scenario_update_seed: '更新种子',
+    scenario_upsert_events: '写入事件',
+    scenario_write_file: '写入文件',
+    scenario_update_detail: '更新细节',
+    scenario_set_stats: '写入数值',
+    scenario_delete: '删除记录',
+    scenario_finish: '校验并完成'
+  };
+
+  function workflowStore() {
+    if (!APP.scenarioWorkflowStore) {
+      APP.scenarioWorkflowStore = DnD.ScenarioWorkflow.createDraftStore();
+    }
+    return APP.scenarioWorkflowStore;
+  }
+
+  // The workflow screen is created here, not in index.html, so the HTML shell
+  // stays untouched. It is a sibling of the other fixed screens.
+  function workflowScreen() {
+    let screen = $('#scenarioWorkflowScreen');
+    if (screen) return screen;
+    screen = document.createElement('div');
+    screen.id = 'scenarioWorkflowScreen';
+    screen.className = 'scenario-screen hidden';
+    screen.setAttribute('aria-label', '分阶段创作');
+    screen.addEventListener('keydown', workflowScreenKeydown);
+    document.body.appendChild(screen);
+    return screen;
+  }
+
+  function workflowScreenKeydown(event) {
+    if (!event || event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return;
+    if (event.target?.id !== 'scenarioWorkflowInput') return;
+    event.preventDefault();
+    reviseScenarioWorkflow();
+  }
+
+  function workflowStageIndex(stage) {
+    return WORKFLOW_STAGES.indexOf(stage);
+  }
+
+  function workflowNormalizeStage(stage) {
+    return WORKFLOW_STAGES.includes(stage) ? stage : WORKFLOW_STAGES[0];
+  }
+
+  function workflowCurrentStage(draft) {
+    const candidate = APP.scenarioWorkflowStage || (draft && draft.currentStage);
+    return workflowNormalizeStage(candidate);
+  }
+
+  function workflowNextStage(stage) {
+    return WORKFLOW_NEXT_STAGE[workflowNormalizeStage(stage)] || '';
+  }
+
+  function workflowStageLabel(stage) {
+    return WORKFLOW_STAGE_LABELS[stage] || stage;
+  }
+
+  function workflowStatusLabel(status) {
+    return WORKFLOW_STATUS_LABELS[status] || '待生成';
+  }
+
+  function workflowStageEntry(draft, stage) {
+    if (!draft.stages || typeof draft.stages !== 'object') draft.stages = {};
+    if (!draft.stages[stage]) draft.stages[stage] = { status: 'pending', data: null, validation: null, updatedAt: '' };
+    return draft.stages[stage];
+  }
+
+  function workflowChat(draft, stage) {
+    if (!draft.chat || typeof draft.chat !== 'object') draft.chat = {};
+    if (!Array.isArray(draft.chat[stage])) draft.chat[stage] = [];
+    return draft.chat[stage];
+  }
+
+  function workflowVersions(draft, stage) {
+    if (!draft.versions || typeof draft.versions !== 'object') draft.versions = {};
+    if (!Array.isArray(draft.versions[stage])) draft.versions[stage] = [];
+    return draft.versions[stage];
+  }
+
+  function trimWorkflowChat(draft, stage) {
+    const chat = workflowChat(draft, stage);
+    if (chat.length > WORKFLOW_CHAT_LIMIT) draft.chat[stage] = chat.slice(-WORKFLOW_CHAT_LIMIT);
+  }
+
+  function workflowDraftTitle(draft) {
+    const outline = draft?.stages?.outline?.data;
+    const raw = draft?.brief?.title || outline?.meta?.title || draft?.brief?.premise || '未命名剧本';
+    return DnD.oneLine(raw, 80) || '未命名剧本';
+  }
+
+  function workflowTimeLabel(iso) {
+    const d = new Date(iso || '');
+    if (Number.isNaN(d.getTime())) return '';
+    return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+
+  function workflowPreviewCounts(draft, stage) {
+    const entry = workflowStageEntry(draft, stage);
+    const data = entry.data || {};
+    if (stage === 'world') {
+      const worldSeed = data.worldSeed || {};
+      const seed = data.seed || {};
+      return [
+        ['地点', (worldSeed.locations || []).length],
+        ['路线', (worldSeed.routes || []).length],
+        ['人物', (worldSeed.npcs || []).length],
+        ['派系', (worldSeed.factions || []).length],
+        ['书籍', (worldSeed.books || []).length],
+        ['习俗与设定', (worldSeed.lore || []).length],
+        ['手札', (worldSeed.handouts || []).length],
+        ['任务', (seed.quests || []).length],
+        ['事件', (data.events || []).length]
+      ];
+    }
+    if (stage === 'details') {
+      return [
+        ['文件', Object.keys(data.files || {}).length],
+        ['世界细节', (data.worldDetails || []).length],
+        ['事件细节', (data.eventDetails || []).length],
+        ['检定细节', (data.checkDetails || []).length],
+        ['敌人细节', (data.enemyDetails || []).length],
+        ['书籍细节', (data.bookDetails || []).length]
+      ];
+    }
+    if (stage === 'stats') {
+      return [
+        ['Session 数值', (data.sessionPlan || []).length],
+        ['任务数值', (data.quests || []).length],
+        ['书籍数值', (data.books || []).length],
+        ['路线数值', (data.routes || []).length],
+        ['地点难度', (data.locations || []).length]
+      ];
+    }
+    return WORKFLOW_STAGES
+      .filter((s) => s !== 'review')
+      .map((s) => [`${workflowStageLabel(s)}状态`, workflowStatusLabel(workflowStageEntry(draft, s).status)]);
+  }
+
+  function workflowValidationFor(draft, stage) {
+    const entry = workflowStageEntry(draft, stage);
+    if (entry.validation && !entry.validation.local) return entry.validation;
+    if (!entry.data && stage !== 'review') return null;
+    try {
+      return DnD.ScenarioWorkflow.validateStage(draft, stage);
+    } catch {
+      return null;
+    }
+  }
+
+  function workflowCoverageHtml(coverage) {
+    const labels = {
+      sessions: 'Session',
+      npcs: 'NPC',
+      locations: '地点',
+      events: '事件',
+      quests: '任务',
+      factions: '派系',
+      arcs: '故事线',
+      sessionPlan: 'Session 数值'
+    };
+    const items = [];
+    for (const [key, value] of Object.entries(coverage || {})) {
+      if (typeof value === 'number') items.push(`${labels[key] || key} ${value}`);
+    }
+    return items.length
+      ? `<div class="scenario-workflow-coverage">${items.map((item) => `<span>${esc(item)}</span>`).join('')}</div>`
+      : '';
+  }
+
+  function workflowValidationHtml(validation) {
+    if (!validation) return '';
+    const problems = Array.isArray(validation.problems) ? validation.problems : [];
+    const warnings = Array.isArray(validation.warnings) ? validation.warnings : [];
+    return `
+      ${problems.length ? `<div class="notice bad"><b>校验问题</b>${problems.map((p) => `<div>· ${esc(p)}</div>`).join('')}</div>` : ''}
+      ${warnings.length ? `<div class="notice"><b>提醒</b>${warnings.map((w) => `<div>· ${esc(w)}</div>`).join('')}</div>` : ''}
+      ${workflowCoverageHtml(validation.coverage)}`;
+  }
+
+  function workflowBadgeHtml(status) {
+    const kind = status === 'ready' ? 'badge-ai'
+      : status === 'approved' ? 'badge-human'
+        : status === 'error' ? 'badge-danger'
+          : status === 'stale' ? 'badge-ai'
+            : '';
+    return `<span class="badge${kind ? ` ${kind}` : ''}">${esc(workflowStatusLabel(status))}</span>`;
+  }
+
+  function workflowMetaBadges(meta) {
+    const level = meta.level || {};
+    const items = [
+      level.min > 0 && level.max > 0 ? `Lv ${level.min}–${level.max}` : '等级未标注',
+      meta.players ? `${meta.players} 人` : '',
+      meta.sessions ? `${meta.sessions} 场` : '',
+      meta.language || ''
+    ].filter(Boolean);
+    return items.map((item) => `<span class="badge">${esc(item)}</span>`).join('');
+  }
+
+  function workflowSessionEvents(outline, sessionId) {
+    return (outline.events || []).filter((event) => event.sessionId === sessionId);
+  }
+
+  function workflowSessionTimelineHtml(outline) {
+    const sessions = outline.sessions || [];
+    if (!sessions.length) return '<div class="empty">还没有 session。</div>';
+    const questTitle = new Map((outline.quests || []).map((q) => [q.id, q.title]));
+    return sessions.map((session) => {
+      const events = workflowSessionEvents(outline, session.id);
+      const quests = (session.questIds || []).map((id) => questTitle.get(id)).filter(Boolean);
+      return `
+        <div class="scenario-workflow-session">
+          <div class="scenario-workflow-session-head">
+            <b>${esc(session.number)}. ${esc(session.title)}</b>
+            ${quests.length ? `<span class="tiny faint">${esc(quests.join(' · '))}</span>` : ''}
+          </div>
+          ${session.summary ? `<p>${esc(session.summary)}</p>` : ''}
+          ${events.length
+            ? `<div class="scenario-workflow-event-list">${events.map((event) => `<div class="scenario-workflow-event"><span class="badge">${esc(event.kind || '事件')}</span><span>${esc(event.label)}</span></div>`).join('')}</div>`
+            : '<div class="tiny faint">本场还没有关键事件。</div>'}
+        </div>`;
+    }).join('');
+  }
+
+  function workflowCardListHtml(items, render) {
+    if (!items.length) return '<div class="empty">还没有内容。</div>';
+    return `<div class="scenario-workflow-grid">${items.map(render).join('')}</div>`;
+  }
+
+  function workflowNpcCardsHtml(outline) {
+    const locationTitle = new Map((outline.locations || []).map((l) => [l.id, l.title]));
+    return workflowCardListHtml(outline.npcs || [], (npc) => `
+      <div class="scenario-workflow-card">
+        <b>${esc(npc.name)}</b>
+        <span class="tiny faint">${esc(npc.role || '角色未标注')}${npc.locationId ? ` · ${esc(locationTitle.get(npc.locationId) || npc.locationId)}` : ''}</span>
+        ${npc.motivation ? `<p>${esc(npc.motivation)}</p>` : ''}
+        ${npc.secretHint ? `<p class="scenario-workflow-secret">秘密提示：${esc(npc.secretHint)}</p>` : ''}
+      </div>`);
+  }
+
+  function workflowLocationCardsHtml(outline) {
+    return workflowCardListHtml(outline.locations || [], (location) => `
+      <div class="scenario-workflow-card">
+        <b>${esc(location.title)}</b>
+        <span class="tiny faint">${esc(location.type || '地点')}${location.region ? ` · ${esc(location.region)}` : ''}</span>
+        ${location.summary ? `<p>${esc(location.summary)}</p>` : ''}
+      </div>`);
+  }
+
+  function workflowEventCardsHtml(outline) {
+    const session = new Map((outline.sessions || []).map((s) => [s.id, s]));
+    const quest = new Map((outline.quests || []).map((q) => [q.id, q.title]));
+    return workflowCardListHtml(outline.events || [], (event) => {
+      const sessionEntry = session.get(event.sessionId);
+      return `
+        <div class="scenario-workflow-card">
+          <b>${esc(event.label)}</b>
+          <span class="tiny faint">${esc(sessionEntry ? `${sessionEntry.number}. ${sessionEntry.title}` : '未绑定 session')}${event.kind ? ` · ${esc(event.kind)}` : ''}${event.questId && quest.get(event.questId) ? ` · ${esc(quest.get(event.questId))}` : ''}</span>
+          ${event.description ? `<p>${esc(event.description)}</p>` : ''}
+        </div>`;
+    });
+  }
+
+  function workflowQuestCardsHtml(outline) {
+    const sessions = new Map((outline.sessions || []).map((s) => [s.id, s.title]));
+    return workflowCardListHtml(outline.quests || [], (quest) => `
+      <div class="scenario-workflow-card">
+        <b>${esc(quest.title)}</b>
+        <span class="badge ${quest.category === 'side' ? 'quest-category-side' : 'quest-category-main'}">${esc(quest.category === 'side' ? '支线' : '主线')}</span>
+        ${quest.objective ? `<p>${esc(quest.objective)}</p>` : ''}
+        ${quest.reward ? `<p class="tiny faint">奖励：${esc(quest.reward)}</p>` : ''}
+        ${(quest.sessionIds || []).length ? `<p class="tiny faint">${esc(quest.sessionIds.map((id) => sessions.get(id) || id).join(' · '))}</p>` : ''}
+      </div>`);
+  }
+
+  function workflowFactionListHtml(outline) {
+    const factions = outline.factions || [];
+    const arcs = outline.arcs || [];
+    if (!factions.length && !arcs.length) return '<div class="empty">还没有派系或故事线。</div>';
+    return `
+      ${factions.map((faction) => `
+        <div class="scenario-workflow-line">
+          <b>${esc(faction.title)}</b>
+          <span class="tiny faint">${esc([faction.goal, faction.stance].filter(Boolean).join(' · ') || '还没有目标')}</span>
+          ${faction.summary ? `<p>${esc(faction.summary)}</p>` : ''}
+        </div>`).join('')}
+      ${arcs.map((arc) => `
+        <div class="scenario-workflow-line">
+          <b>故事线 · ${esc(arc.title)}</b>
+          <span class="tiny faint">${esc((arc.sessionIds || []).join(' · ') || '未绑定 session')}</span>
+          ${arc.summary ? `<p>${esc(arc.summary)}</p>` : ''}
+        </div>`).join('')}`;
+  }
+
+  function workflowOutlinePreviewHtml(draft) {
+    const entry = workflowStageEntry(draft, 'outline');
+    const outline = entry.data;
+    if (!outline) {
+      const premise = draft.brief?.premise || '';
+      return `
+        <div class="scenario-workflow-empty">
+          <h3>${esc(workflowDraftTitle(draft))}</h3>
+          <p class="scenario-workflow-brief">${esc(premise || '还没有主题 / 前提。')}</p>
+          <p>阶段 1 只写大纲：标题、前提、session、主要 NPC、地点、事件和任务。生成后先在这里预览和修改，确认后才进入世界阶段。</p>
+        </div>`;
+    }
+    const meta = outline.meta || {};
+    const validation = workflowValidationFor(draft, 'outline');
+    const next = workflowNextStage('outline');
+    const canNext = entry.status === 'ready';
+    return `
+      ${workflowValidationHtml(validation)}
+      <div class="scenario-preview-head">
+        <div>
+          <div class="badge-row">${workflowMetaBadges(meta)}<span class="badge">${esc(workflowStatusLabel(entry.status))}</span></div>
+          <h2 class="scenario-title">${esc(meta.title || workflowDraftTitle(draft))}</h2>
+          ${meta.subtitle ? `<div class="scenario-subtitle">${esc(meta.subtitle)}</div>` : ''}
+          ${(meta.tags || []).length ? `<div class="scenario-tags">${meta.tags.map((tag) => `<span class="tag">${esc(tag)}</span>`).join('')}</div>` : ''}
+        </div>
+        <div class="scenario-actions">
+          <button class="btn btn-primary" type="button" data-action="scenario-workflow-next" ${canNext ? '' : 'disabled'}>确认并进入${esc(workflowStageLabel(next))}</button>
+        </div>
+      </div>
+      <div class="scenario-premise">${DnD.renderMarkdown(meta.premise || draft.brief?.premise || '')}</div>
+      <div class="scenario-draft-meta">
+        <div><span>基调</span><b>${esc(meta.tone || draft.brief?.tone || '—')}</b></div>
+        <div><span>等级 / 人数</span><b>${esc(`${meta.level?.min ?? 1}–${meta.level?.max ?? 3} · ${meta.players || draft.brief?.players || '—'} 人`)}</b></div>
+        <div><span>Session 数</span><b>${esc(meta.sessions || draft.brief?.sessions || '—')}</b></div>
+        <div><span>语言</span><b>${esc(meta.language || draft.brief?.language || '—')}</b></div>
+      </div>
+      ${(meta.contentWarnings || []).length ? `<div class="scenario-warnings"><b>内容提示</b>：${(meta.contentWarnings || []).map(esc).join(' · ')}</div>` : ''}
+      <section class="scenario-workflow-section">
+        <h3>Session 时间线</h3>
+        ${workflowSessionTimelineHtml(outline)}
+      </section>
+      <section class="scenario-workflow-section">
+        <h3>主要 NPC</h3>
+        ${workflowNpcCardsHtml(outline)}
+      </section>
+      <section class="scenario-workflow-section">
+        <h3>地点</h3>
+        ${workflowLocationCardsHtml(outline)}
+      </section>
+      <section class="scenario-workflow-section">
+        <h3>关键事件</h3>
+        ${workflowEventCardsHtml(outline)}
+      </section>
+      <section class="scenario-workflow-section">
+        <h3>任务</h3>
+        ${workflowQuestCardsHtml(outline)}
+      </section>
+      <section class="scenario-workflow-section">
+        <h3>派系与故事线</h3>
+        ${workflowFactionListHtml(outline)}
+      </section>`;
+  }
+
+  function workflowGenericPreviewHtml(draft, stage) {
+    const entry = workflowStageEntry(draft, stage);
+    const validation = workflowValidationFor(draft, stage);
+    const counts = workflowPreviewCounts(draft, stage).filter(([, value]) => value !== 0);
+    return `
+      <div class="scenario-preview-head">
+        <div>
+          <div class="badge-row"><span class="badge">${esc(workflowStageLabel(stage))}</span>${workflowBadgeHtml(entry.status)}</div>
+          <h2 class="scenario-title">${esc(workflowDraftTitle(draft))}</h2>
+          <div class="scenario-subtitle">阶段 ${workflowStageIndex(stage) + 1} · ${esc(workflowStageLabel(stage))}</div>
+        </div>
+        <div class="scenario-actions">
+          <button class="btn" type="button" data-action="scenario-workflow-back">← 上一阶段</button>
+        </div>
+      </div>
+      ${validation ? workflowValidationHtml(validation) : ''}
+      ${counts.length ? `<div class="scenario-workflow-coverage">${counts.map(([label, value]) => `<span>${esc(label)} ${esc(value)}</span>`).join('')}</div>` : ''}
+      <div class="scenario-workflow-empty">
+        <p>${entry.status === 'pending'
+          ? '这个阶段还没有生成。在右侧对话里补充要求，然后开始生成。'
+          : '内容已写入草稿。继续用右侧对话修改，校验通过后确认进入下一阶段。'}</p>
+        ${entry.updatedAt ? `<p class="tiny faint">更新时间 ${esc(workflowTimeLabel(entry.updatedAt))}</p>` : ''}
+      </div>`;
+  }
+
+  function workflowStagePreviewHtml(draft, stage) {
+    return stage === 'outline'
+      ? workflowOutlinePreviewHtml(draft)
+      : workflowGenericPreviewHtml(draft, stage);
+  }
+
+  function workflowNoticeKind() {
+    const notice = APP.scenarioWorkflowNotice;
+    return notice && notice.kind ? notice.kind : '';
+  }
+
+  function workflowStatusText(draft, stage) {
+    const job = APP.scenarioWorkflowJob;
+    if (job && job.running) return `正在生成「${workflowStageLabel(stage)}」…`;
+    if (APP.scenarioWorkflowNotice) return APP.scenarioWorkflowNotice.text;
+    const entry = workflowStageEntry(draft, stage);
+    if (entry.status === 'ready') return '本阶段已就绪，确认后可进入下一阶段。';
+    if (entry.status === 'approved') return '本阶段已确认。';
+    if (entry.status === 'stale') return '上游阶段已修改，本阶段需要重做。';
+    if (entry.status === 'error') return '上次生成失败，可以重试。';
+    if (entry.status === 'draft') return '已有部分草稿，可继续生成或修改。';
+    return '还没有生成。';
+  }
+
+  function workflowToolLogLine(event) {
+    if (!event || event.type !== 'tool') return '';
+    const name = WORKFLOW_TOOL_LABELS[event.name] || event.name || '工具';
+    const result = event.result || {};
+    const detail = DnD.oneLine(
+      result.summary || result.error || (Array.isArray(result.problems) ? result.problems[0] : '') || '',
+      140
+    );
+    return `${event.ok ? '✓' : '✕'} ${name}${detail ? ` · ${detail}` : ''}`;
+  }
+
+  function appendWorkflowLogLine(line) {
+    if (!line) return;
+    const log = $('#scenarioWorkflowLog');
+    if (!log) return;
+    const row = document.createElement('div');
+    row.className = 'scenario-log-line';
+    row.textContent = line;
+    log.appendChild(row);
+    while (log.children.length > WORKFLOW_LOG_LIMIT) log.removeChild(log.firstChild);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function setWorkflowRunningStatus(text) {
+    const el = $('#scenarioWorkflowStatus');
+    if (!el) return;
+    el.className = 'scenario-job-status';
+    el.textContent = text;
+  }
+
+  function handleWorkflowStageEvent(event, job) {
+    const line = workflowToolLogLine(event);
+    if (!line) return;
+    if (job && Array.isArray(job.log)) {
+      job.log.push(line);
+      if (job.log.length > WORKFLOW_LOG_LIMIT) job.log.shift();
+    }
+    appendWorkflowLogLine(line);
+    if (job) setWorkflowRunningStatus(`正在生成「${workflowStageLabel(job.stage)}」… · ${line}`);
+  }
+
+  function workflowLogHtml(job) {
+    const lines = job && Array.isArray(job.log) ? job.log.slice(-WORKFLOW_LOG_LIMIT) : [];
+    return lines.map((line) => `<div class="scenario-log-line">${esc(line)}</div>`).join('');
+  }
+
+  function workflowChatHtml(draft, stage) {
+    const job = APP.scenarioWorkflowJob;
+    const running = !!(job && job.running);
+    const entry = workflowStageEntry(draft, stage);
+    const versions = workflowVersions(draft, stage);
+    const next = workflowNextStage(stage);
+    const canNext = entry.status === 'ready' && !!next && !running;
+    const reviseLabel = (!entry.data && entry.status !== 'draft') ? `生成${workflowStageLabel(stage)}` : '发送修改';
+    return `
+      <div class="scenario-chat-head">
+        <div>
+          <div class="api-section-title">阶段对话</div>
+          <div class="tiny faint">${esc(workflowStageLabel(stage))} · ${versions.length} 个可撤销版本</div>
+        </div>
+        ${workflowBadgeHtml(entry.status)}
+      </div>
+      <div class="scenario-chat-log" id="scenarioWorkflowChatLog">${agentChatHtml(workflowChat(draft, stage), '剧本专家', '还没有对话。可以直接让 agent 开始生成，或先补充要求。', WORKFLOW_CHAT_LIMIT)}</div>
+      <textarea class="textarea scenario-revision-input" id="scenarioWorkflowInput" rows="3" placeholder="例如：更黑暗；增加两条线索；把故事压缩到两场；给主要 NPC 更明确的动机。" ${running ? 'disabled' : ''}></textarea>
+      <div class="form-actions">
+        <button class="btn btn-primary" type="button" data-action="scenario-workflow-revise" ${running ? 'disabled' : ''}>${esc(reviseLabel)}</button>
+        <button class="btn btn-sm" type="button" data-action="scenario-workflow-next" ${canNext ? '' : 'disabled'}>${next ? `下一阶段：${esc(workflowStageLabel(next))}` : '完成'}</button>
+        <button class="btn btn-sm btn-ghost" type="button" data-action="scenario-workflow-back" ${running || workflowStageIndex(stage) <= 0 ? 'disabled' : ''}>← 上一阶段</button>
+        <button class="btn btn-sm btn-ghost" type="button" data-action="scenario-workflow-undo" ${versions.length && !running ? '' : 'disabled'}>撤销上一版</button>
+        <button class="btn btn-sm btn-ghost" type="button" data-action="scenario-workflow-stop" ${running ? '' : 'disabled'}>停止</button>
+      </div>
+      <div class="scenario-job-status ${workflowNoticeKind()}" id="scenarioWorkflowStatus" aria-live="polite">${esc(workflowStatusText(draft, stage))}</div>
+      <div class="scenario-log" id="scenarioWorkflowLog">${workflowLogHtml(job)}</div>
+      <div class="hint">Ctrl+Enter 发送。阶段结果只在草稿里；关闭页面后可从“分阶段创作”继续。确认某一阶段后才会写入下一阶段的初始结构。</div>`;
+  }
+
+  function workflowStepperHtml(draft, stage) {
+    return `<div class="scenario-stepper">${WORKFLOW_STAGES.map((s, index) => {
+      const entry = workflowStageEntry(draft, s);
+      const state = s === stage ? 'active'
+        : entry.status === 'approved' ? 'done'
+          : entry.status === 'ready' ? 'ready'
+            : entry.status === 'stale' ? 'stale'
+              : entry.status === 'error' ? 'error'
+                : '';
+      return `
+        <div class="scenario-step ${state}">
+          <span class="scenario-step-index">${index + 1}</span>
+          <span class="scenario-step-body">
+            <b>${esc(workflowStageLabel(s))}</b>
+            <small>${esc(workflowStatusLabel(entry.status))}</small>
+          </span>
+        </div>`;
+    }).join('<span class="scenario-step-line"></span>')}</div>`;
+  }
+
+  function renderScenarioWorkflow() {
+    const screen = $('#scenarioWorkflowScreen');
+    const draft = APP.scenarioWorkflow;
+    if (!screen || !draft) return;
+    const stage = workflowCurrentStage(draft);
+    APP.scenarioWorkflowStage = stage;
+    draft.currentStage = stage;
+    const entry = workflowStageEntry(draft, stage);
+    const index = Math.max(0, workflowStageIndex(stage));
+    screen.innerHTML = `
+      <div class="scenario-shell scenario-workflow-shell">
+        <header class="scenario-topbar">
+          <button class="btn btn-ghost" type="button" data-action="scenario-workflow-close">← 剧本库</button>
+          <div class="api-brand">
+            <div class="brand-mark">🧭</div>
+            <div>
+              <h1>分阶段创作</h1>
+              <div class="api-sub">${esc(workflowDraftTitle(draft))} · 第 ${index + 1} / ${WORKFLOW_STAGES.length} 阶段 · ${esc(workflowStageLabel(stage))}</div>
+            </div>
+          </div>
+          <span class="spacer"></span>
+          <button class="btn btn-sm ${APP.scenarioWorkflowAutoRun ? 'btn-primary' : ''}" type="button" data-action="scenario-workflow-auto-run" aria-pressed="${APP.scenarioWorkflowAutoRun ? 'true' : 'false'}">自动推进：${APP.scenarioWorkflowAutoRun ? '开' : '关'}</button>
+          <button class="btn btn-sm" type="button" data-action="scenario-workflow-save">保存草稿</button>
+          <button class="btn btn-sm btn-ghost" type="button" data-action="scenario-workflow-discard">丢弃</button>
+        </header>
+        ${workflowStepperHtml(draft, stage)}
+        <div class="scenario-stage-main">
+          <section class="scenario-stage-preview">
+            ${workflowStagePreviewHtml(draft, stage)}
+          </section>
+          <aside class="scenario-stage-chat">
+            ${workflowChatHtml(draft, stage)}
+          </aside>
+        </div>
+      </div>`;
+    const log = $('#scenarioWorkflowChatLog');
+    if (log) log.scrollTop = log.scrollHeight;
+    if (entry.status === 'ready' || APP.scenarioWorkflowNotice) screen.scrollTop = 0;
+  }
+
+  function openScenarioWorkflow(draft) {
+    if (!draft) return toast('没有可打开的剧本草稿', 'bad');
+    closeAllModals();
+    closeSidebar();
+    const normalized = DnD.ScenarioWorkflow.normalizeDraft(draft);
+    APP.scenarioWorkflow = normalized;
+    APP.scenarioWorkflowStage = workflowNormalizeStage(normalized.currentStage);
+    APP.scenarioWorkflowNotice = null;
+    APP.scenarioScreenOpen = true;
+    $('#scenarioScreen')?.classList.add('hidden');
+    const screen = workflowScreen();
+    screen.classList.remove('hidden');
+    renderScenarioWorkflow();
+    screen.scrollTop = 0;
+  }
+
+  function closeScenarioWorkflow() {
+    if (APP.scenarioWorkflowJob?.running) {
+      APP.scenarioWorkflowJob.controller?.abort();
+      APP.scenarioWorkflowNotice = { kind: '', text: '已停止生成，当前写入的进度已保留。' };
+    }
+    $('#scenarioWorkflowScreen')?.classList.add('hidden');
+    APP.scenarioScreenOpen = true;
+    $('#scenarioScreen')?.classList.remove('hidden');
+    renderScenarioScreen();
+  }
+
+  async function saveScenarioWorkflowDraft(notify) {
+    const draft = APP.scenarioWorkflow;
+    if (!draft) return null;
+    try {
+      const saved = await workflowStore().save(draft);
+      APP.scenarioWorkflow = saved;
+      if (notify) toast('分阶段草稿已保存');
+      return saved;
+    } catch (e) {
+      toast(`保存分阶段草稿失败：${e.message}`, 'bad');
+      return null;
+    }
+  }
+
+  function markLaterWorkflowStagesStale(draft, stage) {
+    const index = workflowStageIndex(stage);
+    if (index < 0) return;
+    for (const later of WORKFLOW_STAGES.slice(index + 1)) {
+      const entry = workflowStageEntry(draft, later);
+      if (entry.status === 'pending') continue;
+      if (!entry.data && later !== 'review') continue;
+      entry.status = 'stale';
+      entry.updatedAt = DnD.nowIso();
+    }
+  }
+
+  function workflowStageDataChanged(before, after) {
+    return JSON.stringify(before?.data || null) !== JSON.stringify(after?.data || null)
+      || before?.status !== after?.status;
+  }
+
+  function dropWorkflowVersionIfUnchanged(draft, stage, snapshot) {
+    const versions = workflowVersions(draft, stage);
+    const last = versions[versions.length - 1];
+    if (!last) return;
+    if (workflowStageDataChanged(last, workflowStageEntry(draft, stage))) return;
+    versions.pop();
+  }
+
+  function workflowContextWindow(profile) {
+    const assignment = APP.settings.assignments.scenario;
+    return DnD.ScenarioWorkflow.resolveContextWindow({
+      assignment,
+      provider: DnD.ApiConfig.get(assignment.providerId),
+      model: profile?.model || assignment.model,
+      settings: APP.settings
+    });
+  }
+
+  async function runWorkflowTurn(feedback) {
+    const draft = APP.scenarioWorkflow;
+    if (!draft) return toast('没有正在编辑的剧本草稿', 'bad');
+    if (APP.scenarioWorkflowJob?.running) return toast('当前阶段正在运行，先停止或等它结束', 'bad');
+    const stage = workflowCurrentStage(draft);
+    const profile = DnD.ApiConfig.resolve(APP.settings.assignments.scenario);
+    if (!profile) {
+      toast('先配置剧本专家模型', 'bad');
+      openApiScreen();
+      return;
+    }
+    const text = String(feedback == null ? '' : feedback).trim();
+    const history = DnD.deepClone(workflowChat(draft, stage));
+    const snapshot = DnD.deepClone(workflowStageEntry(draft, stage));
+    pushBoundedVersion(workflowVersions(draft, stage), snapshot, WORKFLOW_VERSION_LIMIT);
+    if (text) {
+      workflowChat(draft, stage).push({ role: 'user', text, at: DnD.nowIso() });
+      trimWorkflowChat(draft, stage);
+    }
+    const job = {
+      running: true,
+      controller: new AbortController(),
+      stage,
+      startedAt: Date.now(),
+      log: []
+    };
+    APP.scenarioWorkflowJob = job;
+    APP.scenarioWorkflowNotice = null;
+    renderScenarioWorkflow();
+    const label = workflowStageLabel(stage);
+    setWorkflowRunningStatus(`正在生成「${label}」…`);
+    let nextDraft = draft;
+    let outcome = null;
+    let aborted = false;
+    let dropSnapshot = false;
+    try {
+      const result = await DnD.ScenarioWorkflow.runStage({
+        draft,
+        stage,
+        profile,
+        feedback: text,
+        history,
+        signal: job.controller.signal,
+        contextWindow: workflowContextWindow(profile),
+        call: (messages, options) => DnD.API.chat(profile, messages, {
+          ...(options || {}),
+          signal: job.controller.signal,
+          retries: 0
+        }),
+        onEvent: (event) => handleWorkflowStageEvent(event, job)
+      });
+      nextDraft = result?.draft || draft;
+      outcome = result?.result || null;
+      aborted = result?.aborted === true;
+      const ok = !aborted && !!outcome && outcome.ok === true;
+      if (aborted) {
+        dropSnapshot = true;
+        APP.scenarioWorkflowNotice = { kind: '', text: '已停止，当前写入的进度已保留。' };
+        workflowChat(nextDraft, stage).push({ role: 'assistant', text: '已停止生成；已经写入草稿的内容已保留。' });
+      } else if (!ok) {
+        dropSnapshot = true;
+        const message = outcome?.error || outcome?.message || '阶段没有完成，请检查对话中的错误后重试。';
+        APP.scenarioWorkflowNotice = { kind: 'bad', text: String(message).split('\n')[0] };
+        nextDraft.stages[stage] = nextDraft.stages[stage] || workflowStageEntry(nextDraft, stage);
+        nextDraft.stages[stage].validation = outcome ? DnD.deepClone(outcome) : null;
+        workflowChat(nextDraft, stage).push({ role: 'error', text: message });
+      } else {
+        const warnings = Array.isArray(outcome.warnings) ? outcome.warnings : [];
+        APP.scenarioWorkflowNotice = { kind: 'ok', text: `阶段「${label}」已就绪。` };
+        workflowChat(nextDraft, stage).push({
+          role: 'assistant',
+          text: `阶段「${label}」已完成${warnings.length ? `，有 ${warnings.length} 条提醒` : ''}。检查预览后确认进入下一阶段，或继续告诉我怎么改。`
+        });
+        markLaterWorkflowStagesStale(nextDraft, stage);
+      }
+    } catch (e) {
+      const wasAborted = job.controller.signal.aborted || e?.name === 'AbortError' || e?.kind === 'aborted';
+      dropSnapshot = true;
+      nextDraft = draft;
+      const message = wasAborted ? '已停止生成；已经写入草稿的内容已保留。' : DnD.API.friendlyError(e);
+      APP.scenarioWorkflowNotice = {
+        kind: wasAborted ? '' : 'bad',
+        text: String(message).split('\n')[0]
+      };
+      workflowChat(nextDraft, stage).push({ role: wasAborted ? 'assistant' : 'error', text: message });
+    } finally {
+      if (dropSnapshot) {
+        // A failed or stopped run may still have written partial data, so only
+        // drop the snapshot when the stage entry is untouched.
+        dropWorkflowVersionIfUnchanged(nextDraft, stage, snapshot);
+      }
+      trimWorkflowChat(nextDraft, stage);
+      APP.scenarioWorkflow = nextDraft;
+      APP.scenarioWorkflowStage = stage;
+      nextDraft.currentStage = stage;
+      APP.scenarioWorkflowJob = null;
+      await saveScenarioWorkflowDraft(false);
+      renderScenarioWorkflow();
+    }
+  }
+
+  function reviseScenarioWorkflow(el) {
+    if (APP.scenarioWorkflowJob?.running) return;
+    const input = $('#scenarioWorkflowInput');
+    const typed = String(input?.value || '').trim();
+    const suggested = String(el?.dataset?.text || '').trim();
+    return runWorkflowTurn(typed || suggested);
+  }
+
+  async function nextScenarioWorkflowStage() {
+    const draft = APP.scenarioWorkflow;
+    if (!draft) return;
+    if (APP.scenarioWorkflowJob?.running) return toast('先停止当前生成或等它结束', 'bad');
+    const stage = workflowCurrentStage(draft);
+    const entry = workflowStageEntry(draft, stage);
+    if (entry.status !== 'ready') return toast('当前阶段还没有就绪；先生成并通过校验', 'bad');
+    const next = workflowNextStage(stage);
+    if (!next) return toast('已经到最后阶段', 'bad');
+    entry.status = 'approved';
+    entry.updatedAt = DnD.nowIso();
+    if (stage === 'outline') DnD.ScenarioWorkflow.seedStage2(draft);
+    draft.currentStage = next;
+    APP.scenarioWorkflowStage = next;
+    APP.scenarioWorkflowNotice = { kind: 'ok', text: `已确认「${workflowStageLabel(stage)}」。` };
+    await saveScenarioWorkflowDraft(false);
+    renderScenarioWorkflow();
+    const screen = $('#scenarioWorkflowScreen');
+    if (screen) screen.scrollTop = 0;
+    toast(`已确认「${workflowStageLabel(stage)}」`);
+  }
+
+  async function backScenarioWorkflowStage() {
+    const draft = APP.scenarioWorkflow;
+    if (!draft) return;
+    if (APP.scenarioWorkflowJob?.running) return toast('先停止当前生成或等它结束', 'bad');
+    const stage = workflowCurrentStage(draft);
+    const index = workflowStageIndex(stage);
+    if (index <= 0) return toast('已经是第一阶段');
+    const previous = WORKFLOW_STAGES[index - 1];
+    draft.currentStage = previous;
+    APP.scenarioWorkflowStage = previous;
+    APP.scenarioWorkflowNotice = null;
+    await saveScenarioWorkflowDraft(false);
+    renderScenarioWorkflow();
+  }
+
+  async function undoScenarioWorkflowStage() {
+    const draft = APP.scenarioWorkflow;
+    if (!draft) return;
+    if (APP.scenarioWorkflowJob?.running) return toast('先停止当前生成或等它结束', 'bad');
+    const stage = workflowCurrentStage(draft);
+    const versions = workflowVersions(draft, stage);
+    const previous = versions.pop();
+    if (!previous) return toast('没有可撤销的版本');
+    draft.stages[stage] = DnD.deepClone(previous);
+    draft.stages[stage].updatedAt = DnD.nowIso();
+    markLaterWorkflowStagesStale(draft, stage);
+    workflowChat(draft, stage).push({ role: 'assistant', text: `已撤销「${workflowStageLabel(stage)}」的上一版。`, at: DnD.nowIso() });
+    trimWorkflowChat(draft, stage);
+    APP.scenarioWorkflowNotice = { kind: '', text: '已撤销上一版。' };
+    await saveScenarioWorkflowDraft(false);
+    renderScenarioWorkflow();
+    toast('已撤销上一版');
+  }
+
+  function stopScenarioWorkflowTurn() {
+    const job = APP.scenarioWorkflowJob;
+    if (!job?.running) return toast('没有正在运行的阶段任务');
+    job.controller?.abort();
+    APP.scenarioWorkflowNotice = { kind: '', text: '正在停止…' };
+    setWorkflowRunningStatus('正在停止…');
+    appendWorkflowLogLine('用户请求停止。');
+  }
+
+  async function discardScenarioWorkflow() {
+    const draft = APP.scenarioWorkflow;
+    if (!draft) return toast('没有可丢弃的草稿');
+    if (!confirm(`丢弃草稿《${workflowDraftTitle(draft)}》？保存的草稿会被删除，不能恢复。`)) return;
+    if (APP.scenarioWorkflowJob?.running) APP.scenarioWorkflowJob.controller?.abort();
+    try {
+      await workflowStore().remove(draft.id);
+    } catch (e) {
+      toast(`删除草稿失败：${e.message}`, 'bad');
+      return;
+    }
+    APP.scenarioWorkflow = null;
+    APP.scenarioWorkflowJob = null;
+    APP.scenarioWorkflowStage = 'outline';
+    APP.scenarioWorkflowNotice = null;
+    closeScenarioWorkflow();
+    toast('草稿已丢弃');
+  }
+
+  async function resumeScenarioWorkflow(id) {
+    let draft = null;
+    try {
+      draft = id ? await workflowStore().get(id) : (await workflowStore().list())[0];
+    } catch (e) {
+      toast(`读取草稿失败：${e.message}`, 'bad');
+      return;
+    }
+    if (!draft) return toast('没有找到未完成的草稿', 'bad');
+    closeAllModals();
+    openScenarioWorkflow(draft);
+    toast(`已继续《${workflowDraftTitle(draft)}》`);
+  }
+
+  function toggleScenarioWorkflowAutoRun() {
+    APP.scenarioWorkflowAutoRun = !APP.scenarioWorkflowAutoRun;
+    renderScenarioWorkflow();
+    toast(`自动推进已${APP.scenarioWorkflowAutoRun ? '开启' : '关闭'}`);
+  }
+
+  async function openScenarioWorkflowCreateChoice() {
+    let drafts = [];
+    let warning = '';
+    try {
+      const info = workflowStore().info();
+      warning = String(info.warning || '');
+      drafts = (await workflowStore().list()).filter((draft) => draft.status === 'active').slice(0, 6);
+    } catch (e) {
+      warning = e.message;
+    }
+    const resumeHtml = drafts.length
+      ? `<div class="scenario-workflow-resume">
+          <div class="scenario-group-title">未完成的草稿</div>
+          ${drafts.map((draft) => `
+            <button class="scenario-workflow-resume-row" type="button" data-action="scenario-workflow-resume" data-id="${attr(draft.id)}">
+              <span><b>${esc(workflowDraftTitle(draft))}</b><small>${esc(workflowStageLabel(workflowNormalizeStage(draft.currentStage)))} · ${esc(workflowTimeLabel(draft.updatedAt))}</small></span>
+              <span class="badge">继续</span>
+            </button>`).join('')}
+        </div>`
+      : '';
+    openModal({
+      title: '开始新剧本',
+      subtitle: '分阶段创作先写大纲，再逐阶段扩展世界、细节和数值；也可以跳过步骤直接快速生成。',
+      size: 'modal-lg',
+      body: `
+        <div class="scenario-workflow-choice-grid">
+          <button class="scenario-workflow-choice" type="button" data-action="scenario-workflow-brief">
+            <b>分阶段创作</b>
+            <span>先写大纲并确认，再生成世界、细节和数值；每一步都可以预览、修改和撤销。</span>
+          </button>
+          <button class="scenario-workflow-choice" type="button" data-action="scenario-quick-create">
+            <b>快速生成</b>
+            <span>一次生成完整剧本包，适合短剧本或只想先看结果。</span>
+          </button>
+        </div>
+        ${resumeHtml}
+        ${warning ? `<div class="notice bad">${esc(warning)}</div>` : ''}`,
+      footer: `
+        <span class="spacer"></span>
+        <span class="tiny faint">草稿只保存在本地，不会写入剧本库。</span>
+        <button class="btn btn-ghost" type="button" data-action="modal-close">关闭</button>`
+    });
+  }
+
+  function openScenarioWorkflowBriefModal() {
+    APP.scenarioJobMode = 'create';
+    const canRun = scenarioReady();
+    openModal({
+      title: '分阶段创作',
+      subtitle: '先写阶段 1 大纲；确认后系统会为世界阶段准备初始结构。',
+      size: 'modal-lg',
+      body: scenarioAgentModalHtml('create'),
+      footer: `
+        <button class="btn btn-primary" type="button" data-action="scenario-workflow-start" ${canRun ? '' : 'disabled'}>开始分阶段创作</button>
+        <span class="spacer"></span>
+        <span class="tiny faint">${canRun ? '草稿只保存在本地，不会自动保存到剧本库。' : '先配置剧本专家模型。'}</span>
+        <button class="btn btn-ghost" type="button" data-action="modal-close">关闭</button>`
+    });
+  }
+
+  async function startScenarioWorkflow() {
+    const input = readScenarioAgentForm();
+    if (!input.premise) return toast('先写一个主题 / 前提', 'bad');
+    const assignment = APP.settings.assignments.scenario;
+    const profile = DnD.ApiConfig.resolve(assignment);
+    if (!profile) {
+      toast('先配置剧本专家模型', 'bad');
+      openApiScreen();
+      return;
+    }
+    const draft = DnD.ScenarioWorkflow.createDraft(
+      { ...input, mode: input.mode || 'create' },
+      { origin: { kind: 'agent', model: profile.model, providerId: profile.providerId } }
+    );
+    let saved = draft;
+    try {
+      saved = await workflowStore().save(draft);
+    } catch (e) {
+      toast(`保存分阶段草稿失败：${e.message}`, 'bad');
+      return;
+    }
+    closeAllModals();
+    openScenarioWorkflow(saved);
+    toast('已创建分阶段草稿');
+  }
+
+  async function handleScenarioWorkflowAction(action, el, event) {
+    switch (action) {
+      case 'scenario-workflow-create':
+        await openScenarioWorkflowCreateChoice();
+        return;
+      case 'scenario-workflow-brief':
+        openScenarioWorkflowBriefModal();
+        return;
+      case 'scenario-quick-create':
+        openScenarioAgentModal('create');
+        return;
+      case 'scenario-workflow-start':
+        await startScenarioWorkflow();
+        return;
+      case 'scenario-workflow-next':
+        await nextScenarioWorkflowStage();
+        return;
+      case 'scenario-workflow-back':
+        await backScenarioWorkflowStage();
+        return;
+      case 'scenario-workflow-revise':
+        await reviseScenarioWorkflow(el);
+        return;
+      case 'scenario-workflow-undo':
+        await undoScenarioWorkflowStage();
+        return;
+      case 'scenario-workflow-stop':
+        stopScenarioWorkflowTurn();
+        return;
+      case 'scenario-workflow-save':
+        if (APP.scenarioWorkflowJob?.running) {
+          toast('当前阶段正在写入，先停止或等它结束', 'bad');
+          return;
+        }
+        await saveScenarioWorkflowDraft(true);
+        return;
+      case 'scenario-workflow-discard':
+        await discardScenarioWorkflow();
+        return;
+      case 'scenario-workflow-resume':
+        await resumeScenarioWorkflow(el.dataset.id || '');
+        return;
+      case 'scenario-workflow-close':
+        closeScenarioWorkflow();
+        return;
+      case 'scenario-workflow-auto-run':
+        toggleScenarioWorkflowAutoRun();
+        return;
+    }
+  }
