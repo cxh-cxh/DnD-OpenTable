@@ -447,7 +447,11 @@
       aliases: DnD.uniqueStrings(e.aliases, 20, 80),
       tags: DnD.uniqueStrings(e.tags, 12, 40),
       meta: isPlainObject(e.meta) ? DnD.deepClone(e.meta) : {},
-      body: text(e.body, MAX_WORLD_BODY)
+      body: text(e.body, MAX_WORLD_BODY),
+      visibility: e.visibility === 'players' || e.visibility === 'dm'
+        ? e.visibility
+        : (kind === 'handout' ? 'players' : 'dm'),
+      secret: e.secret === true
     };
   }
 
@@ -598,7 +602,9 @@
           title: loc.title,
           summary: loc.summary,
           meta: { region: loc.region },
-          body: ''
+          body: '',
+          visibility: 'dm',
+          secret: false
         });
       }
     }
@@ -609,7 +615,9 @@
           title: npc.name,
           summary: '',
           meta: { npcId: npc.id },
-          body: ''
+          body: '',
+          visibility: 'dm',
+          secret: false
         });
       }
     }
@@ -620,7 +628,9 @@
           title: faction.title,
           summary: faction.summary,
           meta: {},
-          body: ''
+          body: '',
+          visibility: 'dm',
+          secret: false
         });
       }
     }
@@ -765,7 +775,16 @@
     if (quests.length && !quests.some((q) => q.category === 'main')) warnings.push('没有主线任务。');
     if (!factions.length) warnings.push('没有派系。');
 
-    return { ok: problems.length === 0, problems, warnings };
+    const coverage = {
+      sessions: sessions.length,
+      npcs: npcs.length,
+      locations: locations.length,
+      events: events.length,
+      quests: quests.length,
+      factions: factions.length
+    };
+
+    return { ok: problems.length === 0, problems, warnings, coverage };
   }
 
   function validateWorld(draft) {
@@ -784,9 +803,11 @@
 
     const sessionIds = new Set(asList(outline.sessions).map((s) => (isPlainObject(s) ? s.id : '')));
 
-    // worldSeed kinds, id uniqueness and per-kind caps.
+    // worldSeed kinds, id uniqueness, per-kind caps and entity safety fields.
+    let worldTotal = 0;
     for (const [plural] of WORLD_SEED_KINDS) {
       const list = asList(worldSeed[plural]);
+      worldTotal += list.length;
       if (list.length > MAX_WORLD_SEED_PER_KIND) {
         problems.push(`worldSeed.${plural} 超过数量上限 ${MAX_WORLD_SEED_PER_KIND}。`);
       }
@@ -795,10 +816,19 @@
         if (!e.id) problems.push(`worldSeed.${plural} 缺少 id。`);
         else if (seen.has(e.id)) problems.push(`worldSeed.${plural}.id 重复: ${e.id}。`);
         if (e.id) seen.add(e.id);
+        if (e.visibility !== 'dm' && e.visibility !== 'players') {
+          problems.push(`worldSeed.${plural}[${e.id || '?'}].visibility 必须是 dm 或 players。`);
+        }
+        if (typeof e.secret !== 'boolean') {
+          problems.push(`worldSeed.${plural}[${e.id || '?'}].secret 必须是布尔值。`);
+        }
       }
     }
+    if (worldTotal > MAX_WORLD_SEED_TOTAL) {
+      problems.push(`worldSeed 实体总数超过 ${MAX_WORLD_SEED_TOTAL}。`);
+    }
 
-    // Route endpoints must resolve to a location title or id.
+    // Route endpoints must be non-empty and resolve to a location title or id.
     const locationIds = new Set();
     const locationTitles = new Set();
     for (const l of asList(worldSeed.locations)) {
@@ -809,7 +839,10 @@
       const meta = isPlainObject(r.meta) ? r.meta : {};
       for (const end of ['from', 'to']) {
         const value = oneLine(meta[end], 160);
-        if (!value) continue;
+        if (!value) {
+          problems.push(`route.meta.${end} 不能为空 (route ${r.id})。`);
+          continue;
+        }
         if (!locationIds.has(DnD.slugify(value)) && !locationTitles.has(value.toLowerCase())) {
           problems.push(`route.meta.${end} 无法解析为地点: '${value}' (route ${r.id})。`);
         }
@@ -913,7 +946,36 @@
     }
     if (!asList(worldSeed.handouts).length) warnings.push('没有 handouts。');
 
-    return { ok: problems.length === 0, problems, warnings };
+    const outlineLocations = asList(outline.locations);
+    const outlineNpcs = asList(outline.npcs);
+    const outlineFactions = asList(outline.factions);
+    const outlineQuests = asList(outline.quests);
+    const missingOf = (list, present) => list.filter((e) => !present.has(e.id)).map((e) => e.id);
+    const coverage = {
+      locations: {
+        expected: outlineLocations.length,
+        found: outlineLocations.filter((l) => locationIds.has(l.id)).length,
+        missing: missingOf(outlineLocations, locationIds)
+      },
+      npcs: {
+        expected: outlineNpcs.length,
+        found: outlineNpcs.filter((n) => npcIds.has(n.id)).length,
+        missing: missingOf(outlineNpcs, npcIds)
+      },
+      factions: {
+        expected: outlineFactions.length,
+        found: outlineFactions.filter((f) => factionIds.has(f.id)).length,
+        missing: missingOf(outlineFactions, factionIds)
+      },
+      quests: {
+        expected: outlineQuests.length,
+        found: outlineQuests.filter((q) => questIds.has(q.id)).length,
+        missing: missingOf(outlineQuests, questIds)
+      },
+      events: { outline: asList(outline.events).length, world: events.length }
+    };
+
+    return { ok: problems.length === 0, problems, warnings, coverage };
   }
 
   function validateStage(draft, stage) {
@@ -921,7 +983,7 @@
       return validateOutline(draft && draft.stages && draft.stages.outline && draft.stages.outline.data);
     }
     if (stage === 'world') return validateWorld(draft);
-    return { ok: true, problems: [], warnings: [] };
+    return { ok: true, problems: [], warnings: [], coverage: {} };
   }
 
   /* ------------------------------------------------------------------ */

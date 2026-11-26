@@ -63,6 +63,20 @@ test('workflow: outline normalizes ids and links', () => {
   assert.equal(outline.quests[0].category, 'main');
 });
 
+test('workflow: world entities keep visibility and secret', () => {
+  const W = loadWorkflow();
+  const world = W.normalizeWorld({
+    worldSeed: {
+      locations: [{ id: 'mill', title: 'Mill', visibility: 'players', secret: false }],
+      npcs: [{ id: 'nessa', title: 'Nessa', secret: true }]
+    }
+  });
+  assert.equal(world.worldSeed.locations[0].visibility, 'players');
+  assert.equal(world.worldSeed.locations[0].secret, false);
+  assert.equal(world.worldSeed.npcs[0].visibility, 'dm');
+  assert.equal(world.worldSeed.npcs[0].secret, true);
+});
+
 test('workflow: stage 1 rejects missing event session and bad links', () => {
   const W = loadWorkflow();
   const draft = W.createDraft({ mode: 'create' });
@@ -111,4 +125,28 @@ test('workflow: stage 2 coverage requires every outline entity and quest', () =>
   assert.equal(result.ok, false);
   assert.ok(result.problems.some((p) => p.includes('location')));
   assert.ok(result.problems.some((p) => p.includes('quest')));
+});
+
+test('workflow: stage validation reports coverage counts and missing ids', () => {
+  const W = loadWorkflow();
+  const draft = W.createDraft({ mode: 'create' });
+  draft.stages.outline.data = W.normalizeOutline({
+    meta: { title: 'T', premise: 'P' },
+    sessions: [{ id: 's1', number: 1, title: 'One' }],
+    locations: [{ id: 'mill', title: 'Mill' }],
+    npcs: [{ id: 'nessa', name: 'Nessa' }],
+    factions: [{ id: 'guild', title: 'Guild' }],
+    quests: [{ id: 'q1', title: 'Q', category: 'main', sessionIds: ['s1'] }]
+  });
+  draft.stages.world.data = W.normalizeWorld({});
+  const world = W.validateStage(draft, 'world');
+  assert.equal(typeof world.coverage.locations.expected, 'number');
+  assert.ok(Array.isArray(world.coverage.locations.missing));
+  assert.equal(world.coverage.locations.expected, 1);
+  assert.deepEqual([...world.coverage.locations.missing], ['mill']);
+  assert.equal(typeof world.coverage.events.outline, 'number');
+
+  const outline = W.validateStage(draft, 'outline');
+  assert.equal(typeof outline.coverage.sessions, 'number');
+  assert.equal(outline.coverage.locations, 1);
 });
