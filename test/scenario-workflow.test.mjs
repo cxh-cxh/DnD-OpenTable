@@ -343,6 +343,32 @@ test('workflow: assembly merges stats into sessionPlan, quests, books, routes an
   assert.equal(scenario.origin.kind, 'agent');
 });
 
+test('workflow: stage 4 requires complete fallback and valid refs', () => {
+  const W = loadWorkflow();
+  const bad = buildStatsDraft(W);
+  delete bad.stages.stats.data.sessionPlan[0].fallback.enemy.boss;
+  const result = W.validateStage(bad, 'stats');
+  assert.equal(result.ok, false);
+  assert.ok(result.problems.some((p) => p.includes('fallback')));
+});
+
+test('workflow: stage 4 accepts a complete stats object', () => {
+  const W = loadWorkflow();
+  const good = W.validateStage(buildStatsDraft(W), 'stats');
+  assert.equal(good.ok, true, good.problems.join(' '));
+  assert.equal(good.coverage.sessionPlan, 1);
+});
+
+test('workflow: quest.sessions is the single source of truth', () => {
+  const W = loadWorkflow();
+  const draft = buildStatsDraft(W);
+  assert.deepEqual([...draft.stages.world.data.seed.quests[0].sessions], ['s1']);
+  draft.stages.outline.data.sessions[0].questIds = [];
+  const result = W.validateDraft(draft);
+  assert.equal(result.ok, false);
+  assert.ok(result.problems.some((p) => p.includes('questIds')));
+});
+
 test('workflow: details normalize files and detail records', () => {
   const W = loadWorkflow();
   const details = W.normalizeDetails({

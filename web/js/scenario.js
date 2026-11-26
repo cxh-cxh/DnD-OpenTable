@@ -172,6 +172,8 @@
       id: DnD.slugify(oneLine(q.id || title, 120)) || `quest-${index + 1}`,
       title,
       status: ['active', 'completed', 'failed'].includes(q.status) ? q.status : 'active',
+      category: ['main', 'side'].includes(q.category) ? q.category : '',
+      giver: oneLine(q.giver, 120),
       objective: str(q.objective, 2000),
       reward: oneLine(q.reward, 500),
       notes: str(q.notes, 2000),

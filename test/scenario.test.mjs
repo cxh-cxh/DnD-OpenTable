@@ -203,6 +203,17 @@ test('scenario: sessionPlan normalizes events, checks and enemy links', () => {
   assert.equal(s.sessionPlan[0].keyEnemies[0].trigger.length > 0, true);
 });
 
+test('scenario: normalize keeps quest category and giver', () => {
+  const { DnD } = loadScenario();
+  const scenario = DnD.Scenario.normalize({
+    title: 'T', premise: 'P',
+    files: { 'dm/adventure.md': 'x'.repeat(200) },
+    seed: { quests: [{ id: 'q1', title: 'Q', category: 'side', giver: 'npc-1' }] }
+  });
+  assert.equal(scenario.seed.quests[0].category, 'side');
+  assert.equal(scenario.seed.quests[0].giver, 'npc-1');
+});
+
 test('scenario: invalid key event descriptions and enemy event ids are rejected', () => {
   const { DnD } = loadScenario();
   const missingDescription = sampleScenario({

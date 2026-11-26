@@ -81,6 +81,16 @@
   const LOCATION_THREATS = ['safe', 'easy', 'medium', 'hard', 'deadly'];
   const MAX_KEY_ENEMY_COUNT = 24;
   const MAX_KEY_ENEMY_ATTACKS = 12;
+  // System reference ranges for key enemies (design 8.3): a fixed warning
+  // baseline derived from the fallback examples for levels 1–4, never the
+  // model's own fallback (so a bad fallback cannot justify bad enemies).
+  const ENEMY_ROLE_REFERENCE = {
+    minion: { cr: [0, 0.25], xp: [10, 25], hp: [4, 9], ac: [10, 12] },
+    standard: { cr: [0.5, 1], xp: [50, 200], hp: [9, 18], ac: [11, 14] },
+    elite: { cr: [2, 4], xp: [450, 1100], hp: [30, 60], ac: [14, 17] },
+    boss: { cr: [5, 8], xp: [1800, 3900], hp: [60, 120], ac: [15, 18] }
+  };
+  const ENEMY_REFERENCE_MAX_LEVEL = 4;
 
   // Windows-reserved device names, matched case-insensitively on the stem
   // before the first dot (see scenario.js RESERVED_IDS).
@@ -1483,12 +1493,403 @@
     return { ok: problems.length === 0, problems, warnings, coverage };
   }
 
+  /* ------------------------------------------------------------------ */
+  /* Stage 4 and final validation                                       */
+  /* ------------------------------------------------------------------ */
+
+  function stageData(draft, stage) {
+    const data = isPlainObject(draft && draft.stages && draft.stages[stage] && draft.stages[stage].data)
+      ? draft.stages[stage].data
+      : null;
+    return data;
+  }
+
+  function idSet(list) {
+    const ids = new Set();
+    for (const entry of asList(list)) {
+      if (!isPlainObject(entry)) continue;
+      const id = slugOr(entry.id);
+      if (id) ids.add(id);
+    }
+    return ids;
+  }
+
+  // Total XP from level.min to level.max (exclusive of the next tier when max
+  // is 20), divided by the authored session count. This is a reference, not a
+  // cap: the workflow only warns when the budget is far below it.
+  function referenceXpPerSession(meta, sessionCount) {
+    if (!(sessionCount > 0)) return 0;
+    const level = isPlainObject(meta && meta.level) ? meta.level : {};
+    const min = DnD.clamp(DnD.intOr(level.min, 1), 1, 20);
+    const max = DnD.clamp(DnD.intOr(level.max, min), min, 20);
+    const top = max >= 20 ? 20 : max + 1;
+    const total = Math.max(0, DnD.xpForLevel(top) - DnD.xpForLevel(min));
+    return total / sessionCount;
+  }
+
+  // Stage 4 must validate the RAW draft: normalizeStats fills missing fallback
+  // keys and clamps out-of-range mechanics, so validating only the assembled
+  // scenario would hide exactly the omissions stage 4 exists to catch.
+  function validateStats(draft) {
+    const problems = [];
+    const warnings = [];
+    const outline = stageData(draft, 'outline') || {};
+    const world = stageData(draft, 'world') || {};
+    const details = stageData(draft, 'details') || {};
+    const raw = stageData(draft, 'stats') || {};
+
+    const sessions = asList(outline.sessions).filter(isPlainObject);
+    const sessionIds = new Set(sessions.map((s) => s.id));
+    const worldSeed = isPlainObject(world.worldSeed) ? world.worldSeed : {};
+    const seed = isPlainObject(world.seed) ? world.seed : {};
+    const rawPlan = asList(raw.sessionPlan);
+
+    // Event ids per session (stage 1 outline + stage 2 additions).
+    const eventIdsBySession = new Map();
+    for (const event of [...asList(outline.events), ...asList(world.events)]) {
+      if (!isPlainObject(event) || !event.sessionId) continue;
+      const eventId = slugOr(event.id);
+      if (!eventId) continue;
+      if (!eventIdsBySession.has(event.sessionId)) eventIdsBySession.set(event.sessionId, new Set());
+      eventIdsBySession.get(event.sessionId).add(eventId);
+    }
+    // Check/enemy ids per session from the stage-3 detail records.
+    const checkIdsBySession = new Map();
+    for (const check of asList(details.checkDetails)) {
+      if (!isPlainObject(check) || !check.sessionId) continue;
+      const checkId = slugOr(check.checkId);
+      if (!checkId) continue;
+      if (!checkIdsBySession.has(check.sessionId)) checkIdsBySession.set(check.sessionId, new Set());
+      checkIdsBySession.get(check.sessionId).add(checkId);
+    }
+    const enemyIdsBySession = new Map();
+    for (const enemy of asList(details.enemyDetails)) {
+      if (!isPlainObject(enemy) || !enemy.sessionId) continue;
+      const enemyId = slugOr(enemy.enemyId);
+      if (!enemyId) continue;
+      if (!enemyIdsBySession.has(enemy.sessionId)) enemyIdsBySession.set(enemy.sessionId, new Set());
+      enemyIdsBySession.get(enemy.sessionId).add(enemyId);
+    }
+
+    const referenceXp = referenceXpPerSession(outline.meta, sessions.length);
+    const level = isPlainObject(outline.meta) && isPlainObject(outline.meta.level) ? outline.meta.level : {};
+    const maxLevel = DnD.clamp(DnD.intOr(level.max, 1), 1, 20);
+
+    const seenSessions = new Set();
+    rawPlan.forEach((session, index) => {
+      const prefix = `sessionPlan[${index}]`;
+      if (!isPlainObject(session)) {
+        problems.push(`${prefix} 不是合法对象。`);
+        return;
+      }
+      const sid = slugOr(session.id);
+      if (!sid) problems.push(`${prefix} 缺少 id。`);
+      else if (!sessionIds.has(sid)) problems.push(`${prefix}.id 引用不存在的 session: '${sid}'。`);
+      else if (seenSessions.has(sid)) problems.push(`${prefix}.id 重复: ${sid}。`);
+      if (sid) seenSessions.add(sid);
+
+      // Fallback completeness: every fixed XP key, DC tier and enemy role.
+      const fallback = isPlainObject(session.fallback) ? session.fallback : null;
+      if (!fallback) {
+        problems.push(`${prefix}.fallback 缺失。`);
+      } else {
+        const xp = isPlainObject(fallback.xp) ? fallback.xp : {};
+        for (const key of FALLBACK_XP_KEYS) {
+          if (!Object.prototype.hasOwnProperty.call(xp, key)) {
+            problems.push(`${prefix}.fallback.xp.${key} 缺失。`);
+          } else if (DnD.intOr(xp[key], -1) < 0) {
+            problems.push(`${prefix}.fallback.xp.${key} 不能为负。`);
+          }
+        }
+        const dc = isPlainObject(fallback.dc) ? fallback.dc : {};
+        for (const key of FALLBACK_DC_KEYS) {
+          if (!Object.prototype.hasOwnProperty.call(dc, key)) {
+            problems.push(`${prefix}.fallback.dc.${key} 缺失。`);
+            continue;
+          }
+          const value = DnD.intOr(dc[key], 0);
+          if (value < 1 || value > 40) problems.push(`${prefix}.fallback.dc.${key} 必须在 1–40 之间。`);
+        }
+        const enemy = isPlainObject(fallback.enemy) ? fallback.enemy : {};
+        for (const role of ENEMY_ROLES) {
+          const template = enemy[role];
+          if (!isPlainObject(template)) {
+            problems.push(`${prefix}.fallback.enemy.${role} 缺失。`);
+            continue;
+          }
+          for (const field of ['cr', 'xp', 'hp', 'ac']) {
+            const range = isPlainObject(template[field]) ? template[field] : {};
+            const numeric = field === 'cr' ? DnD.numberOr : DnD.intOr;
+            const min = numeric(range.min, 0);
+            const max = numeric(range.max, 0);
+            if (min < 0 || max < 0) problems.push(`${prefix}.fallback.enemy.${role}.${field} 不能为负。`);
+            else if (max < min) warnings.push(`${prefix}.fallback.enemy.${role}.${field} 的 max 小于 min。`);
+          }
+          if (asList(template.attacks).length > MAX_KEY_ENEMY_ATTACKS) {
+            problems.push(`${prefix}.fallback.enemy.${role}.attacks 最多 ${MAX_KEY_ENEMY_ATTACKS} 条。`);
+          }
+        }
+      }
+
+      // Key events reference events already created by stages 1–2.
+      const eventIds = eventIdsBySession.get(sid) || new Set();
+      asList(session.keyEvents).forEach((event, j) => {
+        if (!isPlainObject(event)) return;
+        const eventId = slugOr(event.id);
+        if (!eventId) problems.push(`${prefix}.keyEvents[${j}] 缺少 id。`);
+        else if (!eventIds.has(eventId)) {
+          problems.push(`${prefix}.keyEvents[${j}].id 引用不存在的关键事件: '${eventId}'。`);
+        }
+        if (DnD.intOr(event.xp, -1) < 0) problems.push(`${prefix}.keyEvents[${j}].xp 不能为负。`);
+      });
+
+      // Key checks reference stage-3 check details in this session.
+      const checkIds = checkIdsBySession.get(sid) || new Set();
+      for (const [j, check] of asList(session.keyChecks).entries()) {
+        if (!isPlainObject(check)) continue;
+        const checkId = slugOr(check.id);
+        if (!checkId) problems.push(`${prefix}.keyChecks[${j}] 缺少 id。`);
+        else if (!checkIds.has(checkId)) {
+          problems.push(`${prefix}.keyChecks[${j}].id 引用不存在的检定: '${checkId}'。`);
+        }
+        const type = check.type == null ? 'check' : check.type;
+        if (!CHECK_TYPES.includes(type)) problems.push(`${prefix}.keyChecks[${j}].type 必须是 check 或 save。`);
+        if (type === 'check' && !DnD.SKILLS.includes(check.skill)) {
+          problems.push(`${prefix}.keyChecks[${j}].skill 不是已知技能。`);
+        }
+        if (!DnD.ABILITY_KEYS.includes(check.ability)) {
+          problems.push(`${prefix}.keyChecks[${j}].ability 必须是六项属性之一。`);
+        }
+        const dc = DnD.intOr(check.dc, 0);
+        if (dc < 1 || dc > 40) problems.push(`${prefix}.keyChecks[${j}].dc 必须在 1–40 之间。`);
+        else if (dc < 5 || dc > 25) warnings.push(`${prefix}.keyChecks[${j}].dc=${dc} 偏离常规 5–25 区间。`);
+      }
+
+      // Key enemies reference stage-3 enemy details in this session.
+      const enemyIds = enemyIdsBySession.get(sid) || new Set();
+      for (const [j, enemy] of asList(session.keyEnemies).entries()) {
+        if (!isPlainObject(enemy)) continue;
+        const enemyId = slugOr(enemy.id);
+        if (!enemyId) problems.push(`${prefix}.keyEnemies[${j}] 缺少 id。`);
+        else if (!enemyIds.has(enemyId)) {
+          problems.push(`${prefix}.keyEnemies[${j}].id 引用不存在的敌人: '${enemyId}'。`);
+        }
+        const role = enemy.role;
+        if (!ENEMY_ROLES.includes(role)) {
+          problems.push(`${prefix}.keyEnemies[${j}].role 必须是 minion/standard/elite/boss。`);
+        }
+        const count = DnD.intOr(enemy.count, 1);
+        if (count < 1 || count > MAX_KEY_ENEMY_COUNT) {
+          problems.push(`${prefix}.keyEnemies[${j}].count 必须在 1–${MAX_KEY_ENEMY_COUNT} 之间。`);
+        }
+        if (asList(enemy.attacks).length > MAX_KEY_ENEMY_ATTACKS) {
+          problems.push(`${prefix}.keyEnemies[${j}].attacks 最多 ${MAX_KEY_ENEMY_ATTACKS} 条。`);
+        }
+        const cr = DnD.numberOr(enemy.cr, 0);
+        if (cr < 0 || DnD.intOr(enemy.xp, 0) < 0 || DnD.intOr(enemy.hp, 0) < 0 || DnD.intOr(enemy.ac, 0) < 0) {
+          problems.push(`${prefix}.keyEnemies[${j}] 的 cr/xp/hp/ac 不能为负。`);
+        }
+        const reference = ENEMY_ROLE_REFERENCE[role];
+        if (reference && maxLevel <= ENEMY_REFERENCE_MAX_LEVEL) {
+          const outside = [];
+          for (const field of ['cr', 'xp', 'hp', 'ac']) {
+            const value = field === 'cr' ? cr : DnD.intOr(enemy[field], 0);
+            if (value < reference[field][0] || value > reference[field][1]) outside.push(field);
+          }
+          if (outside.length) {
+            warnings.push(`${prefix}.keyEnemies[${j}] 的 ${outside.join('/')} 超出 ${role} 的系统参考范围（1–4 级）。`);
+          }
+        }
+      }
+
+      // XP budget: 50%–120% of the key-event sum is the comfortable band, and
+      // a budget far below the level-derived reference is a warning only.
+      const budget = Math.max(0, DnD.intOr(session.xpBudget, 0));
+      const eventXp = asList(session.keyEvents)
+        .reduce((sum, event) => sum + Math.max(0, DnD.intOr(event && event.xp, 0)), 0);
+      if (budget > 0) {
+        if (eventXp < budget * 0.5) {
+          warnings.push(`${prefix} 关键事件 XP 总和 ${eventXp} 低于预算 ${budget} 的 50%。`);
+        } else if (eventXp > budget * 1.2) {
+          warnings.push(`${prefix} 关键事件 XP 总和 ${eventXp} 超过预算 ${budget} 的 120%。`);
+        }
+        if (referenceXp > 0 && budget < referenceXp * 0.5) {
+          warnings.push(`${prefix}.xpBudget ${budget} 明显低于等级参考值 ${Math.round(referenceXp)}。`);
+        }
+      }
+    });
+
+    // Quest/route/location/book mechanics reference existing entities and stay
+    // inside the numeric ranges the final package accepts.
+    const questIds = idSet(seed.quests);
+    for (const [i, quest] of asList(raw.quests).entries()) {
+      if (!isPlainObject(quest)) continue;
+      const questId = slugOr(quest.id);
+      if (!questId) problems.push(`quests[${i}] 缺少 id。`);
+      else if (!questIds.has(questId)) problems.push(`quests[${i}].id 引用不存在的任务: '${questId}'。`);
+      if (DnD.intOr(quest.xp, 0) < 0) problems.push(`quests[${i}].xp 不能为负。`);
+      if (quest.xpScope != null && !DnD.XP_SCOPES.includes(quest.xpScope)) {
+        problems.push(`quests[${i}].xpScope 必须是 ${DnD.XP_SCOPES.join('/')}。`);
+      }
+    }
+
+    const seedBookIds = idSet(seed.books);
+    for (const [i, book] of asList(raw.books).entries()) {
+      if (!isPlainObject(book)) continue;
+      const bookId = slugOr(book.id);
+      if (!bookId) problems.push(`books[${i}] 缺少 id。`);
+      else if (!seedBookIds.has(bookId)) problems.push(`books[${i}].id 引用不存在的书: '${bookId}'。`);
+      if (DnD.intOr(book.minutes, 0) < 0) problems.push(`books[${i}].minutes 不能为负。`);
+      const onComplete = isPlainObject(book.onComplete) ? book.onComplete : {};
+      if (DnD.intOr(onComplete.xp, 0) < 0) problems.push(`books[${i}].onComplete.xp 不能为负。`);
+      for (const key of ['check', 'save']) {
+        const roll = book[key];
+        if (!isPlainObject(roll)) continue;
+        const dc = DnD.intOr(roll.dc, 0);
+        if (dc < 1 || dc > 40) problems.push(`books[${i}].${key}.dc 必须在 1–40 之间。`);
+      }
+    }
+
+    const routeIds = idSet(worldSeed.routes);
+    for (const [i, route] of asList(raw.routes).entries()) {
+      if (!isPlainObject(route)) continue;
+      const routeId = slugOr(route.id);
+      if (!routeId) problems.push(`routes[${i}] 缺少 id。`);
+      else if (!routeIds.has(routeId)) problems.push(`routes[${i}].id 引用不存在的路线: '${routeId}'。`);
+      const minutes = DnD.intOr(route.minutes, 0);
+      if (minutes <= 0) problems.push(`routes[${i}].minutes 必须大于 0。`);
+      if (!ROUTE_DANGERS.includes(route.danger)) problems.push(`routes[${i}].danger 必须是 safe 或 unsafe。`);
+      const chance = DnD.intOr(route.encounterChance, 0);
+      if (chance < 0 || chance > 100) problems.push(`routes[${i}].encounterChance 必须在 0–100。`);
+      if (DnD.intOr(route.checkinMinutes, 0) < 0) problems.push(`routes[${i}].checkinMinutes 不能为负。`);
+      for (const [j, waypoint] of asList(route.waypoints).entries()) {
+        if (!isPlainObject(waypoint)) continue;
+        if (DnD.intOr(waypoint.atTravelMinute, 0) < 0) {
+          problems.push(`routes[${i}].waypoints[${j}].atTravelMinute 不能为负。`);
+        }
+      }
+      if (minutes > 0 && DnD.intOr(route.checkinMinutes, 0) <= 0) {
+        warnings.push(`routes[${i}] 没有 checkinMinutes，长路线无法中途暂停。`);
+      }
+      if (!asList(route.waypoints).length) warnings.push(`routes[${i}] 没有 waypoint。`);
+    }
+
+    const locationIds = idSet(worldSeed.locations);
+    const threatByLocation = new Map();
+    for (const [i, location] of asList(raw.locations).entries()) {
+      if (!isPlainObject(location)) continue;
+      const locationId = slugOr(location.id);
+      if (!locationId) problems.push(`locations[${i}] 缺少 id。`);
+      else if (!locationIds.has(locationId)) {
+        problems.push(`locations[${i}].id 引用不存在的地点: '${locationId}'。`);
+      }
+      if (location.threat != null && !LOCATION_THREATS.includes(location.threat)) {
+        problems.push(`locations[${i}].threat 必须是 ${LOCATION_THREATS.join('/')}。`);
+      }
+      if (DnD.intOr(location.level, 0) < 0 || DnD.intOr(location.level, 0) > 20) {
+        problems.push(`locations[${i}].level 必须在 0–20。`);
+      }
+      if (locationId) threatByLocation.set(locationId, location.threat);
+    }
+    for (const location of asList(outline.locations)) {
+      if (!isPlainObject(location)) continue;
+      if (!LOCATION_THREATS.includes(threatByLocation.get(location.id))) {
+        warnings.push(`主要地点 '${location.title || location.id}' 缺少 threat。`);
+      }
+    }
+
+    // Merge the full package validation. It catches cross-stage errors the
+    // raw checks above do not own (adventure length, key checks, etc.).
+    let assembled = null;
+    try {
+      assembled = assembleScenario(draft);
+    } catch (e) {
+      problems.push(`无法合并剧本：${e && e.message ? e.message : e}`);
+    }
+    if (assembled) problems.push(...asList(DnD.Scenario.validate(assembled).problems));
+
+    const coverage = {
+      sessionPlan: rawPlan.length,
+      keyEvents: rawPlan.reduce((n, s) => n + asList(isPlainObject(s) && s.keyEvents).length, 0),
+      keyChecks: rawPlan.reduce((n, s) => n + asList(isPlainObject(s) && s.keyChecks).length, 0),
+      keyEnemies: rawPlan.reduce((n, s) => n + asList(isPlainObject(s) && s.keyEnemies).length, 0),
+      quests: asList(raw.quests).length,
+      books: asList(raw.books).length,
+      routes: asList(raw.routes).length,
+      locations: asList(raw.locations).length
+    };
+
+    return { ok: problems.length === 0, problems, warnings, coverage };
+  }
+
+  // Final validation: all four authored stages plus the assembled package and
+  // the quest↔session cross-check. `seed.quests.sessions` is the source of
+  // truth; a stale outline `questIds` is a hard problem, never silently fixed.
+  function validateDraft(draft) {
+    const problems = [];
+    const warnings = [];
+    const coverage = {};
+    for (const stage of ['outline', 'world', 'details', 'stats']) {
+      const result = validateStage(draft, stage);
+      problems.push(...result.problems);
+      warnings.push(...result.warnings);
+      coverage[stage] = result.coverage;
+    }
+    coverage.sessionPlan = coverage.stats && typeof coverage.stats.sessionPlan === 'number'
+      ? coverage.stats.sessionPlan
+      : 0;
+
+    const outline = stageData(draft, 'outline') || {};
+    const world = stageData(draft, 'world') || {};
+    const seed = isPlainObject(world.seed) ? world.seed : {};
+    const sessionIds = idSet(outline.sessions);
+
+    const derivedBySession = new Map();
+    for (const quest of asList(seed.quests)) {
+      if (!isPlainObject(quest) || !quest.id) continue;
+      for (const sid of asList(quest.sessions)) {
+        if (!sessionIds.has(sid)) {
+          problems.push(`seed.quests.sessions 引用不存在的 session: '${sid}' (quest ${quest.id})。`);
+          continue;
+        }
+        if (!derivedBySession.has(sid)) derivedBySession.set(sid, []);
+        if (!derivedBySession.get(sid).includes(quest.id)) derivedBySession.get(sid).push(quest.id);
+      }
+    }
+    for (const session of asList(outline.sessions)) {
+      if (!isPlainObject(session)) continue;
+      const expected = (derivedBySession.get(session.id) || []).slice().sort();
+      const actual = asList(session.questIds).slice().sort();
+      if (expected.join('\u0000') !== actual.join('\u0000')) {
+        problems.push(
+          `session '${session.id}' 的 questIds [${actual.join(', ')}] 与 seed.quests.sessions 推导的 [${expected.join(', ')}] 不一致。`
+        );
+      }
+    }
+
+    let assembled = null;
+    try {
+      assembled = assembleScenario(draft);
+    } catch (e) {
+      problems.push(`无法合并剧本：${e && e.message ? e.message : e}`);
+    }
+    if (assembled) problems.push(...asList(DnD.Scenario.validate(assembled).problems));
+
+    return {
+      ok: problems.length === 0,
+      problems: [...new Set(problems)],
+      warnings: [...new Set(warnings)],
+      coverage
+    };
+  }
+
   function validateStage(draft, stage) {
     if (stage === 'outline') {
       return validateOutline(draft && draft.stages && draft.stages.outline && draft.stages.outline.data);
     }
     if (stage === 'world') return validateWorld(draft);
     if (stage === 'details') return validateDetails(draft);
+    if (stage === 'stats') return validateStats(draft);
     return { ok: true, problems: [], warnings: [], coverage: {} };
   }
 
@@ -1826,6 +2227,7 @@
     normalizeStats,
     seedStage2,
     validateStage,
+    validateDraft,
     assembleScenario
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
