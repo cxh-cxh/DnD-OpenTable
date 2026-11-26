@@ -359,6 +359,40 @@ test('workflow: stage 4 accepts a complete stats object', () => {
   assert.equal(good.coverage.sessionPlan, 1);
 });
 
+test('workflow: stage 4 requires a stats row for every outline session', () => {
+  const W = loadWorkflow();
+  const draft = buildStatsDraft(W);
+  draft.stages.stats.data.sessionPlan = [];
+  const result = W.validateStage(draft, 'stats');
+  assert.equal(result.ok, false);
+  assert.ok(result.problems.some((p) => p.includes('sessionPlan') && p.includes('s1')));
+  assert.equal(W.validateDraft(draft).ok, false);
+});
+
+test('workflow: stage 4 requires a threat for every main location', () => {
+  const W = loadWorkflow();
+  const draft = buildStatsDraft(W);
+  draft.stages.stats.data.locations = [];
+  const result = W.validateStage(draft, 'stats');
+  assert.equal(result.ok, false);
+  assert.ok(result.problems.some((p) => p.includes('threat') && p.includes('mill')));
+});
+
+test('workflow: stage 4 rejects a negative xp budget', () => {
+  const W = loadWorkflow();
+  const draft = buildStatsDraft(W);
+  draft.stages.stats.data.sessionPlan[0].xpBudget = -10;
+  const result = W.validateStage(draft, 'stats');
+  assert.equal(result.ok, false);
+  assert.ok(result.problems.some((p) => p.includes('xpBudget')));
+});
+
+test('workflow: a complete draft passes final validation', () => {
+  const W = loadWorkflow();
+  const result = W.validateDraft(buildStatsDraft(W));
+  assert.equal(result.ok, true, result.problems.join(' '));
+});
+
 test('workflow: quest.sessions is the single source of truth', () => {
   const W = loadWorkflow();
   const draft = buildStatsDraft(W);

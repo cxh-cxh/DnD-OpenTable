@@ -1539,7 +1539,7 @@
     const raw = stageData(draft, 'stats') || {};
 
     const sessions = asList(outline.sessions).filter(isPlainObject);
-    const sessionIds = new Set(sessions.map((s) => s.id));
+    const sessionIds = new Set(sessions.map((s) => slugOr(s.id)).filter(Boolean));
     const worldSeed = isPlainObject(world.worldSeed) ? world.worldSeed : {};
     const seed = isPlainObject(world.seed) ? world.seed : {};
     const rawPlan = asList(raw.sessionPlan);
@@ -1704,7 +1704,9 @@
 
       // XP budget: 50%–120% of the key-event sum is the comfortable band, and
       // a budget far below the level-derived reference is a warning only.
-      const budget = Math.max(0, DnD.intOr(session.xpBudget, 0));
+      const rawBudget = DnD.intOr(session.xpBudget, 0);
+      if (rawBudget < 0) problems.push(`${prefix}.xpBudget 不能为负。`);
+      const budget = Math.max(0, rawBudget);
       const eventXp = asList(session.keyEvents)
         .reduce((sum, event) => sum + Math.max(0, DnD.intOr(event && event.xp, 0)), 0);
       if (budget > 0) {
@@ -1718,6 +1720,16 @@
         }
       }
     });
+
+    // Completeness is per session, not per row: a partial or empty sessionPlan
+    // must not pass just because normalization fills the missing sessions with
+    // defaults. Every outline session needs its own raw stats row.
+    for (const session of sessions) {
+      const sid = slugOr(session.id);
+      if (sid && !seenSessions.has(sid)) {
+        problems.push(`sessionPlan 缺少 session '${sid}' 的数值行。`);
+      }
+    }
 
     // Quest/route/location/book mechanics reference existing entities and stay
     // inside the numeric ranges the final package accepts.
@@ -1793,8 +1805,17 @@
     }
     for (const location of asList(outline.locations)) {
       if (!isPlainObject(location)) continue;
-      if (!LOCATION_THREATS.includes(threatByLocation.get(location.id))) {
-        warnings.push(`主要地点 '${location.title || location.id}' 缺少 threat。`);
+      const locationId = slugOr(location.id);
+      const label = location.title || locationId || '?';
+      const threat = threatByLocation.get(locationId);
+      if (!LOCATION_THREATS.includes(threat)) {
+        problems.push(`主要地点 '${label}' (${locationId}) 缺少有效的 threat（${LOCATION_THREATS.join('/')}）。`);
+        continue;
+      }
+      if (threat === 'deadly' && maxLevel <= 2) {
+        warnings.push(`主要地点 '${label}' 的 threat=deadly 明显高于 ${maxLevel} 级队伍。`);
+      } else if (threat === 'safe' && maxLevel >= 10) {
+        warnings.push(`主要地点 '${label}' 的 threat=safe 明显低于 ${maxLevel} 级队伍。`);
       }
     }
 
@@ -1846,23 +1867,27 @@
 
     const derivedBySession = new Map();
     for (const quest of asList(seed.quests)) {
-      if (!isPlainObject(quest) || !quest.id) continue;
-      for (const sid of asList(quest.sessions)) {
+      if (!isPlainObject(quest)) continue;
+      const questId = slugOr(quest.id);
+      if (!questId) continue;
+      for (const rawSid of asList(quest.sessions)) {
+        const sid = slugOr(rawSid);
         if (!sessionIds.has(sid)) {
-          problems.push(`seed.quests.sessions 引用不存在的 session: '${sid}' (quest ${quest.id})。`);
+          problems.push(`seed.quests.sessions 引用不存在的 session: '${rawSid}' (quest ${questId})。`);
           continue;
         }
         if (!derivedBySession.has(sid)) derivedBySession.set(sid, []);
-        if (!derivedBySession.get(sid).includes(quest.id)) derivedBySession.get(sid).push(quest.id);
+        if (!derivedBySession.get(sid).includes(questId)) derivedBySession.get(sid).push(questId);
       }
     }
     for (const session of asList(outline.sessions)) {
       if (!isPlainObject(session)) continue;
-      const expected = (derivedBySession.get(session.id) || []).slice().sort();
-      const actual = asList(session.questIds).slice().sort();
+      const sid = slugOr(session.id);
+      const expected = (derivedBySession.get(sid) || []).slice().sort();
+      const actual = asList(session.questIds).map(slugOr).filter(Boolean).sort();
       if (expected.join('\u0000') !== actual.join('\u0000')) {
         problems.push(
-          `session '${session.id}' 的 questIds [${actual.join(', ')}] 与 seed.quests.sessions 推导的 [${expected.join(', ')}] 不一致。`
+          `session '${sid}' 的 questIds [${actual.join(', ')}] 与 seed.quests.sessions 推导的 [${expected.join(', ')}] 不一致。`
         );
       }
     }
