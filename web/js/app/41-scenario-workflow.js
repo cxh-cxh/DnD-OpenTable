@@ -377,7 +377,8 @@
       : stage === 'world' ? renderWorldStage(draft)
         : stage === 'details' ? renderDetailsStage(draft)
           : stage === 'stats' ? renderStatsStage(draft)
-            : workflowGenericPreviewHtml(draft, stage);
+            : stage === 'review' ? renderReviewStage(draft)
+              : workflowGenericPreviewHtml(draft, stage);
     return `${workflowStaleBannerHtml(draft, stage)}${body}`;
   }
 
@@ -459,12 +460,15 @@
     const versions = workflowVersions(draft, stage);
     const next = workflowNextStage(stage);
     const canNext = entry.status === 'ready' && !!next && !running;
-    const reviseLabel = (!entry.data && entry.status !== 'draft') ? `生成${workflowStageLabel(stage)}` : '发送修改';
+    const versionsLabel = stage === 'review' ? '个整稿快照' : '个可撤销版本';
+    const reviseLabel = stage === 'review'
+      ? (entry.status === 'pending' ? '开始汇总与修订' : '发送修改')
+      : ((!entry.data && entry.status !== 'draft') ? `生成${workflowStageLabel(stage)}` : '发送修改');
     return `
       <div class="scenario-chat-head">
         <div>
           <div class="api-section-title">阶段对话</div>
-          <div class="tiny faint">${esc(workflowStageLabel(stage))} · ${versions.length} 个可撤销版本</div>
+          <div class="tiny faint">${esc(workflowStageLabel(stage))} · ${versions.length} ${esc(versionsLabel)}</div>
         </div>
         ${workflowBadgeHtml(entry.status)}
       </div>
@@ -472,8 +476,8 @@
       <textarea class="textarea scenario-revision-input" id="scenarioWorkflowInput" rows="3" placeholder="例如：更黑暗；增加两条线索；把故事压缩到两场；给主要 NPC 更明确的动机。" ${running ? 'disabled' : ''}></textarea>
       <div class="form-actions">
         <button class="btn btn-primary" type="button" data-action="scenario-workflow-revise" ${running ? 'disabled' : ''}>${esc(reviseLabel)}</button>
-        <button class="btn btn-sm" type="button" data-action="scenario-workflow-revise" data-text="${attr(WORKFLOW_AUTO_FEEDBACK)}" ${running || !entry.data ? 'disabled' : ''}>重做本阶段</button>
-        <button class="btn btn-sm" type="button" data-action="scenario-workflow-next" ${canNext ? '' : 'disabled'}>${next ? `下一阶段：${esc(workflowStageLabel(next))}` : '完成'}</button>
+        <button class="btn btn-sm" type="button" data-action="scenario-workflow-revise" data-text="${attr(WORKFLOW_AUTO_FEEDBACK)}" ${running || (stage !== 'review' && !entry.data) ? 'disabled' : ''}>重做本阶段</button>
+        ${next ? `<button class="btn btn-sm" type="button" data-action="scenario-workflow-next" ${canNext ? '' : 'disabled'}>下一阶段：${esc(workflowStageLabel(next))}</button>` : ''}
         <button class="btn btn-sm btn-ghost" type="button" data-action="scenario-workflow-back" ${running || workflowStageIndex(stage) <= 0 ? 'disabled' : ''}>← 上一阶段</button>
         <button class="btn btn-sm btn-ghost" type="button" data-action="scenario-workflow-undo" ${versions.length && !running ? '' : 'disabled'}>撤销上一版</button>
         <button class="btn btn-sm btn-ghost" type="button" data-action="scenario-workflow-stop" ${running ? '' : 'disabled'}>停止</button>
@@ -529,7 +533,9 @@
           </div>
           <span class="spacer"></span>
           <button class="btn btn-sm ${APP.scenarioWorkflowAutoRun ? 'scenario-workflow-auto-on' : ''}" type="button" data-action="scenario-workflow-auto-run" aria-pressed="${APP.scenarioWorkflowAutoRun ? 'true' : 'false'}" title="${APP.scenarioWorkflowAutoRun ? '自动推进已开启：每阶段校验通过后确认并进入下一阶段，停在汇总与修订阶段。' : '开启后自动确认每个通过的阶段并继续生成下一阶段；不会自动运行汇总与修订阶段。'}">自动推进：${APP.scenarioWorkflowAutoRun ? '开启' : '关闭'}</button>
-          <button class="btn btn-sm" type="button" data-action="scenario-workflow-save">保存草稿</button>
+          ${stage === 'review'
+            ? `<button class="btn btn-sm" type="button" data-action="scenario-workflow-save" ${scenarioWorkflowCanFinalize(draft) && !APP.scenarioWorkflowJob?.running ? '' : 'disabled'}>保存到剧本库</button>`
+            : '<button class="btn btn-sm" type="button" data-action="scenario-workflow-save">保存草稿</button>'}
           <button class="btn btn-sm btn-ghost" type="button" data-action="scenario-workflow-discard">丢弃</button>
         </header>
         ${workflowStepperHtml(draft, stage)}
@@ -569,6 +575,7 @@
     const normalized = DnD.ScenarioWorkflow.normalizeDraft(draft);
     APP.scenarioWorkflow = normalized;
     APP.scenarioWorkflowStage = workflowNormalizeStage(normalized.currentStage);
+    APP.scenarioWorkflowSummaryMode = 'player';
     APP.scenarioWorkflowNotice = null;
     APP.scenarioWorkflowLastLog = [];
     APP.scenarioScreenOpen = true;
@@ -652,8 +659,13 @@
     }
     const text = String(feedback == null ? '' : feedback).trim();
     const history = DnD.deepClone(workflowChat(draft, stage));
-    const snapshot = DnD.deepClone(workflowStageEntry(draft, stage));
-    pushBoundedVersion(workflowVersions(draft, stage), snapshot, WORKFLOW_VERSION_LIMIT);
+    const snapshot = DnD.deepClone(stage === 'review' ? draft : workflowStageEntry(draft, stage));
+    if (stage === 'review') {
+      // versions.review stores whole-draft snapshots, so undo can restore all stages.
+      pushBoundedVersion(workflowVersions(draft, 'review'), snapshot, WORKFLOW_VERSION_LIMIT);
+    } else {
+      pushBoundedVersion(workflowVersions(draft, stage), snapshot, WORKFLOW_VERSION_LIMIT);
+    }
     if (text) {
       workflowChat(draft, stage).push({ role: 'user', text, at: DnD.nowIso() });
       trimWorkflowChat(draft, stage);
@@ -741,7 +753,8 @@
         if (dropSnapshot) {
           // A failed or stopped run may still have written partial data, so only
           // drop the snapshot when the stage entry is untouched.
-          dropWorkflowVersionIfUnchanged(nextDraft, stage, snapshot);
+          if (stage === 'review') dropWorkflowReviewVersionIfUnchanged(nextDraft);
+          else dropWorkflowVersionIfUnchanged(nextDraft, stage, snapshot);
         }
         trimWorkflowChat(nextDraft, stage);
         APP.scenarioWorkflow = nextDraft;
@@ -855,6 +868,10 @@
     if (!draft) return;
     if (APP.scenarioWorkflowJob?.running) return toast('先停止当前生成或等它结束', 'bad');
     const stage = workflowCurrentStage(draft);
+    if (stage === 'review') {
+      await undoScenarioWorkflowReview(draft);
+      return;
+    }
     const versions = workflowVersions(draft, stage);
     const previous = versions.pop();
     if (!previous) return toast('没有可撤销的版本');
@@ -1142,7 +1159,23 @@
           toast('当前阶段正在写入，先停止或等它结束', 'bad');
           return;
         }
+        if (APP.scenarioWorkflow && workflowCurrentStage(APP.scenarioWorkflow) === 'review') {
+          await saveScenarioWorkflowFinal();
+          return;
+        }
         await saveScenarioWorkflowDraft(true);
+        return;
+      case 'scenario-workflow-summary-player':
+        setScenarioWorkflowSummaryMode('player');
+        return;
+      case 'scenario-workflow-summary-dm':
+        setScenarioWorkflowSummaryMode('dm');
+        return;
+      case 'scenario-workflow-copy-summary':
+        await copyScenarioWorkflowSummary();
+        return;
+      case 'scenario-workflow-export':
+        exportScenarioWorkflowFinal();
         return;
       case 'scenario-workflow-discard':
         await discardScenarioWorkflow();

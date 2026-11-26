@@ -51,7 +51,7 @@ function functionBody(src, name) {
 }
 
 test('actions: every action has exactly one owner', () => {
-  assert.equal(Object.keys(ACTION_OWNERS).length, 183);
+  assert.equal(Object.keys(ACTION_OWNERS).length, 187);
   const seen = new Map();
   for (const name of APP_FILES) {
     const src = readApp(name);

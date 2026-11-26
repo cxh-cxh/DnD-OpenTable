@@ -1045,6 +1045,26 @@ details[open] > summary { margin-bottom: 9px; }
 .scenario-workflow-fallback.missing > summary { color: var(--gold-2); }
 .scenario-workflow-fallback-body { padding: 8px 10px 10px; border-top: 1px solid var(--line); }
 .scenario-workflow-fallback-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.scenario-workflow-review-blocked { margin: 6px 0 0; color: var(--muted); }
+.scenario-workflow-secret-banner { margin: 10px 0 0; }
+.scenario-workflow-secret-banner b { display: block; margin-bottom: 3px; color: #e39a90; }
+.scenario-workflow-secret-banner ul { margin: 6px 0 0; padding-left: 18px; font-size: 11px; line-height: 1.55; }
+.scenario-workflow-summary { margin-top: 14px; }
+.scenario-workflow-summary-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.scenario-workflow-summary-head h3 { margin: 0; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.scenario-workflow-summary-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.scenario-workflow-summary-toggle { display: inline-flex; align-items: stretch; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: rgba(0, 0, 0, 0.12); }
+.scenario-workflow-summary-toggle .btn { border: 0; border-radius: 0; background: transparent; }
+.scenario-workflow-summary-toggle .btn + .btn { border-left: 1px solid var(--line); }
+.scenario-workflow-summary-toggle .btn.active { background: var(--gold-dim); color: var(--gold-2); }
+.scenario-workflow-spoiler { border-color: rgba(177, 74, 63, 0.55); color: #e39a90; background: rgba(177, 74, 63, 0.08); }
+.scenario-workflow-spoiler-warning { margin: 0 0 8px; padding: 7px 10px; border: 1px solid rgba(177, 74, 63, 0.4); border-radius: 8px; background: rgba(177, 74, 63, 0.08); color: #e39a90; font-size: 11px; }
+.scenario-workflow-summary-body { max-height: 62vh; overflow: auto; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: rgba(0, 0, 0, 0.1); font-size: 12px; line-height: 1.7; color: var(--muted); word-break: break-word; }
+.scenario-workflow-summary-body h1, .scenario-workflow-summary-body h2, .scenario-workflow-summary-body h3, .scenario-workflow-summary-body h4 { margin: 14px 0 6px; color: var(--ink-2); }
+.scenario-workflow-summary-body h1:first-child, .scenario-workflow-summary-body h2:first-child, .scenario-workflow-summary-body h3:first-child { margin-top: 0; }
+.scenario-workflow-summary-body p { margin: 6px 0; }
+.scenario-workflow-summary-body ul, .scenario-workflow-summary-body ol { margin: 6px 0; padding-left: 22px; }
+.scenario-workflow-summary-body hr { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
 
 /* Character library / workshop */
 .character-sheet { margin-top: 16px; }
@@ -1282,6 +1302,9 @@ details[open] > summary { margin-bottom: 9px; }
   .scenario-step { flex: 1 1 calc(50% - 10px); }
   .scenario-step-line { display: none; }
   .scenario-workflow-grid, .scenario-workflow-choice-grid { grid-template-columns: 1fr; }
+  .scenario-workflow-summary-head { flex-direction: column; }
+  .scenario-workflow-summary-actions { width: 100%; }
+  .scenario-workflow-summary-body { max-height: none; padding: 10px 12px; }
   .scenario-stage-preview, .scenario-stage-chat { padding: 12px; }
   .character-check-grid { grid-template-columns: 1fr; }
   .character-pick-list { max-height: 42vh; }

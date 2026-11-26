@@ -938,7 +938,7 @@
   }
 
 
-  const SCENARIO_ACTIONS = new Set(['open-scenario', 'scenario-back', 'scenario-select', 'scenario-adapt', 'scenario-use', 'scenario-export', 'scenario-duplicate', 'scenario-delete', 'scenario-import', 'scenario-refresh', 'scenario-agent-create', 'scenario-agent-file', 'scenario-agent-research', 'scenario-generate', 'scenario-cancel-job', 'scenario-save-draft', 'scenario-resume-draft', 'scenario-revise', 'scenario-suggest', 'scenario-undo', 'scenario-discard-draft', 'scenario-open-api', 'scenario-workflow-create', 'scenario-workflow-brief', 'scenario-quick-create', 'scenario-workflow-start', 'scenario-workflow-next', 'scenario-workflow-back', 'scenario-workflow-revise', 'scenario-workflow-undo', 'scenario-workflow-stop', 'scenario-workflow-save', 'scenario-workflow-discard', 'scenario-workflow-resume', 'scenario-workflow-close', 'scenario-workflow-auto-run']);
+  const SCENARIO_ACTIONS = new Set(['open-scenario', 'scenario-back', 'scenario-select', 'scenario-adapt', 'scenario-use', 'scenario-export', 'scenario-duplicate', 'scenario-delete', 'scenario-import', 'scenario-refresh', 'scenario-agent-create', 'scenario-agent-file', 'scenario-agent-research', 'scenario-generate', 'scenario-cancel-job', 'scenario-save-draft', 'scenario-resume-draft', 'scenario-revise', 'scenario-suggest', 'scenario-undo', 'scenario-discard-draft', 'scenario-open-api', 'scenario-workflow-create', 'scenario-workflow-brief', 'scenario-quick-create', 'scenario-workflow-start', 'scenario-workflow-next', 'scenario-workflow-back', 'scenario-workflow-revise', 'scenario-workflow-undo', 'scenario-workflow-stop', 'scenario-workflow-save', 'scenario-workflow-discard', 'scenario-workflow-resume', 'scenario-workflow-close', 'scenario-workflow-auto-run', 'scenario-workflow-summary-player', 'scenario-workflow-summary-dm', 'scenario-workflow-copy-summary', 'scenario-workflow-export']);
 
   async function handleScenarioAction(action, el, event) {
     switch (action) {
@@ -1038,6 +1038,10 @@
       case 'scenario-workflow-resume':
       case 'scenario-workflow-close':
       case 'scenario-workflow-auto-run':
+      case 'scenario-workflow-summary-player':
+      case 'scenario-workflow-summary-dm':
+      case 'scenario-workflow-copy-summary':
+      case 'scenario-workflow-export':
         await handleScenarioWorkflowAction(action, el, event);
         return;
     }

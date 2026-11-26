@@ -498,6 +498,13 @@ test('scenario workflow: stages 2-4 render and auto-run are wired', () => {
   assert.match(start, /entry\.status === 'ready' \|\| entry\.status === 'approved'/);
 });
 
+test('scenario workflow: stage 5 summary and full revision are wired', () => {
+  assert.match(files['43-scenario-workflow-review.js'], /buildSummary/);
+  assert.match(files['43-scenario-workflow-review.js'], /summaryMode/);
+  assert.match(files['43-scenario-workflow-review.js'], /显示 DM 秘密/);
+  assert.match(files['41-scenario-workflow.js'], /versions\.review/);
+});
+
 test('app helpers: scenario context window replaces the legacy budget field', () => {
   assert.match(files['70-api.js'], /setting-scenario-context-window/);
   assert.match(files['70-api.js'], /contextWindow/);
