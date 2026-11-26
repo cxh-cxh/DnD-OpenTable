@@ -2879,7 +2879,7 @@
   function toolUpsertWorldSchema() {
     return toolSchema(
       'scenario_upsert_world',
-      '按 id 增量写入阶段 2 世界实体。只合并传入字段；removeIds 只能删除阶段 2 新增、未被大纲引用的实体。校验通过才提交，失败时草稿不变。',
+      '阶段 2/5：按 id 增量写入 worldSeed 世界实体，只合并传入字段；阶段 2 的 removeIds 只能删除本阶段新增、未被大纲引用的实体。第五阶段同样按 id 合并，引用与结构校验仍生效，完整性由 scenario_finish 把关。校验通过才提交，失败时草稿不变。',
       {
         kind: { type: 'string', enum: STAGE2_WORLD_KINDS, description: 'worldSeed 集合名（复数）' },
         items: {
@@ -2902,7 +2902,7 @@
   function toolUpdateSeedSchema() {
     return toolSchema(
       'scenario_update_seed',
-      '增量更新阶段 2 的 seed：任务/可交互 NPC/书籍按 id upsert，clocks/flags/start 合并字段，dmNotes 整体替换。校验通过才提交。',
+      '阶段 2/5：增量更新 seed：任务/可交互 NPC/书籍按 id upsert，clocks/flags/start 合并字段，dmNotes 整体替换。阶段 2 不能删除大纲任务或 NPC；第五阶段仍做引用与结构校验，完整性由 scenario_finish 把关。校验通过才提交。',
       {
         quests: { type: 'array', maxItems: MAX_STAGE2_ITEMS, items: { type: 'object' }, description: '任务；按 id upsert，sessions 引用存在的 session' },
         npcs: { type: 'array', maxItems: MAX_STAGE2_ITEMS, items: { type: 'object' }, description: '可交互 NPC；按 id upsert' },
@@ -2931,19 +2931,19 @@
   function toolUpsertEventsSchema() {
     return toolSchema(
       'scenario_upsert_events',
-      '增量写入阶段 2 的 world.events（新增关键事件，不改大纲事件）。按 id upsert；description 必填；校验通过才提交。',
+      '阶段 2/5：按 id upsert 事件。阶段 2 只新增 world.events，不能改大纲事件；第五阶段可按 id 修改大纲事件，并可删除未被事件细节、检定、敌人或数值引用的大纲事件，引用未清理时返回清单。description 必填；校验通过才提交。',
       {
         events: {
           type: 'array',
           maxItems: MAX_STAGE2_ITEMS,
           items: { type: 'object' },
-          description: `事件数组，最多 ${MAX_STAGE2_ITEMS} 个；id 不能与大纲事件重复`
+          description: `事件数组，最多 ${MAX_STAGE2_ITEMS} 个；阶段 2 的 id 不能与大纲事件重复，第五阶段可用现有大纲事件 id 更新它`
         },
         removeIds: {
           type: 'array',
           maxItems: MAX_STAGE2_ITEMS,
           items: { type: 'string' },
-          description: '只删除阶段 2 新增事件'
+          description: '要删除的事件 id；阶段 2 只能删除新增的 world 事件，第五阶段可删除已清理引用的大纲事件'
         }
       }
     );
@@ -2952,7 +2952,7 @@
   function toolFinishSchema() {
     return toolSchema(
       'scenario_finish',
-      '结束当前阶段。系统校验当前阶段；通过则标记 ready 并返回下一阶段，失败则返回问题且保持阶段状态。',
+      '结束当前阶段。阶段 1–4 校验当前阶段，通过则标记 ready 并返回下一阶段；第五阶段运行完整校验与玩家摘要安全检查，通过后标记 ready 但不返回下一阶段。失败时返回问题且草稿不变。',
       {
         summary: { type: 'string', description: '可选：一句话说明本阶段完成内容' }
       }
@@ -4075,6 +4075,34 @@
     return { ok: true, draft: next, result, problems: [], warnings: asList(validation.warnings) };
   }
 
+  // Incoming references to an event id. Both `scenario_delete` and stage-5
+  // `scenario_upsert_events` removals refuse these instead of cascading.
+  function eventReferenceProblems(draft, id, prefix) {
+    const details = stageData(draft, 'details') || {};
+    const stats = stageData(draft, 'stats') || {};
+    const problems = [];
+    const blocked = (what) => problems.push(`${what} 仍引用${prefix} '${id}'，不能删除；请先清理引用。`);
+    for (const detail of asList(details.eventDetails)) {
+      if (isPlainObject(detail) && slugOr(detail.eventId) === id) {
+        blocked(`事件细节 '${detail.sessionId || '?'}:${id}'`);
+      }
+    }
+    for (const detail of asList(details.checkDetails)) {
+      if (isPlainObject(detail) && slugOr(detail.eventId) === id) blocked(`检定 '${detail.checkId || '?'}'`);
+    }
+    for (const detail of asList(details.enemyDetails)) {
+      if (isPlainObject(detail) && slugOr(detail.eventId) === id) blocked(`敌人 '${detail.enemyId || '?'}'`);
+    }
+    for (const row of asList(stats.sessionPlan)) {
+      for (const keyEvent of asList(isPlainObject(row) && row.keyEvents)) {
+        if (isPlainObject(keyEvent) && slugOr(keyEvent.id) === id) {
+          blocked(`数值 sessionPlan '${row.id || '?'}' 的 keyEvents`);
+        }
+      }
+    }
+    return problems;
+  }
+
   function upsertEventsTool(draft, args, stage) {
     const reviewMode = stage === 'review';
     const rawEvents = args.events == null ? [] : args.events;
@@ -4127,11 +4155,26 @@
       }
     }
     const removeIds = rawRemove.map((id) => slugOr(id)).filter(Boolean);
-    const blockedRemoves = removeIds.filter((id) => outlineById.has(id));
-    if (blockedRemoves.length) {
-      return stage2Failure(draft, [
-        `不能通过本工具删除大纲事件: ${blockedRemoves.join(', ')}；请用 scenario_delete 清理引用后再删除。`
-      ]);
+    const outlineRemoveIds = reviewMode ? removeIds.filter((id) => outlineById.has(id)) : [];
+    const worldRemoveIds = reviewMode
+      ? removeIds.filter((id) => !outlineById.has(id))
+      : removeIds;
+    if (!reviewMode) {
+      const blockedRemoves = removeIds.filter((id) => outlineById.has(id));
+      if (blockedRemoves.length) {
+        return stage2Failure(draft, [
+          `不能通过本工具删除大纲事件: ${blockedRemoves.join(', ')}；请用 scenario_delete 清理引用后再删除。`
+        ]);
+      }
+    } else if (outlineRemoveIds.length) {
+      // Stage 5 may remove an outline event here, but only after its detail and
+      // stats references are gone; otherwise return the reference list and
+      // leave the draft untouched.
+      const referenceProblems = [];
+      for (const id of outlineRemoveIds) {
+        referenceProblems.push(...eventReferenceProblems(draft, id, '大纲事件'));
+      }
+      if (referenceProblems.length) return stage2Failure(draft, referenceProblems);
     }
 
     const data = next.stages.world.data;
@@ -4177,16 +4220,29 @@
     }
 
     let outlineUpdated = 0;
-    if (outlineItems.length) {
-      const mergedOutline = stage2Upsert(outlineEvents, outlineItems, STAGE2_EVENT_KEY_FIELDS);
-      if (mergedOutline.invalid.length) {
-        return stage2Failure(draft, [
-          stage2InvalidKeyMessage('outline.events', mergedOutline.invalid, STAGE2_EVENT_KEY_FIELDS)
-        ]);
+    let outlineRemoved = 0;
+    if (outlineItems.length || outlineRemoveIds.length) {
+      let list = outlineEvents;
+      if (outlineItems.length) {
+        const mergedOutline = stage2Upsert(list, outlineItems, STAGE2_EVENT_KEY_FIELDS);
+        if (mergedOutline.invalid.length) {
+          return stage2Failure(draft, [
+            stage2InvalidKeyMessage('outline.events', mergedOutline.invalid, STAGE2_EVENT_KEY_FIELDS)
+          ]);
+        }
+        list = mergedOutline.list;
+        outlineUpdated = mergedOutline.updated;
       }
-      outline.events = mergedOutline.list;
+      if (outlineRemoveIds.length) {
+        const removedOutline = stage2Remove(list, outlineRemoveIds);
+        if (removedOutline.missing.length) {
+          return stage2Failure(draft, [`outline.events 中不存在 id: ${removedOutline.missing.join(', ')}。`]);
+        }
+        list = removedOutline.list;
+        outlineRemoved = removedOutline.removed;
+      }
+      outline.events = list;
       next.stages.outline.data = normalizeOutline(outline);
-      outlineUpdated = mergedOutline.updated;
     }
 
     const merged = stage2Upsert(data.events, worldItems, STAGE2_EVENT_KEY_FIELDS);
@@ -4195,7 +4251,7 @@
         stage2InvalidKeyMessage('world.events', merged.invalid, STAGE2_EVENT_KEY_FIELDS)
       ]);
     }
-    const removed = stage2Remove(merged.list, removeIds);
+    const removed = stage2Remove(merged.list, worldRemoveIds);
     if (removed.missing.length) {
       return stage2Failure(draft, [`world.events 中不存在 id: ${removed.missing.join(', ')}。`]);
     }
@@ -4216,13 +4272,15 @@
           `事件 id 在大纲与世界之间重复: ${[...new Set(duplicates)].join(', ')}。`
         ]);
       }
-      const touched = outlineUpdated ? ['outline', 'world'] : ['world'];
+      const touched = [];
+      if (outlineUpdated || outlineRemoved) touched.push('outline');
+      if (worldItems.length || worldRemoveIds.length) touched.push('world');
       const result = commitTouched(
         next,
         touched,
         stage,
         'scenario_upsert_events',
-        `outline.events ~${outlineUpdated}; world.events: +${merged.added} ~${merged.updated} -${removed.removed}`
+        `outline.events ~${outlineUpdated} -${outlineRemoved}; world.events: +${merged.added} ~${merged.updated} -${removed.removed}`
       );
       return { ok: true, draft: next, result, problems: [], warnings: [] };
     }
@@ -5222,6 +5280,16 @@
     return !!title && raw.toLowerCase() === oneLine(title, 160).toLowerCase();
   }
 
+  // Keep the outline linear after a session is removed: numbers restart at 1
+  // and every nextId points at the following session (last stays '').
+  function relinkSessions(rawSessions) {
+    const list = asList(rawSessions).filter(isPlainObject);
+    return list.map((session, index) => Object.assign({}, session, {
+      number: index + 1,
+      nextId: index + 1 < list.length ? (list[index + 1].id || '') : ''
+    }));
+  }
+
   function deleteSessionTool(draft, args, stage, outline, world, details, stats) {
     const id = slugOr(args.id);
     if (!id) return deleteFailure(draft, ['session 需要 id。']);
@@ -5259,12 +5327,12 @@
     if (problems.length) return deleteFailure(draft, problems);
     const next = DnD.deepClone(draft);
     next.stages.outline.data = normalizeOutline(Object.assign({}, DnD.deepClone(outline), {
-      sessions: sessions.filter((entry) => !(isPlainObject(entry) && slugOr(entry.id) === id))
+      sessions: relinkSessions(sessions.filter((entry) => !(isPlainObject(entry) && slugOr(entry.id) === id)))
     }));
     return deleteCommit(next, 'outline', stage, `session '${id}'`);
   }
 
-  function deleteEventTool(draft, args, stage, outline, world, details, stats) {
+  function deleteEventTool(draft, args, stage, outline, world) {
     const id = slugOr(args.id);
     if (!id) return deleteFailure(draft, ['event 需要 id。']);
     const outlineEvent = asList(outline.events)
@@ -5275,24 +5343,7 @@
     if (outlineEvent && worldEvent) {
       return deleteFailure(draft, [`事件 '${id}' 在大纲与世界之间重复，无法确定删除目标。`]);
     }
-    const problems = [];
-    const blocked = (what) => problems.push(`${what} 仍引用事件 '${id}'，不能删除；请先清理引用。`);
-    for (const detail of asList(details.eventDetails)) {
-      if (isPlainObject(detail) && slugOr(detail.eventId) === id) blocked(`事件细节 '${detail.sessionId || '?'}:${id}'`);
-    }
-    for (const detail of asList(details.checkDetails)) {
-      if (isPlainObject(detail) && slugOr(detail.eventId) === id) blocked(`检定 '${detail.checkId || '?'}'`);
-    }
-    for (const detail of asList(details.enemyDetails)) {
-      if (isPlainObject(detail) && slugOr(detail.eventId) === id) blocked(`敌人 '${detail.enemyId || '?'}'`);
-    }
-    for (const row of asList(stats.sessionPlan)) {
-      for (const keyEvent of asList(isPlainObject(row) && row.keyEvents)) {
-        if (isPlainObject(keyEvent) && slugOr(keyEvent.id) === id) {
-          blocked(`数值 sessionPlan '${row.id || '?'}' 的 keyEvents`);
-        }
-      }
-    }
+    const problems = eventReferenceProblems(draft, id, '事件');
     if (problems.length) return deleteFailure(draft, problems);
 
     const next = DnD.deepClone(draft);
@@ -5517,7 +5568,7 @@
     const details = stageData(draft, 'details') || {};
     const stats = stageData(draft, 'stats') || {};
     if (target === 'session') return deleteSessionTool(draft, args, stage, outline, world, details, stats);
-    if (target === 'event') return deleteEventTool(draft, args, stage, outline, world, details, stats);
+    if (target === 'event') return deleteEventTool(draft, args, stage, outline, world);
     if (target === 'worldEntity') return deleteWorldEntityTool(draft, args, stage, outline, world, details, stats);
     if (target === 'quest') return deleteQuestTool(draft, args, stage, outline, world, details, stats);
     if (target === 'book') return deleteBookTool(draft, args, stage, outline, world, details, stats);

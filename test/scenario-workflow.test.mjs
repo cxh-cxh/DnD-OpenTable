@@ -708,6 +708,27 @@ function buildOutlineDraft(W, mutate) {
   return draft;
 }
 
+// A two-session outline whose events have no stage-3/4 references. Stage-5
+// tests use it to delete a session or remove an unreferenced outline event.
+function buildTwoSessionOutlineDraft(W) {
+  const draft = W.createDraft({ mode: 'create' });
+  draft.stages.outline.data = W.normalizeOutline({
+    meta: { title: 'T', premise: 'P', level: { min: 1, max: 3 } },
+    sessions: [
+      { id: 's1', number: 1, title: 'One', nextId: 's2' },
+      { id: 's2', number: 2, title: 'Two', nextId: '' }
+    ],
+    locations: [{ id: 'mill', title: 'Mill' }],
+    npcs: [{ id: 'nessa', name: 'Nessa' }],
+    events: [
+      { id: 'e1', sessionId: 's2', label: 'Gate', description: 'Guards stop the party.' },
+      { id: 'e2', sessionId: 's2', label: 'Bell', description: 'The bell tolls.' }
+    ],
+    quests: []
+  });
+  return draft;
+}
+
 // A file-mode draft with line-numbered source text so offset/limit is visible.
 function buildSourceDraft(W) {
   const draft = W.createDraft({ mode: 'file', title: 'T', premise: 'P' });
@@ -1311,4 +1332,98 @@ test('workflow tools: stage 5 finish runs full validation and summary safety', (
   const leakyFinish = W.executeTool('scenario_finish', {}, leaky, 'review');
   assert.equal(leakyFinish.result.ok, false);
   assert.ok(leakyFinish.result.problems.some((p) => p.includes('【DM】')));
+});
+
+test('workflow tools: stage 5 tool descriptions are full-mode aware', () => {
+  const W = loadWorkflow();
+  const descriptions = new Map(
+    W.toolsFor('review').map((tool) => [tool.function.name, tool.function.description])
+  );
+  for (const name of ['scenario_upsert_world', 'scenario_update_seed', 'scenario_upsert_events']) {
+    assert.match(descriptions.get(name), /第五阶段/, name);
+  }
+  assert.match(descriptions.get('scenario_upsert_events'), /大纲事件/);
+  assert.match(descriptions.get('scenario_finish'), /第五阶段/);
+  assert.match(descriptions.get('scenario_finish'), /不返回下一阶段/);
+});
+
+test('workflow tools: deleting a session renumbers and relinks the outline', () => {
+  const W = loadWorkflow();
+  const draft = buildTwoSessionOutlineDraft(W);
+  const result = W.executeTool('scenario_delete', {
+    target: 'session', id: 's1'
+  }, draft, 'review');
+  assert.equal(result.ok, true, result.problems.join(' '));
+  const sessions = result.draft.stages.outline.data.sessions;
+  assert.equal(sessions.length, 1);
+  assert.equal(sessions[0].id, 's2');
+  assert.equal(sessions[0].number, 1);
+  assert.equal(sessions[0].nextId, '');
+  assert.equal(W.validateStage(result.draft, 'outline').ok, true);
+});
+
+test('workflow tools: deleting a session with a referencing event fails atomically', () => {
+  const W = loadWorkflow();
+  const draft = buildTwoSessionOutlineDraft(W);
+  const before = JSON.stringify(draft);
+  const result = W.executeTool('scenario_delete', {
+    target: 'session', id: 's2'
+  }, draft, 'review');
+  assert.equal(result.ok, false);
+  assert.ok(result.problems.some((p) => p.includes('引用')));
+  assert.deepEqual(result.draft, draft);
+  assert.equal(JSON.stringify(result.draft), before);
+  assert.equal(result.draft.stages.outline.data.sessions.length, 2);
+});
+
+test('workflow tools: review removes an unreferenced outline event', () => {
+  const W = loadWorkflow();
+  const draft = buildTwoSessionOutlineDraft(W);
+  const result = W.executeTool('scenario_upsert_events', {
+    removeIds: ['e1']
+  }, draft, 'review');
+  assert.equal(result.ok, true, result.problems.join(' '));
+  assert.equal(result.draft.stages.outline.data.events.some((e) => e.id === 'e1'), false);
+  assert.equal(result.draft.stages.outline.data.events.some((e) => e.id === 'e2'), true);
+  assert.equal(result.draft.stages.outline.status, 'draft');
+  assert.equal(W.validateStage(result.draft, 'outline').ok, true);
+});
+
+test('workflow tools: review refuses a referenced outline event removal', () => {
+  const W = loadWorkflow();
+  const draft = buildStatsDraft(W);
+  const before = JSON.stringify(draft);
+  const result = W.executeTool('scenario_upsert_events', {
+    removeIds: ['e1']
+  }, draft, 'review');
+  assert.equal(result.ok, false);
+  assert.ok(result.problems.some((p) => p.includes('引用')));
+  assert.deepEqual(result.draft, draft);
+  assert.equal(JSON.stringify(result.draft), before);
+});
+
+test('workflow tools: stage 5 deletes unreferenced files, checks and enemies', () => {
+  const W = loadWorkflow();
+  const fileDraft = buildDetailsDraft(W, (draft) => {
+    draft.stages.details.data.files['players/handout.md'] = 'A player handout.';
+  });
+  const file = W.executeTool('scenario_delete', {
+    target: 'file', path: 'players/handout.md'
+  }, fileDraft, 'review');
+  assert.equal(file.ok, true, file.problems.join(' '));
+  assert.equal(file.draft.stages.details.data.files['players/handout.md'], undefined);
+  assert.equal(typeof file.draft.stages.details.data.files['dm/adventure.md'], 'string');
+
+  const draft = buildDetailsDraft(W);
+  const check = W.executeTool('scenario_delete', {
+    target: 'check', id: 'c1'
+  }, draft, 'review');
+  assert.equal(check.ok, true, check.problems.join(' '));
+  assert.equal(check.draft.stages.details.data.checkDetails.some((entry) => entry.checkId === 'c1'), false);
+
+  const enemy = W.executeTool('scenario_delete', {
+    target: 'enemy', id: 'g1'
+  }, draft, 'review');
+  assert.equal(enemy.ok, true, enemy.problems.join(' '));
+  assert.equal(enemy.draft.stages.details.data.enemyDetails.some((entry) => entry.enemyId === 'g1'), false);
 });
