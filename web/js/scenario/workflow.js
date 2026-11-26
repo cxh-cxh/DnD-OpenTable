@@ -156,6 +156,11 @@
     'quest', 'route', 'location', 'book'
   ];
   const MAX_STATS_ROUTE_MINUTES = 100000;
+  // Stage 5 can delete any one record, but never by cascade: an incoming
+  // reference refuses the delete and lists what must be cleaned first.
+  const DELETE_TARGETS = [
+    'session', 'event', 'worldEntity', 'quest', 'book', 'check', 'enemy', 'file'
+  ];
   // System reference ranges for key enemies (design 8.3): a fixed warning
   // baseline derived from the fallback examples for levels 1–4, never the
   // model's own fallback (so a bad fallback cannot justify bad enemies).
@@ -1318,7 +1323,9 @@
     return { ok: problems.length === 0, problems, warnings, coverage };
   }
 
-  function validateWorld(draft) {
+  function validateWorld(draft, options) {
+    const opts = isPlainObject(options) ? options : {};
+    const includeCoverage = opts.coverage !== false;
     const problems = [];
     const warnings = [];
     const outline = isPlainObject(draft && draft.stages && draft.stages.outline && draft.stages.outline.data)
@@ -1418,19 +1425,23 @@
     }
 
     // Coverage: every outline location/npc/faction/quest must exist in stage 2.
+    // Stage 5 review writes pass coverage=false: they still keep every
+    // reference and shape valid, but scenario_finish is the completeness gate.
     const npcIds = new Set(asList(worldSeed.npcs).map((e) => e.id));
     const factionIds = new Set(asList(worldSeed.factions).map((e) => e.id));
-    for (const l of asList(outline.locations)) {
-      if (!locationIds.has(l.id)) problems.push(`大纲 location '${l.title || l.id}' 缺少 worldSeed 对应实体 (id ${l.id})。`);
-    }
-    for (const n of asList(outline.npcs)) {
-      if (!npcIds.has(n.id)) problems.push(`大纲 npc '${n.name || n.id}' 缺少 worldSeed 对应实体 (id ${n.id})。`);
-    }
-    for (const f of asList(outline.factions)) {
-      if (!factionIds.has(f.id)) problems.push(`大纲 faction '${f.title || f.id}' 缺少 worldSeed 对应实体 (id ${f.id})。`);
-    }
-    for (const q of asList(outline.quests)) {
-      if (!questIds.has(q.id)) problems.push(`大纲 quest '${q.title || q.id}' 缺少 seed.quests 对应记录 (id ${q.id})。`);
+    if (includeCoverage) {
+      for (const l of asList(outline.locations)) {
+        if (!locationIds.has(l.id)) problems.push(`大纲 location '${l.title || l.id}' 缺少 worldSeed 对应实体 (id ${l.id})。`);
+      }
+      for (const n of asList(outline.npcs)) {
+        if (!npcIds.has(n.id)) problems.push(`大纲 npc '${n.name || n.id}' 缺少 worldSeed 对应实体 (id ${n.id})。`);
+      }
+      for (const f of asList(outline.factions)) {
+        if (!factionIds.has(f.id)) problems.push(`大纲 faction '${f.title || f.id}' 缺少 worldSeed 对应实体 (id ${f.id})。`);
+      }
+      for (const q of asList(outline.quests)) {
+        if (!questIds.has(q.id)) problems.push(`大纲 quest '${q.title || q.id}' 缺少 seed.quests 对应记录 (id ${q.id})。`);
+      }
     }
 
     // Warnings: outline-only fields folded into summary/body/meta.
@@ -2793,7 +2804,8 @@
   /* ------------------------------------------------------------------ */
 
   // Each stage exposes only its own read/search pair plus its writers and the
-  // finish gate. Later slices append their own writers to stages 3–5.
+  // finish gate. Stage 5 is the full-authority revision pass: it reuses every
+  // writer from stages 1–4, adds `scenario_delete`, and gates on scenario_finish.
   const STAGE_TOOL_NAMES = {
     outline: ['scenario_read', 'scenario_search', 'scenario_write_outline', 'scenario_finish'],
     world: [
@@ -2803,7 +2815,12 @@
     ],
     details: ['scenario_read', 'scenario_search', 'scenario_write_file', 'scenario_update_detail', 'scenario_finish'],
     stats: ['scenario_read', 'scenario_search', 'scenario_set_stats', 'scenario_finish'],
-    review: ['scenario_read', 'scenario_search', 'scenario_write_outline', 'scenario_finish']
+    review: [
+      'scenario_read', 'scenario_search',
+      'scenario_write_outline', 'scenario_upsert_world', 'scenario_update_seed',
+      'scenario_upsert_events', 'scenario_write_file', 'scenario_update_detail',
+      'scenario_set_stats', 'scenario_delete', 'scenario_finish'
+    ]
   };
 
   function toolSchema(name, description, properties, required) {
@@ -2989,6 +3006,21 @@
     );
   }
 
+  function toolDeleteSchema() {
+    return toolSchema(
+      'scenario_delete',
+      '删除草稿中的一条记录。只删除未被引用的记录；有引用时返回引用列表且不修改草稿，必须先清理引用再重试，不会级联删除。',
+      {
+        target: { type: 'string', enum: DELETE_TARGETS, description: '记录类型' },
+        id: { type: 'string', description: 'session/event/worldEntity/quest/book/check/enemy 的 id' },
+        sessionId: { type: 'string', description: 'check/enemy 跨 session 重名时用于定位' },
+        kind: { type: 'string', enum: WORLD_DETAIL_KINDS, description: 'worldEntity 的类型' },
+        path: { type: 'string', description: 'file 目标的相对路径，例如 dm/adventure.md' }
+      },
+      ['target']
+    );
+  }
+
   const SCENARIO_TOOL_SCHEMAS = {
     scenario_read: toolReadSchema,
     scenario_search: toolSearchSchema,
@@ -2999,6 +3031,7 @@
     scenario_write_file: toolWriteFileSchema,
     scenario_update_detail: toolUpdateDetailSchema,
     scenario_set_stats: toolSetStatsSchema,
+    scenario_delete: toolDeleteSchema,
     scenario_finish: toolFinishSchema
   };
 
@@ -3835,7 +3868,34 @@
     return { ok: true, problems: [], warnings, coverage: DnD.deepClone(validation.coverage || {}) };
   }
 
+  // Stage 5 writes can touch more than one stage at once (for example an
+  // outline event plus a world event). Mark every changed stage as a draft and
+  // record a single audit row under the current stage.
+  function commitTouched(next, stages, stage, tool, summary) {
+    const now = DnD.nowIso();
+    for (const key of asList(stages)) {
+      const entry = next.stages[key] || normalizeStage(null, key);
+      entry.status = 'draft';
+      entry.updatedAt = now;
+      // `local` marks that only the write's own reference checks ran; the full
+      // stage/final gate stays in scenario_finish.
+      entry.validation = DnD.deepClone({ ok: true, problems: [], warnings: [], local: true });
+      next.stages[key] = entry;
+    }
+    next.updatedAt = now;
+    next.audit.push({
+      at: now,
+      stage: STAGES.includes(stage) ? stage : 'review',
+      tool,
+      summary,
+      ok: true
+    });
+    while (next.audit.length > MAX_AUDIT) next.audit.shift();
+    return { ok: true, problems: [], warnings: [], local: true };
+  }
+
   function upsertWorldTool(draft, args, stage) {
+    const reviewMode = stage === 'review';
     const kind = oneLine(args.kind, 40);
     if (!STAGE2_WORLD_KINDS.includes(kind)) {
       return stage2Failure(draft, [`kind 必须是 ${STAGE2_WORLD_KINDS.join('/')}。`]);
@@ -3876,7 +3936,7 @@
     }
     data.worldSeed[kind] = removed.list;
     next.stages.world.data = normalizeWorld(data);
-    const validation = validateWorld(next);
+    const validation = validateWorld(next, reviewMode ? { coverage: false } : null);
     if (!validation.ok) {
       return stage2Failure(draft, validation.problems, {
         warnings: validation.warnings,
@@ -3894,6 +3954,7 @@
   }
 
   function updateSeedTool(draft, args, stage) {
+    const reviewMode = stage === 'review';
     const provided = {};
     for (const key of STAGE2_SEED_ARRAYS) {
       if (args[key] == null) continue;
@@ -3992,7 +4053,7 @@
     if (args.start != null) data.start = Object.assign({}, data.start, args.start);
     next.stages.world.data = normalizeWorld(data);
     pruneDerivedOutlineQuests(next);
-    const validation = validateWorld(next);
+    const validation = validateWorld(next, reviewMode ? { coverage: false } : null);
     if (!validation.ok) {
       return stage2Failure(draft, validation.problems, {
         warnings: validation.warnings,
@@ -4015,6 +4076,7 @@
   }
 
   function upsertEventsTool(draft, args, stage) {
+    const reviewMode = stage === 'review';
     const rawEvents = args.events == null ? [] : args.events;
     const rawRemove = args.removeIds == null ? [] : args.removeIds;
     if (!Array.isArray(rawEvents)) return stage2Failure(draft, ['events 必须是数组。']);
@@ -4037,25 +4099,45 @@
         stage2InvalidKeyMessage('events', invalidKeys, STAGE2_EVENT_KEY_FIELDS)
       ]);
     }
-    const outlineEventIds = stage2OutlineIds(draft, 'events');
-    const collided = [...new Set(eventKeys.filter((id) => outlineEventIds.has(id)))];
-    if (collided.length) {
-      return stage2Failure(draft, [
-        `不能修改大纲事件: ${collided.join(', ')}；阶段 2 只能新增独立事件。`
-      ]);
-    }
-    const removeIds = rawRemove.map((id) => slugOr(id)).filter(Boolean);
-    const blockedRemoves = removeIds.filter((id) => outlineEventIds.has(id));
-    if (blockedRemoves.length) {
-      return stage2Failure(draft, [`不能删除大纲事件: ${blockedRemoves.join(', ')}。`]);
-    }
 
     const next = stage2Draft(draft);
+    const outline = isPlainObject(next.stages.outline.data) ? next.stages.outline.data : null;
+    const outlineEvents = outline ? asList(outline.events) : [];
+    const outlineById = new Map(
+      outlineEvents
+        .filter((entry) => isPlainObject(entry) && entry.id)
+        .map((entry) => [entry.id, entry])
+    );
+
+    // Stage 5 may edit an existing outline event in place; every stage still
+    // routes new ids to world.events. Only scenario_delete removes outline
+    // events, after its reference check.
+    const outlineItems = [];
+    const worldItems = [];
+    rawEvents.forEach((entry, index) => {
+      if (reviewMode && outlineById.has(eventKeys[index])) outlineItems.push(entry);
+      else worldItems.push(entry);
+    });
+    if (!reviewMode) {
+      const collided = [...new Set(eventKeys.filter((id) => outlineById.has(id)))];
+      if (collided.length) {
+        return stage2Failure(draft, [
+          `不能修改大纲事件: ${collided.join(', ')}；阶段 2 只能新增独立事件。`
+        ]);
+      }
+    }
+    const removeIds = rawRemove.map((id) => slugOr(id)).filter(Boolean);
+    const blockedRemoves = removeIds.filter((id) => outlineById.has(id));
+    if (blockedRemoves.length) {
+      return stage2Failure(draft, [
+        `不能通过本工具删除大纲事件: ${blockedRemoves.join(', ')}；请用 scenario_delete 清理引用后再删除。`
+      ]);
+    }
+
     const data = next.stages.world.data;
     const existingById = new Map(asList(data.events).map((entry) => [entry.id, entry]));
-    for (let index = 0; index < rawEvents.length; index++) {
-      const entry = rawEvents[index];
-      const id = eventKeys[index];
+    for (const entry of worldItems) {
+      const id = stage2ItemKey(entry, STAGE2_EVENT_KEY_FIELDS);
       const existing = existingById.get(id);
       const description = Object.prototype.hasOwnProperty.call(entry, 'description')
         ? entry.description
@@ -4064,13 +4146,87 @@
         return stage2Failure(draft, [`world.events '${id}' 缺少 description。`]);
       }
     }
-    const merged = stage2Upsert(data.events, rawEvents, STAGE2_EVENT_KEY_FIELDS);
+
+    // Stage 5 keeps local reference validation: an edit may move an event, but
+    // it must not introduce a dangling session or quest link. Completeness is
+    // scenario_finish's job, not this incremental write's.
+    if (reviewMode) {
+      const sessionIds = new Set(
+        asList(outline && outline.sessions).map((s) => (isPlainObject(s) ? slugOr(s.id) : '')).filter(Boolean)
+      );
+      const questIds = new Set([
+        ...asList(outline && outline.quests).map((q) => (isPlainObject(q) ? slugOr(q.id) : '')),
+        ...asList(data.seed && data.seed.quests).map((q) => (isPlainObject(q) ? slugOr(q.id) : ''))
+      ].filter(Boolean));
+      for (const entry of [...outlineItems, ...worldItems]) {
+        const id = stage2ItemKey(entry, STAGE2_EVENT_KEY_FIELDS);
+        const existing = outlineById.get(id) || existingById.get(id) || {};
+        const sessionId = Object.prototype.hasOwnProperty.call(entry, 'sessionId')
+          ? slugOr(entry.sessionId)
+          : slugOr(existing.sessionId);
+        if (sessionId && !sessionIds.has(sessionId)) {
+          return stage2Failure(draft, [`事件 '${id}' 的 sessionId 引用不存在的 session: '${sessionId}'。`]);
+        }
+        const questId = Object.prototype.hasOwnProperty.call(entry, 'questId')
+          ? slugOr(entry.questId)
+          : slugOr(existing.questId);
+        if (questId && !questIds.has(questId)) {
+          return stage2Failure(draft, [`事件 '${id}' 的 questId 引用不存在的 quest: '${questId}'。`]);
+        }
+      }
+    }
+
+    let outlineUpdated = 0;
+    if (outlineItems.length) {
+      const mergedOutline = stage2Upsert(outlineEvents, outlineItems, STAGE2_EVENT_KEY_FIELDS);
+      if (mergedOutline.invalid.length) {
+        return stage2Failure(draft, [
+          stage2InvalidKeyMessage('outline.events', mergedOutline.invalid, STAGE2_EVENT_KEY_FIELDS)
+        ]);
+      }
+      outline.events = mergedOutline.list;
+      next.stages.outline.data = normalizeOutline(outline);
+      outlineUpdated = mergedOutline.updated;
+    }
+
+    const merged = stage2Upsert(data.events, worldItems, STAGE2_EVENT_KEY_FIELDS);
+    if (merged.invalid.length) {
+      return stage2Failure(draft, [
+        stage2InvalidKeyMessage('world.events', merged.invalid, STAGE2_EVENT_KEY_FIELDS)
+      ]);
+    }
     const removed = stage2Remove(merged.list, removeIds);
     if (removed.missing.length) {
       return stage2Failure(draft, [`world.events 中不存在 id: ${removed.missing.join(', ')}。`]);
     }
     data.events = removed.list;
     next.stages.world.data = normalizeWorld(data);
+
+    if (reviewMode) {
+      // A merge across the two event stores must not leave one id in both.
+      const seen = new Set();
+      const duplicates = [];
+      for (const entry of [...asList(outline.events), ...asList(next.stages.world.data.events)]) {
+        if (!isPlainObject(entry) || !entry.id) continue;
+        if (seen.has(entry.id)) duplicates.push(entry.id);
+        else seen.add(entry.id);
+      }
+      if (duplicates.length) {
+        return stage2Failure(draft, [
+          `事件 id 在大纲与世界之间重复: ${[...new Set(duplicates)].join(', ')}。`
+        ]);
+      }
+      const touched = outlineUpdated ? ['outline', 'world'] : ['world'];
+      const result = commitTouched(
+        next,
+        touched,
+        stage,
+        'scenario_upsert_events',
+        `outline.events ~${outlineUpdated}; world.events: +${merged.added} ~${merged.updated} -${removed.removed}`
+      );
+      return { ok: true, draft: next, result, problems: [], warnings: [] };
+    }
+
     const validation = validateWorld(next);
     if (!validation.ok) {
       return stage2Failure(draft, validation.problems, {
@@ -5035,7 +5191,382 @@
     return { ok: true, draft: next, result, problems: [], warnings: [] };
   }
 
+  /* ------------------------------------------------------------------ */
+  /* Stage 5 delete and review finish                                   */
+  /* ------------------------------------------------------------------ */
+
+  function deleteFailure(draft, problems) {
+    const list = asList(problems).filter(Boolean);
+    const result = {
+      ok: false,
+      problems: list,
+      warnings: [],
+      error: list[0] || '删除失败。'
+    };
+    return { ok: false, draft, result, problems: list, warnings: [] };
+  }
+
+  function deleteCommit(next, touchedStage, stage, label) {
+    const result = commitTouched(next, [touchedStage], stage, 'scenario_delete', `delete ${label}`);
+    Object.assign(result, { target: label });
+    return { ok: true, draft: next, result, problems: [], warnings: [] };
+  }
+
+  // A loose identity match for free-text references (location names in route
+  // endpoints, start.currentLocation, NPC meta.location) that may hold either
+  // an id or the entity title.
+  function sameEntityRef(value, id, title) {
+    const raw = oneLine(value, 160);
+    if (!raw) return false;
+    if (slugOr(raw) === id) return true;
+    return !!title && raw.toLowerCase() === oneLine(title, 160).toLowerCase();
+  }
+
+  function deleteSessionTool(draft, args, stage, outline, world, details, stats) {
+    const id = slugOr(args.id);
+    if (!id) return deleteFailure(draft, ['session 需要 id。']);
+    const sessions = asList(outline.sessions);
+    const session = sessions.find((entry) => isPlainObject(entry) && slugOr(entry.id) === id);
+    if (!session) return deleteFailure(draft, [`大纲中不存在 session '${id}'。`]);
+    const problems = [];
+    const blocked = (what) => problems.push(`${what} 仍引用 session '${id}'，不能删除；请先清理引用。`);
+    for (const event of [...asList(outline.events), ...asList(world.events)]) {
+      if (isPlainObject(event) && slugOr(event.sessionId) === id) blocked(`事件 '${event.id || '?'}'`);
+    }
+    for (const detail of asList(details.eventDetails)) {
+      if (isPlainObject(detail) && slugOr(detail.sessionId) === id) blocked(`事件细节 '${detail.eventId || '?'}'`);
+    }
+    for (const detail of asList(details.checkDetails)) {
+      if (isPlainObject(detail) && slugOr(detail.sessionId) === id) blocked(`检定 '${detail.checkId || '?'}'`);
+    }
+    for (const detail of asList(details.enemyDetails)) {
+      if (isPlainObject(detail) && slugOr(detail.sessionId) === id) blocked(`敌人 '${detail.enemyId || '?'}'`);
+    }
+    for (const quest of asList(world.seed && world.seed.quests)) {
+      if (isPlainObject(quest) && asList(quest.sessions).map(slugOr).includes(id)) {
+        blocked(`任务 '${quest.id || '?'}' 的 sessions`);
+      }
+    }
+    if (asList(session.questIds).length) blocked(`session.questIds [${asList(session.questIds).join(', ')}]`);
+    for (const row of asList(stats.sessionPlan)) {
+      if (isPlainObject(row) && slugOr(row.id) === id) blocked(`数值 sessionPlan '${id}'`);
+    }
+    for (const arc of asList(outline.arcs)) {
+      if (isPlainObject(arc) && asList(arc.sessionIds).map(slugOr).includes(id)) {
+        blocked(`故事弧 '${arc.id || '?'}' 的 sessionIds`);
+      }
+    }
+    if (problems.length) return deleteFailure(draft, problems);
+    const next = DnD.deepClone(draft);
+    next.stages.outline.data = normalizeOutline(Object.assign({}, DnD.deepClone(outline), {
+      sessions: sessions.filter((entry) => !(isPlainObject(entry) && slugOr(entry.id) === id))
+    }));
+    return deleteCommit(next, 'outline', stage, `session '${id}'`);
+  }
+
+  function deleteEventTool(draft, args, stage, outline, world, details, stats) {
+    const id = slugOr(args.id);
+    if (!id) return deleteFailure(draft, ['event 需要 id。']);
+    const outlineEvent = asList(outline.events)
+      .find((entry) => isPlainObject(entry) && slugOr(entry.id) === id);
+    const worldEvent = asList(world.events)
+      .find((entry) => isPlainObject(entry) && slugOr(entry.id) === id);
+    if (!outlineEvent && !worldEvent) return deleteFailure(draft, [`事件 '${id}' 不存在。`]);
+    if (outlineEvent && worldEvent) {
+      return deleteFailure(draft, [`事件 '${id}' 在大纲与世界之间重复，无法确定删除目标。`]);
+    }
+    const problems = [];
+    const blocked = (what) => problems.push(`${what} 仍引用事件 '${id}'，不能删除；请先清理引用。`);
+    for (const detail of asList(details.eventDetails)) {
+      if (isPlainObject(detail) && slugOr(detail.eventId) === id) blocked(`事件细节 '${detail.sessionId || '?'}:${id}'`);
+    }
+    for (const detail of asList(details.checkDetails)) {
+      if (isPlainObject(detail) && slugOr(detail.eventId) === id) blocked(`检定 '${detail.checkId || '?'}'`);
+    }
+    for (const detail of asList(details.enemyDetails)) {
+      if (isPlainObject(detail) && slugOr(detail.eventId) === id) blocked(`敌人 '${detail.enemyId || '?'}'`);
+    }
+    for (const row of asList(stats.sessionPlan)) {
+      for (const keyEvent of asList(isPlainObject(row) && row.keyEvents)) {
+        if (isPlainObject(keyEvent) && slugOr(keyEvent.id) === id) {
+          blocked(`数值 sessionPlan '${row.id || '?'}' 的 keyEvents`);
+        }
+      }
+    }
+    if (problems.length) return deleteFailure(draft, problems);
+
+    const next = DnD.deepClone(draft);
+    if (outlineEvent) {
+      const data = DnD.deepClone(outline);
+      data.events = asList(outline.events).filter((entry) => !(isPlainObject(entry) && slugOr(entry.id) === id));
+      next.stages.outline.data = normalizeOutline(data);
+      return deleteCommit(next, 'outline', stage, `event '${id}'`);
+    }
+    const data = DnD.deepClone(world);
+    data.events = asList(world.events).filter((entry) => !(isPlainObject(entry) && slugOr(entry.id) === id));
+    next.stages.world.data = normalizeWorld(data);
+    return deleteCommit(next, 'world', stage, `event '${id}'`);
+  }
+
+  function deleteWorldEntityTool(draft, args, stage, outline, world, details, stats) {
+    const kind = oneLine(args.kind, 40);
+    if (!WORLD_DETAIL_KINDS.includes(kind)) {
+      return deleteFailure(draft, [`worldEntity 需要 kind（${WORLD_DETAIL_KINDS.join('/')}）。`]);
+    }
+    const id = slugOr(args.id);
+    if (!id) return deleteFailure(draft, ['worldEntity 需要 id。']);
+    const plural = WORLD_DETAIL_PLURALS[kind];
+    const list = asList(world.worldSeed && world.worldSeed[plural]);
+    const entity = list.find((entry) => isPlainObject(entry) && slugOr(entry.id) === id);
+    if (!entity) return deleteFailure(draft, [`worldSeed.${plural} 中不存在 '${id}'。`]);
+    const title = oneLine(entity.title, 160);
+    const matches = (value) => sameEntityRef(value, id, title);
+    const problems = [];
+
+    // Stage 1 owns outline locations/npcs/factions; a review delete cannot
+    // silently orphan an approved outline record.
+    const outlineList = kind === 'location' ? outline.locations
+      : kind === 'npc' ? outline.npcs
+        : kind === 'faction' ? outline.factions : null;
+    if (outlineList && asList(outlineList).some((entry) => isPlainObject(entry) && slugOr(entry.id) === id)) {
+      problems.push(`大纲 ${plural} 仍引用该 ${kind} '${id}'，不能删除；请先重写大纲。`);
+    }
+    for (const detail of asList(details.worldDetails)) {
+      if (isPlainObject(detail) && oneLine(detail.kind, 40) === kind && slugOr(detail.id) === id) {
+        problems.push(`细节 worldDetails '${kind}:${id}' 仍引用该记录。`);
+      }
+    }
+
+    if (kind === 'location') {
+      for (const route of asList(world.worldSeed && world.worldSeed.routes)) {
+        const meta = isPlainObject(route && route.meta) ? route.meta : {};
+        if (matches(meta.from) || matches(meta.to)) {
+          problems.push(`路线 '${route.id || '?'}' 的 meta.from/to 引用地点 '${id}'。`);
+        }
+      }
+      for (const npc of asList(world.worldSeed && world.worldSeed.npcs)) {
+        const meta = isPlainObject(npc && npc.meta) ? npc.meta : {};
+        if (matches(meta.location) || matches(meta.locationId)) {
+          problems.push(`NPC '${npc.id || '?'}' 的 meta.location 引用地点 '${id}'。`);
+        }
+      }
+      for (const npc of asList(world.seed && world.seed.npcs)) {
+        if (matches(npc && npc.location)) {
+          problems.push(`seed.npcs '${npc.id || '?'}' 的 location 引用地点 '${id}'。`);
+        }
+      }
+      if (matches(world.start && world.start.currentLocation)) {
+        problems.push(`start.currentLocation 引用地点 '${id}'。`);
+      }
+      for (const row of asList(stats.locations)) {
+        if (isPlainObject(row) && slugOr(row.id) === id) problems.push(`数值 locations 引用地点 '${id}'。`);
+      }
+    }
+    if (kind === 'npc') {
+      for (const quest of asList(world.seed && world.seed.quests)) {
+        if (isPlainObject(quest) && slugOr(quest.giver) === id) {
+          problems.push(`任务 '${quest.id || '?'}' 的 giver 引用 NPC '${id}'。`);
+        }
+      }
+    }
+    if (kind === 'route') {
+      for (const row of asList(stats.routes)) {
+        if (isPlainObject(row) && slugOr(row.id) === id) problems.push(`数值 routes 引用路线 '${id}'。`);
+      }
+    }
+    if (problems.length) return deleteFailure(draft, problems);
+
+    const next = DnD.deepClone(draft);
+    const data = DnD.deepClone(world);
+    data.worldSeed = DnD.deepClone(world.worldSeed || {});
+    data.worldSeed[plural] = list.filter((entry) => !(isPlainObject(entry) && slugOr(entry.id) === id));
+    next.stages.world.data = normalizeWorld(data);
+    return deleteCommit(next, 'world', stage, `worldEntity ${kind} '${id}'`);
+  }
+
+  function deleteQuestTool(draft, args, stage, outline, world, details, stats) {
+    const id = slugOr(args.id);
+    if (!id) return deleteFailure(draft, ['quest 需要 id。']);
+    const quests = asList(world.seed && world.seed.quests);
+    const quest = quests.find((entry) => isPlainObject(entry) && slugOr(entry.id) === id);
+    if (!quest) return deleteFailure(draft, [`seed.quests 中不存在任务 '${id}'。`]);
+    const problems = [];
+    for (const session of asList(outline.sessions)) {
+      if (isPlainObject(session) && asList(session.questIds).map(slugOr).includes(id)) {
+        problems.push(`session '${session.id || '?'}' 的 questIds 引用任务 '${id}'。`);
+      }
+    }
+    for (const event of [...asList(outline.events), ...asList(world.events)]) {
+      if (isPlainObject(event) && slugOr(event.questId) === id) {
+        problems.push(`事件 '${event.id || '?'}' 的 questId 引用任务 '${id}'。`);
+      }
+    }
+    for (const row of asList(stats.quests)) {
+      if (isPlainObject(row) && slugOr(row.id) === id) problems.push(`数值 quests 引用任务 '${id}'。`);
+    }
+    const outlineQuest = asList(outline.quests)
+      .find((entry) => isPlainObject(entry) && slugOr(entry.id) === id);
+    if (outlineQuest && outlineQuest.derived !== true) {
+      problems.push(`大纲任务 '${id}' 引用该任务（阶段 1 主任务），不能删除；请先重写大纲。`);
+    }
+    if (problems.length) return deleteFailure(draft, problems);
+
+    const next = DnD.deepClone(draft);
+    const data = DnD.deepClone(world);
+    data.seed = DnD.deepClone(world.seed || {});
+    data.seed.quests = quests.filter((entry) => !(isPlainObject(entry) && slugOr(entry.id) === id));
+    next.stages.world.data = normalizeWorld(data);
+    syncOutlineQuestPreview(next);
+    return deleteCommit(next, 'world', stage, `quest '${id}'`);
+  }
+
+  function deleteBookTool(draft, args, stage, outline, world, details, stats) {
+    const id = slugOr(args.id);
+    if (!id) return deleteFailure(draft, ['book 需要 id。']);
+    const books = asList(world.seed && world.seed.books);
+    const book = books.find((entry) => isPlainObject(entry) && slugOr(entry.id) === id);
+    if (!book) return deleteFailure(draft, [`seed.books 中不存在书籍 '${id}'。`]);
+    const problems = [];
+    for (const detail of asList(details.bookDetails)) {
+      if (isPlainObject(detail) && slugOr(detail.id) === id) problems.push(`细节 bookDetails 引用书籍 '${id}'。`);
+    }
+    for (const row of asList(stats.books)) {
+      if (isPlainObject(row) && slugOr(row.id) === id) problems.push(`数值 books 引用书籍 '${id}'。`);
+    }
+    if (problems.length) return deleteFailure(draft, problems);
+
+    const next = DnD.deepClone(draft);
+    const data = DnD.deepClone(world);
+    data.seed = DnD.deepClone(world.seed || {});
+    data.seed.books = books.filter((entry) => !(isPlainObject(entry) && slugOr(entry.id) === id));
+    next.stages.world.data = normalizeWorld(data);
+    return deleteCommit(next, 'world', stage, `book '${id}'`);
+  }
+
+  function deleteDetailTool(draft, args, stage, target, details, stats) {
+    const idField = target === 'check' ? 'checkId' : 'enemyId';
+    const arrayKey = target === 'check' ? 'checkDetails' : 'enemyDetails';
+    const id = slugOr(args.id);
+    if (!id) return deleteFailure(draft, [`${target} 需要 id。`]);
+    const sessionId = slugOr(args.sessionId);
+    const all = asList(details[arrayKey]);
+    const matches = all.filter((entry) => (
+      isPlainObject(entry) &&
+      slugOr(entry[idField]) === id &&
+      (!sessionId || slugOr(entry.sessionId) === sessionId)
+    ));
+    if (!matches.length) {
+      return deleteFailure(draft, [
+        `details.${arrayKey} 中不存在 ${target} '${id}'${sessionId ? `（session ${sessionId}）` : ''}。`
+      ]);
+    }
+    if (matches.length > 1) {
+      return deleteFailure(draft, [
+        `${target} '${id}' 出现在多个 session 中，请提供 sessionId 以定位。`
+      ]);
+    }
+    const problems = [];
+    const statKey = target === 'check' ? 'keyChecks' : 'keyEnemies';
+    for (const row of asList(stats.sessionPlan)) {
+      if (!isPlainObject(row)) continue;
+      if (sessionId && slugOr(row.id) !== sessionId) continue;
+      for (const entry of asList(row[statKey])) {
+        if (isPlainObject(entry) && slugOr(entry.id) === id) {
+          problems.push(`数值 sessionPlan '${row.id || '?'}' 的 ${statKey} 引用 ${target} '${id}'。`);
+        }
+      }
+    }
+    if (problems.length) return deleteFailure(draft, problems);
+
+    const index = all.indexOf(matches[0]);
+    const next = DnD.deepClone(draft);
+    const data = DnD.deepClone(details);
+    data[arrayKey] = all.filter((entry, i) => i !== index);
+    next.stages.details.data = normalizeDetails(data);
+    return deleteCommit(next, 'details', stage, `${target} '${id}'`);
+  }
+
+  function deleteFileTool(draft, args, stage, details) {
+    const rawPath = typeof args.path === 'string' ? args.path : '';
+    const path = safeScenarioPath(rawPath);
+    if (!path) {
+      return deleteFailure(draft, [
+        `非法文件路径: '${rawPath}'。只允许 dm/ 或 players/ 下的 .md/.txt。`
+      ]);
+    }
+    if (path === 'dm/adventure.md') return deleteFailure(draft, ['dm/adventure.md 不允许删除。']);
+    const files = isPlainObject(details.files) ? details.files : {};
+    if (!Object.prototype.hasOwnProperty.call(files, path)) {
+      return deleteFailure(draft, [`文件不存在: '${path}'。`]);
+    }
+    const next = DnD.deepClone(draft);
+    const data = DnD.deepClone(details);
+    data.files = DnD.deepClone(files);
+    delete data.files[path];
+    next.stages.details.data = normalizeDetails(data);
+    return deleteCommit(next, 'details', stage, `file '${path}'`);
+  }
+
+  function deleteTool(draft, args, stage) {
+    const target = oneLine(args.target, 40);
+    if (!DELETE_TARGETS.includes(target)) {
+      return deleteFailure(draft, [`target 必须是 ${DELETE_TARGETS.join('/')}。`]);
+    }
+    const outline = stageData(draft, 'outline') || {};
+    const world = stageData(draft, 'world') || {};
+    const details = stageData(draft, 'details') || {};
+    const stats = stageData(draft, 'stats') || {};
+    if (target === 'session') return deleteSessionTool(draft, args, stage, outline, world, details, stats);
+    if (target === 'event') return deleteEventTool(draft, args, stage, outline, world, details, stats);
+    if (target === 'worldEntity') return deleteWorldEntityTool(draft, args, stage, outline, world, details, stats);
+    if (target === 'quest') return deleteQuestTool(draft, args, stage, outline, world, details, stats);
+    if (target === 'book') return deleteBookTool(draft, args, stage, outline, world, details, stats);
+    if (target === 'check' || target === 'enemy') return deleteDetailTool(draft, args, stage, target, details, stats);
+    return deleteFileTool(draft, args, stage, details);
+  }
+
+  // Stage 5 is the last gate: full draft validation plus the player-summary
+  // secret audit. Review stays revisable, so a pass marks the stage ready but
+  // returns no next stage.
+  function reviewFinishTool(draft, args) {
+    const validation = validateDraft(draft);
+    const problems = asList(validation.problems).slice();
+    const warnings = asList(validation.warnings).slice();
+    const coverage = DnD.deepClone(validation.coverage || {});
+    try {
+      const summary = buildSummary(draft, 'player');
+      problems.push(...asList(summary && summary.secretProblems));
+    } catch (e) {
+      problems.push(`无法生成玩家摘要：${e && e.message ? e.message : e}`);
+    }
+    const unique = [...new Set(problems)];
+    if (unique.length) {
+      const result = {
+        ok: false,
+        problems: unique,
+        warnings,
+        coverage,
+        error: unique[0]
+      };
+      return { ok: false, draft, result, problems: unique, warnings };
+    }
+    const now = DnD.nowIso();
+    const next = DnD.deepClone(draft);
+    const entry = next.stages.review || normalizeStage(null, 'review');
+    entry.validation = DnD.deepClone({ ok: true, problems: [], warnings, coverage });
+    entry.updatedAt = now;
+    entry.status = 'ready';
+    next.stages.review = entry;
+    next.updatedAt = now;
+    const summary = oneLine(args.summary, 300) || '汇总与修订完成';
+    next.audit.push({ at: now, stage: 'review', tool: 'scenario_finish', summary, ok: true });
+    while (next.audit.length > MAX_AUDIT) next.audit.shift();
+    const result = { ok: true, problems: [], warnings, coverage, nextStage: '' };
+    return { ok: true, draft: next, result, problems: [], warnings };
+  }
+
   function finishTool(draft, args, stage) {
+    if (stage === 'review') return reviewFinishTool(draft, args);
     const validation = validateStage(draft, stage);
     const problems = asList(validation.problems);
     const warnings = asList(validation.warnings);
@@ -5100,6 +5631,7 @@
     if (tool === 'scenario_write_file') return writeFileTool(base, input, current);
     if (tool === 'scenario_update_detail') return updateDetailTool(base, input, current);
     if (tool === 'scenario_set_stats') return setStatsTool(base, input, current);
+    if (tool === 'scenario_delete') return deleteTool(base, input, current);
     if (tool === 'scenario_finish') return finishTool(base, input, current);
     return toolFailure(base, `未实现的工具 ${tool}。`, 'tool_not_implemented');
   }

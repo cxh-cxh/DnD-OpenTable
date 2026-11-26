@@ -1228,3 +1228,87 @@ test('workflow tools: a stats write without fallback stays invalid', () => {
   assert.equal(validation.ok, false);
   assert.ok(validation.problems.some((p) => p.includes('fallback')));
 });
+
+test('workflow tools: stage 5 exposes all script tools', () => {
+  const W = loadWorkflow();
+  const names = W.toolsFor('review').map((t) => t.function.name);
+  for (const name of [
+    'scenario_read', 'scenario_search', 'scenario_write_outline', 'scenario_upsert_world',
+    'scenario_update_seed', 'scenario_upsert_events', 'scenario_write_file',
+    'scenario_update_detail', 'scenario_set_stats', 'scenario_delete', 'scenario_finish'
+  ]) assert.ok(names.includes(name), name);
+});
+
+test('workflow tools: stage 5 can edit an outline event in full mode', () => {
+  const W = loadWorkflow();
+  const draft = buildStatsDraft(W);
+  const result = W.executeTool('scenario_upsert_events', {
+    events: [{ id: 'e1', sessionId: 's1', label: 'Changed', description: 'Changed event.' }]
+  }, draft, 'review');
+  assert.equal(result.ok, true, result.problems.join(' '));
+  const event = result.draft.stages.outline.data.events.find((e) => e.id === 'e1');
+  assert.equal(event.label, 'Changed');
+  assert.equal(event.description, 'Changed event.');
+  // Full mode must keep the existing session binding and must not duplicate the
+  // outline event into world.events.
+  assert.equal(event.sessionId, 's1');
+  assert.equal(result.draft.stages.world.data.events.some((e) => e.id === 'e1'), false);
+  assert.equal(W.validateDraft(result.draft).ok, true);
+});
+
+test('workflow tools: delete refuses referenced records', () => {
+  const W = loadWorkflow();
+  const draft = buildStatsDraft(W);
+  const before = JSON.stringify(draft);
+  const result = W.executeTool('scenario_delete', {
+    target: 'worldEntity', kind: 'npc', id: 'nessa'
+  }, draft, 'review');
+  assert.equal(result.ok, false);
+  assert.ok(result.problems.some((p) => p.includes('引用')));
+  assert.deepEqual(result.draft, draft);
+  assert.equal(JSON.stringify(result.draft), before);
+});
+
+test('workflow tools: delete removes an unreferenced stage-2 entity', () => {
+  const W = loadWorkflow();
+  const draft = buildStatsDraft(W);
+  const lore = W.normalizeWorld({
+    worldSeed: { lore: [{ id: 'old-legend', title: 'Old Legend', summary: 'A local tale.' }] }
+  }).worldSeed.lore[0];
+  draft.stages.world.data.worldSeed.lore.push(lore);
+  const result = W.executeTool('scenario_delete', {
+    target: 'worldEntity', kind: 'lore', id: 'old-legend'
+  }, draft, 'review');
+  assert.equal(result.ok, true, result.problems.join(' '));
+  assert.equal(result.draft.stages.world.data.worldSeed.lore.some((e) => e.id === 'old-legend'), false);
+  assert.equal(result.draft.stages.world.status, 'draft');
+  assert.equal(result.draft.audit[result.draft.audit.length - 1].tool, 'scenario_delete');
+  assert.equal(W.validateDraft(result.draft).ok, true);
+});
+
+test('workflow tools: stage 5 finish runs full validation and summary safety', () => {
+  const W = loadWorkflow();
+  const finish = W.executeTool('scenario_finish', {}, buildStatsDraft(W), 'review');
+  assert.equal(finish.result.ok, true, finish.problems.join(' '));
+  assert.equal(finish.draft.stages.review.status, 'ready');
+  assert.equal(finish.result.nextStage, '');
+
+  const brokenQuest = buildStatsDraft(W);
+  brokenQuest.stages.outline.data.sessions[0].questIds = [];
+  const questFinish = W.executeTool('scenario_finish', {}, brokenQuest, 'review');
+  assert.equal(questFinish.result.ok, false);
+  assert.ok(questFinish.result.problems.some((p) => p.includes('questIds')));
+  assert.notEqual(questFinish.draft.stages.review.status, 'ready');
+
+  const noPremise = buildStatsDraft(W);
+  noPremise.stages.outline.data.meta.premise = '';
+  const premiseFinish = W.executeTool('scenario_finish', {}, noPremise, 'review');
+  assert.equal(premiseFinish.result.ok, false);
+  assert.ok(premiseFinish.result.problems.some((p) => p.includes('premise')));
+
+  const leaky = buildStatsDraft(W);
+  leaky.stages.world.data.worldSeed.locations[0].summary = 'A visible mill 【DM】 note.';
+  const leakyFinish = W.executeTool('scenario_finish', {}, leaky, 'review');
+  assert.equal(leakyFinish.result.ok, false);
+  assert.ok(leakyFinish.result.problems.some((p) => p.includes('【DM】')));
+});
