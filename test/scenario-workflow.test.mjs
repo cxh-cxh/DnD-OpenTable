@@ -260,6 +260,24 @@ function buildStatsDraft(W) {
   return draft;
 }
 
+// Reuses the stats fixture and adds DM-only material: a secret file, a hidden
+// NPC, a visible NPC and a 【DM】 marker in a player-visible location summary.
+function buildSummaryDraft(W) {
+  const draft = buildStatsDraft(W);
+  draft.stages.details.data.files['dm/secrets.md'] = 'THE BELLKEEPER DID IT';
+  const extraNpcs = W.normalizeWorld({
+    worldSeed: {
+      npcs: [
+        { id: 'hidden-npc', title: 'Hidden NPC', summary: 'The hidden one.', visibility: 'dm', secret: true },
+        { id: 'visible-npc', title: 'Visible NPC', summary: 'The visible one.', visibility: 'players', secret: false }
+      ]
+    }
+  }).worldSeed.npcs;
+  draft.stages.world.data.worldSeed.npcs.push(...extraNpcs);
+  draft.stages.world.data.worldSeed.locations[0].summary = 'A visible mill 【DM】 note.';
+  return draft;
+}
+
 test('workflow: normalizeStats keeps session, quest, book, route and location values', () => {
   const W = loadWorkflow();
   const stats = W.normalizeStats({
@@ -557,4 +575,35 @@ test('workflow: stage 3 rejects session-level structured characters', () => {
   const result = W.validateStage(draft, 'details');
   assert.equal(result.ok, false);
   assert.ok(result.problems.some((p) => p.includes('sessions[0].characters')));
+});
+
+test('workflow: player summary hides secrets, dm files and stats', () => {
+  const W = loadWorkflow();
+  const summary = W.buildSummary(buildSummaryDraft(W), 'player');
+  assert.equal(summary.mode, 'player');
+  assert.equal(summary.markdown.includes('THE BELLKEEPER DID IT'), false);
+  assert.equal(summary.markdown.includes('Hidden NPC'), false);
+  assert.equal(summary.markdown.includes('Visible NPC'), true);
+  assert.equal(summary.markdown.includes('DC 14'), false);
+  assert.equal(summary.sections.some((s) => s.id === 'stats'), false);
+});
+
+test('workflow: dm summary includes secrets and stats', () => {
+  const W = loadWorkflow();
+  const draft = buildSummaryDraft(W);
+  const before = JSON.stringify(draft.stages);
+  const summary = W.buildSummary(draft, 'dm');
+  assert.equal(summary.mode, 'dm');
+  assert.equal(summary.markdown.includes('THE BELLKEEPER DID IT'), true);
+  assert.equal(summary.markdown.includes('Hidden NPC'), true);
+  assert.equal(summary.markdown.includes('DC 14'), true);
+  // Deriving a summary — including the DM stats view — must not touch the draft.
+  assert.equal(JSON.stringify(draft.stages), before);
+});
+
+test('workflow: player summary flags secret markers in visible fields', () => {
+  const W = loadWorkflow();
+  const summary = W.buildSummary(buildSummaryDraft(W), 'player');
+  assert.equal(summary.secretProblems.length > 0, true);
+  assert.ok(summary.secretProblems.some((p) => p.includes('【DM】')));
 });

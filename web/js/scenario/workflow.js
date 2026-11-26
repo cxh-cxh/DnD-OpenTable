@@ -63,6 +63,23 @@
   const MAX_CLOCKS = 20;
   const MAX_WORLD_TEXT = 2000;
 
+  // Summary view caps: a summary is rendered in the UI and copied, so bodies
+  // and files are clipped instead of dumping the whole draft.
+  const MAX_SUMMARY_TEXT = 4000;
+  const MAX_SUMMARY_FILE = 6000;
+  // Player summaries only surface entity kinds the design lists as safe; DM
+  // summaries additionally show every other worldSeed kind.
+  const SUMMARY_ENTITY_KINDS = ['locations', 'npcs', 'factions', 'lore', 'handouts'];
+  const SUMMARY_KIND_LABELS = {
+    locations: '地点',
+    routes: '路线',
+    npcs: '人物',
+    factions: '派系',
+    books: '书籍',
+    lore: '设定',
+    handouts: '手札'
+  };
+
   // Stage 3 (details) file caps mirror the final scenario package.
   const MAX_DETAIL_FILES = 48;
   const MAX_DETAIL_FILE_CHARS = 200000;
@@ -2166,6 +2183,415 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* Summary derivation                                                 */
+  /* ------------------------------------------------------------------ */
+
+  // The strict player gate: an entity must be explicitly marked for players
+  // and not secret. Anything else (including a raw draft missing visibility)
+  // is treated as DM-only.
+  function isPlayerVisible(entity) {
+    return isPlainObject(entity) && entity.visibility === 'players' && entity.secret !== true;
+  }
+
+  function summaryKindLabel(kind) {
+    return SUMMARY_KIND_LABELS[kind] || kind;
+  }
+
+  function summaryEntityLine(entity, kind, hidden) {
+    const title = oneLine(entity && entity.title, 160);
+    if (!title) return '';
+    const summary = oneLine(entity.summary, 500);
+    return `- ${summaryKindLabel(kind)} **${title}**${hidden ? '（DM）' : ''}${summary ? '：' + summary : ''}`;
+  }
+
+  function appendSummaryBody(section, body, max) {
+    const raw = String(body == null ? '' : body).replace(/\r\n/g, '\n').trim();
+    if (!raw) return;
+    const clipped = raw.length > max ? `${raw.slice(0, max)}\n…（已截断）` : raw;
+    section.lines.push('');
+    for (const line of clipped.split('\n')) section.lines.push(line);
+    section.lines.push('');
+  }
+
+  function appendSummaryFile(section, path, body) {
+    section.lines.push('', `### ${path}`, '');
+    appendSummaryBody(section, body, MAX_SUMMARY_FILE);
+  }
+
+  function summaryField(section, label, value, playerFields, max) {
+    const line = oneLine(value, max || MAX_SUMMARY_TEXT);
+    if (!line) return;
+    section.lines.push(`- ${label}：${line}`);
+    if (playerFields) playerFields.push({ label, value: line });
+  }
+
+  function addSummarySection(sections, section) {
+    if (!section.lines.some((line) => String(line).trim())) return;
+    sections.push(section);
+  }
+
+  function summaryMarkdown(title, sections, mode) {
+    const lines = [`# ${title || '未命名剧本'}`];
+    if (mode === 'dm') lines.push('', '> 含剧透：这是 DM 视角摘要，包含秘密、隐藏实体与数值。');
+    for (const section of sections) {
+      lines.push('', `## ${section.title}`, '');
+      for (const line of section.lines) lines.push(line);
+    }
+    return `${lines.join('\n').replace(/\n{3,}/g, '\n\n').trim()}\n`;
+  }
+
+  // Deterministic summary derived from the draft. It never calls a model and
+  // only reads clones, so callers can rely on the draft staying untouched.
+  function buildSummary(draft, mode) {
+    const view = mode === 'dm' ? 'dm' : 'player';
+    const d = isPlainObject(draft) ? draft : {};
+    const outline = stageData(d, 'outline') || {};
+    const world = stageData(d, 'world') || {};
+    const details = stageData(d, 'details') || {};
+    const meta = isPlainObject(outline.meta) ? outline.meta : {};
+    const start = isPlainObject(world.start) ? world.start : {};
+    const seed = isPlainObject(world.seed) ? world.seed : {};
+    const worldSeed = isPlainObject(world.worldSeed) ? world.worldSeed : {};
+    const files = isPlainObject(details.files) ? details.files : {};
+    const sections = [];
+    const playerFields = [];
+
+    // -- Player-safe content -------------------------------------------
+    const overview = { id: 'overview', title: '概览', lines: [] };
+    summaryField(overview, '标题', meta.title, playerFields, MAX_TITLE);
+    summaryField(overview, '副标题', meta.subtitle, playerFields, MAX_TITLE);
+    summaryField(overview, '前提', meta.premise, playerFields, MAX_BRIEF_TEXT);
+    summaryField(overview, '基调', meta.tone, playerFields, 200);
+    const level = isPlainObject(meta.level) ? meta.level : {};
+    if (DnD.intOr(level.min, 0) > 0 && DnD.intOr(level.max, 0) > 0) {
+      summaryField(overview, '等级', `${DnD.intOr(level.min, 1)}–${DnD.intOr(level.max, 1)}`, playerFields, 20);
+    }
+    summaryField(overview, '人数', meta.players, playerFields, 60);
+    summaryField(overview, 'session 数', meta.sessions, playerFields, 60);
+    summaryField(overview, '语言', meta.language, playerFields, 40);
+    const tags = asList(meta.tags).map((tag) => oneLine(tag, 40)).filter(Boolean);
+    if (tags.length) summaryField(overview, '标签', tags.join('、'), playerFields, 500);
+    const contentWarnings = asList(meta.contentWarnings).map((warning) => oneLine(warning, 80)).filter(Boolean);
+    if (contentWarnings.length) {
+      summaryField(overview, '内容提示', contentWarnings.join('、'), playerFields, 1000);
+    }
+
+    const startSection = { id: 'start', title: '开场', lines: [] };
+    summaryField(startSection, '地点', start.currentLocation, playerFields, 160);
+    summaryField(startSection, '区域', start.region, playerFields, 200);
+    summaryField(startSection, '日期', start.inWorldDate, playerFields, 100);
+    summaryField(startSection, '时段', start.timeOfDay, playerFields, 60);
+    summaryField(startSection, '天气', start.weather, playerFields, 100);
+    summaryField(startSection, '开场 session', start.sessionTitle, playerFields, 160);
+    const opening = text(start.opening, 8000);
+    if (opening) {
+      startSection.lines.push('');
+      for (const line of opening.replace(/\r\n/g, '\n').split('\n')) startSection.lines.push(line);
+      startSection.lines.push('');
+      playerFields.push({ label: '开场', value: opening });
+    }
+
+    const worldSection = { id: 'world', title: '玩家可见世界', lines: [] };
+    for (const plural of SUMMARY_ENTITY_KINDS) {
+      for (const entity of asList(worldSeed[plural])) {
+        if (!isPlayerVisible(entity)) continue;
+        const line = summaryEntityLine(entity, plural, false);
+        if (!line) continue;
+        worldSection.lines.push(line);
+        const title = oneLine(entity.title, 160);
+        const summary = oneLine(entity.summary, 500);
+        playerFields.push({ label: `${summaryKindLabel(plural)} '${title}'`, value: `${title} ${summary}` });
+        // The player view is title/summary only; the DM view adds the body.
+        if (view === 'dm') appendSummaryBody(worldSection, entity.body, MAX_SUMMARY_TEXT);
+      }
+    }
+
+    const questSection = { id: 'quests', title: '任务', lines: [] };
+    for (const quest of asList(seed.quests)) {
+      if (!isPlainObject(quest)) continue;
+      const title = oneLine(quest.title, 160);
+      if (!title) continue;
+      const objective = oneLine(quest.objective, MAX_WORLD_TEXT);
+      const reward = oneLine(quest.reward, 500);
+      const parts = [];
+      if (objective) parts.push(objective);
+      if (reward) parts.push(`奖励：${reward}`);
+      const category = quest.category === 'side' ? '支线' : '主线';
+      questSection.lines.push(`- [${category}] **${title}**${parts.length ? '：' + parts.join('；') : ''}`);
+      playerFields.push({ label: `任务 '${title}'`, value: `${title} ${objective} ${reward}` });
+      if (view === 'dm') {
+        const dmParts = [];
+        if (quest.giver) dmParts.push(`发放者：${oneLine(quest.giver, 120)}`);
+        if (text(quest.notes)) dmParts.push(`备注：${oneLine(quest.notes, MAX_WORLD_TEXT)}`);
+        if (dmParts.length) questSection.lines.push(`  - ${title}：${dmParts.join('；')}`);
+      }
+    }
+
+    const sessionSection = { id: 'sessions', title: 'Sessions', lines: [] };
+    for (const [index, session] of asList(outline.sessions).entries()) {
+      if (!isPlainObject(session)) continue;
+      const number = DnD.intOr(session.number, index + 1);
+      const title = oneLine(session.title, 160) || `Session ${number}`;
+      const summary = oneLine(session.summary, MAX_WORLD_TEXT);
+      sessionSection.lines.push(`- ${number}. **${title}**${summary ? '：' + summary : ''}`);
+      playerFields.push({ label: `Session '${title}'`, value: `${title} ${summary}` });
+    }
+
+    const handoutSection = { id: 'handouts', title: '玩家手札', lines: [] };
+    const handoutPaths = Object.keys(files).filter((path) => path.startsWith('players/')).sort();
+    for (const path of handoutPaths) {
+      appendSummaryFile(handoutSection, path, files[path]);
+      const body = String(files[path] == null ? '' : files[path]).slice(0, MAX_SUMMARY_FILE);
+      playerFields.push({ label: `手札 '${path}'`, value: body });
+    }
+
+    // -- DM-only content -----------------------------------------------
+    const hiddenSection = { id: 'hidden', title: '隐藏实体（DM）', lines: [] };
+    const fileSection = { id: 'files', title: 'DM 文件', lines: [] };
+    const notesSection = { id: 'dmNotes', title: 'DM 备注', lines: [] };
+    const eventSection = { id: 'events', title: '事件细节（DM）', lines: [] };
+    const checkSection = { id: 'checks', title: '检定（DM）', lines: [] };
+    const enemySection = { id: 'enemies', title: '敌人（DM）', lines: [] };
+    const statsSection = { id: 'stats', title: '数值（DM）', lines: [] };
+
+    if (view === 'dm') {
+      for (const [plural] of WORLD_SEED_KINDS) {
+        for (const entity of asList(worldSeed[plural])) {
+          if (!isPlainObject(entity) || isPlayerVisible(entity)) continue;
+          const line = summaryEntityLine(entity, plural, true);
+          if (!line) continue;
+          hiddenSection.lines.push(line);
+          appendSummaryBody(hiddenSection, entity.body, MAX_SUMMARY_TEXT);
+        }
+      }
+
+      const dmPaths = Object.keys(files).filter((path) => path.startsWith('dm/')).sort();
+      for (const path of dmPaths) appendSummaryFile(fileSection, path, files[path]);
+
+      const dmNotes = text(details.dmNotes || seed.dmNotes, 12000);
+      if (dmNotes) appendSummaryBody(notesSection, dmNotes, 12000);
+      for (const [key, value] of Object.entries(isPlainObject(seed.flags) ? seed.flags : {})) {
+        const flag = isPlainObject(value) || Array.isArray(value) ? JSON.stringify(value) : String(value);
+        notesSection.lines.push(`- flag ${key}：${oneLine(flag, 300)}`);
+      }
+      for (const [name, clock] of Object.entries(isPlainObject(seed.clocks) ? seed.clocks : {})) {
+        if (!isPlainObject(clock)) continue;
+        const label = oneLine(clock.label, 160);
+        notesSection.lines.push(
+          `- 时钟 ${name}：${DnD.intOr(clock.value, 0)}/${DnD.intOr(clock.max, 0)}${label ? ' ' + label : ''}`
+        );
+      }
+
+      for (const detail of asList(details.eventDetails)) {
+        if (!isPlainObject(detail)) continue;
+        const head = [detail.sessionId, detail.eventId].filter(Boolean).join(':') || '(未绑定)';
+        eventSection.lines.push(`- **${head}**`);
+        if (text(detail.description)) eventSection.lines.push(`  - 描述：${oneLine(detail.description, MAX_WORLD_TEXT)}`);
+        const clues = asList(detail.clues).map((clue) => oneLine(clue, 400)).filter(Boolean);
+        if (clues.length) eventSection.lines.push(`  - 线索：${clues.join('；')}`);
+        if (text(detail.alternatives)) eventSection.lines.push(`  - 替代路径：${oneLine(detail.alternatives, MAX_WORLD_TEXT)}`);
+        if (text(detail.failureForward)) eventSection.lines.push(`  - 失败推进：${oneLine(detail.failureForward, MAX_WORLD_TEXT)}`);
+      }
+
+      let scenario = null;
+      try {
+        scenario = assembleScenario({
+          mode: d.mode,
+          origin: d.origin,
+          sources: d.sources,
+          stages: DnD.deepClone(d.stages || {})
+        });
+      } catch (e) {
+        scenario = null;
+      }
+      const checkStatByKey = new Map();
+      const enemyStatByKey = new Map();
+      if (scenario) {
+        for (const session of asList(scenario.sessionPlan)) {
+          for (const check of asList(session.keyChecks)) checkStatByKey.set(`${session.id}:${check.id}`, check);
+          for (const enemy of asList(session.keyEnemies)) enemyStatByKey.set(`${session.id}:${enemy.id}`, enemy);
+        }
+      }
+
+      for (const detail of asList(details.checkDetails)) {
+        if (!isPlainObject(detail)) continue;
+        const label = oneLine(detail.label, 160) || detail.checkId || '(未命名检定)';
+        const stat = checkStatByKey.get(`${detail.sessionId}:${detail.checkId}`) || null;
+        const parts = [];
+        if (stat) {
+          parts.push(stat.type === 'save' ? '豁免' : '检定');
+          if (stat.ability) parts.push(String(stat.ability).toUpperCase());
+          if (stat.skill) parts.push(stat.skill);
+          const dc = DnD.intOr(stat.dc, 0);
+          if (dc > 0) parts.push(`DC ${dc}`);
+        }
+        checkSection.lines.push(`- ${detail.sessionId || '?'} · **${label}**${parts.length ? '：' + parts.join(' ') : ''}`);
+        if (text(detail.success)) checkSection.lines.push(`  - 成功：${oneLine(detail.success, 1000)}`);
+        if (text(detail.failure)) checkSection.lines.push(`  - 失败：${oneLine(detail.failure, 1000)}`);
+        if (text(detail.note)) checkSection.lines.push(`  - 备注：${oneLine(detail.note, 1000)}`);
+      }
+
+      for (const detail of asList(details.enemyDetails)) {
+        if (!isPlainObject(detail)) continue;
+        const label = oneLine(detail.label, 160) || detail.enemyId || '(未命名敌人)';
+        const stat = enemyStatByKey.get(`${detail.sessionId}:${detail.enemyId}`) || null;
+        const parts = [];
+        if (stat) {
+          if (stat.role) parts.push(stat.role);
+          if (DnD.intOr(stat.count, 1) > 1) parts.push(`×${DnD.intOr(stat.count, 1)}`);
+          if (stat.cr != null) parts.push(`CR ${DnD.numberOr(stat.cr, 0)}`);
+          if (DnD.intOr(stat.hp, 0) > 0) parts.push(`HP ${DnD.intOr(stat.hp, 0)}`);
+          if (DnD.intOr(stat.ac, 0) > 0) parts.push(`AC ${DnD.intOr(stat.ac, 0)}`);
+          if (DnD.intOr(stat.xp, 0) > 0) parts.push(`${DnD.intOr(stat.xp, 0)} XP`);
+        }
+        enemySection.lines.push(`- ${detail.sessionId || '?'} · **${label}**${parts.length ? '：' + parts.join('，') : ''}`);
+        if (text(detail.trigger)) enemySection.lines.push(`  - 触发：${oneLine(detail.trigger, 300)}`);
+        if (text(detail.notes)) enemySection.lines.push(`  - 备注：${oneLine(detail.notes, 2000)}`);
+        if (stat) {
+          for (const attack of asList(stat.attacks)) {
+            if (!isPlainObject(attack)) continue;
+            const damage = oneLine(attack.damage, 40) || '1d6';
+            enemySection.lines.push(`  - 攻击：${oneLine(attack.name, 80)} +${DnD.intOr(attack.bonus, 0)}，${damage}`);
+          }
+        }
+      }
+
+      if (scenario) {
+        for (const session of asList(scenario.sessionPlan)) {
+          statsSection.lines.push(`- Session ${session.id}：XP 预算 ${Math.max(0, DnD.intOr(session.xpBudget, 0))}`);
+          for (const event of asList(session.keyEvents)) {
+            statsSection.lines.push(`  - 关键事件 ${event.id}：${Math.max(0, DnD.intOr(event.xp, 0))} XP`);
+          }
+          const fallback = isPlainObject(session.fallback) ? session.fallback : null;
+          if (fallback) {
+            const xp = isPlainObject(fallback.xp) ? fallback.xp : {};
+            const dc = isPlainObject(fallback.dc) ? fallback.dc : {};
+            const enemy = isPlainObject(fallback.enemy) ? fallback.enemy : {};
+            statsSection.lines.push(
+              `  - fallback XP：${FALLBACK_XP_KEYS.map((key) => `${key} ${Math.max(0, DnD.intOr(xp[key], 0))}`).join(' / ')}`
+            );
+            statsSection.lines.push(
+              `  - fallback DC：${FALLBACK_DC_KEYS.map((key) => `${key} ${DnD.clamp(DnD.intOr(dc[key], 10), 1, 40)}`).join(' / ')}`
+            );
+            for (const role of ENEMY_ROLES) {
+              const template = isPlainObject(enemy[role]) ? enemy[role] : null;
+              if (!template) continue;
+              const range = (field, numeric) => {
+                const r = isPlainObject(template[field]) ? template[field] : {};
+                const read = numeric ? DnD.numberOr : DnD.intOr;
+                return `${read(r.min, 0)}–${read(r.max, 0)}`;
+              };
+              statsSection.lines.push(
+                `  - fallback ${role}：CR ${range('cr', true)}，XP ${range('xp', false)}，HP ${range('hp', false)}，AC ${range('ac', false)}`
+              );
+            }
+          }
+        }
+
+        for (const quest of asList(scenario.seed && scenario.seed.quests)) {
+          if (!isPlainObject(quest)) continue;
+          const scope = oneLine(quest.xpScope, 40) || 'party';
+          statsSection.lines.push(`- 任务 ${quest.id}：${Math.max(0, DnD.intOr(quest.xp, 0))} XP（${scope}）`);
+        }
+        for (const book of asList(scenario.seed && scenario.seed.books)) {
+          if (!isPlainObject(book)) continue;
+          const parts = [`${Math.max(0, DnD.intOr(book.minutes, 0))} 分钟`];
+          if (isPlainObject(book.check)) {
+            const dc = DnD.intOr(book.check.dc, 0);
+            if (dc > 0) parts.push(`检定 DC ${dc}`);
+          }
+          if (isPlainObject(book.save)) {
+            const dc = DnD.intOr(book.save.dc, 0);
+            if (dc > 0) parts.push(`豁免 DC ${dc}`);
+          }
+          if (isPlainObject(book.onComplete)) {
+            const xp = DnD.intOr(book.onComplete.xp, 0);
+            if (xp > 0) parts.push(`完成 ${xp} XP`);
+          }
+          statsSection.lines.push(`- 书籍 ${book.id}：${parts.join('，')}`);
+        }
+        for (const route of asList(scenario.worldSeed && scenario.worldSeed.routes)) {
+          if (!isPlainObject(route)) continue;
+          const routeMeta = isPlainObject(route.meta) ? route.meta : {};
+          statsSection.lines.push(
+            `- 路线 ${route.id}：${Math.max(0, DnD.intOr(routeMeta.minutes, 0))} 分钟，` +
+            `${oneLine(routeMeta.danger, 40) || 'unsafe'}，遭遇 ${DnD.clamp(DnD.intOr(routeMeta.encounterChance, 0), 0, 100)}%，` +
+            `检查点 ${Math.max(0, DnD.intOr(routeMeta.checkinMinutes, 0))} 分钟`
+          );
+        }
+        for (const location of asList(scenario.worldSeed && scenario.worldSeed.locations)) {
+          if (!isPlainObject(location)) continue;
+          const locationMeta = isPlainObject(location.meta) ? location.meta : {};
+          const parts = [];
+          if (locationMeta.threat) parts.push(`threat ${oneLine(locationMeta.threat, 40)}`);
+          if (DnD.intOr(locationMeta.level, 0) > 0) parts.push(`等级 ${DnD.intOr(locationMeta.level, 0)}`);
+          if (parts.length) statsSection.lines.push(`- 地点 ${location.id}：${parts.join('，')}`);
+        }
+      }
+    }
+
+    for (const section of [overview, startSection, worldSection, questSection, sessionSection, handoutSection]) {
+      addSummarySection(sections, section);
+    }
+    if (view === 'dm') {
+      for (const section of [hiddenSection, fileSection, notesSection, eventSection, checkSection, enemySection, statsSection]) {
+        addSummarySection(sections, section);
+      }
+    }
+
+    // -- Secret-marker audit over player-visible fields -----------------
+    const secretProblems = [];
+    const markerPattern = /【DM】|<secret>/i;
+    const visibleTitles = new Set();
+    for (const plural of SUMMARY_ENTITY_KINDS) {
+      for (const entity of asList(worldSeed[plural])) {
+        if (!isPlayerVisible(entity)) continue;
+        const title = oneLine(entity.title, 160).toLowerCase();
+        if (title) visibleTitles.add(title);
+      }
+    }
+    const hiddenTitles = [];
+    for (const [plural] of WORLD_SEED_KINDS) {
+      for (const entity of asList(worldSeed[plural])) {
+        if (!isPlainObject(entity) || isPlayerVisible(entity)) continue;
+        const title = oneLine(entity.title, 160);
+        const lower = title.toLowerCase();
+        if (lower.length < 2 || visibleTitles.has(lower)) continue;
+        if (!hiddenTitles.some((entry) => entry.lower === lower)) hiddenTitles.push({ title, lower });
+      }
+    }
+    const seenProblems = new Set();
+    for (const field of playerFields) {
+      const value = String(field.value == null ? '' : field.value);
+      const lowerValue = value.toLowerCase();
+      if (markerPattern.test(value)) {
+        const problem = `玩家可见字段「${field.label}」包含秘密标记【DM】或 <secret>。`;
+        if (!seenProblems.has(problem)) {
+          seenProblems.add(problem);
+          secretProblems.push(problem);
+        }
+      }
+      for (const entry of hiddenTitles) {
+        if (!lowerValue.includes(entry.lower)) continue;
+        const problem = `玩家可见字段「${field.label}」引用了仅 DM 可见的实体「${entry.title}」。`;
+        if (!seenProblems.has(problem)) {
+          seenProblems.add(problem);
+          secretProblems.push(problem);
+        }
+        break;
+      }
+    }
+
+    const title = oneLine(meta.title, MAX_TITLE);
+    return {
+      mode: view,
+      sections,
+      markdown: summaryMarkdown(title, sections, view),
+      secretProblems
+    };
+  }
+
+  /* ------------------------------------------------------------------ */
   /* Draft store                                                        */
   /* ------------------------------------------------------------------ */
 
@@ -2253,6 +2679,7 @@
     seedStage2,
     validateStage,
     validateDraft,
-    assembleScenario
+    assembleScenario,
+    buildSummary
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
