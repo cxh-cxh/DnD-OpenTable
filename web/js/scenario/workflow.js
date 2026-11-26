@@ -1026,7 +1026,9 @@
       keyEvents: asList(s.keyEvents).map(normalizeStatsKeyEvent),
       keyChecks: asList(s.keyChecks).map(normalizeStatsKeyCheck),
       keyEnemies: asList(s.keyEnemies).map(normalizeStatsKeyEnemy),
-      fallback: normalizeStatsFallback(s.fallback)
+      // A missing authored fallback must stay missing so the raw stage-4
+      // validator can reject it; assembly fills defaults later, not here.
+      fallback: isPlainObject(s.fallback) ? normalizeStatsFallback(s.fallback) : null
     };
   }
 
@@ -2169,7 +2171,7 @@
       enemy.ac = s.ac;
       enemy.attacks = DnD.deepClone(s.attacks);
     }
-    plan.fallback = DnD.deepClone(stat.fallback);
+    if (stat.fallback) plan.fallback = DnD.deepClone(stat.fallback);
     return plan;
   }
 
@@ -4560,51 +4562,67 @@
     };
   }
 
+  // Stage 4 owns the whole fallback block: a partial payload would be silently
+  // completed by normalizeStatsFallback, so every key, role and range edge must
+  // be present in the write itself.
   function statsFallbackProblem(item, sessionId) {
-    if (item.xp == null && item.dc == null && item.enemy == null) {
-      return `fallback '${sessionId}' 需要 xp/dc/enemy 至少一项。`;
+    const prefix = `fallback '${sessionId}'`;
+    if (!isPlainObject(item.xp)) return `${prefix}.xp 必须是包含全部 XP 档位的对象。`;
+    for (const [key, value] of Object.entries(item.xp)) {
+      if (!FALLBACK_XP_KEYS.includes(key)) return `${prefix}.xp 含未知键 '${key}'。`;
+      const problem = statsNonNegativeIntProblem(`${prefix}.xp.${key}`, value);
+      if (problem) return problem;
     }
-    if (item.xp != null) {
-      if (!isPlainObject(item.xp)) return `fallback '${sessionId}'.xp 必须是对象。`;
-      for (const [key, value] of Object.entries(item.xp)) {
-        if (!FALLBACK_XP_KEYS.includes(key)) return `fallback.xp 含未知键 '${key}'。`;
-        const problem = statsNonNegativeIntProblem(`fallback.xp.${key}`, value);
-        if (problem) return problem;
+    for (const key of FALLBACK_XP_KEYS) {
+      if (!Object.prototype.hasOwnProperty.call(item.xp, key)) {
+        return `${prefix}.xp 缺少键 '${key}'；fallback 必须一次写完整。`;
       }
     }
-    if (item.dc != null) {
-      if (!isPlainObject(item.dc)) return `fallback '${sessionId}'.dc 必须是对象。`;
-      for (const [key, value] of Object.entries(item.dc)) {
-        if (!FALLBACK_DC_KEYS.includes(key)) return `fallback.dc 含未知键 '${key}'。`;
-        const problem = statsIntRangeProblem(`fallback.dc.${key}`, value, 1, 40);
-        if (problem) return problem;
+
+    if (!isPlainObject(item.dc)) return `${prefix}.dc 必须是包含全部 DC 档位的对象。`;
+    for (const [key, value] of Object.entries(item.dc)) {
+      if (!FALLBACK_DC_KEYS.includes(key)) return `${prefix}.dc 含未知键 '${key}'。`;
+      const problem = statsIntRangeProblem(`${prefix}.dc.${key}`, value, 1, 40);
+      if (problem) return problem;
+    }
+    for (const key of FALLBACK_DC_KEYS) {
+      if (!Object.prototype.hasOwnProperty.call(item.dc, key)) {
+        return `${prefix}.dc 缺少键 '${key}'；fallback 必须一次写完整。`;
       }
     }
-    if (item.enemy != null) {
-      if (!isPlainObject(item.enemy)) return `fallback '${sessionId}'.enemy 必须是对象。`;
-      for (const [role, template] of Object.entries(item.enemy)) {
-        if (!ENEMY_ROLES.includes(role)) return `fallback.enemy 含未知角色 '${role}'。`;
-        if (!isPlainObject(template)) return `fallback.enemy.${role} 必须是对象。`;
-        for (const field of ['cr', 'xp', 'hp', 'ac']) {
-          if (template[field] == null) continue;
-          if (!isPlainObject(template[field])) return `fallback.enemy.${role}.${field} 必须是 { min, max }。`;
-          const numeric = field === 'cr' ? statsNumber : statsInteger;
-          for (const edge of ['min', 'max']) {
-            if (template[field][edge] == null) continue;
-            const value = numeric(template[field][edge]);
-            if (value == null || value < 0) {
-              return `fallback.enemy.${role}.${field}.${edge} 必须是非负${field === 'cr' ? '数字' : '整数'}。`;
-            }
+
+    if (!isPlainObject(item.enemy)) return `${prefix}.enemy 必须是包含全部敌人角色的对象。`;
+    for (const role of Object.keys(item.enemy)) {
+      if (!ENEMY_ROLES.includes(role)) return `${prefix}.enemy 含未知角色 '${role}'。`;
+    }
+    for (const role of ENEMY_ROLES) {
+      const template = item.enemy[role];
+      if (!isPlainObject(template)) {
+        return `${prefix}.enemy.${role} 缺失；fallback 必须一次写完整。`;
+      }
+      for (const field of ['cr', 'xp', 'hp', 'ac']) {
+        const range = template[field];
+        if (!isPlainObject(range)) {
+          return `${prefix}.enemy.${role}.${field} 必须是 { min, max }。`;
+        }
+        const numeric = field === 'cr' ? statsNumber : statsInteger;
+        for (const edge of ['min', 'max']) {
+          if (range[edge] == null) {
+            return `${prefix}.enemy.${role}.${field}.${edge} 不能为空；fallback 必须一次写完整。`;
+          }
+          const value = numeric(range[edge]);
+          if (value == null || value < 0) {
+            return `${prefix}.enemy.${role}.${field}.${edge} 必须是非负${field === 'cr' ? '数字' : '整数'}。`;
           }
         }
-        if (template.attacks != null) {
-          if (!Array.isArray(template.attacks)) return `fallback.enemy.${role}.attacks 必须是数组。`;
-          if (template.attacks.length > MAX_KEY_ENEMY_ATTACKS) {
-            return `fallback.enemy.${role}.attacks 最多 ${MAX_KEY_ENEMY_ATTACKS} 条。`;
-          }
-          if (template.attacks.some((attack) => !isPlainObject(attack))) {
-            return `fallback.enemy.${role}.attacks 的每一项必须是对象。`;
-          }
+      }
+      if (template.attacks != null) {
+        if (!Array.isArray(template.attacks)) return `${prefix}.enemy.${role}.attacks 必须是数组。`;
+        if (template.attacks.length > MAX_KEY_ENEMY_ATTACKS) {
+          return `${prefix}.enemy.${role}.attacks 最多 ${MAX_KEY_ENEMY_ATTACKS} 条。`;
+        }
+        if (template.attacks.some((attack) => !isPlainObject(attack))) {
+          return `${prefix}.enemy.${role}.attacks 的每一项必须是对象。`;
         }
       }
     }

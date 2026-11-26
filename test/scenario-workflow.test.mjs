@@ -1152,3 +1152,79 @@ test('workflow tools: stage 4 sets quest/book/route/location values', () => {
   assert.equal(location.ok, true);
   assert.equal(location.draft.stages.stats.data.locations[0].threat, 'hard');
 });
+
+test('workflow tools: stage 4 writes session, event and a complete fallback', () => {
+  const W = loadWorkflow();
+  const fallback = JSON.parse(JSON.stringify(buildStatsDraft(W).stages.stats.data.sessionPlan[0].fallback));
+  const draft = buildStatsDraft(W);
+  draft.stages.stats.data = null;
+  const session = W.executeTool('scenario_set_stats', {
+    target: 'session',
+    items: [{ id: 's1', xpBudget: 300 }]
+  }, draft, 'stats');
+  assert.equal(session.ok, true);
+  assert.equal(session.draft.stages.stats.data.sessionPlan[0].xpBudget, 300);
+  const event = W.executeTool('scenario_set_stats', {
+    target: 'event',
+    items: [{ sessionId: 's1', eventId: 'e1', xp: 25 }]
+  }, session.draft, 'stats');
+  assert.equal(event.ok, true);
+  assert.equal(event.draft.stages.stats.data.sessionPlan[0].keyEvents[0].xp, 25);
+  const written = W.executeTool('scenario_set_stats', {
+    target: 'fallback',
+    items: [Object.assign({ sessionId: 's1' }, fallback)]
+  }, event.draft, 'stats');
+  assert.equal(written.ok, true);
+  assert.equal(written.draft.stages.stats.data.sessionPlan[0].fallback.xp.combat_major, 75);
+  assert.equal(written.draft.stages.stats.data.sessionPlan[0].fallback.enemy.elite.hp.min, 30);
+});
+
+test('workflow tools: stage 4 rejects partial fallbacks atomically', () => {
+  const W = loadWorkflow();
+  const draft = buildStatsDraft(W);
+  const complete = JSON.parse(JSON.stringify(draft.stages.stats.data.sessionPlan[0].fallback));
+  const partial = (mutate) => {
+    const copy = JSON.parse(JSON.stringify(complete));
+    mutate(copy);
+    return Object.assign({ sessionId: 's1' }, copy);
+  };
+
+  const missingXp = W.executeTool('scenario_set_stats', {
+    target: 'fallback',
+    items: [partial((copy) => { delete copy.xp.side_quest_event; })]
+  }, draft, 'stats');
+  assert.equal(missingXp.ok, false);
+  assert.deepEqual(missingXp.draft, draft);
+  assert.ok(missingXp.problems.some((p) => p.includes('fallback') && p.includes('side_quest_event')));
+
+  const missingRole = W.executeTool('scenario_set_stats', {
+    target: 'fallback',
+    items: [partial((copy) => { delete copy.enemy.boss; })]
+  }, draft, 'stats');
+  assert.equal(missingRole.ok, false);
+  assert.deepEqual(missingRole.draft, draft);
+  assert.ok(missingRole.problems.some((p) => p.includes('enemy.boss')));
+
+  const missingMin = W.executeTool('scenario_set_stats', {
+    target: 'fallback',
+    items: [partial((copy) => { delete copy.enemy.standard.hp.min; })]
+  }, draft, 'stats');
+  assert.equal(missingMin.ok, false);
+  assert.deepEqual(missingMin.draft, draft);
+  assert.ok(missingMin.problems.some((p) => p.includes('hp.min')));
+});
+
+test('workflow tools: a stats write without fallback stays invalid', () => {
+  const W = loadWorkflow();
+  const draft = buildStatsDraft(W);
+  draft.stages.stats.data = null;
+  const check = W.executeTool('scenario_set_stats', {
+    target: 'check',
+    items: [{ sessionId: 's1', checkId: 'c1', type: 'check', ability: 'wis', skill: 'insight', dc: 14 }]
+  }, draft, 'stats');
+  assert.equal(check.ok, true);
+  assert.equal(check.draft.stages.stats.data.sessionPlan[0].fallback, null);
+  const validation = W.validateStage(check.draft, 'stats');
+  assert.equal(validation.ok, false);
+  assert.ok(validation.problems.some((p) => p.includes('fallback')));
+});
