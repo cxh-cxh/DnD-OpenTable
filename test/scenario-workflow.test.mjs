@@ -1815,21 +1815,76 @@ test('workflow run: review cumulative budget and window-scaled single cap', asyn
   assert.equal(out.draft.stages.review.status, 'ready');
 });
 
-test('workflow run: discards a tool result above the single-result cap', async () => {
+test('workflow run: a 40k+ file read stays under the single-result guard', async () => {
   const W = loadWorkflow();
   const draft = buildDetailsDraft(W, (d) => {
-    d.stages.details.data.files['dm/huge.md'] = 'z'.repeat(50000);
+    d.stages.details.data.files['dm/big.md'] = 'w'.repeat(45000);
   });
-  const before = JSON.stringify(draft);
+  const events = [];
+  let turn = 0;
   const out = await W.runStage({
     draft,
     stage: 'details',
     profile: { maxTokens: 24000 },
+    maxRounds: 4,
+    onEvent: (event) => events.push(event),
+    call: async () => {
+      turn += 1;
+      if (turn === 1) {
+        return {
+          content: '',
+          toolCalls: [{
+            id: 'read',
+            type: 'function',
+            // Ask for everything: the read caps to 39k content so the
+            // serialized result still fits the 40k single-result floor.
+            function: { name: 'scenario_read', arguments: JSON.stringify({ target: 'file', path: 'dm/big.md', limit: 400 }) }
+          }]
+        };
+      }
+      return {
+        content: '',
+        toolCalls: [{ id: 'finish', type: 'function', function: { name: 'scenario_finish', arguments: '{}' } }]
+      };
+    }
+  });
+  assert.equal(turn, 2);
+  assert.equal(out.result.ok, true, out.result.error);
+  assert.equal(out.draft.stages.details.status, 'ready');
+  assert.equal(events.length, 2);
+  assert.equal(events[0].name, 'scenario_read');
+  assert.equal(events[0].ok, true);
+  assert.equal(events[0].result.truncated, true);
+  assert.equal(events[0].result.content.length, 39000);
+});
+
+test('workflow run: discards a tool result above the single-result cap', async () => {
+  const W = loadWorkflow();
+  const draft = W.createDraft({ mode: 'create' });
+  // `scenario_read target=problems` has no content cap; enough broken event
+  // references produce a serialized payload well above the 40k floor.
+  draft.stages.outline.data = {
+    meta: {},
+    sessions: [{ id: 's1', number: 1, title: 'One', nextId: '', questIds: [] }],
+    events: Array.from({ length: 600 }, (_, i) => ({
+      id: `e${i}`,
+      sessionId: 'missing-'.repeat(15),
+      label: `Event ${i}`,
+      once: true,
+      questId: '',
+      description: ''
+    }))
+  };
+  const before = JSON.stringify(draft);
+  const out = await W.runStage({
+    draft,
+    stage: 'outline',
+    profile: { maxTokens: 24000 },
     call: async () => ({
       content: '',
-      toolCalls: [{ id: 'x', type: 'function', function: { name: 'scenario_read', arguments: JSON.stringify({ target: 'file', path: 'dm/huge.md' }) } }]
+      toolCalls: [{ id: 'x', type: 'function', function: { name: 'scenario_read', arguments: JSON.stringify({ target: 'problems' }) } }]
     }),
-    maxRounds: 12
+    maxRounds: 2
   });
   assert.equal(out.aborted, false);
   assert.equal(out.result.ok, false);
@@ -1838,6 +1893,66 @@ test('workflow run: discards a tool result above the single-result cap', async (
   assert.match(out.result.hint, /limit|entity|file/);
   // The oversized result is discarded: the draft is the pre-call draft.
   assert.equal(JSON.stringify(out.draft), before);
+});
+
+test('workflow run: the silent-turn counter resets after a tool round', async () => {
+  const W = loadWorkflow();
+  let turns = 0;
+  const out = await W.runStage({
+    draft: W.createDraft({ mode: 'create' }),
+    stage: 'outline',
+    profile: { maxTokens: 24000 },
+    call: async () => {
+      turns += 1;
+      if (turns === 2) {
+        return {
+          content: '',
+          toolCalls: [{ id: 'read', type: 'function', function: { name: 'scenario_read', arguments: JSON.stringify({ target: 'summary' }) } }]
+        };
+      }
+      if (turns === 4) {
+        return { content: `<scenario_json>${JSON.stringify(validOutlineInput())}</scenario_json>`, toolCalls: [] };
+      }
+      return { content: '我先叙述一下，没有 JSON。', toolCalls: [] };
+    },
+    maxRounds: 8
+  });
+  // Silent -> tool -> silent must not trip the two-consecutive diagnostic.
+  assert.equal(turns, 4);
+  assert.equal(out.result.ok, true);
+  assert.equal(out.draft.stages.outline.status, 'ready');
+});
+
+test('workflow run: the internal outline write respects the call budget', async () => {
+  const W = loadWorkflow();
+  let turns = 0;
+  const out = await W.runStage({
+    draft: W.createDraft({ mode: 'create' }),
+    stage: 'outline',
+    profile: { maxTokens: 24000 },
+    call: async () => {
+      turns += 1;
+      if (turns <= 10) {
+        return {
+          content: '',
+          toolCalls: Array.from({ length: 4 }, (_, i) => ({
+            id: `t${turns}-${i}`,
+            type: 'function',
+            function: { name: 'scenario_read', arguments: JSON.stringify({ target: 'summary' }) }
+          }))
+        };
+      }
+      return { content: `<scenario_json>${JSON.stringify(validOutlineInput())}</scenario_json>`, toolCalls: [] };
+    },
+    maxRounds: 12
+  });
+  // 10 x 4 reads exhaust the 40-call budget; the inline write must be refused
+  // before it mutates the draft.
+  assert.equal(turns, 11);
+  assert.equal(out.result.ok, false);
+  assert.match(out.result.error, /40/);
+  assert.equal(out.draft.stages.outline.status, 'pending');
+  assert.equal(out.draft.stages.outline.data, null);
 });
 
 test('workflow run: reports unsupported tool calling after two silent turns', async () => {

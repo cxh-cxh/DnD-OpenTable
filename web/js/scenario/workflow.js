@@ -119,13 +119,16 @@
 
   // Read tool caps: summaries list ids/titles, bodies come from `entity` or
   // bounded line slices, and search returns short snippets rather than files.
+  // The 39k content cap leaves room for the JSON envelope so a maximum-size
+  // read serializes below the 40k single-result floor instead of tripping the
+  // run loop's serialized-size guard.
   const READ_DEFAULT_LINES = 200;
   const READ_MAX_LINES = 400;
-  const MAX_STAGE_READ_CHARS = 40000;
+  const MAX_STAGE_READ_CHARS = 39000;
   // A file/source slice is bounded by characters as well as lines: one long
-  // line must not exceed the single-result budget. This mirrors the design's
-  // 40k single-result floor.
-  const MAX_LINE_READ_CHARS = 40000;
+  // line must not exceed the single-result budget, and the envelope headroom
+  // applies here too.
+  const MAX_LINE_READ_CHARS = 39000;
   const MAX_ENTITY_READ_CHARS = 12000;
   const SEARCH_DEFAULT_LIMIT = 20;
   const SEARCH_MAX_LIMIT = 50;
@@ -6413,6 +6416,9 @@
             return { draft: currentDraft, aborted: false, result: outcome.result };
           }
         }
+        // A tool round is productive even if it does not finish; it breaks the
+        // consecutive no-tool streak that design 7.6 measures.
+        unproductiveTurns = 0;
         continue;
       }
 
@@ -6425,10 +6431,12 @@
         const parsedOutline = extractScenarioJson(content);
         if (parsedOutline) {
           handledInline = true;
+          if (toolCallCount >= callCap) return callLimitFailure();
           const write = executeTool('scenario_write_outline', parsedOutline, currentDraft, stage);
           const wrote = noteTool('scenario_write_outline', write);
           if (wrote.oversized) return oversizedFailure(wrote.oversized);
           if (write.ok) {
+            if (toolCallCount >= callCap) return callLimitFailure();
             const finish = executeTool('scenario_finish', {}, currentDraft, stage);
             const finished = noteTool('scenario_finish', finish);
             if (finished.oversized) return oversizedFailure(finished.oversized);
@@ -6440,6 +6448,7 @@
         }
       }
       if (!handledInline) {
+        if (toolCallCount >= callCap) return callLimitFailure();
         const finish = executeTool('scenario_finish', {}, currentDraft, stage);
         const finished = noteTool('scenario_finish', finish);
         if (finished.oversized) return oversizedFailure(finished.oversized);
@@ -6450,17 +6459,23 @@
       if (overCumulative) return overCumulative;
       if (completed) return { draft: currentDraft, aborted: false, result: completed };
 
-      // Two unproductive no-tool turns mean the model cannot drive the staged
-      // tools at all (design 7.6), so a repair prompt would only burn rounds.
       messages.push({ role: 'assistant', content });
-      unproductiveTurns += 1;
-      if (unproductiveTurns >= MAX_UNPRODUCTIVE_TURNS) {
-        return failedStageResult(
-          currentDraft,
-          NO_TOOL_SUPPORT_MESSAGE,
-          problems,
-          '换用支持 function calling 的模型，或直接使用快速生成。'
-        );
+      if (handledInline) {
+        // A parseable-but-invalid stage JSON breaks the silent streak and is a
+        // content problem, so it gets the normal repair prompt.
+        unproductiveTurns = 0;
+      } else {
+        unproductiveTurns += 1;
+        // Two consecutive silent turns mean the model cannot drive the staged
+        // tools at all (design 7.6), so a repair prompt would only burn rounds.
+        if (unproductiveTurns >= MAX_UNPRODUCTIVE_TURNS) {
+          return failedStageResult(
+            currentDraft,
+            NO_TOOL_SUPPORT_MESSAGE,
+            problems,
+            '换用支持 function calling 的模型，或直接使用快速生成。'
+          );
+        }
       }
       messages.push({ role: 'user', content: stageRepairPrompt(stage, problems) });
     }
