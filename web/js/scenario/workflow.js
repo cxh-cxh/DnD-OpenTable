@@ -1,4 +1,4 @@
-﻿/*
+/*
  * DnD Open Table — scenario authoring workflow.
  * MIT License. No dependencies.
  *
@@ -45,6 +45,35 @@
   const MAX_SOURCE_TEXT = 150000;
   const MAX_TITLE = 200;
 
+  // Stage schema limits. The outline is skeleton-sized; the world is bounded by
+  // the same worldSeed caps as the final scenario package.
+  const MAX_OUTLINE_SESSIONS = 50;
+  const MAX_OUTLINE_ENTITIES = 60; // locations / npcs
+  const MAX_OUTLINE_QUESTS = 30;
+  const MAX_OUTLINE_EVENTS = 100;
+  const MAX_OUTLINE_FACTIONS = 30;
+  const MAX_OUTLINE_ARCS = 20;
+  const MAX_WORLD_SEED_PER_KIND = 30;
+  const MAX_WORLD_SEED_TOTAL = 120;
+  const MAX_WORLD_BODY = 8000;
+  const MAX_SEED_QUESTS = 30;
+  const MAX_SEED_NPCS = 60;
+  const MAX_SEED_BOOKS = 60;
+  const MAX_WORLD_EVENTS = 100;
+  const MAX_CLOCKS = 20;
+  const MAX_WORLD_TEXT = 2000;
+
+  const WORLD_SEED_KINDS = [
+    ['locations', 'location'],
+    ['routes', 'route'],
+    ['npcs', 'npc'],
+    ['factions', 'faction'],
+    ['books', 'book'],
+    ['lore', 'lore'],
+    ['handouts', 'handout']
+  ];
+  const QUEST_CATEGORIES = ['main', 'side'];
+
   const DRAFT_STORE = {
     dbName: 'dnd-open-scenario-drafts',
     dbVersion: 1,
@@ -75,6 +104,20 @@
 
   function asList(value) {
     return Array.isArray(value) ? value : [];
+  }
+
+  // A reference-like id: empty stays empty (never "untitled"), so `nextId`,
+  // `sessionId`, `questId` and `locationId` keep their meaning when absent.
+  function slugOr(value) {
+    const s = oneLine(value, 120);
+    return s ? DnD.slugify(s) : '';
+  }
+
+  // An entity id: falls back to a title/number when the explicit id is missing.
+  function entityId(value, fallback) {
+    const explicit = oneLine(value, 120);
+    if (explicit) return DnD.slugify(explicit);
+    return DnD.slugify(oneLine(fallback, 120) || 'untitled');
   }
 
   function timestamp(value, fallback) {
@@ -251,6 +294,637 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* Stage normalizers                                                  */
+  /* ------------------------------------------------------------------ */
+
+  function normalizeOutlineMeta(raw) {
+    const m = isPlainObject(raw) ? raw : {};
+    const level = isPlainObject(m.level) ? m.level : {};
+    const min = DnD.clamp(DnD.intOr(level.min, 1), 1, 20);
+    const max = DnD.clamp(DnD.intOr(level.max, 3), min, 20);
+    return {
+      title: oneLine(m.title, MAX_TITLE),
+      subtitle: oneLine(m.subtitle, MAX_TITLE),
+      author: oneLine(m.author, 120),
+      license: oneLine(m.license, 80),
+      sourceUrl: oneLine(m.sourceUrl, 2000),
+      tags: DnD.uniqueStrings(m.tags, 12, 40),
+      level: { min, max },
+      players: oneLine(m.players, 60),
+      sessions: oneLine(m.sessions, 60),
+      language: oneLine(m.language, 40),
+      tone: oneLine(m.tone, 200),
+      premise: text(m.premise, MAX_BRIEF_TEXT),
+      contentWarnings: DnD.uniqueStrings(m.contentWarnings, 12, 80)
+    };
+  }
+
+  function normalizeOutlineSessions(raw) {
+    return asList(raw).slice(0, MAX_OUTLINE_SESSIONS).map((entry, index) => {
+      const s = isPlainObject(entry) ? entry : {};
+      const number = DnD.intOr(s.number, index + 1);
+      const title = oneLine(s.title, 160) || `Session ${number}`;
+      return {
+        id: entityId(s.id, `s${number}`),
+        number,
+        title,
+        summary: text(s.summary, MAX_WORLD_TEXT),
+        nextId: slugOr(s.nextId),
+        questIds: DnD.uniqueStrings(s.questIds, 20, 120)
+      };
+    });
+  }
+
+  function normalizeOutlineLocations(raw) {
+    return asList(raw).slice(0, MAX_OUTLINE_ENTITIES).map((entry, index) => {
+      const l = isPlainObject(entry) ? entry : {};
+      const title = oneLine(l.title, 160) || `Location ${index + 1}`;
+      return {
+        id: entityId(l.id, title),
+        title,
+        summary: text(l.summary, MAX_WORLD_TEXT),
+        region: oneLine(l.region, 160),
+        type: oneLine(l.type, 80)
+      };
+    });
+  }
+
+  function normalizeOutlineNpcs(raw) {
+    return asList(raw).slice(0, MAX_OUTLINE_ENTITIES).map((entry, index) => {
+      const n = isPlainObject(entry) ? entry : {};
+      const name = oneLine(n.name, 160) || `NPC ${index + 1}`;
+      return {
+        id: entityId(n.id, name),
+        name,
+        role: oneLine(n.role, 200),
+        motivation: text(n.motivation, MAX_WORLD_TEXT),
+        secretHint: text(n.secretHint, MAX_WORLD_TEXT),
+        locationId: slugOr(n.locationId)
+      };
+    });
+  }
+
+  function normalizeOutlineEvents(raw) {
+    return asList(raw).slice(0, MAX_OUTLINE_EVENTS).map((entry, index) => {
+      const e = isPlainObject(entry) ? entry : {};
+      const label = oneLine(e.label, 160) || `Event ${index + 1}`;
+      return {
+        id: entityId(e.id, label),
+        sessionId: slugOr(e.sessionId),
+        label,
+        kind: oneLine(e.kind, 40),
+        once: e.once !== false,
+        questId: slugOr(e.questId),
+        description: text(e.description, MAX_WORLD_TEXT)
+      };
+    });
+  }
+
+  function normalizeOutlineQuests(raw) {
+    return asList(raw).slice(0, MAX_OUTLINE_QUESTS).map((entry, index) => {
+      const q = isPlainObject(entry) ? entry : {};
+      const title = oneLine(q.title, 160) || `Quest ${index + 1}`;
+      return {
+        id: entityId(q.id, title),
+        title,
+        category: QUEST_CATEGORIES.includes(q.category) ? q.category : 'main',
+        objective: text(q.objective, MAX_WORLD_TEXT),
+        reward: oneLine(q.reward, 500),
+        notes: text(q.notes, MAX_WORLD_TEXT),
+        sessionIds: DnD.uniqueStrings(q.sessionIds, 20, 120)
+      };
+    });
+  }
+
+  function normalizeArcs(raw) {
+    return asList(raw).slice(0, MAX_OUTLINE_ARCS).map((entry, index) => {
+      const a = isPlainObject(entry) ? entry : {};
+      const title = oneLine(a.title, 160) || `Arc ${index + 1}`;
+      return {
+        id: entityId(a.id, title),
+        title,
+        summary: text(a.summary, MAX_WORLD_TEXT),
+        sessionIds: DnD.uniqueStrings(a.sessionIds, 50, 120)
+      };
+    });
+  }
+
+  function normalizeFactions(raw) {
+    return asList(raw).slice(0, MAX_OUTLINE_FACTIONS).map((entry, index) => {
+      const f = isPlainObject(entry) ? entry : {};
+      const title = oneLine(f.title, 160) || `Faction ${index + 1}`;
+      return {
+        id: entityId(f.id, title),
+        title,
+        summary: text(f.summary, MAX_WORLD_TEXT),
+        goal: oneLine(f.goal, 500),
+        stance: oneLine(f.stance, 200)
+      };
+    });
+  }
+
+  function normalizeOutline(raw) {
+    const input = isPlainObject(raw) ? raw : {};
+    return {
+      meta: normalizeOutlineMeta(input.meta),
+      arcs: normalizeArcs(input.arcs),
+      sessions: normalizeOutlineSessions(input.sessions),
+      npcs: normalizeOutlineNpcs(input.npcs),
+      locations: normalizeOutlineLocations(input.locations),
+      events: normalizeOutlineEvents(input.events),
+      quests: normalizeOutlineQuests(input.quests),
+      factions: normalizeFactions(input.factions)
+    };
+  }
+
+  function normalizeWorldEntity(raw, index, kind) {
+    const e = isPlainObject(raw) ? raw : {};
+    const title = oneLine(e.title || e.name, 160) || `${kind} ${index + 1}`;
+    return {
+      id: entityId(e.id, title),
+      title,
+      summary: oneLine(e.summary || e.description, 500),
+      aliases: DnD.uniqueStrings(e.aliases, 20, 80),
+      tags: DnD.uniqueStrings(e.tags, 12, 40),
+      meta: isPlainObject(e.meta) ? DnD.deepClone(e.meta) : {},
+      body: text(e.body, MAX_WORLD_BODY)
+    };
+  }
+
+  function normalizeWorldSeed(raw) {
+    const input = isPlainObject(raw) ? raw : {};
+    const out = {};
+    let total = 0;
+    for (const [plural, kind] of WORLD_SEED_KINDS) {
+      out[plural] = asList(input[plural])
+        .slice(0, MAX_WORLD_SEED_PER_KIND)
+        .map((entry, index) => normalizeWorldEntity(entry, index, kind))
+        .filter((entry) => {
+          if (total >= MAX_WORLD_SEED_TOTAL) return false;
+          total++;
+          return true;
+        });
+    }
+    return out;
+  }
+
+  function normalizeSeedQuest(raw, index) {
+    const q = isPlainObject(raw) ? raw : {};
+    const title = oneLine(q.title, 160) || `Quest ${index + 1}`;
+    return {
+      id: entityId(q.id, title),
+      title,
+      status: ['active', 'completed', 'failed'].includes(q.status) ? q.status : 'active',
+      objective: text(q.objective, MAX_WORLD_TEXT),
+      reward: oneLine(q.reward, 500),
+      notes: text(q.notes, MAX_WORLD_TEXT),
+      category: QUEST_CATEGORIES.includes(q.category) ? q.category : 'main',
+      giver: slugOr(q.giver),
+      sessions: DnD.uniqueStrings(q.sessions, 20, 80)
+    };
+  }
+
+  function normalizeSeedNpc(raw, index) {
+    const n = isPlainObject(raw) ? raw : {};
+    const name = oneLine(n.name || n.title, 160) || `NPC ${index + 1}`;
+    return {
+      id: entityId(n.id, name),
+      name,
+      attitude: oneLine(n.attitude, 80) || 'neutral',
+      location: oneLine(n.location, 160),
+      notes: text(n.notes, 3000)
+    };
+  }
+
+  function normalizeSeedBook(raw, index) {
+    const b = isPlainObject(raw) ? raw : {};
+    const title = oneLine(b.title, 160) || `Book ${index + 1}`;
+    return {
+      id: entityId(b.id, title),
+      title,
+      language: oneLine(b.language, 40),
+      locations: DnD.uniqueStrings(b.locations, 20, 80),
+      repeatable: b.repeatable !== false
+    };
+  }
+
+  function normalizeClocks(raw) {
+    const out = {};
+    for (const [rawName, rawClock] of Object.entries(isPlainObject(raw) ? raw : {})) {
+      const name = DnD.slugify(oneLine(rawName, 80));
+      if (!name) continue;
+      const clock = isPlainObject(rawClock) ? rawClock : {};
+      const max = DnD.clamp(DnD.intOr(clock.max, 6), 1, 24);
+      out[name] = {
+        value: DnD.clamp(DnD.intOr(clock.value, 0), 0, max),
+        max,
+        label: oneLine(clock.label || rawName, 160)
+      };
+      if (Object.keys(out).length >= MAX_CLOCKS) break;
+    }
+    return out;
+  }
+
+  function normalizeSeed(raw) {
+    const s = isPlainObject(raw) ? raw : {};
+    return {
+      quests: asList(s.quests).slice(0, MAX_SEED_QUESTS).map(normalizeSeedQuest),
+      npcs: asList(s.npcs).slice(0, MAX_SEED_NPCS).map(normalizeSeedNpc),
+      books: asList(s.books).slice(0, MAX_SEED_BOOKS).map(normalizeSeedBook),
+      clocks: normalizeClocks(s.clocks),
+      flags: isPlainObject(s.flags) ? DnD.deepClone(s.flags) : {},
+      dmNotes: text(s.dmNotes, 12000)
+    };
+  }
+
+  function normalizeWorldEvents(raw) {
+    return asList(raw).slice(0, MAX_WORLD_EVENTS).map((entry, index) => {
+      const e = isPlainObject(entry) ? entry : {};
+      const label = oneLine(e.label, 160) || `Event ${index + 1}`;
+      return {
+        id: entityId(e.id, label),
+        sessionId: slugOr(e.sessionId),
+        label,
+        kind: oneLine(e.kind, 40),
+        once: e.once !== false,
+        questId: slugOr(e.questId),
+        description: text(e.description, MAX_WORLD_TEXT)
+      };
+    });
+  }
+
+  function normalizeStart(raw) {
+    const s = isPlainObject(raw) ? raw : {};
+    return {
+      currentLocation: oneLine(s.currentLocation || s.location, 160),
+      region: oneLine(s.region, 200),
+      inWorldDate: oneLine(s.inWorldDate || s.date, 100),
+      timeOfDay: oneLine(s.timeOfDay || s.time, 60),
+      weather: oneLine(s.weather, 100),
+      sessionTitle: oneLine(s.sessionTitle || s.title, 160),
+      opening: text(s.opening, 8000)
+    };
+  }
+
+  function normalizeWorld(raw) {
+    const input = isPlainObject(raw) ? raw : {};
+    return {
+      worldSeed: normalizeWorldSeed(input.worldSeed),
+      seed: normalizeSeed(input.seed),
+      events: normalizeWorldEvents(input.events),
+      start: normalizeStart(input.start)
+    };
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Stage 2 seeding                                                    */
+  /* ------------------------------------------------------------------ */
+
+  function seedStage2(draft) {
+    const outline = isPlainObject(draft && draft.stages && draft.stages.outline && draft.stages.outline.data)
+      ? draft.stages.outline.data
+      : {};
+    const existing = draft && draft.stages && draft.stages.world && draft.stages.world.data
+      ? draft.stages.world.data
+      : null;
+    const base = normalizeWorld(existing || {});
+
+    const ids = (list) => new Set(asList(list).map((entry) => (isPlainObject(entry) ? entry.id : '')));
+
+    for (const loc of asList(outline.locations)) {
+      if (!ids(base.worldSeed.locations).has(loc.id)) {
+        base.worldSeed.locations.push({
+          id: loc.id,
+          title: loc.title,
+          summary: loc.summary,
+          meta: { region: loc.region },
+          body: ''
+        });
+      }
+    }
+    for (const npc of asList(outline.npcs)) {
+      if (!ids(base.worldSeed.npcs).has(npc.id)) {
+        base.worldSeed.npcs.push({
+          id: npc.id,
+          title: npc.name,
+          summary: '',
+          meta: { npcId: npc.id },
+          body: ''
+        });
+      }
+    }
+    for (const faction of asList(outline.factions)) {
+      if (!ids(base.worldSeed.factions).has(faction.id)) {
+        base.worldSeed.factions.push({
+          id: faction.id,
+          title: faction.title,
+          summary: faction.summary,
+          meta: {},
+          body: ''
+        });
+      }
+    }
+    for (const quest of asList(outline.quests)) {
+      if (!ids(base.seed.quests).has(quest.id)) {
+        base.seed.quests.push({
+          id: quest.id,
+          title: quest.title,
+          status: 'active',
+          category: quest.category,
+          objective: quest.objective,
+          reward: quest.reward,
+          notes: quest.notes,
+          sessions: quest.sessionIds
+        });
+      }
+    }
+
+    draft.stages.world.data = normalizeWorld(base);
+    if (draft.stages.world.status === 'pending') draft.stages.world.status = 'draft';
+    draft.stages.world.updatedAt = DnD.nowIso();
+    return draft;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Stage validation                                                   */
+  /* ------------------------------------------------------------------ */
+
+  function validateOutline(raw) {
+    const data = isPlainObject(raw) ? raw : {};
+    const problems = [];
+    const warnings = [];
+    const meta = isPlainObject(data.meta) ? data.meta : {};
+    const sessions = asList(data.sessions);
+    const locations = asList(data.locations);
+    const npcs = asList(data.npcs);
+    const events = asList(data.events);
+    const quests = asList(data.quests);
+    const factions = asList(data.factions);
+    const arcs = asList(data.arcs);
+
+    if (!text(meta.title)) problems.push('meta.title 不能为空。');
+    if (!text(meta.premise)) problems.push('meta.premise 不能为空。');
+    const level = isPlainObject(meta.level) ? meta.level : {};
+    const min = DnD.intOr(level.min, 0);
+    const max = DnD.intOr(level.max, 0);
+    if (!(min >= 1 && min <= 20 && max >= min && max <= 20)) {
+      problems.push(`meta.level 无效 (min=${min}, max=${max})。`);
+    }
+
+    if (!sessions.length) problems.push('至少需要 1 个 session。');
+
+    const sessionIds = new Set();
+    const locationIds = new Set();
+    const questIds = new Set();
+    const seen = { sessions: new Set(), locations: new Set(), npcs: new Set(), events: new Set(), quests: new Set(), factions: new Set(), arcs: new Set() };
+
+    for (const s of sessions) {
+      if (!s.id) problems.push('session 缺少 id。');
+      else {
+        if (seen.sessions.has(s.id)) problems.push(`session.id 重复: ${s.id}。`);
+        seen.sessions.add(s.id);
+        sessionIds.add(s.id);
+      }
+    }
+    for (const l of locations) {
+      if (!l.id) problems.push('location 缺少 id。');
+      else {
+        if (seen.locations.has(l.id)) problems.push(`location.id 重复: ${l.id}。`);
+        seen.locations.add(l.id);
+        locationIds.add(l.id);
+      }
+    }
+    for (const n of npcs) {
+      if (!n.id) problems.push('npc 缺少 id。');
+      else if (seen.npcs.has(n.id)) problems.push(`npc.id 重复: ${n.id}。`);
+      seen.npcs.add(n.id);
+    }
+    for (const e of events) {
+      if (!e.id) problems.push('event 缺少 id。');
+      else if (seen.events.has(e.id)) problems.push(`event.id 重复: ${e.id}。`);
+      seen.events.add(e.id);
+    }
+    for (const q of quests) {
+      if (!q.id) problems.push('quest 缺少 id。');
+      else {
+        if (seen.quests.has(q.id)) problems.push(`quest.id 重复: ${q.id}。`);
+        seen.quests.add(q.id);
+        questIds.add(q.id);
+      }
+    }
+    for (const f of factions) {
+      if (!f.id) problems.push('faction 缺少 id。');
+      else if (seen.factions.has(f.id)) problems.push(`faction.id 重复: ${f.id}。`);
+      seen.factions.add(f.id);
+    }
+    for (const a of arcs) {
+      if (!a.id) problems.push('arc 缺少 id。');
+      else if (seen.arcs.has(a.id)) problems.push(`arc.id 重复: ${a.id}。`);
+      seen.arcs.add(a.id);
+    }
+
+    sessions.forEach((s, i) => {
+      if (s.number !== i + 1) {
+        problems.push(`session 编号不连续: '${s.title || s.id}' 应为 ${i + 1}，实际 ${s.number}。`);
+      }
+      const expectedNext = sessions[i + 1] ? sessions[i + 1].id : '';
+      if ((s.nextId || '') !== expectedNext) {
+        problems.push(`session.nextId 不是线性指向下一个 session: '${s.id}'。`);
+      }
+    });
+
+    for (const e of events) {
+      if (!e.sessionId || !sessionIds.has(e.sessionId)) {
+        problems.push(`event.sessionId 引用不存在的 session: '${e.sessionId || '(空)'}' (event ${e.id})。`);
+      }
+      if (e.questId && !questIds.has(e.questId)) {
+        problems.push(`event.questId 引用不存在的 quest: '${e.questId}' (event ${e.id})。`);
+      }
+    }
+    for (const q of quests) {
+      for (const sid of q.sessionIds) {
+        if (!sessionIds.has(sid)) problems.push(`quest.sessionIds 引用不存在的 session: '${sid}' (quest ${q.id})。`);
+      }
+    }
+    for (const s of sessions) {
+      for (const qid of s.questIds) {
+        if (!questIds.has(qid)) problems.push(`session.questIds 引用不存在的 quest: '${qid}' (session ${s.id})。`);
+      }
+    }
+    for (const n of npcs) {
+      if (n.locationId && !locationIds.has(n.locationId)) {
+        problems.push(`npc.locationId 引用不存在的地点: '${n.locationId}' (npc ${n.id})。`);
+      }
+    }
+
+    if (npcs.length < 3) warnings.push('主要 NPC 少于 3 个。');
+    if (locations.length < 3) warnings.push('主要地点少于 3 个。');
+    if (sessions.some((s) => events.filter((e) => e.sessionId === s.id).length < 2)) {
+      warnings.push('存在每 session 关键事件少于 2 个的情况。');
+    }
+    if (quests.length && !quests.some((q) => q.category === 'main')) warnings.push('没有主线任务。');
+    if (!factions.length) warnings.push('没有派系。');
+
+    return { ok: problems.length === 0, problems, warnings };
+  }
+
+  function validateWorld(draft) {
+    const problems = [];
+    const warnings = [];
+    const outline = isPlainObject(draft && draft.stages && draft.stages.outline && draft.stages.outline.data)
+      ? draft.stages.outline.data
+      : {};
+    const data = isPlainObject(draft && draft.stages && draft.stages.world && draft.stages.world.data)
+      ? draft.stages.world.data
+      : null;
+    const worldSeed = data && isPlainObject(data.worldSeed) ? data.worldSeed : {};
+    const seed = data && isPlainObject(data.seed) ? data.seed : {};
+    const events = data ? asList(data.events) : [];
+    const start = data && isPlainObject(data.start) ? data.start : {};
+
+    const sessionIds = new Set(asList(outline.sessions).map((s) => (isPlainObject(s) ? s.id : '')));
+
+    // worldSeed kinds, id uniqueness and per-kind caps.
+    for (const [plural] of WORLD_SEED_KINDS) {
+      const list = asList(worldSeed[plural]);
+      if (list.length > MAX_WORLD_SEED_PER_KIND) {
+        problems.push(`worldSeed.${plural} 超过数量上限 ${MAX_WORLD_SEED_PER_KIND}。`);
+      }
+      const seen = new Set();
+      for (const e of list) {
+        if (!e.id) problems.push(`worldSeed.${plural} 缺少 id。`);
+        else if (seen.has(e.id)) problems.push(`worldSeed.${plural}.id 重复: ${e.id}。`);
+        if (e.id) seen.add(e.id);
+      }
+    }
+
+    // Route endpoints must resolve to a location title or id.
+    const locationIds = new Set();
+    const locationTitles = new Set();
+    for (const l of asList(worldSeed.locations)) {
+      if (l.id) locationIds.add(l.id);
+      if (l.title) locationTitles.add(String(l.title).toLowerCase());
+    }
+    for (const r of asList(worldSeed.routes)) {
+      const meta = isPlainObject(r.meta) ? r.meta : {};
+      for (const end of ['from', 'to']) {
+        const value = oneLine(meta[end], 160);
+        if (!value) continue;
+        if (!locationIds.has(DnD.slugify(value)) && !locationTitles.has(value.toLowerCase())) {
+          problems.push(`route.meta.${end} 无法解析为地点: '${value}' (route ${r.id})。`);
+        }
+      }
+    }
+
+    // seed.quests session refs.
+    const questIds = new Set(asList(seed.quests).map((q) => (isPlainObject(q) ? q.id : '')));
+    for (const q of asList(seed.quests)) {
+      for (const sid of asList(q.sessions)) {
+        if (!sessionIds.has(sid)) problems.push(`seed.quests.sessions 引用不存在的 session: '${sid}' (quest ${q.id})。`);
+      }
+    }
+
+    // world.events session refs and id collision with outline events.
+    const outlineEventIds = new Set(asList(outline.events).map((e) => (isPlainObject(e) ? e.id : '')));
+    for (const e of events) {
+      if (!e.sessionId || !sessionIds.has(e.sessionId)) {
+        problems.push(`world.events.sessionId 引用不存在的 session: '${e.sessionId || '(空)'}' (event ${e.id})。`);
+      }
+      if (outlineEventIds.has(e.id)) problems.push(`world.events.id 与大纲事件冲突: '${e.id}'。`);
+      if (e.questId && !questIds.has(e.questId)) {
+        problems.push(`world.events.questId 引用不存在的 quest: '${e.questId}'。`);
+      }
+    }
+
+    // clocks range.
+    for (const [name, clock] of Object.entries(seed && isPlainObject(seed.clocks) ? seed.clocks : {})) {
+      if (!isPlainObject(clock)) continue;
+      if (!(clock.max >= 1 && clock.max <= 24)) problems.push(`seed.clocks[${name}].max 必须在 1–24。`);
+      if (clock.value < 0 || clock.value > clock.max) problems.push(`seed.clocks[${name}].value 超出 0–max。`);
+    }
+
+    // start location (free location is a warning, not a hard failure).
+    if (start.currentLocation) {
+      const sid = DnD.slugify(start.currentLocation);
+      if (!locationIds.has(sid) && !locationTitles.has(String(start.currentLocation).toLowerCase())) {
+        warnings.push(`start.currentLocation 未匹配任何 worldSeed 地点 (自由地点): '${start.currentLocation}'。`);
+      }
+    } else {
+      warnings.push('start.currentLocation 为空 (自由地点)。');
+    }
+
+    // Coverage: every outline location/npc/faction/quest must exist in stage 2.
+    const npcIds = new Set(asList(worldSeed.npcs).map((e) => e.id));
+    const factionIds = new Set(asList(worldSeed.factions).map((e) => e.id));
+    for (const l of asList(outline.locations)) {
+      if (!locationIds.has(l.id)) problems.push(`大纲 location '${l.title || l.id}' 缺少 worldSeed 对应实体 (id ${l.id})。`);
+    }
+    for (const n of asList(outline.npcs)) {
+      if (!npcIds.has(n.id)) problems.push(`大纲 npc '${n.name || n.id}' 缺少 worldSeed 对应实体 (id ${n.id})。`);
+    }
+    for (const f of asList(outline.factions)) {
+      if (!factionIds.has(f.id)) problems.push(`大纲 faction '${f.title || f.id}' 缺少 worldSeed 对应实体 (id ${f.id})。`);
+    }
+    for (const q of asList(outline.quests)) {
+      if (!questIds.has(q.id)) problems.push(`大纲 quest '${q.title || q.id}' 缺少 seed.quests 对应记录 (id ${q.id})。`);
+    }
+
+    // Warnings: outline-only fields folded into summary/body/meta.
+    const npcById = new Map(asList(worldSeed.npcs).map((e) => [e.id, e]));
+    for (const n of asList(outline.npcs)) {
+      const ent = npcById.get(n.id);
+      if (!ent) continue;
+      const folded = [n.role, n.motivation, n.secretHint].filter((v) => text(v));
+      if (!folded.length) continue;
+      const carried = [ent.summary, ent.body, Object.values(ent.meta || {}).join(' ')].join(' ');
+      if (!folded.some((v) => carried.includes(v))) {
+        warnings.push(`npc '${n.name}' 的 outline role/motivation/secretHint 未折进 summary/body/meta。`);
+      }
+    }
+    const locationById = new Map(asList(worldSeed.locations).map((e) => [e.id, e]));
+    for (const l of asList(outline.locations)) {
+      const ent = locationById.get(l.id);
+      if (!ent || !text(l.type)) continue;
+      const carried = [ent.summary, ent.body, Object.values(ent.meta || {}).join(' ')].join(' ');
+      if (!carried.includes(l.type)) warnings.push(`location '${l.title}' 的 outline type 未折进 summary/body/meta。`);
+    }
+    const factionById = new Map(asList(worldSeed.factions).map((e) => [e.id, e]));
+    for (const f of asList(outline.factions)) {
+      const ent = factionById.get(f.id);
+      if (!ent) continue;
+      const folded = [f.goal, f.stance].filter((v) => text(v));
+      if (!folded.length) continue;
+      const carried = [ent.summary, ent.body, Object.values(ent.meta || {}).join(' ')].join(' ');
+      if (!folded.some((v) => carried.includes(v))) {
+        warnings.push(`faction '${f.title}' 的 outline goal/stance 未折进 summary/body/meta。`);
+      }
+    }
+
+    // Warnings: routes without waypoints, locations without aliases, NPCs
+    // without a location, no handouts.
+    if (asList(worldSeed.routes).some((r) => !asList(r.meta && r.meta.waypoints).length)) {
+      warnings.push('存在没有 waypoint 的路线。');
+    }
+    if (asList(worldSeed.locations).some((l) => !asList(l.aliases).length)) {
+      warnings.push('存在没有 aliases 的地点。');
+    }
+    if (asList(worldSeed.npcs).some((n) => !oneLine((n.meta && (n.meta.location || n.meta.locationId)) || '', 160))) {
+      warnings.push('存在没有 location 的 NPC。');
+    }
+    if (!asList(worldSeed.handouts).length) warnings.push('没有 handouts。');
+
+    return { ok: problems.length === 0, problems, warnings };
+  }
+
+  function validateStage(draft, stage) {
+    if (stage === 'outline') {
+      return validateOutline(draft && draft.stages && draft.stages.outline && draft.stages.outline.data);
+    }
+    if (stage === 'world') return validateWorld(draft);
+    return { ok: true, problems: [], warnings: [] };
+  }
+
+  /* ------------------------------------------------------------------ */
   /* Draft store                                                        */
   /* ------------------------------------------------------------------ */
 
@@ -330,6 +1004,10 @@
     MAX_AUDIT,
     createDraft,
     normalizeDraft,
-    createDraftStore
+    createDraftStore,
+    normalizeOutline,
+    normalizeWorld,
+    seedStage2,
+    validateStage
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

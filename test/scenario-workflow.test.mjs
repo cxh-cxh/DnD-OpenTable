@@ -45,3 +45,70 @@ test('workflow: draft store round-trips through localStorage fallback', async ()
   assert.equal(await store.remove(draft.id), true);
   assert.equal(await store.get(draft.id), null);
 });
+
+test('workflow: outline normalizes ids and links', () => {
+  const W = loadWorkflow();
+  const outline = W.normalizeOutline({
+    meta: { title: 'Marsh', premise: 'A bell rings.', level: { min: 1, max: 3 } },
+    sessions: [{ number: 1, title: 'Arrival', nextId: 's2' }, { number: 2, title: 'Bell', nextId: '' }],
+    locations: [{ id: 'Old Mill', title: 'Old Mill', region: 'Marsh' }],
+    npcs: [{ id: 'Nessa Grey', name: 'Nessa', locationId: 'old-mill' }],
+    events: [{ id: 'Gate', sessionId: 's1', label: 'Gate', description: 'Guards stop the party.' }],
+    quests: [{ id: 'Find Bell', title: 'Find the bell', category: 'main', sessionIds: ['s1'] }]
+  });
+  assert.equal(outline.sessions[0].id, 's1');
+  assert.equal(outline.locations[0].id, 'old-mill');
+  assert.equal(outline.npcs[0].id, 'nessa-grey');
+  assert.equal(outline.events[0].id, 'gate');
+  assert.equal(outline.quests[0].category, 'main');
+});
+
+test('workflow: stage 1 rejects missing event session and bad links', () => {
+  const W = loadWorkflow();
+  const draft = W.createDraft({ mode: 'create' });
+  draft.stages.outline.data = W.normalizeOutline({
+    meta: { title: 'T', premise: 'P' },
+    sessions: [{ id: 's1', number: 1, title: 'One' }],
+    events: [{ id: 'e1', sessionId: 's9', label: 'E', description: 'D' }]
+  });
+  const result = W.validateStage(draft, 'outline');
+  assert.equal(result.ok, false);
+  assert.ok(result.problems.some((p) => p.includes('sessionId')));
+});
+
+test('workflow: stage 2 seeds stubs from outline and keeps ids', () => {
+  const W = loadWorkflow();
+  const draft = W.createDraft({ mode: 'create' });
+  draft.stages.outline.data = W.normalizeOutline({
+    meta: { title: 'T', premise: 'P' },
+    sessions: [{ id: 's1', number: 1, title: 'One' }],
+    locations: [{ id: 'mill', title: 'Mill' }],
+    npcs: [{ id: 'nessa', name: 'Nessa' }],
+    factions: [{ id: 'guild', title: 'Guild' }],
+    quests: [{ id: 'q1', title: 'Q', category: 'main', sessionIds: ['s1'] }]
+  });
+  draft.stages.outline.status = 'approved';
+  const seeded = W.seedStage2(draft);
+  assert.equal(seeded.stages.world.data.worldSeed.locations[0].id, 'mill');
+  assert.equal(seeded.stages.world.data.worldSeed.npcs[0].id, 'nessa');
+  assert.equal(seeded.stages.world.data.worldSeed.factions[0].id, 'guild');
+  assert.deepEqual([...seeded.stages.world.data.seed.quests[0].sessions], ['s1']);
+});
+
+test('workflow: stage 2 coverage requires every outline entity and quest', () => {
+  const W = loadWorkflow();
+  const draft = W.createDraft({ mode: 'create' });
+  draft.stages.outline.data = W.normalizeOutline({
+    meta: { title: 'T', premise: 'P' },
+    sessions: [{ id: 's1', number: 1, title: 'One' }],
+    locations: [{ id: 'mill', title: 'Mill' }],
+    npcs: [{ id: 'nessa', name: 'Nessa' }],
+    factions: [{ id: 'guild', title: 'Guild' }],
+    quests: [{ id: 'q1', title: 'Q', category: 'main', sessionIds: ['s1'] }]
+  });
+  draft.stages.world.data = W.normalizeWorld({});
+  const result = W.validateStage(draft, 'world');
+  assert.equal(result.ok, false);
+  assert.ok(result.problems.some((p) => p.includes('location')));
+  assert.ok(result.problems.some((p) => p.includes('quest')));
+});
