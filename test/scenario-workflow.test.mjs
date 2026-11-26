@@ -200,6 +200,93 @@ function buildDetailsDraft(W, mutate) {
   return draft;
 }
 
+// Reuses the stage-3 fixture and attaches a stage-4 stats payload. A route
+// entity is added in stage 2 because stats may fill route values but never
+// creates entities.
+function buildStatsDraft(W) {
+  const draft = buildDetailsDraft(W, (d) => {
+    d.stages.world.data.worldSeed.routes = W.normalizeWorld({
+      worldSeed: { routes: [{ id: 'r1', title: 'Ford Road', meta: { from: 'Mill', to: 'Mill' } }] }
+    }).worldSeed.routes;
+  });
+  draft.stages.stats.data = W.normalizeStats({
+    sessionPlan: [{
+      id: 's1',
+      xpBudget: 300,
+      keyEvents: [{ id: 'e1', xp: 25 }],
+      keyChecks: [{ id: 'c1', type: 'check', ability: 'wis', skill: 'insight', dc: 14 }],
+      keyEnemies: [{
+        id: 'g1', count: 2, role: 'standard', cr: 0.5, xp: 100,
+        hp: 13, ac: 13, attacks: [{ name: 'Spear', bonus: 4, damage: '1d6+2' }]
+      }],
+      fallback: {
+        xp: { none: 0, flavor: 0, dialogue_minor: 5, dialogue_key: 20, investigation: 10, confrontation: 30, combat_minor: 25, combat_major: 75, side_quest_event: 15, main_quest_event: 30 },
+        dc: { very_easy: 5, easy: 10, medium: 15, hard: 20, very_hard: 25 },
+        enemy: {
+          minion: { cr: { min: 0, max: 0.25 }, xp: { min: 10, max: 25 }, hp: { min: 4, max: 9 }, ac: { min: 10, max: 12 }, attacks: [] },
+          standard: { cr: { min: 0.5, max: 1 }, xp: { min: 50, max: 200 }, hp: { min: 9, max: 18 }, ac: { min: 11, max: 14 }, attacks: [] },
+          elite: { cr: { min: 2, max: 4 }, xp: { min: 450, max: 1100 }, hp: { min: 30, max: 60 }, ac: { min: 14, max: 17 }, attacks: [] },
+          boss: { cr: { min: 5, max: 8 }, xp: { min: 1800, max: 3900 }, hp: { min: 60, max: 120 }, ac: { min: 15, max: 18 }, attacks: [] }
+        }
+      }
+    }],
+    quests: [{ id: 'q1', xp: 450, xpScope: 'party' }],
+    books: [{ id: 'b1', minutes: 120, check: null, save: null, onComplete: { xp: 50, abilities: { int: 1 } } }],
+    routes: [{ id: 'r1', minutes: 600, danger: 'unsafe', encounterChance: 20, checkinMinutes: 360, waypoints: [{ atTravelMinute: 360, name: 'Ford', stop: true }] }],
+    locations: [{ id: 'mill', threat: 'hard', level: 3 }]
+  });
+  return draft;
+}
+
+test('workflow: normalizeStats keeps session, quest, book, route and location values', () => {
+  const W = loadWorkflow();
+  const stats = W.normalizeStats({
+    sessionPlan: [{
+      id: 's1',
+      xpBudget: 300,
+      keyEvents: [{ id: 'e1', xp: 25 }],
+      keyChecks: [{ id: 'c1', type: 'check', ability: 'wis', skill: 'insight', dc: 14 }],
+      keyEnemies: [{
+        id: 'g1', count: 2, role: 'standard', cr: 0.5, xp: 100,
+        hp: 13, ac: 13, attacks: [{ name: 'Spear', bonus: 4, damage: '1d6+2' }]
+      }],
+      fallback: {
+        xp: { none: 0, flavor: 0, dialogue_minor: 5, dialogue_key: 20, investigation: 10, confrontation: 30, combat_minor: 25, combat_major: 75, side_quest_event: 15, main_quest_event: 30 },
+        dc: { very_easy: 5, easy: 10, medium: 15, hard: 20, very_hard: 25 },
+        enemy: {
+          minion: { cr: { min: 0, max: 0.25 }, xp: { min: 10, max: 25 }, hp: { min: 4, max: 9 }, ac: { min: 10, max: 12 }, attacks: [] },
+          standard: { cr: { min: 0.5, max: 1 }, xp: { min: 50, max: 200 }, hp: { min: 9, max: 18 }, ac: { min: 11, max: 14 }, attacks: [] },
+          elite: { cr: { min: 2, max: 4 }, xp: { min: 450, max: 1100 }, hp: { min: 30, max: 60 }, ac: { min: 14, max: 17 }, attacks: [] },
+          boss: { cr: { min: 5, max: 8 }, xp: { min: 1800, max: 3900 }, hp: { min: 60, max: 120 }, ac: { min: 15, max: 18 }, attacks: [] }
+        }
+      }
+    }],
+    quests: [{ id: 'q1', xp: 450, xpScope: 'party' }],
+    books: [{ id: 'b1', minutes: 120, check: null, save: null, onComplete: { xp: 50, abilities: { int: 1 } } }],
+    routes: [{ id: 'r1', minutes: 600, danger: 'unsafe', encounterChance: 20, checkinMinutes: 360, waypoints: [{ atTravelMinute: 360, name: 'Ford', stop: true }] }],
+    locations: [{ id: 'mill', threat: 'hard', level: 3 }]
+  });
+  assert.equal(stats.sessionPlan[0].keyChecks[0].dc, 14);
+  assert.equal(stats.sessionPlan[0].keyEnemies[0].hp, 13);
+  assert.equal(stats.routes[0].minutes, 600);
+  assert.equal(stats.locations[0].threat, 'hard');
+});
+
+test('workflow: assembly merges stats into sessionPlan, quests, books, routes and locations', () => {
+  const W = loadWorkflow();
+  const scenario = W.assembleScenario(buildStatsDraft(W));
+  assert.equal(scenario.sessionPlan[0].xpBudget, 300);
+  assert.equal(scenario.sessionPlan[0].keyEvents[0].xp, 25);
+  assert.equal(scenario.sessionPlan[0].keyChecks[0].dc, 14);
+  assert.equal(scenario.sessionPlan[0].keyEnemies[0].hp, 13);
+  assert.equal(scenario.sessionPlan[0].fallback.xp.none, 0);
+  assert.equal(scenario.seed.quests[0].xp, 450);
+  assert.equal(scenario.seed.books[0].minutes, 120);
+  assert.equal(scenario.worldSeed.routes[0].meta.minutes, 600);
+  assert.equal(scenario.worldSeed.locations[0].meta.threat, 'hard');
+  assert.equal(scenario.origin.kind, 'agent');
+});
+
 test('workflow: details normalize files and detail records', () => {
   const W = loadWorkflow();
   const details = W.normalizeDetails({

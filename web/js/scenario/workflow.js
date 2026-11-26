@@ -68,6 +68,20 @@
   const MAX_DETAIL_FILE_CHARS = 200000;
   const MAX_DETAIL_TOTAL_CHARS = 500000;
   const WORLD_DETAIL_KINDS = ['location', 'route', 'npc', 'faction', 'book', 'lore', 'handout'];
+
+  // Stage 4 (stats) enumerations mirror scenario.js and the travel schema.
+  const CHECK_TYPES = ['check', 'save'];
+  const ENEMY_ROLES = ['minion', 'standard', 'elite', 'boss'];
+  const FALLBACK_XP_KEYS = [
+    'none', 'flavor', 'dialogue_minor', 'dialogue_key', 'investigation',
+    'confrontation', 'combat_minor', 'combat_major', 'side_quest_event', 'main_quest_event'
+  ];
+  const FALLBACK_DC_KEYS = ['very_easy', 'easy', 'medium', 'hard', 'very_hard'];
+  const ROUTE_DANGERS = ['safe', 'unsafe'];
+  const LOCATION_THREATS = ['safe', 'easy', 'medium', 'hard', 'deadly'];
+  const MAX_KEY_ENEMY_COUNT = 24;
+  const MAX_KEY_ENEMY_ATTACKS = 12;
+
   // Windows-reserved device names, matched case-insensitively on the stem
   // before the first dot (see scenario.js RESERVED_IDS).
   const RESERVED_PATH_IDS = new Set([
@@ -717,6 +731,188 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* Stage 4 stats                                                      */
+  /* ------------------------------------------------------------------ */
+
+  // Stage 4 fills mechanics only: every record is keyed by an id that already
+  // exists in stages 1–3, and no narrative field is touched here.
+  function normalizeStatsAttack(raw) {
+    if (!isPlainObject(raw)) return null;
+    return {
+      name: oneLine(raw.name, 80) || 'Weapon',
+      bonus: DnD.intOr(raw.bonus, 0),
+      damage: oneLine(raw.damage, 40)
+    };
+  }
+
+  function normalizeStatsKeyEvent(raw) {
+    const e = isPlainObject(raw) ? raw : {};
+    return { id: slugOr(e.id), xp: Math.max(0, DnD.intOr(e.xp, 0)) };
+  }
+
+  function normalizeStatsKeyCheck(raw) {
+    const c = isPlainObject(raw) ? raw : {};
+    const type = CHECK_TYPES.includes(c.type) ? c.type : 'check';
+    return {
+      id: slugOr(c.id),
+      type,
+      ability: DnD.ABILITY_KEYS.includes(c.ability) ? c.ability : '',
+      skill: type === 'check' && DnD.SKILLS.includes(c.skill) ? c.skill : '',
+      dc: DnD.clamp(DnD.intOr(c.dc, 0), 0, 40)
+    };
+  }
+
+  function normalizeStatsKeyEnemy(raw) {
+    const e = isPlainObject(raw) ? raw : {};
+    return {
+      id: slugOr(e.id),
+      count: DnD.clamp(DnD.intOr(e.count, 1), 1, MAX_KEY_ENEMY_COUNT),
+      role: ENEMY_ROLES.includes(e.role) ? e.role : 'standard',
+      cr: Math.max(0, DnD.numberOr(e.cr, 0)),
+      xp: Math.max(0, DnD.intOr(e.xp, 0)),
+      hp: Math.max(0, DnD.intOr(e.hp, 0)),
+      ac: Math.max(0, DnD.intOr(e.ac, 0)),
+      attacks: asList(e.attacks)
+        .slice(0, MAX_KEY_ENEMY_ATTACKS)
+        .map(normalizeStatsAttack)
+        .filter(Boolean)
+    };
+  }
+
+  function normalizeStatsFallbackAttack(raw) {
+    const a = isPlainObject(raw) ? raw : {};
+    const bonus = isPlainObject(a.bonus) ? a.bonus : {};
+    const damage = asList(a.damage);
+    const first = oneLine(damage[0], 40) || oneLine(a.damage, 40) || '1d6';
+    const min = Math.max(0, DnD.intOr(bonus.min, 0));
+    return {
+      name: oneLine(a.name, 80) || 'Weapon',
+      bonus: { min, max: Math.max(min, DnD.intOr(bonus.max, min)) },
+      damage: [first, oneLine(damage[1], 40) || first]
+    };
+  }
+
+  function normalizeStatsRange(raw, fallbackMax, numeric) {
+    const r = isPlainObject(raw) ? raw : {};
+    const read = numeric ? DnD.numberOr : DnD.intOr;
+    const min = Math.max(0, read(r.min, 0));
+    return { min, max: Math.max(min, read(r.max, fallbackMax)) };
+  }
+
+  function normalizeStatsFallbackEnemy(raw, role) {
+    const e = isPlainObject(raw) ? raw : {};
+    return {
+      role,
+      cr: normalizeStatsRange(e.cr, 1, true),
+      xp: normalizeStatsRange(e.xp, 0),
+      hp: normalizeStatsRange(e.hp, 0),
+      ac: normalizeStatsRange(e.ac, 0),
+      attacks: asList(e.attacks)
+        .slice(0, MAX_KEY_ENEMY_ATTACKS)
+        .map(normalizeStatsFallbackAttack)
+        .filter(Boolean)
+    };
+  }
+
+  function normalizeStatsFallback(raw) {
+    const f = isPlainObject(raw) ? raw : {};
+    const xp = isPlainObject(f.xp) ? f.xp : {};
+    const dc = isPlainObject(f.dc) ? f.dc : {};
+    const enemy = isPlainObject(f.enemy) ? f.enemy : {};
+    return {
+      xp: Object.fromEntries(FALLBACK_XP_KEYS.map((key) => [key, Math.max(0, DnD.intOr(xp[key], 0))])),
+      dc: Object.fromEntries(FALLBACK_DC_KEYS.map((key) => [key, DnD.clamp(DnD.intOr(dc[key], 10), 1, 40)])),
+      enemy: Object.fromEntries(ENEMY_ROLES.map((role) => [role, normalizeStatsFallbackEnemy(enemy[role], role)]))
+    };
+  }
+
+  function normalizeStatsSession(raw) {
+    const s = isPlainObject(raw) ? raw : {};
+    return {
+      id: slugOr(s.id),
+      xpBudget: Math.max(0, DnD.intOr(s.xpBudget, 0)),
+      keyEvents: asList(s.keyEvents).map(normalizeStatsKeyEvent),
+      keyChecks: asList(s.keyChecks).map(normalizeStatsKeyCheck),
+      keyEnemies: asList(s.keyEnemies).map(normalizeStatsKeyEnemy),
+      fallback: normalizeStatsFallback(s.fallback)
+    };
+  }
+
+  function normalizeStatsQuest(raw) {
+    const q = isPlainObject(raw) ? raw : {};
+    return {
+      id: slugOr(q.id),
+      xp: Math.max(0, DnD.intOr(q.xp, 0)),
+      xpScope: DnD.XP_SCOPES.includes(q.xpScope) ? q.xpScope : 'party'
+    };
+  }
+
+  // Book mechanics reuse the core book normalizer so check/save/onComplete keep
+  // the same shape as the final scenario package.
+  function normalizeStatsBook(raw) {
+    const b = isPlainObject(raw) ? raw : {};
+    const id = slugOr(b.id);
+    if (!id) return null;
+    const hasOnComplete = isPlainObject(b.onComplete) || isPlainObject(b.on_complete);
+    const normalized = DnD.normalizeBooks([{
+      id,
+      title: id,
+      minutes: b.minutes,
+      check: b.check,
+      save: b.save,
+      on_complete: isPlainObject(b.onComplete) ? b.onComplete : b.on_complete
+    }])[0];
+    if (!normalized) return null;
+    return {
+      id,
+      minutes: normalized.minutes,
+      check: normalized.check,
+      save: normalized.save,
+      // Absent stats must not wipe an onComplete set by stage 3 book details.
+      onComplete: hasOnComplete ? normalized.onComplete : null
+    };
+  }
+
+  function normalizeStatsRoute(raw) {
+    const r = isPlainObject(raw) ? raw : {};
+    return {
+      id: slugOr(r.id),
+      minutes: Math.max(0, DnD.intOr(r.minutes, 0)),
+      danger: ROUTE_DANGERS.includes(r.danger) ? r.danger : 'unsafe',
+      encounterChance: DnD.clamp(DnD.intOr(r.encounterChance, 0), 0, 100),
+      checkinMinutes: Math.max(0, DnD.intOr(r.checkinMinutes, 0)),
+      waypoints: asList(r.waypoints).map((entry) => {
+        const w = isPlainObject(entry) ? entry : {};
+        return {
+          atTravelMinute: Math.max(0, DnD.intOr(w.atTravelMinute, 0)),
+          name: oneLine(w.name, 160),
+          stop: w.stop === true
+        };
+      })
+    };
+  }
+
+  function normalizeStatsLocation(raw) {
+    const l = isPlainObject(raw) ? raw : {};
+    return {
+      id: slugOr(l.id),
+      threat: LOCATION_THREATS.includes(l.threat) ? l.threat : '',
+      level: DnD.clamp(DnD.intOr(l.level, 0), 0, 20)
+    };
+  }
+
+  function normalizeStats(raw) {
+    const input = isPlainObject(raw) ? raw : {};
+    return {
+      sessionPlan: asList(input.sessionPlan).map(normalizeStatsSession),
+      quests: asList(input.quests).map(normalizeStatsQuest),
+      books: asList(input.books).map(normalizeStatsBook).filter(Boolean),
+      routes: asList(input.routes).map(normalizeStatsRoute),
+      locations: asList(input.locations).map(normalizeStatsLocation)
+    };
+  }
+
+  /* ------------------------------------------------------------------ */
   /* Stage 2 seeding                                                    */
   /* ------------------------------------------------------------------ */
 
@@ -1310,8 +1506,15 @@
 
   function assembleOrigin(draft) {
     const mode = draft && draft.mode ? draft.mode : 'create';
-    const kind = mode === 'file' ? 'file' : mode === 'research' ? 'research' : 'agent';
     const origin = draft && isPlainObject(draft.origin) ? draft.origin : {};
+    // A revision keeps the kind it started from; without a known base kind it
+    // is a duplicate of the original scenario rather than an agent creation.
+    let kind = 'agent';
+    if (mode === 'file') kind = 'file';
+    else if (mode === 'research') kind = 'research';
+    else if (mode === 'revise') {
+      kind = ['agent', 'file', 'research'].includes(origin.kind) ? origin.kind : 'duplicate';
+    }
     const sources = draft ? asList(draft.sources) : [];
     return {
       kind,
@@ -1320,6 +1523,41 @@
       sourceUrls: sources.map((s) => (isPlainObject(s) ? text(s.url, 2000) : '')).filter(Boolean),
       notes: ['分阶段工作流', text(origin.notes, 1000)].filter(Boolean).join('；')
     };
+  }
+
+  // Stage 4 never adds records: it only fills mechanics into the session plan
+  // rows already derived from stages 1–3.
+  function mergeSessionStats(plan, stat) {
+    if (!stat) return plan;
+    plan.xpBudget = stat.xpBudget;
+    const eventById = new Map(stat.keyEvents.map((e) => [e.id, e]));
+    for (const event of plan.keyEvents) {
+      const s = eventById.get(event.id);
+      if (s) event.xp = s.xp;
+    }
+    const checkById = new Map(stat.keyChecks.map((c) => [c.id, c]));
+    for (const check of plan.keyChecks) {
+      const s = checkById.get(check.id);
+      if (!s) continue;
+      check.type = s.type;
+      check.ability = s.ability;
+      check.skill = s.skill;
+      check.dc = s.dc;
+    }
+    const enemyById = new Map(stat.keyEnemies.map((e) => [e.id, e]));
+    for (const enemy of plan.keyEnemies) {
+      const s = enemyById.get(enemy.id);
+      if (!s) continue;
+      enemy.count = s.count;
+      enemy.role = s.role;
+      enemy.cr = s.cr;
+      enemy.xp = s.xp;
+      enemy.hp = s.hp;
+      enemy.ac = s.ac;
+      enemy.attacks = DnD.deepClone(s.attacks);
+    }
+    plan.fallback = DnD.deepClone(stat.fallback);
+    return plan;
   }
 
   function assembleScenario(draft) {
@@ -1332,6 +1570,15 @@
     const details = isPlainObject(draft && draft.stages && draft.stages.details && draft.stages.details.data)
       ? draft.stages.details.data
       : {};
+    const stats = normalizeStats(
+      isPlainObject(draft && draft.stages && draft.stages.stats && draft.stages.stats.data)
+        ? draft.stages.stats.data
+        : {}
+    );
+    const statsSessionById = new Map(stats.sessionPlan.map((s) => [s.id, s]));
+    const statsQuestById = new Map(stats.quests.map((q) => [q.id, q]));
+    const statsRouteById = new Map(stats.routes.map((r) => [r.id, r]));
+    const statsLocationById = new Map(stats.locations.map((l) => [l.id, l]));
 
     // meta ← outline.meta (title/subtitle/level/… spread onto the top level).
     const meta = isPlainObject(outline.meta) ? outline.meta : {};
@@ -1353,6 +1600,23 @@
       book.onComplete = bd.onComplete;
     }
 
+    // stats.quests → seed.quests (xp/xpScope) and stats.books → seed.books
+    // (mechanics), both by id. Stats wins over stage 3 for the fields it owns.
+    for (const q of asList(seed.quests)) {
+      const stat = isPlainObject(q) ? statsQuestById.get(q.id) : null;
+      if (!stat) continue;
+      q.xp = stat.xp;
+      q.xpScope = stat.xpScope;
+    }
+    for (const stat of stats.books) {
+      const book = asList(seed.books).find((b) => isPlainObject(b) && b.id === stat.id);
+      if (!book) continue;
+      book.minutes = stat.minutes;
+      book.check = DnD.deepClone(stat.check);
+      book.save = DnD.deepClone(stat.save);
+      if (stat.onComplete) book.onComplete = DnD.deepClone(stat.onComplete);
+    }
+
     // worldSeed ← world.worldSeed + details.worldDetails (bodies by kind+id),
     // preserving each entity's visibility/secret.
     const worldSeed = DnD.deepClone(isPlainObject(world.worldSeed) ? world.worldSeed : {});
@@ -1363,6 +1627,28 @@
       if (!plural) continue;
       const entity = asList(worldSeed[plural]).find((e) => isPlainObject(e) && e.id === wd.id);
       if (entity && text(wd.body)) entity.body = wd.body;
+    }
+
+    // stats.routes/locations → each entity's meta, preserving from/to,
+    // supplies, titles and visibility set earlier.
+    for (const entity of asList(worldSeed.routes)) {
+      if (!isPlainObject(entity)) continue;
+      const stat = statsRouteById.get(entity.id);
+      if (!stat) continue;
+      if (!isPlainObject(entity.meta)) entity.meta = {};
+      entity.meta.minutes = stat.minutes;
+      entity.meta.danger = stat.danger;
+      entity.meta.encounterChance = stat.encounterChance;
+      entity.meta.checkinMinutes = stat.checkinMinutes;
+      entity.meta.waypoints = DnD.deepClone(stat.waypoints);
+    }
+    for (const entity of asList(worldSeed.locations)) {
+      if (!isPlainObject(entity)) continue;
+      const stat = statsLocationById.get(entity.id);
+      if (!stat) continue;
+      if (!isPlainObject(entity.meta)) entity.meta = {};
+      if (stat.threat) entity.meta.threat = stat.threat;
+      if (stat.level) entity.meta.level = stat.level;
     }
 
     // sessionPlan ← outline.sessions + (outline.events + world.events) + details
@@ -1415,7 +1701,7 @@
           trigger: en.trigger,
           notes: en.notes
         }));
-      return {
+      return mergeSessionStats({
         id: s.id,
         number: s.number,
         title: s.title,
@@ -1425,7 +1711,7 @@
         keyChecks,
         keyEnemies,
         questIds: questIdsBySession.get(sid) || []
-      };
+      }, statsSessionById.get(sid));
     });
 
     const assembled = {
@@ -1525,6 +1811,7 @@
     normalizeOutline,
     normalizeWorld,
     normalizeDetails,
+    normalizeStats,
     seedStage2,
     validateStage,
     assembleScenario
