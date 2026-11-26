@@ -13,7 +13,7 @@ const INDEX = path.join(ROOT, 'web', 'index.html');
 
 test('web modules: index placeholder order matches the manifest', () => {
   const html = fs.readFileSync(INDEX, 'utf8');
-  const placeholders = [...html.matchAll(/__(API|CONFIG|HTTP_CLIENT|LIBRARY_FILES|SAVE_FILES|SAVE_STORE|SCENARIO|CHARACTER|ADAPT)_JS__/g)]
+  const placeholders = [...html.matchAll(/__(API|CONFIG|HTTP_CLIENT|LIBRARY_FILES|SAVE_FILES|SAVE_STORE|SCENARIO_WORKFLOW|SCENARIO|CHARACTER|ADAPT)_JS__/g)]
     .map((match) => match[0]);
   assert.deepEqual(placeholders, WEB_MODULES.map((module) => module.placeholder));
 });
@@ -30,6 +30,7 @@ test('web modules: loading core and modules exposes the DnD contract', () => {
     createSaveStore: 'function',
     defaultSavePolicy: 'object',
     Scenario: 'object',
+    ScenarioWorkflow: 'object',
     Character: 'object',
     Adapt: 'object'
   };
@@ -59,11 +60,18 @@ test('web modules: a module that needs core cannot load without it', () => {
   );
 });
 
-test('web modules: manifest covers every top-level script', () => {
+test('web modules: manifest covers every top-level script and every path exists', () => {
   const files = fs.readdirSync(path.join(ROOT, 'web', 'js'))
     .filter((name) => name.endsWith('.js'))
     .sort();
-  assert.deepEqual(WEB_MODULES.map((module) => module.file).sort(), files);
+  const topLevel = WEB_MODULES
+    .map((module) => module.file)
+    .filter((file) => !file.includes('/'))
+    .sort();
+  assert.deepEqual(topLevel, files);
+  for (const module of WEB_MODULES) {
+    assert.ok(fs.existsSync(path.join(ROOT, 'web', 'js', module.file)), `${module.file} must exist`);
+  }
 });
 
 test('web modules: manifest declares direct core aliases', () => {
@@ -73,6 +81,7 @@ test('web modules: manifest declares direct core aliases', () => {
     'save-files.js': ['isPlainObject', 'createJsonClient'],
     'save-store.js': ['isPlainObject'],
     'scenario.js': ['createLibraryEngine'],
+    'scenario/workflow.js': ['createLibraryStore'],
     'character.js': ['createLibraryEngine']
   };
   for (const [file, keys] of Object.entries(required)) {

@@ -40,6 +40,13 @@ export const WEB_MODULES = [
     requiresModules: ['__CONFIG_JS__', '__LIBRARY_FILES_JS__']
   },
   {
+    placeholder: '__SCENARIO_WORKFLOW_JS__',
+    file: 'scenario/workflow.js',
+    contract: ['ScenarioWorkflow'],
+    requires: ['uid', 'nowIso', 'deepClone', 'clamp', 'intOr', 'createLibraryStore'],
+    requiresModules: ['__SCENARIO_JS__']
+  },
+  {
     placeholder: '__CHARACTER_JS__',
     file: 'character.js',
     contract: ['Character'],
