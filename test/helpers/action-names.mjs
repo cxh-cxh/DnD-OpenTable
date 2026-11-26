@@ -159,6 +159,7 @@ export const ACTION_OWNERS = Object.freeze({
   'scenario-workflow-back': 'scenario',
   'scenario-workflow-brief': 'scenario',
   'scenario-workflow-close': 'scenario',
+  'scenario-workflow-continue': 'scenario',
   'scenario-workflow-copy-summary': 'scenario',
   'scenario-workflow-create': 'scenario',
   'scenario-workflow-discard': 'scenario',

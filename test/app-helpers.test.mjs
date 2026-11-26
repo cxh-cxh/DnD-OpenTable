@@ -533,6 +533,28 @@ test('scenario workflow: review copy is gated and snapshots stay flat', () => {
   assert.match(undo, /restored\.versions\.review = DnD\.deepClone\(versions\)/);
 });
 
+test('scenario workflow: saved scenarios continue and save as copy or overwrite', () => {
+  assert.match(
+    files['40-scenario.js'],
+    /data-action="scenario-workflow-continue" data-id="\$\{attr\(scenario\.id\)\}"/
+  );
+  assert.match(files['40-scenario.js'], /'scenario-workflow-continue'/);
+
+  const shell = files['41-scenario-workflow.js'];
+  assert.match(shell, /case 'scenario-workflow-continue':/);
+  const cont = bodyOf(files['43-scenario-workflow-review.js'], 'continueScenarioWorkflow');
+  assert.match(cont, /DnD\.Scenario\.get\(/);
+  assert.match(cont, /baseScenarioId === scenario\.id && d\.status === 'active'/);
+  assert.match(cont, /已恢复未完成草稿/);
+  assert.match(cont, /DnD\.ScenarioWorkflow\.draftFromScenario\(scenario\)/);
+
+  const save = bodyOf(files['43-scenario-workflow-review.js'], 'saveScenarioWorkflowFinal');
+  assert.match(save, /draft\.baseScenarioId/);
+  assert.match(save, /confirm\(`覆盖原剧本《\$\{scenario\.title\}》？取消将保存为副本。`\)/);
+  assert.match(save, /（副本）/);
+  assert.match(save, /draft\.baseScenarioId = saved\.id/);
+});
+
 test('app helpers: scenario context window replaces the legacy budget field', () => {
   assert.match(files['70-api.js'], /setting-scenario-context-window/);
   assert.match(files['70-api.js'], /contextWindow/);

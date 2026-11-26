@@ -205,6 +205,19 @@
     } catch (e) {
       return toast(`无法合并剧本：${e.message}`, 'bad');
     }
+    // A continued draft asks overwrite vs copy. Cancel is the safe default, so
+    // the original package is never replaced without an explicit confirmation.
+    const baseScenarioId = String(draft.baseScenarioId || '').trim();
+    if (baseScenarioId) {
+      if (confirm(`覆盖原剧本《${scenario.title}》？取消将保存为副本。`)) {
+        scenario.id = baseScenarioId;
+      } else {
+        const suffix = `-copy-${Date.now().toString(36)}`;
+        scenario.id = `${baseScenarioId.slice(0, Math.max(1, 121 - suffix.length))}${suffix}`;
+        scenario.title = `${scenario.title}（副本）`;
+        scenario.origin = { ...scenario.origin, kind: 'duplicate' };
+      }
+    }
     let saved = null;
     try {
       saved = await DnD.Scenario.save(scenario);
@@ -212,6 +225,15 @@
       return toast(`保存到剧本库失败：${e.message}`, 'bad');
     }
     const title = saved?.title || scenario.title || workflowDraftTitle(draft);
+    if (baseScenarioId && saved?.id !== baseScenarioId) {
+      // A copy becomes the draft's new base. Updating the draft title keeps a
+      // later overwrite of that copy from renaming it back to the original.
+      const outline = draft.stages.outline.data;
+      if (outline && outline.meta) outline.meta.title = title;
+      draft.brief.title = title;
+      draft.origin.kind = 'duplicate';
+    }
+    draft.baseScenarioId = saved.id;
     const entry = workflowStageEntry(draft, 'review');
     entry.status = 'approved';
     entry.updatedAt = DnD.nowIso();
@@ -226,6 +248,45 @@
     await saveScenarioWorkflowDraft(false);
     renderScenarioWorkflow();
     toast(`已保存到剧本库《${title}》`);
+  }
+
+  // “继续完善” from a saved scenario. A draft already based on this scenario
+  // is resumed instead of mapping a second one, so repeated clicks do not
+  // scatter parallel drafts for the same package. The handler lives here (not
+  // in 41-scenario-workflow.js) because it feeds the review save flow above.
+  async function continueScenarioWorkflow(el) {
+    const id = String(el?.dataset?.id || APP.scenarioSelectedId || '');
+    if (!id) return toast('没有选择剧本', 'bad');
+    if (APP.scenarioWorkflowJob?.running) return toast('先停止当前生成或等它结束', 'bad');
+    let scenario = null;
+    try {
+      scenario = await DnD.Scenario.get(id);
+    } catch (e) {
+      return toast(`读取剧本失败：${e.message}`, 'bad');
+    }
+    if (!scenario) return toast('剧本不存在或已被删除', 'bad');
+    let existing = null;
+    try {
+      existing = (await workflowStore().list())
+        .find((d) => d.baseScenarioId === scenario.id && d.status === 'active') || null;
+    } catch (e) {
+      return toast(`读取草稿失败：${e.message}`, 'bad');
+    }
+    if (existing) {
+      closeAllModals();
+      openScenarioWorkflow(existing);
+      toast('已恢复未完成草稿');
+      return;
+    }
+    let draft = null;
+    try {
+      draft = await workflowStore().save(DnD.ScenarioWorkflow.draftFromScenario(scenario));
+    } catch (e) {
+      return toast(`载入剧本失败：${e.message}`, 'bad');
+    }
+    closeAllModals();
+    openScenarioWorkflow(draft);
+    toast(`已载入《${workflowDraftTitle(draft)}》`);
   }
 
   function exportScenarioWorkflowFinal() {

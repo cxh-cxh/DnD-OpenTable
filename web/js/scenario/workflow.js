@@ -467,6 +467,9 @@
       brief: normalizeBrief(input.brief),
       status: DRAFT_STATUSES.includes(input.status) ? input.status : 'active',
       currentStage: STAGES.includes(input.currentStage) ? input.currentStage : STAGES[0],
+      // A draft continued from a saved package remembers its source so the
+      // final save can ask overwrite vs copy. Draft-only: assembly never reads it.
+      baseScenarioId: oneLine(input.baseScenarioId, 120),
       stages: {},
       summaryMode: input.summaryMode === 'dm' ? 'dm' : 'player',
       origin: normalizeOrigin(input.origin),
@@ -489,10 +492,11 @@
     const draft = {
       version: VERSION,
       id: newDraftId(),
-      mode: MODES.includes(input.mode) ? input.mode : 'create',
+      mode: MODES.includes(input.mode) ? input.mode : (MODES.includes(opts.mode) ? opts.mode : 'create'),
       brief: normalizeBrief(input),
       status: 'active',
       currentStage: STAGES[0],
+      baseScenarioId: '',
       stages: {},
       summaryMode: 'player',
       origin: normalizeOrigin(opts.origin || {
@@ -1192,6 +1196,382 @@
     if (draft.stages.world.status === 'pending') draft.stages.world.status = 'draft';
     draft.stages.world.updatedAt = DnD.nowIso();
     return draft;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Saved scenario → draft                                             */
+  /* ------------------------------------------------------------------ */
+
+  // A stage loaded from a saved package counts as already authored when it
+  // carries content; an empty stage stays pending so the model can fill it.
+  function importedStageHasContent(stage, data) {
+    if (!isPlainObject(data)) return false;
+    if (stage === 'outline') return asList(data.sessions).length > 0;
+    if (stage === 'world') {
+      const worldSeed = isPlainObject(data.worldSeed) ? data.worldSeed : {};
+      const seed = isPlainObject(data.seed) ? data.seed : {};
+      const start = isPlainObject(data.start) ? data.start : {};
+      return WORLD_SEED_KINDS.some(([plural]) => asList(worldSeed[plural]).length > 0)
+        || asList(seed.quests).length > 0
+        || asList(seed.npcs).length > 0
+        || asList(seed.books).length > 0
+        || Object.keys(isPlainObject(seed.clocks) ? seed.clocks : {}).length > 0
+        || Object.values(start).some((value) => text(value, 400));
+    }
+    if (stage === 'details') {
+      return Object.keys(isPlainObject(data.files) ? data.files : {}).length > 0
+        || asList(data.worldDetails).length > 0
+        || asList(data.eventDetails).length > 0
+        || asList(data.checkDetails).length > 0
+        || asList(data.enemyDetails).length > 0
+        || asList(data.bookDetails).length > 0
+        || !!text(data.dmNotes, MAX_DETAIL_DM_NOTES)
+        || !!text(data.start && data.start.opening, MAX_DETAIL_OPENING);
+    }
+    if (stage === 'stats') {
+      return ['sessionPlan', 'quests', 'books', 'routes', 'locations']
+        .some((key) => asList(data[key]).length > 0);
+    }
+    return false;
+  }
+
+  // Saved package ids are already slugs in practice, but imported packages can
+  // carry display-style ids; resolve both to the normalized session id.
+  function scenarioSessionResolver(plan) {
+    const known = new Map();
+    for (const session of asList(plan)) {
+      const id = oneLine(session.id, 120);
+      if (!id) continue;
+      known.set(id, session.id);
+      const slug = DnD.slugify(id);
+      if (slug) known.set(slug, session.id);
+    }
+    return (value) => {
+      const raw = oneLine(value, 120);
+      if (!raw) return '';
+      return known.get(raw) || known.get(DnD.slugify(raw)) || DnD.slugify(raw);
+    };
+  }
+
+  // Map a saved `dnd-open-scenario` package into a five-stage draft. The saved
+  // package is only read: `copy` is deep-cloned before normalization, so the
+  // caller's object is never mutated. `seed.quests.sessions` is the quest →
+  // session truth; `sessionPlan[].questIds` is only a fallback for packages
+  // without seed quests.
+  function draftFromScenario(raw) {
+    const copy = DnD.deepClone(isPlainObject(raw) ? raw : {});
+    const scenario = DnD.Scenario && typeof DnD.Scenario.normalize === 'function'
+      ? DnD.Scenario.normalize(copy)
+      : copy;
+    const sourceMeta = isPlainObject(scenario.meta) ? scenario.meta : scenario;
+    const level = isPlainObject(sourceMeta.level) ? sourceMeta.level : {};
+    const start = isPlainObject(scenario.start) ? scenario.start : {};
+    const seed = isPlainObject(scenario.seed) ? scenario.seed : {};
+    const worldSeed = isPlainObject(scenario.worldSeed) ? scenario.worldSeed : {};
+    const origin = isPlainObject(scenario.origin) ? scenario.origin : {};
+    const plan = asList(scenario.sessionPlan);
+    const seedQuests = asList(seed.quests);
+    // `DnD.Scenario.normalize` drops unknown worldSeed kinds, so arcs must be
+    // read from the defensive copy to survive a package that carries them.
+    const arcs = isPlainObject(copy.worldSeed) ? asList(copy.worldSeed.arcs) : asList(worldSeed.arcs);
+    const resolveSessionId = scenarioSessionResolver(plan);
+
+    const questSessions = new Map();
+    for (const quest of seedQuests) {
+      const id = oneLine(quest.id, 120);
+      if (!id) continue;
+      questSessions.set(id, DnD.uniqueStrings(asList(quest.sessions).map(resolveSessionId), 20, 120));
+    }
+    // Fallback only: infer a quest's sessions from sessionPlan when the seed
+    // quest has no explicit sessions.
+    const planQuestSessions = new Map();
+    for (const session of plan) {
+      for (const rawQuestId of asList(session.questIds)) {
+        const questId = oneLine(rawQuestId, 120);
+        if (!questId) continue;
+        if (!planQuestSessions.has(questId)) planQuestSessions.set(questId, []);
+        if (!planQuestSessions.get(questId).includes(session.id)) planQuestSessions.get(questId).push(session.id);
+      }
+    }
+    const questSessionIds = (quest) => {
+      const id = oneLine(quest.id, 120);
+      const explicit = questSessions.get(id) || [];
+      return explicit.length ? explicit : (planQuestSessions.get(id) || []);
+    };
+
+    // Session → quest ids derives from seed.quests.sessions; a package without
+    // seed quests keeps the sessionPlan list instead of dropping the link.
+    const sessionQuests = new Map();
+    for (const quest of seedQuests) {
+      const id = oneLine(quest.id, 120);
+      if (!id) continue;
+      for (const sessionId of questSessionIds(quest)) {
+        if (!sessionQuests.has(sessionId)) sessionQuests.set(sessionId, []);
+        if (!sessionQuests.get(sessionId).includes(id)) sessionQuests.get(sessionId).push(id);
+      }
+    }
+
+    const outlineEvents = [];
+    const eventDetails = [];
+    const checkDetails = [];
+    const enemyDetails = [];
+    for (const session of plan) {
+      const sessionId = session.id;
+      for (const event of asList(session.keyEvents)) {
+        outlineEvents.push({
+          sessionId,
+          id: event.id,
+          label: event.label,
+          kind: event.kind,
+          once: event.once !== false,
+          questId: event.questId,
+          description: event.description
+        });
+        eventDetails.push({
+          sessionId,
+          eventId: event.id,
+          description: event.description
+        });
+      }
+      for (const check of asList(session.keyChecks)) {
+        checkDetails.push({
+          sessionId,
+          eventId: check.eventId,
+          checkId: check.id,
+          label: check.label,
+          success: check.success,
+          failure: check.failure,
+          note: check.note
+        });
+      }
+      for (const enemy of asList(session.keyEnemies)) {
+        enemyDetails.push({
+          sessionId,
+          eventId: enemy.eventId,
+          enemyId: enemy.id,
+          label: enemy.label,
+          trigger: enemy.trigger,
+          notes: enemy.notes
+        });
+      }
+    }
+
+    // Stage 3 owns narrative/effects; Stage 4 owns xp/abilities. Keep the
+    // fields stage 4 does not own so a round-trip does not lose them.
+    const bookDetails = asList(seed.books).map((book) => {
+      const onComplete = isPlainObject(book.onComplete) ? book.onComplete : {};
+      const effects = {};
+      for (const key of ['spells', 'cantrips', 'features', 'tags', 'notes', 'conditions', 'exhaustion', 'hp']) {
+        if (onComplete[key] !== undefined) effects[key] = DnD.deepClone(onComplete[key]);
+      }
+      return {
+        id: book.id,
+        description: book.description,
+        possible_effects: book.possibleEffects || book.possible_effects,
+        discoveries: DnD.deepClone(asList(book.discoveries)),
+        onComplete: effects
+      };
+    });
+
+    const worldDetails = [];
+    for (const [plural, kind] of WORLD_SEED_KINDS) {
+      for (const entity of asList(worldSeed[plural])) {
+        if (!isPlainObject(entity) || !entity.id) continue;
+        worldDetails.push({ kind, id: entity.id, body: entity.body });
+      }
+    }
+
+    const outline = normalizeOutline({
+      meta: {
+        title: sourceMeta.title,
+        subtitle: sourceMeta.subtitle,
+        author: sourceMeta.author,
+        license: sourceMeta.license,
+        sourceUrl: sourceMeta.sourceUrl,
+        tags: sourceMeta.tags,
+        level: { min: level.min, max: level.max },
+        players: sourceMeta.players,
+        sessions: sourceMeta.sessions,
+        language: sourceMeta.language,
+        tone: sourceMeta.tone,
+        premise: sourceMeta.premise,
+        contentWarnings: sourceMeta.contentWarnings
+      },
+      sessions: plan.map((session) => ({
+        id: session.id,
+        number: session.number,
+        title: session.title,
+        summary: session.summary,
+        nextId: session.nextId,
+        questIds: seedQuests.length
+          ? (sessionQuests.get(session.id) || [])
+          : asList(session.questIds)
+      })),
+      events: outlineEvents,
+      quests: seedQuests.map((quest) => ({
+        id: quest.id,
+        title: quest.title,
+        category: quest.category,
+        objective: quest.objective,
+        reward: quest.reward,
+        notes: quest.notes,
+        sessionIds: questSessionIds(quest)
+      })),
+      npcs: asList(worldSeed.npcs).map((npc) => {
+        const meta = isPlainObject(npc.meta) ? npc.meta : {};
+        return {
+          id: npc.id,
+          name: npc.title,
+          role: npc.summary,
+          motivation: npc.body,
+          locationId: meta.locationId || meta.location
+        };
+      }),
+      locations: asList(worldSeed.locations).map((location) => {
+        const meta = isPlainObject(location.meta) ? location.meta : {};
+        return {
+          id: location.id,
+          title: location.title,
+          summary: location.summary,
+          region: meta.region,
+          type: meta.type
+        };
+      }),
+      factions: asList(worldSeed.factions).map((faction) => {
+        const meta = isPlainObject(faction.meta) ? faction.meta : {};
+        return {
+          id: faction.id,
+          title: faction.title,
+          summary: faction.summary,
+          goal: meta.goal,
+          stance: meta.stance
+        };
+      }),
+      arcs
+    });
+
+    // Saved key events live in the outline. Stage 2 `events` stays empty so
+    // Stage 5 assembly cannot see (and duplicate) the same ids twice.
+    const world = normalizeWorld({
+      worldSeed,
+      seed,
+      events: [],
+      start
+    });
+
+    const details = normalizeDetails({
+      files: isPlainObject(scenario.files) ? DnD.deepClone(scenario.files) : {},
+      worldDetails,
+      eventDetails,
+      checkDetails,
+      enemyDetails,
+      bookDetails,
+      dmNotes: seed.dmNotes,
+      start: { opening: start.opening }
+    });
+
+    const stats = normalizeStats({
+      sessionPlan: plan.map((session) => ({
+        id: session.id,
+        xpBudget: session.xpBudget,
+        keyEvents: asList(session.keyEvents).map((event) => ({ id: event.id, xp: event.xp })),
+        keyChecks: asList(session.keyChecks).map((check) => ({
+          id: check.id,
+          type: check.type,
+          ability: check.ability,
+          skill: check.skill,
+          dc: check.dc
+        })),
+        keyEnemies: asList(session.keyEnemies).map((enemy) => ({
+          id: enemy.id,
+          count: enemy.count,
+          role: enemy.role,
+          cr: enemy.cr,
+          xp: enemy.xp,
+          hp: enemy.hp,
+          ac: enemy.ac,
+          attacks: DnD.deepClone(asList(enemy.attacks))
+        })),
+        fallback: isPlainObject(session.fallback) ? DnD.deepClone(session.fallback) : null
+      })),
+      quests: seedQuests.map((quest) => ({
+        id: quest.id,
+        xp: quest.xp,
+        xpScope: quest.xpScope
+      })),
+      books: asList(seed.books).map((book) => ({
+        id: book.id,
+        minutes: book.minutes,
+        check: DnD.deepClone(book.check),
+        save: DnD.deepClone(book.save),
+        onComplete: isPlainObject(book.onComplete) ? {
+          xp: book.onComplete.xp,
+          abilities: DnD.deepClone(book.onComplete.abilities)
+        } : null
+      })),
+      routes: asList(worldSeed.routes).map((route) => {
+        const meta = isPlainObject(route.meta) ? route.meta : {};
+        return {
+          id: route.id,
+          minutes: meta.minutes,
+          danger: meta.danger,
+          encounterChance: meta.encounterChance,
+          checkinMinutes: meta.checkinMinutes,
+          waypoints: DnD.deepClone(asList(meta.waypoints))
+        };
+      }),
+      locations: asList(worldSeed.locations).map((location) => {
+        const meta = isPlainObject(location.meta) ? location.meta : {};
+        return { id: location.id, threat: meta.threat, level: meta.level };
+      })
+    });
+
+    const draft = createDraft({
+      mode: 'revise',
+      title: sourceMeta.title,
+      premise: sourceMeta.premise,
+      tone: sourceMeta.tone,
+      players: sourceMeta.players,
+      levelMin: level.min,
+      levelMax: level.max,
+      sessions: sourceMeta.sessions,
+      language: sourceMeta.language,
+      notes: ''
+    }, {
+      origin,
+      sources: asList(origin.sourceUrls).map((url) => ({ url }))
+    });
+    draft.baseScenarioId = oneLine(scenario.id, 120);
+
+    const now = DnD.nowIso();
+    const imported = { outline, world, details, stats };
+    for (const stage of ['outline', 'world', 'details', 'stats']) {
+      const entry = draft.stages[stage];
+      entry.data = imported[stage];
+      entry.status = importedStageHasContent(stage, imported[stage]) ? 'approved' : 'pending';
+      entry.updatedAt = now;
+    }
+
+    draft.currentStage = 'review';
+    const validation = validateDraft(draft);
+    const review = draft.stages.review;
+    review.status = validation.ok ? 'ready' : 'draft';
+    review.validation = DnD.deepClone(validation);
+    review.updatedAt = now;
+    const title = oneLine(sourceMeta.title, MAX_TITLE) || '未命名剧本';
+    draft.chat.review = [{
+      role: 'assistant',
+      text: `已从剧本《${title}》载入五个阶段。核对后可以覆盖原剧本或保存为副本；右侧对话仍可继续修改任意阶段。`,
+      at: now
+    }];
+    draft.audit.push({
+      at: now,
+      stage: 'review',
+      tool: 'draft_from_scenario',
+      summary: `从剧本《${title}》载入草稿`,
+      ok: true
+    });
+    return normalizeDraft(draft);
   }
 
   /* ------------------------------------------------------------------ */
@@ -6572,6 +6952,7 @@
     toolResultLimits,
     createDraft,
     normalizeDraft,
+    draftFromScenario,
     createDraftStore,
     normalizeOutline,
     normalizeWorld,

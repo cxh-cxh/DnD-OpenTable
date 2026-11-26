@@ -1185,6 +1185,9 @@
       case 'scenario-workflow-resume':
         await resumeScenarioWorkflow(el.dataset.id || '');
         return;
+      case 'scenario-workflow-continue':
+        await continueScenarioWorkflow(el);
+        return;
       case 'scenario-workflow-close':
         closeScenarioWorkflow();
         return;

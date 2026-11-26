@@ -11,6 +11,268 @@ function storage() {
   return { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, String(v)), removeItem: (k) => map.delete(k) };
 }
 
+// A saved `dnd-open-scenario` package shaped exactly like
+// `DnD.Scenario.normalize(...)` returns it: flat meta fields, normalized
+// worldSeed entities, a sessionPlan carrying events/checks/enemies/fallback.
+function sampleScenario() {
+  const fallback = {
+    xp: {
+      none: 0, flavor: 5, dialogue_minor: 10, dialogue_key: 20, investigation: 15,
+      confrontation: 20, combat_minor: 20, combat_major: 40, side_quest_event: 25, main_quest_event: 50
+    },
+    dc: { very_easy: 5, easy: 10, medium: 15, hard: 20, very_hard: 25 },
+    enemy: Object.fromEntries(['minion', 'standard', 'elite', 'boss'].map((role) => [role, {
+      cr: { min: 0, max: 1 },
+      xp: { min: 0, max: 100 },
+      hp: { min: 1, max: 20 },
+      ac: { min: 10, max: 15 },
+      attacks: [{ name: 'Claw', bonus: 2, damage: '1d6' }]
+    }]))
+  };
+  return {
+    format: 'dnd-open-scenario',
+    version: 1,
+    id: 'sample-scenario',
+    title: 'Sample Scenario',
+    subtitle: 'A mill mystery',
+    author: 'Test Author',
+    license: 'CC-BY-4.0',
+    sourceUrl: '',
+    tags: ['mystery'],
+    level: { min: 1, max: 3 },
+    players: '3–5',
+    sessions: '2',
+    language: '中文',
+    tone: 'quiet mystery',
+    premise: 'A bell rings under the old mill.',
+    contentWarnings: [],
+    start: {
+      currentLocation: 'Old Mill',
+      region: 'Marsh',
+      inWorldDate: '1st of Spring',
+      timeOfDay: 'dusk',
+      weather: 'mist',
+      sessionTitle: 'Arrival',
+      opening: 'The road ends at the mill.'
+    },
+    seed: {
+      quests: [{
+        id: 'find-bell',
+        title: 'Find the Bell',
+        status: 'active',
+        category: 'main',
+        objective: 'Find who rings the bell.',
+        reward: 'The mill',
+        notes: 'The miller lies.',
+        xp: 300,
+        xpScope: 'party',
+        sessions: ['s1', 's2']
+      }],
+      npcs: [],
+      books: [{
+        id: 'ledger',
+        title: 'Ledger',
+        language: '中文',
+        locations: ['old-mill'],
+        repeatable: true,
+        description: 'A water-stained ledger.',
+        possible_effects: 'Names of the missing.',
+        check: { ability: 'int', skill: 'investigation', dc: 12 },
+        save: null,
+        on_complete: {
+          xp: 25,
+          abilities: { int: 1 },
+          spells: [],
+          features: ['bell-toll'],
+          tags: ['ledger'],
+          notes: 'The last page is torn.'
+        }
+      }],
+      clocks: { 'bell-ringing': { value: 1, max: 6, label: 'Bell ringing' } },
+      flags: {},
+      dmNotes: 'The bell is a warning, not a summon.'
+    },
+    worldSeed: {
+      locations: [{
+        id: 'old-mill',
+        title: 'Old Mill',
+        summary: 'A mill by the marsh.',
+        aliases: [],
+        tags: ['mill'],
+        body: 'The mill wheel has not turned in years.',
+        meta: { region: 'Marsh', type: 'mill', threat: 'easy', level: 2 },
+        visibility: 'dm',
+        secret: false
+      }],
+      routes: [],
+      npcs: [{
+        id: 'nessa',
+        title: 'Nessa Grey',
+        summary: 'The miller.',
+        aliases: [],
+        tags: [],
+        body: 'Nessa keeps the mill key on a string.',
+        meta: { locationId: 'old-mill' },
+        visibility: 'dm',
+        secret: false
+      }],
+      factions: [{
+        id: 'guild',
+        title: 'The Guild',
+        summary: 'Buyers of grain.',
+        aliases: [],
+        tags: [],
+        body: 'The guild wants the mill.',
+        meta: { goal: 'Own the mill', stance: 'hostile' },
+        visibility: 'dm',
+        secret: false
+      }],
+      books: [{
+        id: 'ledger-entry',
+        title: 'Mill Ledger',
+        summary: '',
+        aliases: [],
+        tags: [],
+        body: 'Entries stop on the day the bell first rang.',
+        meta: {},
+        visibility: 'dm',
+        secret: false
+      }],
+      lore: [],
+      handouts: [{
+        id: 'notice',
+        title: 'Wanted Notice',
+        summary: '',
+        aliases: [],
+        tags: [],
+        body: 'A reward for news of the missing.',
+        meta: {},
+        visibility: 'players',
+        secret: false
+      }]
+    },
+    sessionPlan: [
+      {
+        id: 's1',
+        number: 1,
+        title: 'Arrival',
+        summary: 'The party reaches the mill.',
+        nextId: 's2',
+        xpBudget: 100,
+        keyEvents: [{
+          id: 'e1',
+          label: 'The gate',
+          description: 'A guard stops the party.',
+          kind: 'social',
+          xp: 25,
+          once: true,
+          questId: 'find-bell'
+        }],
+        keyChecks: [{
+          id: 'c1',
+          label: 'Read the ledger',
+          type: 'check',
+          ability: 'int',
+          skill: 'investigation',
+          dc: 12,
+          eventId: 'e1',
+          success: 'You spot the torn page.',
+          failure: 'The ink runs.',
+          note: ''
+        }],
+        keyEnemies: [{
+          id: 'x1',
+          label: 'Marsh hound',
+          eventId: 'e1',
+          trigger: 'If the party lingers.',
+          count: 1,
+          role: 'minion',
+          cr: 0.125,
+          xp: 25,
+          hp: 5,
+          ac: 11,
+          attacks: [{ name: 'Bite', bonus: 2, damage: '1d4' }],
+          notes: ''
+        }],
+        fallback,
+        questIds: ['find-bell']
+      },
+      {
+        id: 's2',
+        number: 2,
+        title: 'The Bell',
+        summary: 'The bell rings.',
+        nextId: '',
+        xpBudget: 100,
+        keyEvents: [{
+          id: 'e2',
+          label: 'The bell',
+          description: 'The bell rings under the mill.',
+          kind: 'exploration',
+          xp: 50,
+          once: true,
+          questId: 'find-bell'
+        }],
+        keyChecks: [],
+        keyEnemies: [],
+        fallback,
+        questIds: ['find-bell']
+      }
+    ],
+    files: {
+      'dm/adventure.md': `# Adventure\n\n${'The mill stands by the marsh. '.repeat(50)}`,
+      'dm/secrets.md': 'Nessa is the one ringing the bell.',
+      'players/notice.md': 'A reward is offered for news of the missing.'
+    },
+    origin: {
+      kind: 'agent',
+      model: 'test-model',
+      providerId: 'test-provider',
+      fileName: '',
+      sourceUrls: ['https://example.com/mill'],
+      notes: '',
+      createdAt: ''
+    },
+    createdAt: '',
+    updatedAt: ''
+  };
+}
+
+test('workflow: saved scenario maps into outline/world/details/stats', () => {
+  const W = loadWorkflow();
+  const raw = sampleScenario();
+  const snapshot = JSON.stringify(raw);
+  const draft = W.draftFromScenario(raw);
+  assert.equal(draft.stages.outline.data.sessions.length, 2);
+  assert.equal(draft.stages.world.data.worldSeed.locations.length, 1);
+  assert.equal(draft.stages.details.data.files['dm/secrets.md'].length > 0, true);
+  assert.equal(draft.stages.stats.data.sessionPlan.length, 2);
+  assert.equal(draft.baseScenarioId, 'sample-scenario');
+  assert.equal(draft.currentStage, 'review');
+
+  // seed.quests.sessions is the quest→session truth.
+  assert.deepEqual([...draft.stages.outline.data.quests[0].sessionIds], ['s1', 's2']);
+  assert.deepEqual([...draft.stages.outline.data.sessions[0].questIds], ['find-bell']);
+  // Saved key events live in the outline only, so Stage 5 cannot duplicate ids.
+  assert.equal(draft.stages.outline.data.events.length, 2);
+  assert.equal(draft.stages.world.data.events.length, 0);
+  assert.equal(draft.stages.details.data.eventDetails.length, 2);
+  assert.equal(draft.stages.world.data.seed.quests[0].sessions.join(','), 's1,s2');
+  assert.equal(draft.stages.details.data.worldDetails.find((d) => d.kind === 'npc').body.includes('Nessa'), true);
+  assert.deepEqual([...draft.stages.details.data.bookDetails[0].onComplete.features], ['bell-toll']);
+  assert.equal(draft.stages.stats.data.quests[0].xp, 300);
+  assert.equal(draft.stages.stats.data.books[0].minutes > 0, true);
+  assert.equal(draft.stages.stats.data.locations[0].threat, 'easy');
+  assert.equal(draft.mode, 'revise');
+  assert.equal(draft.sources[0].url, 'https://example.com/mill');
+
+  // Mapping must not mutate the saved package.
+  assert.equal(JSON.stringify(raw), snapshot);
+
+  // baseScenarioId is draft-only and never leaks into the package.
+  assert.equal(W.assembleScenario(draft).baseScenarioId, undefined);
+});
+
 test('workflow: createDraft initializes five stages', () => {
   const W = loadWorkflow();
   const draft = W.createDraft({ mode: 'create', title: 'T', premise: 'P' });
