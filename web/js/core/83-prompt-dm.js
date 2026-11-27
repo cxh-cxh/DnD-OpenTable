@@ -107,6 +107,20 @@
     return String(pathValue || '').startsWith('world/events/plan-');
   }
 
+  // Fixed order for the DM prompt's world manifest. Unknown kinds fall into
+  // "其他" so a future world file kind is never silently dropped.
+  const WORLD_MANIFEST_SECTIONS = [
+    ['location', '地点'],
+    ['route', '路线'],
+    ['npc', 'NPC'],
+    ['faction', '派系'],
+    ['book', '书籍'],
+    ['lore', '设定 / 传说'],
+    ['handout', '手札'],
+    ['event', '事件'],
+    ['note', '笔记']
+  ];
+
   function worldManifestText(game, options) {
     const opts = options || {};
     const threadId = worldThreadId(game, opts.threadId);
@@ -117,22 +131,57 @@
     // paths; keeping those in the manifest doubles the list for DM1. Runtime
     // `world_event` files are not plan cards and stay in the manifest.
     const excludeEventCards = opts.excludeEvents === true && !!currentPlanSession(game);
-    const entries = worldIndex(game, { threadId, includeArchived: false });
+    const entries = worldIndex(game, { threadId, includeArchived: false })
+      .filter((entry) => !(excludeEventCards && entry.kind === 'event' && isPlanEventCardPath(entry.path)));
+    const groups = new Map(WORLD_MANIFEST_SECTIONS.map(([kind]) => [kind, []]));
+    const other = [];
+    for (const entry of entries) {
+      const group = groups.get(entry.kind);
+      if (group) group.push(entry);
+      else other.push(entry);
+    }
     const lines = ['# World 文件索引'];
     let used = lines[0].length;
     let omitted = 0;
-    for (const entry of entries) {
-      if (excludeEventCards && entry.kind === 'event' && isPlanEventCardPath(entry.path)) continue;
+    const appendEntry = (entry, includeKind) => {
       const line = autoInjected && injectedPaths.has(entry.path)
         ? `- ${entry.path} — 已注入prompt`
-        : `- ${entry.path} [${entry.kind}] — ${entry.title}: ${entry.summary}`;
+        : includeKind
+          ? `- ${entry.path} [${entry.kind}] — ${entry.title}: ${entry.summary}`
+          : `- ${entry.path} — ${entry.title}: ${entry.summary}`;
       if (used + line.length + 1 > maxChars) {
         omitted++;
-        continue;
+        return false;
       }
       lines.push(line);
       used += line.length + 1;
+      return true;
+    };
+    const appendSection = (label, group, includeKind) => {
+      if (!group.length) return;
+      const heading = `## ${label}`;
+      if (used + heading.length + 1 > maxChars) {
+        omitted += group.length;
+        return;
+      }
+      const before = lines.length;
+      lines.push(heading);
+      used += heading.length + 1;
+      let appended = 0;
+      for (const entry of group) {
+        if (appendEntry(entry, includeKind)) appended++;
+      }
+      if (!appended) {
+        // The heading fit but no entry did: drop the empty section.
+        lines.splice(before, 1);
+        used -= heading.length + 1;
+        omitted += group.length;
+      }
+    };
+    for (const [kind, label] of WORLD_MANIFEST_SECTIONS) {
+      appendSection(label, groups.get(kind), false);
     }
+    appendSection('其他', other, true);
     if (omitted) lines.push(`- … 还有 ${omitted} 个文件；用 world_index / world_lookup 查看。`);
     return lines.join('\n');
   }

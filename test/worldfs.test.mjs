@@ -320,6 +320,39 @@ test('prompts: DM2 gets a world manifest but not DM1 chat/session', () => {
   assert.doesNotMatch(prompt, /DM1_CHAT_SENTINEL/);
 });
 
+test('prompts: world manifest groups entries by kind', () => {
+  const game = sampleGame();
+  const write = (pathValue, kind, title, summary) => DnD.worldWrite(game, {
+    path: pathValue,
+    kind,
+    title,
+    summary,
+    body: `${title} body.`
+  });
+  write('world/locations/mill.md', 'location', 'Mill', 'A mill by the marsh.');
+  write('world/routes/ford.md', 'route', 'Ford', 'A ford across the marsh.');
+  write('world/npcs/nessa.md', 'npc', 'Nessa', 'The miller.');
+  write('world/factions/guild.md', 'faction', 'Guild', 'Grain buyers.');
+  write('world/books/ledger.md', 'book', 'Ledger', 'Old debts.');
+  write('world/lore/marsh.md', 'lore', 'Marsh', 'Wet ground.');
+  write('world/handouts/notice.md', 'handout', 'Notice', 'A bounty.');
+  write('world/events/0001-bell.md', 'event', 'Bell', 'It rings.');
+  const manifest = DnD.worldManifestText(game, { threadId: game.state.activeThreadId });
+  const headings = ['## 地点', '## 路线', '## NPC', '## 派系', '## 书籍', '## 设定 / 传说', '## 手札', '## 事件', '## 笔记'];
+  const positions = headings.map((heading) => manifest.indexOf(heading));
+  assert.ok(positions.every((position) => position >= 0), manifest);
+  for (let i = 1; i < positions.length; i += 1) {
+    assert.ok(positions[i] > positions[i - 1], manifest);
+  }
+  const locationLine = manifest.split('\n').find((line) => line.includes('world/locations/mill.md'));
+  assert.ok(locationLine);
+  assert.doesNotMatch(locationLine, /\[location\]/);
+  const locationAt = manifest.indexOf(locationLine);
+  assert.ok(locationAt > positions[0] && locationAt < positions[1], manifest);
+  assert.doesNotMatch(manifest, /## 其他/);
+  assert.doesNotMatch(manifest, /## 任务/);
+});
+
 test('prompts: world fs replaces brief, campaign notes and full session log', () => {
   const game = sampleGame();
   game.campaignNotes = 'FULL_CAMPAIGN_NOTES_SHOULD_NOT_APPEAR';
