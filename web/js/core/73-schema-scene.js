@@ -109,7 +109,13 @@
               ids: { type: 'array', items: { type: 'string' }, description: 'scope=ids 时的显式角色 id 名单（必须在队伍内）' },
               note: { type: 'string', description: '发放备注' }
             } } },
-            mode: { type: 'string', enum: ['explore', 'travel'], description: '探索/社交或旅行决策；默认 explore' },
+            mode: { type: 'string', enum: ['explore', 'travel', 'battle'], description: '探索/社交、旅行决策或战斗；默认 explore。battle 时用 order 指定先攻顺序。' },
+            order: { type: 'array', description: 'open（battle）：先攻顺序，按先攻从高到低排列，只列参与战斗的角色和 NPC。', items: { type: 'object', properties: {
+              kind: { type: 'string', enum: ['character', 'npc'], description: '角色或 NPC' },
+              id: { type: 'string', description: '角色/NPC 的 id' },
+              side: { type: 'string', enum: ['party', 'enemy', 'neutral'], description: '阵营' },
+              initiative: { type: 'integer', description: '先攻值（可选）' }
+            }, required: ['kind', 'id'] } },
             from: { type: 'string', description: 'reference：发起指向的角色 id' },
             to: { type: 'string', description: 'reference：被指代、需要 re-poll 的角色 id' },
             target: { type: 'string', description: 'conflict/reject/warn：必填，需要调整、退回或警告的角色 id' },

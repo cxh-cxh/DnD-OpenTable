@@ -197,6 +197,107 @@
       .filter((id) => roundCanAct(game, id));
   }
 
+  // 战斗可用性校验：角色必须在当前线且可行动；NPC 必须在场、属于当前线、有 HP 且非失能状态。
+  function battleActorUsable(game, thread, actor) {
+    const kind = actor?.kind === 'npc' ? 'npc' : 'character';
+    const id = oneLine(actor?.id, 80);
+    if (!id) return false;
+    if (kind === 'character') {
+      const ch = game?.characters?.[id];
+      if (!ch) return false;
+      if (!(thread?.present || []).includes(id)) return false;
+      return roundCanAct(game, id);
+    }
+    const npc = (game?.state?.npcs || []).find((entry) => entry.id === id);
+    if (!npc) return false;
+    if (!npc.inScene) return false;
+    if (npc.threadId !== thread?.id) return false;
+    const hp = isPlainObject(npc.hp) ? npc.hp : null;
+    if (!hp || intOr(hp.current, 0) <= 0) return false;
+    const status = String(npc.status || '').toLowerCase();
+    if (/(dead|unconscious|fled|surrendered|missing|死亡|昏迷|逃跑|投降|失踪)/.test(status)) return false;
+    return true;
+  }
+
+  // 构建战斗先攻顺序与参与者列表。rawOrder 为显式顺序时逐项校验并拒绝非法项；
+  // rawOrder 缺省时仅在上一轮为已结算的战斗轮且未结束的情况下复用并丢弃失效项。
+  function buildBattleOrder(game, thread, rawOrder, previousRound) {
+    const explicit = Array.isArray(rawOrder);
+    let source;
+    if (explicit) {
+      if (!rawOrder.length) throw new Error('battle open requires at least one entry in order');
+      source = rawOrder;
+    } else {
+      const prev = previousRound?.battle;
+      if (
+        previousRound?.mode === 'battle'
+        && previousRound.phase === 'resolved'
+        && Array.isArray(prev?.order)
+        && prev.order.length
+        && !prev.endReason
+      ) {
+        source = prev.order;
+      } else {
+        throw new Error('battle open requires an order');
+      }
+    }
+    const order = [];
+    const participants = [];
+    const seen = new Set();
+    for (const raw of source) {
+      const kind = raw?.kind === 'npc' ? 'npc' : 'character';
+      const id = oneLine(raw?.id, 80);
+      if (!id) {
+        if (!explicit) continue;
+        throw new Error('battle order entry requires an id');
+      }
+      const entry = { kind, id, side: raw?.side, initiative: raw?.initiative };
+      if (!battleActorUsable(game, thread, entry)) {
+        if (!explicit) continue;
+        throw new Error(`battle order entry "${id}" is not usable on the current line`);
+      }
+      const name = kind === 'npc'
+        ? ((game.state?.npcs || []).find((n) => n.id === id)?.name || id)
+        : (game.characters?.[id]?.name || id);
+      const controller = kind === 'npc' ? 'dm' : (game.players?.[id]?.controller || 'ai');
+      const actor = normalizeBattleActor({
+        kind,
+        id,
+        name,
+        controller,
+        side: entry.side,
+        initiative: entry.initiative,
+        status: 'pending'
+      });
+      if (!actor) {
+        if (!explicit) continue;
+        throw new Error(`battle order entry "${id}" is invalid`);
+      }
+      if (seen.has(actor.key)) {
+        if (!explicit) continue;
+        throw new Error(`duplicate battle actor in order: ${actor.key}`);
+      }
+      seen.add(actor.key);
+      order.push(actor);
+      if (kind === 'character') {
+        participants.push({
+          id,
+          controller,
+          status: controller === 'human' ? 'pending' : controller === 'dm' ? 'declared' : 'thinking',
+          talk: '',
+          action: '',
+          intent: '',
+          target: '',
+          revisions: 0
+        });
+      }
+    }
+    if (!order.length) throw new Error('battle open requires an order');
+    order[0].status = 'active';
+    for (let i = 1; i < order.length; i += 1) order[i].status = 'pending';
+    return { order, participants };
+  }
+
   function roundOpen(game, threadId, options) {
     const thread = threadById(game, threadId) || activeThread(game);
     if (!thread) throw new Error('round needs an active thread');
@@ -215,6 +316,28 @@
       throw new Error(`还没轮到「${thread.name}」：下一条是 ${scheduled.name}（${scheduled.id}，${worldClockText(scheduled.clock)}）。本回合不要重试 round open，直接结束叙述；轮到时系统会调度这条线。`);
     }
     const opts = isPlainObject(options) ? options : {};
+    const number = Math.max(1, intOr(thread.round?.number, 0) + 1);
+    if (opts.mode === 'battle') {
+      const built = buildBattleOrder(game, thread, opts.order, thread.round);
+      const round = normalizeRound({
+        id: uid('round'),
+        threadId: thread.id,
+        mode: 'battle',
+        phase: 'declare',
+        number,
+        scene: opts.scene,
+        question: opts.question,
+        options: opts.options,
+        maxRevisions: opts.maxRevisions,
+        openedAt: nowIso(),
+        participants: built.participants,
+        battle: { order: built.order, turnIndex: 0, turnPhase: 'declaring', endReason: '' }
+      });
+      thread.round = round;
+      thread.updatedAt = nowIso();
+      touchGame(game);
+      return round;
+    }
     const able = roundParticipantIds(game, thread);
     const ids = able;
     if (!ids.length) throw new Error('round needs at least one able participant');
@@ -226,7 +349,6 @@
       journey.checkpoint.roundCount = Math.max(0, intOr(journey.checkpoint.roundCount, 0)) + 1;
       journey.updatedAt = nowIso();
     }
-    const number = Math.max(1, intOr(thread.round?.number, 0) + 1);
     const round = normalizeRound({
       id: uid('round'),
       threadId: thread.id,

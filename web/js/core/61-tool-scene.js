@@ -271,12 +271,13 @@
     const question = String(a.question || '').trim();
     if (!scene && !question) throw new Error('round open requires scene or question');
     const options = uniqueStrings(a.options, 8, 200);
-    const mode = a.mode === 'travel' ? 'travel' : 'explore';
+    const mode = a.mode === 'travel' ? 'travel' : a.mode === 'battle' ? 'battle' : 'explore';
     const round = roundOpen(game, threadId, {
       scene,
       question,
       options,
       mode,
+      order: a.order,
       dmActions: a.dm_actions
     });
     if (scene) {
