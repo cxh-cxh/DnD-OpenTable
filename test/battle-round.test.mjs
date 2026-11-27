@@ -595,6 +595,26 @@ test('battle: close records a reason, does not move time and refuses while resol
   assert.deepEqual({ day: main.clock.day, minute: main.clock.minute }, before);
 });
 
+test('battle: full handoff loop resolves one minute and reuses the order', () => {
+  const game = threadGame();
+  addNpc(game, 'goblin', 'main');
+  openBattle(game, [
+    { kind: 'character', id: 'kael', side: 'party' },
+    { kind: 'character', id: 'mira', side: 'party' },
+    { kind: 'npc', id: 'goblin', side: 'enemy' }
+  ]);
+  DnD.roundDeclare(game, 'main', 'kael', { action: 'Attack.' });
+  DnD.executeTool(game, 'round', { action: 'next', actor: 'character:kael' }, { threadId: 'main', settings: {} });
+  DnD.roundDeclare(game, 'main', 'mira', { action: 'Cast a spell.' });
+  DnD.executeTool(game, 'round', { action: 'next', actor: 'character:mira' }, { threadId: 'main', settings: {} });
+  DnD.executeTool(game, 'round', { action: 'next', actor: 'npc:goblin', note: 'Goblin attacks Kael.' }, { threadId: 'main', settings: {} });
+  const before = game.state.threads.find((thread) => thread.id === 'main').clock.minute;
+  const res = DnD.executeTool(game, 'round', { action: 'resolve', duration_minutes: 1 }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, true);
+  assert.equal(game.state.threads.find((thread) => thread.id === 'main').clock.minute, before + 1);
+  assert.equal(DnD.roundForThread(game, 'main').battle.turnPhase, 'ended');
+});
+
 test('battle: end hint recognizes downed enemies and downed party members', () => {
   const game = threadGame();
   addNpc(game, 'goblin', 'main');

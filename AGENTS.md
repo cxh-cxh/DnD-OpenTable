@@ -78,7 +78,7 @@ DnD-Open 是多 agent harness 的一个变体（DM1/DM2、专家 agent、AI 玩�
 | `test/` | `node:test` 核心测试 |
 | `BACKLOG.md` | 尚未实现的优化、验证和清理项；新想法先写这里再排期 |
 
-`web/js/app/` 的分片共享同一个外层 IIFE：`00-base.js` 打开 `(function () {`，`99-boot.js` 关闭 `})();`，中间文件不能再包一层 IIFE。新增分片用数字前缀控制顺序；`build.mjs` 会按文件名排序后直接拼接，并在构建时做一次语法解析检查。
+`web/js/app/` 分片共享外层 IIFE：`00-base.js` 打开 `(function () {`，`99-boot.js` 关闭 `})();`，中间文件不自包。分片按数字前缀排序；`build.mjs` 拼接并做语法检查。
 
 ## 2. 常用命令
 
@@ -112,6 +112,7 @@ node tools/import-original.mjs ..\DnD\saves --out saves\imports\orlane.json
 | 三级架构、角色卡、开局适配、开局锁定 | [`docs/rules/characters-and-adaptation.md`](docs/rules/characters-and-adaptation.md) |
 | 背包、装备、图标、信息物品 | [`docs/rules/inventory.md`](docs/rules/inventory.md) |
 | AI 玩家记忆、SAY/DO、重试、`round` 回合 | [`docs/rules/players.md`](docs/rules/players.md) |
+| battle 轮、先攻顺序、`round next`、battle end | [`docs/rules/battle-round.md`](docs/rules/battle-round.md) |
 | meta 回合、`world_brief`、工具轮次、世界时钟/时间跳跃、时钟同步、headless | [`docs/rules/turn-and-meta.md`](docs/rules/turn-and-meta.md) |
 | 分线、移动、汇合、等待、调度 | [`docs/rules/threads.md`](docs/rules/threads.md) |
 | 旅行、路线、决策点、扎营/守夜 | [`docs/rules/travel.md`](docs/rules/travel.md) |
