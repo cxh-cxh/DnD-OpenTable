@@ -100,6 +100,51 @@ test('battle: AI prompt marks the character as the current actor on its turn', (
   assert.doesNotMatch(user, /还没有轮到你/);
 });
 
+test('battle: a non-current AI prompt never tells the character to act', () => {
+  const { game, main } = battleGame();
+  const user = DnD.buildPlayerUserMessage({
+    game,
+    char: game.characters.mira,
+    characterId: 'mira',
+    threadId: main.id,
+    scene: 'The goblin snarls.'
+  });
+  assert.match(user, /当前行动者：Kael/);
+  assert.match(user, /还没有轮到你/);
+  assert.doesNotMatch(user, /现在轮到你/);
+});
+
+test('battle: review and talk asks keep battle context without a turn instruction', () => {
+  const { game, main } = battleGame();
+  const base = {
+    game,
+    char: game.characters.mira,
+    characterId: 'mira',
+    threadId: main.id,
+    scene: 'Steel rings.'
+  };
+  const review = DnD.buildPlayerUserMessage({
+    ...base,
+    ask: { mode: 'review', question: 'Kael moved through your line.', originalAction: 'Mira holds.' }
+  });
+  assert.match(review, /## 战斗轮/);
+  assert.match(review, /当前行动者：Kael/);
+  assert.match(review, /Goblin/);
+  assert.doesNotMatch(review, /现在轮到你/);
+  assert.doesNotMatch(review, /还没有轮到你/);
+  assert.match(review, /你可以调整 ACTION/);
+
+  const talk = DnD.buildPlayerUserMessage({
+    ...base,
+    ask: { mode: 'talk', question: 'Kael asks you to fall back.' }
+  });
+  assert.match(talk, /## 战斗轮/);
+  assert.match(talk, /当前行动者：Kael/);
+  assert.doesNotMatch(talk, /现在轮到你/);
+  assert.doesNotMatch(talk, /还没有轮到你/);
+  assert.match(talk, /ACTION: <新的本轮行动/);
+});
+
 test('battle: AI system prompt keeps the no-tools rule and marks table talk advisory', () => {
   const { game } = battleGame();
   const prompt = DnD.buildPlayerSystemPrompt({

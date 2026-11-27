@@ -150,7 +150,7 @@
 
   // 战斗轮只向玩家展示顺序、阵营和状态；NPC 的 HP/AC、DM 备注、私密计划
   // 和其他角色的隐藏信息都不进这份 prompt。
-  function playerBattlePromptLines(round, characterId) {
+  function playerBattlePromptLines(round, characterId, options) {
     const battle = round.battle || { order: [] };
     const current = battleCurrentActor(round);
     const sideLabels = { party: '我方', enemy: '敌方', neutral: '中立' };
@@ -171,8 +171,11 @@
       const label = `${i + 1}. ${actor.name}（${sideLabels[actor.side] || '中立'}）— ${statusLabels[actor.status] || actor.status}`;
       lines.push(isCurrent ? `${label} ← 当前` : label);
     });
-    const myTurn = !!current && current.kind === 'character' && current.id === characterId;
-    lines.push(myTurn ? '现在轮到你行动。' : '还没有轮到你。');
+    // review/talk/decision 询问可能针对非当前行动者，不能在这里催他行动；
+    // 只保留顺序和当前行动者作为上下文，由下面的询问块说明该做什么。
+    if (options?.showTurn !== false) {
+      lines.push(options?.myTurn ? '现在轮到你行动。' : '还没有轮到你。');
+    }
     return lines;
   }
 
@@ -256,9 +259,17 @@
       lines.push('这个场景需要可执行的计划，不只是一句态度。用 2–3 句写清：目标、步骤、风险/退路；把计划讲给队伍听（SAY/DO），并在 INTENT 里写你的下一步。');
     }
     const battleRound = roundForThread(game, threadId);
-    if (battleRound && battleRound.mode === 'battle' && ['declare', 'review'].includes(battleRound.phase)) {
+    const battleOpen = !!(battleRound && battleRound.mode === 'battle' && ['declare', 'review'].includes(battleRound.phase));
+    const battleCurrent = battleOpen ? battleCurrentActor(battleRound) : null;
+    const battleMyTurn = !!(battleCurrent && battleCurrent.kind === 'character' && battleCurrent.id === characterId);
+    // review/talk/decision 不是行动轮：保留战斗上下文，但不催这个角色行动。
+    const battleContextOnly = ['review', 'talk', 'decision'].includes(String(ask?.mode || ''));
+    if (battleOpen) {
       lines.push('');
-      lines.push(...playerBattlePromptLines(battleRound, characterId));
+      lines.push(...playerBattlePromptLines(battleRound, characterId, {
+        showTurn: !battleContextOnly,
+        myTurn: battleMyTurn
+      }));
       const tableTalk = truncate(String(ask?.tableTalk || '').trim(), 1500);
       if (tableTalk) {
         lines.push('');
@@ -309,6 +320,10 @@
       }
     }
     lines.push('');
+    if (battleOpen && !battleMyTurn) {
+      lines.push(`还没轮到你（${char.name}），先观察/准备；不要使用工具，不要替其他角色或 NPC 行动。只在你确实要回应时输出 SAY/DO；不要声明 MOVE/ACTION/BONUS。`);
+      return lines.join('\n');
+    }
     lines.push(`现在轮到你（${char.name}）行动。只输出 SAY/DO/INTENT（可选 TARGET；战斗用 MOVE/ACTION/BONUS/INTENT）。不要使用工具，不要叙述结果。`);
     lines.push('用角色的语气回答，但保持直白：可以开玩笑、抱怨、嘴硬或表达担忧，不要用长段比喻或表演性描写。');
     lines.push('INTENT 必须写：1–3 句，说明你下一步具体做什么、为什么；计划/复杂抉择也不要超过 4 句，写目标、步骤、风险/退路，不要只写“同意”或“跟着”。');
