@@ -356,8 +356,18 @@
     APP.game.state.activeThreadId = lineId;
     const round = DnD.threadById(APP.game, lineId)?.round;
     const activeRound = round && round.phase !== 'closed' && round.phase !== 'resolved';
+    const resolvedBattle = round?.mode === 'battle' && round.phase === 'resolved';
     APP.game.activeCharacterId = charId;
     if (!activeRound && APP.composerMode === 'action' && !ooc) {
+      if (resolvedBattle) {
+        // The resolved battle boundary is the only place that chooses battle vs
+        // explore. Typing here must not replace it with a new explore round.
+        toast('战斗轮已结算，等 DM 选择继续战斗或回到探索');
+        resumeBattleTurn(lineId, { force: true }).catch((err) => {
+          console.error('battle boundary retry failed', err);
+        });
+        return;
+      }
       try { DnD.finalizeMainWait(APP.game); } catch { /* no main wait */ }
       const currentThread = DnD.threadById(APP.game, lineId);
       if (currentThread) DnD.wakeDueWaits(APP.game, currentThread);

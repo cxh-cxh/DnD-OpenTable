@@ -43,8 +43,7 @@
       for (const runtime of Object.values(APP.roundJobs)) {
         if (runtime.timer) clearTimeout(runtime.timer);
         if (runtime.retryTimer) clearTimeout(runtime.retryTimer);
-        if (runtime.battleRetryTimer) clearTimeout(runtime.battleRetryTimer);
-        if (runtime.boundaryTimer) clearTimeout(runtime.boundaryTimer);
+        clearBattleTimers(runtime);
         if (runtime.aiWatchdog) clearTimeout(runtime.aiWatchdog);
       }
     }
@@ -95,6 +94,7 @@
       .join('\n');
   }
   let roundReconcilerTimer = null;
+
   function reconcileStuckRounds() {
     const game = APP.game;
     if (!game || APP.busy) return;
@@ -186,6 +186,7 @@
   }
 
   const AI_DECLARE_TIMEOUT_MS = 45000;
+
   function playerCallLockKey(entry, threadId) {
     return `${APP.game?.id || 'game'}:${threadId || 'main'}:${entry?.id || ''}`;
   }
@@ -971,6 +972,7 @@
     scheduleSave();
     maybeAutoResolveRound(threadId);
   }
+
   async function handleRoundWarnings(threadId, warnings) {
     const game = APP.game;
     if (!game || !Array.isArray(warnings) || !warnings.length) return;
@@ -1086,6 +1088,7 @@
     scheduleSave();
     maybeAutoResolveRound(threadId);
   }
+
   function roundBeginEdit() {
     const game = APP.game;
     if (!game) return;
@@ -1131,10 +1134,7 @@
         APP.composerMode = 'action';
         loadComposerDraft('action');
       }
-      if (round.mode === 'battle') {
-        await resumeBattleRoundOnLoad(thread.id);
-        continue;
-      }
+      if (round.mode === 'battle') { await resumeBattleRoundOnLoad(thread.id); continue; }
       const thinking = round.participants.filter((entry) => entry.controller === 'ai' && entry.status === 'thinking');
       const hasNotices = !!(round.reference || round.conflict
         || (round.rejections && round.rejections.length)

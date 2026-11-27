@@ -631,6 +631,39 @@ test('app helpers: failed battle settlements retry and resume the current actor'
   assert.match(runTurn, /limits\.worldTurns === 0 && !battleMode/);
 });
 
+test('app helpers: typing during a resolved battle cannot open explore', () => {
+  const actions = bodyOf(files['20-actions.js'], 'sendHumanMessage');
+  assert.match(actions, /const resolvedBattle = round\?\.mode === 'battle' && round\.phase === 'resolved'/);
+  assert.match(actions, /战斗轮已结算，等 DM 选择继续战斗或回到探索/);
+  assert.match(actions, /resumeBattleTurn\(lineId, \{ force: true \}\)/);
+  const guard = actions.indexOf('if (resolvedBattle)');
+  const open = actions.indexOf('DnD.roundOpen');
+  assert.ok(guard >= 0 && open > guard, 'resolved-battle guard must precede roundOpen');
+});
+
+test('app helpers: battle recovery exhausts instead of retrying forever', () => {
+  const battle = files['36-battle-round.js'];
+  const retry = bodyOf(battle, 'scheduleBattleRetry');
+  assert.match(retry, /BATTLE_RETRY_LIMIT/);
+  assert.match(retry, /battleRetryExhausted = true/);
+  assert.match(retry, /!dmReady\(\)/);
+  assert.doesNotMatch(retry, /battleCooldown/);
+
+  const reconcile = bodyOf(battle, 'reconcileBattleRound');
+  assert.match(reconcile, /battleRetryTimer/);
+  assert.match(reconcile, /battleRetryExhausted/);
+
+  const resume = bodyOf(battle, 'resumeBattleTurn');
+  assert.match(resume, /battleRetryTimer/);
+  assert.match(resume, /battleRetryExhausted/);
+  assert.match(resume, /opts\.force/);
+
+  const boundary = bodyOf(battle, 'startBattleBoundaryTurn');
+  assert.match(boundary, /round close\(reason:/);
+  assert.match(boundary, /!dmReady\(\)/);
+  assert.match(battle, /没有当前行动者/);
+});
+
 test('app helpers: scenario context window replaces the legacy budget field', () => {
   assert.match(files['70-api.js'], /setting-scenario-context-window/);
   assert.match(files['70-api.js'], /contextWindow/);
