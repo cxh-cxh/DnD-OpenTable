@@ -735,6 +735,16 @@ test('workflow: stage 4 requires a threat for every main location', () => {
   assert.ok(result.problems.some((p) => p.includes('threat') && p.includes('mill')));
 });
 
+test('workflow: stage 4 requires a stats row for every world route', () => {
+  const W = loadWorkflow();
+  const draft = buildStatsDraft(W);
+  draft.stages.stats.data.routes = [];
+  const result = W.validateStage(draft, 'stats');
+  assert.equal(result.ok, false);
+  assert.ok(result.problems.some((p) => p.includes('routes') && p.includes('r1')));
+  assert.equal(W.validateDraft(draft).ok, false);
+});
+
 test('workflow: stage 4 rejects a negative xp budget', () => {
   const W = loadWorkflow();
   const draft = buildStatsDraft(W);

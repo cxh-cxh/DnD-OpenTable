@@ -2405,6 +2405,21 @@
       }
       if (!asList(route.waypoints).length) warnings.push(`routes[${i}] 没有 waypoint。`);
     }
+    // Every world route must get a stage-4 row. Without it, assembleScenario
+    // keeps the stage-2 narrative meta (no minutes/danger/...), and revision-
+    // mode draftFromScenario later reconstructs a zero-minute row that fails.
+    const statsRouteIds = new Set(
+      asList(raw.routes).map((route) => slugOr(route && route.id)).filter(Boolean)
+    );
+    const missingRouteIds = new Set();
+    for (const route of asList(worldSeed.routes)) {
+      if (!isPlainObject(route)) continue;
+      const routeId = slugOr(route.id);
+      if (!routeId || statsRouteIds.has(routeId) || missingRouteIds.has(routeId)) continue;
+      missingRouteIds.add(routeId);
+      const label = oneLine(route.title, 160) || routeId;
+      problems.push(`routes 缺少路线 '${label}' (${routeId}) 的阶段 4 数值。`);
+    }
 
     const locationIds = idSet(worldSeed.locations);
     const threatByLocation = new Map();
