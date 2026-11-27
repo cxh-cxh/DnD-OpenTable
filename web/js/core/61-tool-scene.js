@@ -167,7 +167,7 @@
 
   function toolRound(game, args, ctx) {
     const a = isPlainObject(args) ? args : {};
-    const action = ['open', 'status', 'next', 'reference', 'conflict', 'reject', 'warn', 'close', 'resolve'].includes(a.action) ? a.action : 'open';
+    const action = ['open', 'status', 'join', 'next', 'reference', 'conflict', 'reject', 'warn', 'close', 'resolve'].includes(a.action) ? a.action : 'open';
     const thread = activeThread(game);
     const threadId = ctx?.headlessThreadId || ctx?.threadId || thread?.id || game.state.activeThreadId || 'main';
     if (action === 'status') {
@@ -182,6 +182,23 @@
         ? `battle turn → ${next.name}（${next.key}）`
         : 'battle turn → round_end; call round resolve', {
         next,
+        turnPhase: round.battle.turnPhase,
+        battle: round.battle
+      });
+    }
+    if (action === 'join') {
+      const round = roundJoin(game, threadId, {
+        kind: a.kind,
+        id: a.id,
+        side: a.side,
+        initiative: a.initiative
+      });
+      const actor = battleActorByKey(round, battleActorKey(a.kind, a.id));
+      return toolResult(true, actor
+        ? `battle join: ${actor.name}（${actor.key}）加入下一轮，本轮顺序不变`
+        : 'battle join: actor added', {
+        actor,
+        joined: true,
         turnPhase: round.battle.turnPhase,
         battle: round.battle
       });

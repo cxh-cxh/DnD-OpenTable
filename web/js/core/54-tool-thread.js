@@ -18,7 +18,7 @@
   }
 
   function assertThreadTopologyUnlocked(thread) {
-    if (thread?.round && ['declare', 'review'].includes(thread.round.phase)) {
+    if (roundTopologyLocked(thread)) {
       throw new Error(`thread topology is locked during round ${thread.round.number} (${thread.round.phase}); resolve the round first`);
     }
   }
@@ -465,6 +465,9 @@
           base.summary = base.summary || '所有角色已离开这条线。';
         }
       }
+      // Splitting/creating removes characters from their old lines; any battle
+      // order on those lines must drop them and hand the turn to the next actor.
+      for (const source of sourceThreads) reconcileBattleOrder(game, source.id);
       const main = reconcile();
       appendWorldLog(game, {
         kind: 'world',
@@ -527,6 +530,7 @@
         text: `汇合到达：${movedNames.join('、')}${sourceNames.length ? ` 从 ${sourceNames.join('、')}` : ''}来到 ${target.name}。`,
         meta: { includeInHistory: true, threadArrival: true, characterIds: ids.slice() }
       });
+      for (const line of [target, ...sources]) reconcileBattleOrder(game, line.id);
       const main = reconcile();
       touchGame(game);
       settleThreadSurvival(game, target, target.clock);
@@ -629,6 +633,10 @@
       from.location = into.location;
       from.updatedAt = nowIso();
       into.updatedAt = nowIso();
+      // The merged line loses all of its actors; the destination line only gains
+      // them through an explicit round join.
+      reconcileBattleOrder(game, from.id);
+      reconcileBattleOrder(game, into.id);
       pushChat(game, {
         role: 'system',
         threadId: into.id,
@@ -724,6 +732,8 @@
       target.present = [];
       target.status = 'closed';
       target.updatedAt = nowIso();
+      reconcileBattleOrder(game, target.id);
+      if (current) reconcileBattleOrder(game, current.id);
       const main = reconcile();
       if (current) settleThreadSurvival(game, current, current.clock);
       appendWorldLog(game, {

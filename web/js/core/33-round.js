@@ -181,6 +181,15 @@
     return thread?.round || null;
   }
 
+  // 战斗轮只在当前行动者结算（resolving）期间锁住分线拓扑；declare 阶段允许
+  // 战中途加入/离开，由 reconcileBattleOrder 同步先攻顺序。
+  function roundTopologyLocked(thread) {
+    const round = thread?.round;
+    if (!round || !['declare', 'review'].includes(round.phase)) return false;
+    if (round.mode === 'battle' && round.battle?.turnPhase !== 'resolving') return false;
+    return true;
+  }
+
   function roundCanAct(game, characterId) {
     const id = oneLine(characterId, 80);
     if (!id) return false;
@@ -498,6 +507,129 @@
     } else {
       battle.turnIndex = battle.order.length;
       battle.turnPhase = 'round_end';
+    }
+    round.updatedAt = nowIso();
+    touchGame(game);
+    return round;
+  }
+
+  // 分线拓扑或 NPC 状态变化后对账先攻顺序：不再可用的行动者标记 left 并退出本轮
+  // participants；当前行动者在 declare 阶段离开时跳过并推进。resolving 期间不在
+  // 这里改状态/推进，交给 roundNext 结束该行动者的回合。新到场的角色不会自动加入，
+  // 只有 roundJoin 能进入战斗顺序。
+  function reconcileBattleOrder(game, threadId) {
+    const thread = threadById(game, threadId);
+    const round = thread?.round;
+    if (!thread || !round || round.mode !== 'battle' || !round.battle) return null;
+    const battle = round.battle;
+    let changed = false;
+    const current = battleCurrentActor(round);
+    for (const actor of battle.order) {
+      if (!battleActorUsable(game, thread, actor)) {
+        if (actor === current && battle.turnPhase === 'resolving') continue;
+        if (actor.status === 'left') continue;
+        actor.status = 'left';
+        actor.updatedAt = nowIso();
+        changed = true;
+      }
+    }
+    // left 的角色不能继续拿战斗 XP 或出现在装备清单里；roundJoin 只把它放回顺序。
+    const leftIds = new Set(
+      battle.order.filter((actor) => actor.kind === 'character' && actor.status === 'left').map((actor) => actor.id)
+    );
+    if (leftIds.size) {
+      const remaining = round.participants.filter((entry) => !leftIds.has(entry.id));
+      if (remaining.length !== round.participants.length) {
+        round.participants = remaining;
+        changed = true;
+      }
+    }
+    // 当前行动者在 declare 阶段已不可用：跳过它的回合并推进（状态保留 left，
+    // 让顺序复用和摘要都能看出它已离开）。
+    if (current && current.status === 'left' && battle.turnPhase === 'declaring') {
+      changed = true;
+      let nextIndex = -1;
+      for (let i = battle.turnIndex + 1; i < battle.order.length; i += 1) {
+        const candidate = battle.order[i];
+        if (candidate.status !== 'pending') continue;
+        if (!battleActorUsable(game, thread, candidate)) {
+          candidate.status = 'skipped';
+          candidate.updatedAt = nowIso();
+          continue;
+        }
+        nextIndex = i;
+        break;
+      }
+      if (nextIndex >= 0) {
+        battle.turnIndex = nextIndex;
+        battle.turnPhase = 'declaring';
+        battle.order[nextIndex].status = 'active';
+        battle.order[nextIndex].updatedAt = nowIso();
+      } else {
+        battle.turnIndex = battle.order.length;
+        battle.turnPhase = 'round_end';
+      }
+    }
+    if (!changed) return round;
+    round.updatedAt = nowIso();
+    touchGame(game);
+    return round;
+  }
+
+  // 战斗进行中加入行动者：本轮只标记 joined，不进入当前顺序或 participants；
+  // 下一次 round open 复用顺序时才按 pending 排入。left 过的角色可再次加入。
+  function roundJoin(game, threadId, options) {
+    const thread = threadById(game, threadId);
+    if (!thread) throw new Error('round join needs an active thread');
+    const round = thread.round;
+    if (!round || round.mode !== 'battle' || !round.battle) {
+      throw new Error('round join is only available in battle rounds');
+    }
+    if (round.phase === 'closed') throw new Error('round is already closed');
+    if (round.battle.turnPhase === 'resolving') {
+      throw new Error('round join is not available while the current turn is resolving');
+    }
+    const opts = isPlainObject(options) ? options : {};
+    const kind = opts.kind === 'npc' ? 'npc' : 'character';
+    const id = oneLine(opts.id, 80);
+    if (!id) throw new Error('round join requires an id');
+    if (!battleActorUsable(game, thread, { kind, id })) {
+      throw new Error(`battle join entry "${id}" is not usable on the current line`);
+    }
+    const key = battleActorKey(kind, id);
+    const existing = battleActorByKey(round, key);
+    if (existing && existing.status !== 'left') {
+      throw new Error(`battle actor already in this order: ${key}`);
+    }
+    if (!existing && round.battle.order.length >= BATTLE_MAX_ORDER) {
+      throw new Error(`battle order is full (max ${BATTLE_MAX_ORDER})`);
+    }
+    const controller = kind === 'npc' ? 'dm' : (game.players?.[id]?.controller || 'ai');
+    const name = kind === 'npc'
+      ? ((game.state?.npcs || []).find((npc) => npc.id === id)?.name || id)
+      : (game.characters?.[id]?.name || id);
+    if (existing) {
+      existing.status = 'joined';
+      existing.name = name;
+      existing.controller = controller;
+      if (BATTLE_SIDES.includes(opts.side)) existing.side = opts.side;
+      if (opts.initiative !== undefined) existing.initiative = intOr(opts.initiative, existing.initiative);
+      existing.action = '';
+      existing.note = '';
+      existing.updatedAt = nowIso();
+    } else {
+      const actor = normalizeBattleActor({
+        kind,
+        id,
+        name,
+        controller,
+        side: opts.side,
+        initiative: opts.initiative,
+        status: 'joined'
+      });
+      if (!actor) throw new Error(`battle join entry "${id}" is invalid`);
+      actor.updatedAt = nowIso();
+      round.battle.order.push(actor);
     }
     round.updatedAt = nowIso();
     touchGame(game);

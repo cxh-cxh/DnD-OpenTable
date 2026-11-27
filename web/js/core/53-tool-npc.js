@@ -202,6 +202,9 @@
     const thread = (ctx?.headlessThreadId && threadById(game, ctx.headlessThreadId))
       || (ctx?.threadId && threadById(game, ctx.threadId))
       || activeThread(game);
+    const reconcileBattle = () => {
+      if (thread?.round?.mode === 'battle') reconcileBattleOrder(game, thread.id);
+    };
     if (action === 'list') {
       if (!npcs.length) return toolResult(true, 'no NPCs tracked');
       return toolResult(true, npcs.map((n) => `${n.id}\t${n.name}\t${n.attitude || 'neutral'}\t${n.location || ''}${n.inScene ? `\t[在场:${n.threadId || '?'}]` : ''}${n.status ? `\t${n.status}` : ''}${n.file ? `\t${n.file}` : ''}`).join('\n'));
@@ -281,6 +284,7 @@
         Object.assign(npc, beforeNpc);
         throw e;
       }
+      reconcileBattle();
       touchGame(game);
       return toolResult(true, `NPC updated: ${npc.id} — ${npc.name} (${npc.attitude})${npc.inScene ? ` [在场:${npc.threadId || '?'}]` : ''}`);
     }
@@ -302,6 +306,7 @@
         max
       );
       npc.hp.current = current;
+      reconcileBattle();
       touchGame(game);
       const note = current <= 0 ? '\n[提醒] 该敌人 HP 已降到 0；由你决定昏迷或死亡，系统不自动改 status。' : '';
       return toolResult(true, `${npc.name || npc.id} ${action === 'damage' ? '受到' : '恢复'} ${amount} 点：HP ${current}/${max}${note}`);
@@ -314,6 +319,7 @@
       const file = worldFileByPath(game, npc.file || `world/npcs/${slugify(npc.id)}.md`);
       if (file && !file.archived) worldArchive(game, { path: file.path, base_rev: file.rev, reason: 'npc deleted' }, { actor: 'dm1', threadId: thread?.id });
       game.state.npcs = npcs.filter((n) => n.id !== id);
+      reconcileBattle();
       touchGame(game);
       return toolResult(true, `NPC deleted: ${id}`);
     }
