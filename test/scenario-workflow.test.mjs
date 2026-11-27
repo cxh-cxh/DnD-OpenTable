@@ -2321,7 +2321,12 @@ test('workflow: event trigger survives outline normalization and assembly', () =
   assert.equal(world.events[0].trigger, 'Session 1；村口；守卫；盘查');
   const draft = buildStatsDraft(W);
   draft.stages.outline.data.events[0].trigger = 'Session 1；磨坊；Nessa；谈判';
-  assert.equal(W.assembleScenario(draft).sessionPlan[0].keyEvents[0].trigger, 'Session 1；磨坊；Nessa；谈判');
+  draft.stages.world.data.events = W.normalizeWorld({
+    events: [{ id: 'e2', sessionId: 's1', label: 'World event', trigger: 'Session 1；村口；守卫；盘查' }]
+  }).events;
+  const assembled = W.assembleScenario(draft);
+  assert.equal(assembled.sessionPlan[0].keyEvents[0].trigger, 'Session 1；磨坊；Nessa；谈判');
+  assert.equal(assembled.sessionPlan[0].keyEvents[1].trigger, 'Session 1；村口；守卫；盘查');
 });
 
 test('workflow: missing or long event trigger is a warning', () => {
@@ -2330,7 +2335,32 @@ test('workflow: missing or long event trigger is a warning', () => {
   draft.stages.outline.data.events[0].trigger = '';
   let result = W.validateStage(draft, 'outline');
   assert.ok(result.warnings.some((warning) => warning.includes('trigger')));
+  assert.equal(result.ok, true);
+  assert.equal(result.problems.some((problem) => problem.includes('trigger')), false);
   draft.stages.outline.data.events[0].trigger = 'x'.repeat(101);
   result = W.validateStage(draft, 'outline');
   assert.ok(result.warnings.some((warning) => warning.includes('100')));
+  assert.equal(result.ok, true);
+  assert.equal(result.problems.some((problem) => problem.includes('100')), false);
+});
+
+test('workflow: event trigger is capped at 120 characters', () => {
+  const W = loadWorkflow();
+  const long = 'x'.repeat(200);
+  const outline = W.normalizeOutline({ events: [{ id: 'e1', sessionId: 's1', label: 'Gate', trigger: long }] });
+  assert.equal(outline.events[0].trigger.length, 120);
+  const world = W.normalizeWorld({ events: [{ id: 'e2', sessionId: 's1', label: 'World event', trigger: long }] });
+  assert.equal(world.events[0].trigger.length, 120);
+});
+
+test('workflow: draftFromScenario keeps event triggers for revision', () => {
+  const W = loadWorkflow();
+  const raw = sampleScenario();
+  raw.sessionPlan[0].keyEvents[0].trigger = 'Session 1；磨坊；Nessa；谈判';
+  const draft = W.draftFromScenario(raw);
+  assert.equal(draft.stages.outline.data.events[0].trigger, 'Session 1；磨坊；Nessa；谈判');
+  assert.equal(
+    W.assembleScenario(draft).sessionPlan[0].keyEvents[0].trigger,
+    'Session 1；磨坊；Nessa；谈判'
+  );
 });

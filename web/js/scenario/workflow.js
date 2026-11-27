@@ -1350,6 +1350,7 @@
           kind: event.kind,
           once: event.once !== false,
           questId: event.questId,
+          trigger: event.trigger,
           description: event.description
         });
         eventDetails.push({
