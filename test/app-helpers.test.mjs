@@ -569,6 +569,68 @@ test('app helpers: battle rounds own their own turn routing', () => {
   assert.match(turn, /round next|action === 'next'/);
 });
 
+test('app helpers: battle handoff and boundary recovery are explicit', () => {
+  const round = `${files['31-round.js']}\n${files['36-battle-round.js'] || ''}`;
+  assert.match(round, /function startBattleBoundaryTurn\(/);
+  assert.match(round, /function resumeBattleTurn\(/);
+  assert.match(round, /turnPhase === 'round_end'/);
+  assert.match(round, /battle.*boundary/i);
+  assert.match(round, /if \(round\.mode === 'battle'\) return false/);
+  const turn = files['30-turn.js'];
+  assert.match(turn, /battleBoundary/);
+});
+
+test('app helpers: battle recovery holds at the resolved boundary instead of explore', () => {
+  const battle = files['36-battle-round.js'];
+  const boundary = bodyOf(battle, 'startBattleBoundaryTurn');
+  assert.match(boundary, /battleBoundary: true/);
+  assert.match(boundary, /round\.phase !== 'resolved'/);
+  assert.doesNotMatch(boundary, /mode:\s*'explore'/);
+  assert.match(boundary, /scheduleBattleRetry\((?:id|threadId)/);
+
+  const reconcile = bodyOf(files['31-round.js'], 'reconcileStuckRounds');
+  assert.match(reconcile, /if \(round\.mode === 'battle'\) \{/);
+  assert.match(reconcile, /reconcileBattleRound\(thread, runtime\)/);
+  const reconcileBattle = bodyOf(battle, 'reconcileBattleRound');
+  assert.match(reconcileBattle, /resumeBattleTurn\(thread\.id\)/);
+  assert.match(reconcileBattle, /turnPhase === 'round_end'/);
+
+  const auto = bodyOf(files['31-round.js'], 'maybeAutoResolveRound');
+  assert.match(auto, /if \(round\.mode === 'battle'\) return false/);
+
+  const review = bodyOf(files['31-round.js'], 'startRoundReview');
+  assert.match(review, /if \(round\.mode === 'battle'\) return/);
+
+  const next = bodyOf(files['31-round.js'], 'maybeOpenNextRound');
+  assert.match(next, /startBattleBoundaryTurn\(threadId\)/);
+
+  const scheduled = bodyOf(files['33-party-turn.js'], 'maybeOpenScheduledPlayerRound');
+  assert.match(scheduled, /round\.mode === 'battle'/);
+  assert.match(scheduled, /startBattleBoundaryTurn\(scheduled\.id\)/);
+});
+
+test('app helpers: failed battle settlements retry and resume the current actor', () => {
+  const battle = files['36-battle-round.js'];
+  const dm = bodyOf(battle, 'startBattleDmTurn');
+  assert.match(dm, /finally \{/);
+  assert.match(dm, /scheduleBattleRetry\(threadId/);
+  assert.match(dm, /round_end/);
+
+  const resume = bodyOf(battle, 'resumeBattleTurn');
+  assert.match(resume, /turnPhase === 'resolving'/);
+  assert.match(resume, /startBattleDmTurn\(/);
+  assert.match(resume, /startBattleAiTurn\(/);
+
+  const turn = files['30-turn.js'];
+  assert.match(turn, /battleAdvances/);
+  assert.match(turn, /没有推进战斗回合/);
+  assert.match(turn, /!opts\.battleTurn && !opts\.battleBoundary/);
+  assert.match(turn, /!opts\.battleTurn && !opts\.battleBoundary && roundRuntime/);
+  assert.match(turn, /scheduled\.round\?\.mode === 'battle'/);
+  const runTurn = bodyOf(turn, 'runDMTurn');
+  assert.match(runTurn, /limits\.worldTurns === 0 && !battleMode/);
+});
+
 test('app helpers: scenario context window replaces the legacy budget field', () => {
   assert.match(files['70-api.js'], /setting-scenario-context-window/);
   assert.match(files['70-api.js'], /contextWindow/);

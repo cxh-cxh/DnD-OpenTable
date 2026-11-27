@@ -154,6 +154,49 @@ ${talk}
 5. 桌边交谈只是建议，不是战斗行动，不能代替 round next。`;
   }
 
+  // Reconciler hook for battle rounds. It resumes one actor at a time through
+  // the battle cursor and never falls back to the explore declaration flow.
+  function reconcileBattleRound(thread, runtime) {
+    const round = thread?.round;
+    if (!round || round.mode !== 'battle') return false;
+    if (runtime.running || runtime.boundaryActive) return false;
+    if (runtime.retryTimer || battleRetryCooling(runtime)) return false;
+    const turnPhase = round.battle?.turnPhase || 'declaring';
+    const current = DnD.battleCurrentActor(round);
+    // While the human owns the turn the composer is theirs; the reconciler must
+    // not churn it every 15 seconds.
+    if (turnPhase === 'declaring' && current?.controller === 'human') return false;
+    if (turnPhase === 'round_end' || turnPhase === 'resolving'
+      || (turnPhase === 'declaring' && current)) {
+      resumeBattleTurn(thread.id).catch((err) => {
+        console.error('battle reconciler resume failed', err);
+      });
+      return true;
+    }
+    return false;
+  }
+
+  function battleRoundEndPrompt(threadId) {
+    const game = APP.game;
+    const summary = DnD.roundSummary(game, threadId) || '（无）';
+    const talk = recentRoundTalk(threadId, 4) || '（无）';
+    return `[战斗结算 — 所有行动者已结束]
+本轮所有行动者都已经用 round next 结束行动，战斗停在 round_end。
+当前不能开新轮，也不能回到探索；必须先结算这一轮战斗。
+
+[本轮战斗摘要]
+${summary}
+
+[最近桌边交谈]
+${talk}
+
+要求：
+1. 立即调用 \`round resolve(1)\` 结算本轮战斗；战斗耗时固定 1 分钟。
+2. 不要 round next、round open、tick 或 request_time_skip，也不要改用 thread 工具。
+3. 结算后同一回合可以用 \`round open\` 继续战斗（mode:"battle"）或回到探索（mode:"explore"）；战斗结束也可以用 \`round close\` 写清原因。没有明确指令时停在 resolved，让系统询问下一轮。
+4. 只叙述本轮已经造成的结果，不要替玩家/AI 决定下一步。`;
+  }
+
   async function startBattleDmTurn(options) {
     const game = APP.game;
     if (!game) return false;
@@ -162,20 +205,21 @@ ${talk}
     const runtime = roundRuntime(threadId);
     const round = DnD.roundForThread(game, threadId);
     if (!round || round.mode !== 'battle' || !['declare', 'review'].includes(round.phase)) return false;
-    // actorKey is advisory: the battle cursor is authoritative, so a stale call
-    // can never settle an actor that is not current (or a round at round_end).
+    // The battle cursor is authoritative. At round_end there is no current
+    // actor, but the DM still owes the round a resolve.
+    const roundEnd = round.battle?.turnPhase === 'round_end';
     const actor = DnD.battleCurrentActor(round);
-    if (!actor) {
+    if (!actor && !roundEnd) {
       renderLive({ forceScroll: true });
       scheduleSave();
       return false;
     }
-    const snapshot = {
+    const snapshot = actor ? {
       key: actor.key,
       status: actor.status,
       action: actor.action,
       note: actor.note
-    };
+    } : null;
     // A startBattleRound/startBattleAiTurn chain already owns the runtime flags;
     // a direct call from submitRoundAction owns them itself.
     const owned = !runtime.running;
@@ -194,64 +238,279 @@ ${talk}
       APP.headless = threadId;
       game.state.activeThreadId = threadId;
     }
-    let result = null;
     try {
-      const participant = round.participants.find((entry) => entry.id === actor.id) || null;
-      result = await runDMTurn({
-        headless,
-        threadId,
-        battleTurn: true,
-        cycle: false,
-        keepBusy: headless,
-        extraUserMessage: battleTurnPrompt({
+      let result = null;
+      try {
+        const participant = actor
+          ? round.participants.find((entry) => entry.id === actor.id) || null
+          : null;
+        result = await runDMTurn({
+          headless,
           threadId,
-          actor,
-          action: participant?.action || actor.action
-        })
-      });
-    } catch (err) {
-      console.error('startBattleDmTurn failed', err);
-      result = { ok: false };
+          battleTurn: true,
+          cycle: false,
+          keepBusy: headless,
+          extraUserMessage: actor
+            ? battleTurnPrompt({
+              threadId,
+              actor,
+              action: participant?.action || actor.action
+            })
+            : battleRoundEndPrompt(threadId)
+        });
+      } catch (err) {
+        console.error('startBattleDmTurn failed', err);
+        result = { ok: false, failed: true };
+      }
+      if (result?.busy) {
+        // A turn that opened a battle round can still be releasing APP.busy when
+        // this settlement starts. Retry once after the previous turn's finally
+        // has run instead of dropping the first DM/NPC actor.
+        if (!opts.retryBusy && !APP.busy) {
+          return await startBattleDmTurn({ ...opts, retryBusy: true });
+        }
+        renderLive({ forceScroll: true });
+        scheduleSave();
+        scheduleBattleRetry(threadId, { failure: false });
+        return false;
+      }
+      if (result?.aborted) {
+        // The user stopped generation. Keep the fight recoverable, but do not
+        // hammer the API immediately after an explicit abort.
+        renderLive({ forceScroll: true });
+        scheduleSave();
+        scheduleBattleRetry(threadId, { failure: false, delay: 10000 });
+        return false;
+      }
+      if (!result?.ok) {
+        renderLive({ forceScroll: true });
+        scheduleSave();
+        toast('战斗结算失败；保持当前行动者，稍后自动重试', 'bad');
+        scheduleBattleRetry(threadId);
+        return false;
+      }
+      // Do not reset the failure budget here: a turn can return ok and still
+      // make no progress. battleAfterDmTurn resets it only when the cursor
+      // actually advanced.
+      await battleAfterDmTurn(threadId, snapshot);
+      return true;
     } finally {
       if (headless) {
         APP.headless = previousHeadless;
         game.state.activeThreadId = previousThread;
       }
       if (headless && !previousHeadless) setBusy(false);
-    }
-    if (result?.busy || result?.aborted) {
-      // A turn that opened a battle round can still be releasing APP.busy when
-      // this settlement starts. Retry once after the previous turn's finally
-      // has run instead of dropping the first DM/NPC actor.
-      if (result?.busy && !opts.retryBusy && !APP.busy) {
-        const retried = await startBattleDmTurn({ ...opts, retryBusy: true });
-        if (owned && runtime.runId === runId + 1) {
-          runtime.active = false;
-          runtime.running = false;
-          runtime.runningSince = 0;
-          renderLive({ forceScroll: true });
-          scheduleSave();
-        }
-        return retried;
-      }
       if (owned && runtime.runId === runId + 1) {
         runtime.active = false;
         runtime.running = false;
         runtime.runningSince = 0;
+        try {
+          renderLive({ forceScroll: true });
+        } catch (renderErr) {
+          console.error('render after battle turn failed', renderErr);
+        }
+        try {
+          scheduleSave();
+        } catch {
+          // Save errors surface through the normal save path.
+        }
+      }
+    }
+  }
+
+  function battleRetryCooling(runtime) {
+    const until = Number(runtime?.battleCooldownUntil) || 0;
+    return until > Date.now();
+  }
+
+  // Bounded recovery: a short retry burst, then a cooldown before the next
+  // burst. The fight must not wedge on a single failed DM settlement, and it
+  // must not hammer the API forever either.
+  function scheduleBattleRetry(threadId, options) {
+    const game = APP.game;
+    if (!game) return false;
+    const runtime = roundRuntime(threadId);
+    const opts = options || {};
+    if (opts.failure !== false) {
+      runtime.battleFailures = (Number(runtime.battleFailures) || 0) + 1;
+      if (runtime.battleFailures > 3) {
+        runtime.battleFailures = 0;
+        runtime.battleCooldownUntil = Date.now() + 30000;
+        if (!runtime.battleCooldownNotified) {
+          runtime.battleCooldownNotified = true;
+          toast('战斗结算连续失败；30 秒后再试', 'bad');
+        }
+      }
+    }
+    if (runtime.battleRetryTimer) clearTimeout(runtime.battleRetryTimer);
+    const cooldown = Math.max(0, (Number(runtime.battleCooldownUntil) || 0) - Date.now());
+    const delay = Math.max(0, Number(opts.delay) || cooldown || 3000);
+    runtime.battleRetryTimer = setTimeout(() => {
+      runtime.battleRetryTimer = null;
+      const live = DnD.roundForThread(APP.game, threadId);
+      if (!live || live.mode !== 'battle' || live.phase === 'closed') return;
+      if (battleRetryCooling(runtime)) {
+        scheduleBattleRetry(threadId, { failure: false, delay: runtime.battleCooldownUntil - Date.now() });
+        return;
+      }
+      runtime.battleCooldownUntil = 0;
+      runtime.battleCooldownNotified = false;
+      resumeBattleTurn(threadId).then((handled) => {
+        // If another run still owns the fight, try again once it lets go.
+        if (!handled && runtime.running) {
+          scheduleBattleRetry(threadId, { failure: false, delay: 3000 });
+        }
+      }).catch((err) => console.error('battle retry failed', err));
+    }, delay);
+    return true;
+  }
+
+  function resumeBattleRoundOnLoad(threadId) {
+    const game = APP.game;
+    if (!game || DnD.scheduledLineThread(game)?.id !== threadId) return Promise.resolve(false);
+    return resumeBattleTurn(threadId);
+  }
+
+  async function resumeBattleTurn(threadId) {
+    const game = APP.game;
+    if (!game) return false;
+    const id = threadId || playerViewThreadId(game);
+    const runtime = roundRuntime(id);
+    if (runtime.running || runtime.boundaryActive) return false;
+    if (battleRetryCooling(runtime)) return false;
+    const round = DnD.roundForThread(game, id);
+    if (!round || round.mode !== 'battle') return false;
+    if (round.phase === 'closed') return false;
+    if (round.phase === 'resolved') return startBattleBoundaryTurn(id);
+    if (!['declare', 'review'].includes(round.phase)) return false;
+    const turnPhase = round.battle?.turnPhase || 'declaring';
+    const current = DnD.battleCurrentActor(round);
+    if (turnPhase === 'declaring' && current?.controller === 'human') {
+      // The human owns the next move; deliberately leave the composer alone so
+      // the reconciler cannot churn it every 15 seconds.
+      if (id === playerViewThreadId(game)) {
+        APP.composerMode = 'action';
+        loadComposerDraft('action');
       }
       renderLive({ forceScroll: true });
       scheduleSave();
+      return true;
+    }
+    if (turnPhase === 'declaring' && !current) return false;
+    runtime.active = true;
+    runtime.running = true;
+    runtime.runningSince = Date.now();
+    runtime.runId = (runtime.runId || 0) + 1;
+    const runId = runtime.runId;
+    try {
+      if (turnPhase === 'resolving') {
+        // The actor declared but its settlement failed or was interrupted;
+        // re-run the DM turn for that same actor.
+        await startBattleDmTurn({ threadId: id, actorKey: current?.key });
+      } else if (turnPhase === 'declaring' && current?.controller === 'ai') {
+        await startBattleAiTurn(current, id);
+      } else {
+        await startBattleDmTurn({ threadId: id, actorKey: current?.key });
+      }
+      return true;
+    } finally {
+      if (runtime.runId === runId) {
+        runtime.active = false;
+        runtime.running = false;
+        runtime.runningSince = 0;
+        try {
+          renderLive({ forceScroll: true });
+        } catch (renderErr) {
+          console.error('render after battle resume failed', renderErr);
+        }
+        try {
+          scheduleSave();
+        } catch {
+          // Save errors surface through the normal save path.
+        }
+      }
+    }
+  }
+
+  function scheduleBattleBoundaryTurn(threadId, delay) {
+    const game = APP.game;
+    if (!game) return false;
+    const runtime = roundRuntime(threadId);
+    if (runtime.boundaryTimer) clearTimeout(runtime.boundaryTimer);
+    runtime.boundaryTimer = setTimeout(() => {
+      runtime.boundaryTimer = null;
+      startBattleBoundaryTurn(threadId).catch((err) => console.error('battle boundary failed', err));
+    }, Math.max(0, Number(delay) || 250));
+    return true;
+  }
+
+  async function startBattleBoundaryTurn(threadId) {
+    const game = APP.game;
+    if (!game) return false;
+    const id = threadId || playerViewThreadId(game);
+    const runtime = roundRuntime(id);
+    if (runtime.boundaryActive || runtime.running || APP.busy) {
+      scheduleBattleBoundaryTurn(id, 500);
       return false;
     }
-    await battleAfterDmTurn(threadId, snapshot);
-    if (owned && runtime.runId === runId + 1) {
-      runtime.active = false;
-      runtime.running = false;
-      runtime.runningSince = 0;
+    // A settlement retry is already queued; it will reach the boundary when
+    // the fight is ready instead of starting a second DM turn in parallel.
+    if (runtime.battleRetryTimer) return false;
+    if (battleRetryCooling(runtime)) return false;
+    const round = DnD.roundForThread(game, id);
+    const thread = DnD.threadById(game, id);
+    if (!round || round.mode !== 'battle' || round.phase !== 'resolved') return false;
+    if (!thread || thread.status === 'closed') return false;
+    const scheduled = DnD.scheduledLineThread(game);
+    if (scheduled && scheduled.id !== id) {
+      // Another line is earlier; keep this battle at its resolved boundary.
+      return false;
+    }
+    runtime.boundaryActive = true;
+    runtime.active = true;
+    runtime.running = true;
+    runtime.runningSince = Date.now();
+    runtime.runId = (runtime.runId || 0) + 1;
+    const runId = runtime.runId;
+    runtime.editing = false;
+    const headless = id !== playerViewThreadId(game);
+    const previousHeadless = APP.headless;
+    const previousThread = game.state.activeThreadId;
+    if (headless) {
+      APP.headless = id;
+      game.state.activeThreadId = id;
+    }
+    let result = null;
+    try {
+      try {
+        result = await runDMTurn({
+          headless,
+          threadId: id,
+          battleBoundary: true,
+          cycle: false,
+          keepBusy: headless,
+          extraUserMessage: '战斗轮已结算。用 round open 选择继续战斗或回到探索；用 round close 结束场景。'
+        });
+      } catch (err) {
+        console.error('startBattleBoundaryTurn failed', err);
+        result = { ok: false, failed: true };
+      }
+    } finally {
+      if (headless) {
+        APP.headless = previousHeadless;
+        game.state.activeThreadId = previousThread;
+      }
+      if (headless && !previousHeadless) setBusy(false);
+      if (runtime.runId === runId) {
+        runtime.active = false;
+        runtime.running = false;
+        runtime.runningSince = 0;
+      }
+      runtime.boundaryActive = false;
       try {
         renderLive({ forceScroll: true });
       } catch (renderErr) {
-        console.error('render after battle turn failed', renderErr);
+        console.error('render after battle boundary failed', renderErr);
       }
       try {
         scheduleSave();
@@ -259,7 +518,36 @@ ${talk}
         // Save errors surface through the normal save path.
       }
     }
-    return !!result?.ok;
+    const pending = runtime.pendingOpen;
+    runtime.pendingOpen = null;
+    const live = DnD.roundForThread(game, id);
+    if (pending && live && live.id === pending.roundId) {
+      runtime.battleFailures = 0;
+      if (live.mode === 'battle') await startBattleRound(pending);
+      else await startRound(pending);
+      return true;
+    }
+    if (!live || live.id !== round.id || live.phase === 'closed') {
+      runtime.battleFailures = 0;
+      return true;
+    }
+    if (live.phase !== 'resolved') {
+      runtime.battleFailures = 0;
+      return true;
+    }
+    // The DM neither opened nor closed anything. Hold at the resolved boundary;
+    // never fall back to the generic explore auto-open.
+    if (runtime.battleNoticeRoundId !== round.id) {
+      runtime.battleNoticeRoundId = round.id;
+      toast('战斗轮已结算；等待 DM 选择继续战斗或结束场景', 'bad');
+    }
+    if (!result?.ok && !result?.busy && !result?.aborted) {
+      toast('战斗结束回合失败；保持已结算状态，稍后重试', 'bad');
+    }
+    if (result?.busy) scheduleBattleRetry(id, { failure: false, delay: 5000 });
+    else if (result?.aborted) scheduleBattleRetry(id, { failure: false, delay: 10000 });
+    else scheduleBattleRetry(id);
+    return false;
   }
 
   async function battleAfterDmTurn(threadId, previousActor) {
@@ -273,6 +561,7 @@ ${talk}
       if (opened && opened.id === pending.roundId) {
         // The DM opened the next round inside this turn. Release this run so
         // the new round can take over the runtime flags and route its own actor.
+        runtime.battleFailures = 0;
         runtime.running = false;
         runtime.runningSince = 0;
         if (opened.mode === 'battle') await startBattleRound(pending);
@@ -281,25 +570,48 @@ ${talk}
       }
     }
     const round = DnD.roundForThread(game, threadId);
-    if (!round || round.mode !== 'battle' || !['declare', 'review'].includes(round.phase)) {
+    if (!round || round.mode !== 'battle') {
+      runtime.battleFailures = 0;
+      renderLive({ forceScroll: true });
+      scheduleSave();
+      return;
+    }
+    if (round.phase === 'resolved') {
+      // A resolved battle goes to the boundary turn, never to the generic
+      // explore auto-open. The boundary is the only place that chooses
+      // battle vs explore.
+      renderLive({ forceScroll: true });
+      scheduleSave();
+      await startBattleBoundaryTurn(threadId);
+      return;
+    }
+    if (!['declare', 'review'].includes(round.phase)) {
+      runtime.battleFailures = 0;
       renderLive({ forceScroll: true });
       scheduleSave();
       return;
     }
     if (round.battle?.turnPhase === 'round_end') {
-      // The DM still has to resolve the battle round. Do not auto-resolve or
-      // open anything on its behalf; recovery is handled elsewhere.
+      // The DM still owes the round a resolve. Do not auto-resolve or open
+      // anything on its behalf; retry the round-end settlement instead.
+      if (runtime.battleNoticeRoundId !== round.id) {
+        runtime.battleNoticeRoundId = round.id;
+        toast('DM 还没有结算战斗轮；保持 round_end 等待重试', 'bad');
+      }
       renderLive({ forceScroll: true });
       scheduleSave();
+      scheduleBattleRetry(threadId);
       return;
     }
     const current = DnD.battleCurrentActor(round);
     if (!current) {
       renderLive({ forceScroll: true });
       scheduleSave();
+      scheduleBattleRetry(threadId, { failure: false });
       return;
     }
     if (current.controller === 'human') {
+      runtime.battleFailures = 0;
       if (threadId === playerViewThreadId(game)) {
         APP.composerMode = 'action';
         loadComposerDraft('action');
@@ -310,6 +622,7 @@ ${talk}
       return;
     }
     if (current.controller === 'ai') {
+      runtime.battleFailures = 0;
       await startBattleAiTurn(current, threadId);
       return;
     }
@@ -318,11 +631,18 @@ ${talk}
       && previousActor.status === current.status
       && previousActor.action === current.action
       && previousActor.note === current.note) {
-      // This DM actor made no progress. Keep it open for the reconciler instead
-      // of looping the same settlement request forever.
+      // This DM actor made no progress. Retry from the same battle cursor; the
+      // bounded scheduler stops a hot loop if the model keeps stalling.
+      if (runtime.battleNoticeRoundId !== round.id) {
+        runtime.battleNoticeRoundId = round.id;
+        toast('DM 没有推进当前战斗行动者；稍后自动重试', 'bad');
+      }
       renderLive({ forceScroll: true });
       scheduleSave();
+      scheduleBattleRetry(threadId);
       return;
     }
+    runtime.battleNoticeRoundId = '';
+    runtime.battleFailures = 0;
     await startBattleDmTurn({ threadId, actorKey: current.key });
   }

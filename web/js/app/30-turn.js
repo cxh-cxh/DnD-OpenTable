@@ -27,7 +27,10 @@
     if (!APP.game) return { ok: false, reason: 'no-game' };
     const opts = options || {};
     if (APP.busy && !opts.headless && !opts.internal) {
-      toast('DM 正在说话，等这一回合结束');
+      // A battle handoff can legitimately begin at the tail of the turn that
+      // opened the round. Keep the busy result (the caller retries) without a
+      // spurious "DM 正在说话" toast.
+      if (!opts.battleTurn && !opts.battleBoundary) toast('DM 正在说话，等这一回合结束');
       return { ok: false, busy: true };
     }
     if (!dmReady()) {
@@ -97,6 +100,7 @@
       levelUpQueue: [],
       openNextRound: !!opts.openNextRound,
       battleTurn: !!opts.battleTurn,
+      battleAdvances: 0,
       battleBoundary: !!opts.battleBoundary
     };
     const controller = new AbortController();
@@ -344,6 +348,23 @@
         });
       }
 
+      // A battle settlement turn that never advances the battle cursor and
+      // never resolves/closes the round is a failed turn; the app retries from
+      // the same actor instead of silently leaving the fight wedged.
+      if (!turnFailed && !APP.lastTurnAborted && opts.battleTurn && !limits.battleAdvances) {
+        turnFailed = true;
+        DnD.pushChat(APP.game, {
+          role: 'error',
+          threadId: turnThreadId,
+          text: 'DM 没有推进战斗回合',
+          meta: {
+            includeInHistory: false,
+            retry: true,
+            detail: '战斗结算回合必须用 round next 结束当前行动者；所有行动者结束后用 round resolve(1) 结算本轮。本轮保持未结算，系统会自动重试。'
+          }
+        });
+      }
+
       if (!turnFailed && !APP.lastTurnAborted && limits.tableTalkQueue.length) {
         await runTableTalkRequests(turnThreadId, limits.tableTalkQueue, controller.signal);
       }
@@ -358,7 +379,7 @@
       pruneStaleRoundResolveNotices(APP.game);
       if (!metaHint && !tableTalk && !battleMode) DnD.clearThreadArrivals(APP.game, turnThreadId, arrivalIdsAtStart);
 
-      if (!roundRuntime(turnThreadId).reviewing && !opts.battleTurn && roundRuntime(turnThreadId).pendingOpen) {
+      if (!roundRuntime(turnThreadId).reviewing && !opts.battleTurn && !opts.battleBoundary && roundRuntime(turnThreadId).pendingOpen) {
         const roundJob = roundRuntime(turnThreadId);
         const pending = roundJob.pendingOpen;
         roundJob.pendingOpen = null;
@@ -386,7 +407,7 @@
       // Safety net: if a tick was scheduled but not resolved inside the tool loop,
       // run the world turn once before releasing the table. Headless side turns
       // never own the world turn; the main line does.
-      if (!opts.headless && !opts.openNextRound && !metaHint && !tableTalk && !controller.signal.aborted && APP.game.worldTurnDue?.due && limits.worldTurns === 0) {
+      if (!opts.headless && !opts.openNextRound && !metaHint && !tableTalk && !controller.signal.aborted && APP.game.worldTurnDue?.due && limits.worldTurns === 0 && !battleMode) {
         setBusyLabel('世界状态推进…');
         const world = await runWorldTurn({
           reason: APP.game.worldTurnDue.reasons.join('、'),
@@ -507,6 +528,12 @@
     const scheduled = DnD.scheduledLineThread(APP.game);
     if (!scheduled || scheduled.id === playerViewThreadId(APP.game)) {
       settleMainWait();
+      return;
+    }
+    // A side battle at its resolved boundary must choose battle vs explore in
+    // the boundary turn, not through a generic side-line heartbeat.
+    if (scheduled.round?.mode === 'battle' && scheduled.round.phase === 'resolved') {
+      await startBattleBoundaryTurn(scheduled.id);
       return;
     }
 
@@ -871,6 +898,10 @@
       headlessThreadId: APP.headless || '',
       waitHeartbeat: !!APP.waitHeartbeat
     });
+    if (limits.battleTurn && name === 'round' && res.ok) {
+      const battleAction = String(args?.action || 'open');
+      if (['next', 'resolve', 'close'].includes(battleAction)) limits.battleAdvances++;
+    }
     if (res.deferred?.type === 'tableTalk') {
       limits.tableTalkQueue.push(res.deferred.payload);
       return `${res.result} 本回合结束后系统会逐个调用他们。`;

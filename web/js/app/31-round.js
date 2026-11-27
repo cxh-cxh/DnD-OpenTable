@@ -43,6 +43,8 @@
       for (const runtime of Object.values(APP.roundJobs)) {
         if (runtime.timer) clearTimeout(runtime.timer);
         if (runtime.retryTimer) clearTimeout(runtime.retryTimer);
+        if (runtime.battleRetryTimer) clearTimeout(runtime.battleRetryTimer);
+        if (runtime.boundaryTimer) clearTimeout(runtime.boundaryTimer);
         if (runtime.aiWatchdog) clearTimeout(runtime.aiWatchdog);
       }
     }
@@ -92,9 +94,7 @@
       })
       .join('\n');
   }
-
   let roundReconcilerTimer = null;
-
   function reconcileStuckRounds() {
     const game = APP.game;
     if (!game || APP.busy) return;
@@ -117,6 +117,7 @@
         runtime.lastStartError = '';
         toast('检测到 DM 审查卡住，正在重试');
       }
+      if (round.mode === 'battle') { reconcileBattleRound(thread, runtime); continue; }
       if (round.phase === 'declare') {
         const thinking = round.participants.filter((entry) => entry.controller === 'ai' && entry.status === 'thinking');
         if (thinking.length) {
@@ -150,7 +151,6 @@
       maybeOpenScheduledPlayerRound();
     }
   }
-
   function startRoundReconciler() {
     if (roundReconcilerTimer) return;
     roundReconcilerTimer = setInterval(reconcileStuckRounds, 15000);
@@ -159,7 +159,6 @@
     });
     window.addEventListener('focus', () => reconcileStuckRounds());
   }
-
   function scheduleAiWatchdog(threadId) {
     const runtime = roundRuntime(threadId);
     if (runtime.aiWatchdog) clearTimeout(runtime.aiWatchdog);
@@ -187,11 +186,9 @@
   }
 
   const AI_DECLARE_TIMEOUT_MS = 45000;
-
   function playerCallLockKey(entry, threadId) {
     return `${APP.game?.id || 'game'}:${threadId || 'main'}:${entry?.id || ''}`;
   }
-
   function callPlayerWithTimeout(entry, scene, threadId, ask, isPrivate = false) {
     const key = playerCallLockKey(entry, threadId);
     if (!APP.playerCallLocks) APP.playerCallLocks = new Set();
@@ -382,6 +379,7 @@
     if (!thread || thread.status === 'closed') return false;
     const live = DnD.roundForThread(game, threadId);
     if (!live || live.id !== resolvedRound.id || live.phase !== 'resolved') return false;
+    if (live.mode === 'battle') return startBattleBoundaryTurn(threadId);
     if (live.mode === 'travel') return false;
     const journey = DnD.journeyForThread(game, threadId);
     if (journey && ['traveling', 'paused'].includes(journey.status)) return false;
@@ -516,11 +514,13 @@
       return;
     }
     if (runtime.timer) return;
+    const round = DnD.roundForThread(game, id) || {};
+    if (round.mode === 'battle') return false;
     runtime.timer = setTimeout(() => {
       runtime.timer = null;
-      const round = DnD.roundForThread(game, id);
-      if (!round || !DnD.roundCanAutoResolve(game, id)) return;
-      startRoundReview(round);
+      const live = DnD.roundForThread(game, id);
+      if (!live || live.mode === 'battle' || !DnD.roundCanAutoResolve(game, id)) return;
+      startRoundReview(live);
     }, 1800);
   }
 
@@ -548,6 +548,7 @@
 
   async function startRoundReview(round) {
     if (!round || round.phase === 'resolved' || round.phase === 'closed') return;
+    if (round.mode === 'battle') return;
     const game = APP.game;
     const threadId = round.threadId;
     const live = DnD.roundForThread(game, threadId);
@@ -970,7 +971,6 @@
     scheduleSave();
     maybeAutoResolveRound(threadId);
   }
-
   async function handleRoundWarnings(threadId, warnings) {
     const game = APP.game;
     if (!game || !Array.isArray(warnings) || !warnings.length) return;
@@ -1062,7 +1062,6 @@
         }
       }
     }));
-
     renderLive({ forceScroll: true });
     scheduleSave();
     maybeAutoResolveRound(threadId);
@@ -1087,7 +1086,6 @@
     scheduleSave();
     maybeAutoResolveRound(threadId);
   }
-
   function roundBeginEdit() {
     const game = APP.game;
     if (!game) return;
@@ -1108,7 +1106,6 @@
     }
     renderLive();
   }
-
   async function resumeOpenRounds() {
     const game = APP.game;
     if (!game) return;
@@ -1133,6 +1130,10 @@
       if (thread.id === playerViewThreadId(game)) {
         APP.composerMode = 'action';
         loadComposerDraft('action');
+      }
+      if (round.mode === 'battle') {
+        await resumeBattleRoundOnLoad(thread.id);
+        continue;
       }
       const thinking = round.participants.filter((entry) => entry.controller === 'ai' && entry.status === 'thinking');
       const hasNotices = !!(round.reference || round.conflict

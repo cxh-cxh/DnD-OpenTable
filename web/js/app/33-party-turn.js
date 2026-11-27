@@ -226,6 +226,12 @@
     if (DnD.openRoundThread(game)) return false;
     const round = DnD.roundForThread(game, scheduled.id);
     if (!round || round.phase !== 'resolved') return false;
+    if (round.mode === 'battle') {
+      // A resolved battle must choose battle vs explore in the boundary turn,
+      // never through the generic "write the next opening" path.
+      startBattleBoundaryTurn(scheduled.id).catch((err) => console.error('battle boundary opening failed', err));
+      return true;
+    }
     const runtime = roundRuntime(scheduled.id);
     if (runtime.openingNext) return false;
     runtime.openingNext = true;
@@ -240,6 +246,7 @@
   async function openScheduledPlayerRound(thread, resolvedRound) {
     const game = APP.game;
     if (!game || !thread || !resolvedRound) return false;
+    if (resolvedRound.mode === 'battle') return startBattleBoundaryTurn(thread.id);
     if (!dmReady()) return maybeOpenNextRound(thread.id, resolvedRound);
     const message = `[下一轮开场 — 只开轮]
 上一轮已经结算。当前调度到玩家线「${thread.name}」，时间 ${DnD.worldClockText(thread.clock)}，地点 ${thread.location || '未知'}。
