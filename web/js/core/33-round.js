@@ -1,5 +1,5 @@
-// Slice: round state for exploration/travel. Part of the concatenated core bundle; shared IIFE scope. Rules: docs/rules/players.md
-  const ROUND_MODES = ['explore', 'travel'];
+// Slice: round state for exploration/travel/battle. Part of the concatenated core bundle; shared IIFE scope. Rules: docs/rules/players.md
+  const ROUND_MODES = ['explore', 'travel', 'battle'];
   const ROUND_PHASES = ['declare', 'review', 'resolved', 'closed'];
   const ROUND_STATUSES = ['pending', 'thinking', 'declared', 'submitted', 'referenced', 'timeout', 'excluded', 'resolved'];
   const ROUND_ACTED = ['declared', 'submitted', 'timeout'];
@@ -12,6 +12,11 @@
   const ROUND_MAX_ACTION = 2000;
   const ROUND_MAX_INTENT = 1000;
   const ROUND_MAX_REFERENCE = 500;
+  const BATTLE_TURN_PHASES = ['declaring', 'resolving', 'round_end', 'ended'];
+  const BATTLE_ACTOR_STATUSES = ['pending', 'active', 'declared', 'resolved', 'skipped', 'joined', 'left'];
+  const BATTLE_SIDES = ['party', 'enemy', 'neutral'];
+  const BATTLE_MAX_ORDER = 48;
+  const BATTLE_MAX_NOTE = 500;
 
   function normalizeRound(raw, fallbackClock) {
     if (!isPlainObject(raw)) return null;
@@ -86,6 +91,7 @@
       question: truncate(String(source.question || ''), ROUND_MAX_QUESTION),
       options: uniqueStrings(source.options, ROUND_MAX_OPTIONS, 200),
       participants,
+      battle: source.mode === 'battle' ? normalizeBattle(source.battle) : null,
       reference,
       conflict: truncate(String(source.conflict || ''), ROUND_MAX_REFERENCE),
       conflictTarget: oneLine(source.conflictTarget, 80),
@@ -98,6 +104,66 @@
       resolvedAt: oneLine(source.resolvedAt, 40) || '',
       updatedAt: oneLine(source.updatedAt, 40) || nowIso()
     };
+  }
+
+  function battleActorKey(kind, id) {
+    const value = oneLine(id, 80);
+    if (!value) return '';
+    return `${kind === 'npc' ? 'npc' : 'character'}:${slugify(value)}`;
+  }
+
+  function normalizeBattleActor(raw) {
+    if (!isPlainObject(raw)) return null;
+    const kind = raw.kind === 'npc' ? 'npc' : 'character';
+    const id = oneLine(raw.id, 80);
+    if (!id) return null;
+    const controller = kind === 'npc'
+      ? 'dm'
+      : (['human', 'ai', 'dm'].includes(raw.controller) ? raw.controller : 'ai');
+    return {
+      key: battleActorKey(kind, id),
+      id,
+      kind,
+      name: oneLine(raw.name, 120) || id,
+      controller,
+      side: BATTLE_SIDES.includes(raw.side) ? raw.side : 'neutral',
+      initiative: intOr(raw.initiative, 0),
+      status: BATTLE_ACTOR_STATUSES.includes(raw.status) ? raw.status : 'pending',
+      action: truncate(String(raw.action || ''), ROUND_MAX_ACTION),
+      note: truncate(String(raw.note || ''), BATTLE_MAX_NOTE),
+      updatedAt: oneLine(raw.updatedAt, 40) || nowIso()
+    };
+  }
+
+  function normalizeBattle(raw) {
+    if (!isPlainObject(raw)) return null;
+    const order = [];
+    const seen = new Set();
+    for (const value of Array.isArray(raw.order) ? raw.order : []) {
+      const actor = normalizeBattleActor(value);
+      if (!actor || seen.has(actor.key)) continue;
+      seen.add(actor.key);
+      order.push(actor);
+      if (order.length >= BATTLE_MAX_ORDER) break;
+    }
+    return {
+      order,
+      turnIndex: clamp(intOr(raw.turnIndex, 0), 0, Math.max(0, order.length - 1)),
+      turnPhase: BATTLE_TURN_PHASES.includes(raw.turnPhase) ? raw.turnPhase : 'declaring',
+      endReason: truncate(String(raw.endReason || ''), BATTLE_MAX_NOTE)
+    };
+  }
+
+  function battleCurrentActor(round) {
+    const battle = round?.battle;
+    if (!battle || !Array.isArray(battle.order) || !battle.order.length) return null;
+    return battle.order[clamp(intOr(battle.turnIndex, 0), 0, battle.order.length - 1)] || null;
+  }
+
+  function battleActorByKey(round, key) {
+    const value = oneLine(key, 80);
+    if (!value) return null;
+    return (round?.battle?.order || []).find((actor) => actor.key === value) || null;
   }
 
   function roundForThread(game, threadId) {
