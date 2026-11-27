@@ -956,9 +956,46 @@
     return lines.join('\n');
   }
 
+  // 战斗摘要只列战斗顺序（不是全场 participants）：当前行动者、编号顺序、
+  // 每个行动者的状态/行动/备注，以及系统可判定的结束提示。NPC HP/AC 不进
+  // 这里；这份文本只给 DM。
+  function battleRoundSummary(game, round, threadId) {
+    const battle = round.battle || { order: [], turnPhase: 'declaring' };
+    const current = battleCurrentActor(round);
+    const lines = [`[第 ${round.number} 轮 battle · ${round.phase}]`];
+    if (current) {
+      lines.push(`当前行动者：${current.name}（${current.kind}/${current.controller}/${current.side}）`);
+    } else {
+      lines.push(`当前行动者：无（${battle.turnPhase}）`);
+    }
+    if (round.durationMinutes > 0) lines.push(`本轮耗时：${round.durationMinutes} 分钟`);
+    if (round.resolveNote) lines.push(`结算备注：${round.resolveNote}`);
+    lines.push('顺序：');
+    battle.order.forEach((actor, index) => {
+      const participant = round.participants.find((entry) => entry.id === actor.id);
+      const action = actor.action || participant?.action || '';
+      const intent = actor.controller === 'ai' ? (participant?.intent || '') : '';
+      let line = `${index + 1}. ${actor.name}（${actor.kind}/${actor.controller}/${actor.side}）— ${actor.status}`;
+      if (current && actor.key === current.key) line += ' ← 当前';
+      if (action) line += ` · 行动：${action}`;
+      if (actor.note) line += ` · 备注：${actor.note}`;
+      if (intent) line += ` · INTENT: ${intent}`;
+      lines.push(line);
+    });
+    lines.push(`回合阶段（turnPhase）：${battle.turnPhase}`);
+    const hint = battleEndHint(game, threadId);
+    if (hint.canEnd) {
+      lines.push(`结束提示：${hint.reasons.join('；')}（party ${hint.sides.party.usable}/${hint.sides.party.total} · enemy ${hint.sides.enemy.usable}/${hint.sides.enemy.total}）— 是否结束由你决定，结束时用 round close 写清原因。`);
+    } else {
+      lines.push(`结束提示：双方仍有可行动单位（party ${hint.sides.party.usable}/${hint.sides.party.total} · enemy ${hint.sides.enemy.usable}/${hint.sides.enemy.total}）。`);
+    }
+    return lines.join('\n');
+  }
+
   function roundSummary(game, threadId) {
     const round = roundForThread(game, threadId);
     if (!round) return '';
+    if (round.mode === 'battle') return battleRoundSummary(game, round, threadId);
     const lines = [`[第 ${round.number} 轮 ${round.phase}]`];
     if (round.mode === 'travel') {
       const journey = journeyForThread(game, round.threadId);

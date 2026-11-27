@@ -661,7 +661,23 @@
       dynamic.push(`当前线等待中的 AI 玩家：${waitingAis.map((id) => `${game.characters[id]?.name || id}（至 ${worldClockText(game.waits[id].until)}：${game.waits[id].activity}）`).join('、')}。不要调用他们；需要提前行动先用 \`thread wake\`。`);
     }
     const roundState = current?.round;
-    if (roundState && ['declare', 'review'].includes(roundState.phase)) {
+    if (roundState && roundState.mode === 'battle' && ['declare', 'review'].includes(roundState.phase)) {
+      const actor = battleCurrentActor(roundState);
+      const summary = roundSummary(game, current.id);
+      dynamic.push('');
+      dynamic.push('# 战斗轮（battle）');
+      if (summary) dynamic.push(summary);
+      dynamic.push('');
+      if (roundState.battle?.turnPhase === 'round_end') {
+        dynamic.push('所有行动者都已结束；调用 `round resolve(duration_minutes:1)` 结算本轮战斗。');
+      } else if (actor) {
+        dynamic.push(`当前行动者（current actor）是 ${actor.name}（${actor.key}）。只结算这一名行动者；结算后用 \`round next\` 传 actor=${actor.key} 推进。`);
+      }
+      dynamic.push('- 战斗只在拍边界推进：不要在一个行动回合里连续开多个战斗轮；先叙述威胁和先攻，再开本轮。');
+      dynamic.push('- NPC / DM 同伴由你结算并写 `note`；连续多个 DM 行动者可以逐个 `round next`，不要合并或跳过。');
+      dynamic.push('- 最后一名行动者结束后进入 round_end：先 `round resolve(1)`，再叙述本轮结果。战斗继续时在同一回合 `round open` 下一轮（复用顺序）；到拍边界就先叙述、再开下一轮。');
+      dynamic.push('- 桌边交谈只是对话/建议，不是战斗行动，不能代替 `round next`。战斗结束由你宣布；`battleEndHint` 只是提示，结束时用 `round close` 写清原因。');
+    } else if (roundState && ['declare', 'review'].includes(roundState.phase)) {
       const pending = roundState.participants
         .filter((entry) => !['declared', 'submitted', 'timeout', 'excluded', 'resolved'].includes(entry.status));
       const ref = roundState.reference

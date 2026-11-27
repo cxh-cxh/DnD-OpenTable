@@ -1,0 +1,73 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { loadCore } from './helpers/core-harness.mjs';
+import { createFixtures } from './helpers/fixtures.mjs';
+
+const { DnD } = loadCore();
+const { threadGame } = createFixtures(DnD);
+const CONTENT = { files: {} };
+
+function battleGame() {
+  const game = threadGame();
+  const main = game.state.threads.find((thread) => thread.kind === 'main');
+  game.state.npcs.push({
+    id: 'goblin', name: 'Goblin', hp: { current: 7, max: 7 }, ac: 13,
+    inScene: true, threadId: main.id, conditions: []
+  });
+  DnD.executeTool(game, 'round', {
+    action: 'open', mode: 'battle', scene: 'Goblins rush the road.',
+    order: [
+      { kind: 'character', id: 'kael', side: 'party' },
+      { kind: 'npc', id: 'goblin', side: 'enemy' },
+      { kind: 'character', id: 'mira', side: 'party' }
+    ]
+  }, { threadId: main.id, settings: {}, content: CONTENT });
+  return { game, main };
+}
+
+test('battle: round summary lists order, current actor and status', () => {
+  const { game } = battleGame();
+  const summary = DnD.roundSummary(game, 'main');
+  assert.match(summary, /battle/i);
+  assert.match(summary, /当前行动者：.*Kael/i);
+  assert.match(summary, /Goblin/);
+  assert.match(summary, /active/i);
+});
+
+test('battle: DM prompt contains battle rules and current order', () => {
+  const { game } = battleGame();
+  const prompt = DnD.buildDMSystemPrompt({
+    game, content: CONTENT, settings: {}, textMode: false
+  });
+  assert.match(prompt, /battle/i);
+  assert.match(prompt, /round next/);
+  assert.match(prompt, /current actor/i);
+  assert.match(prompt, /Goblin/);
+});
+
+test('battle: summary reports phase, notes and the end hint', () => {
+  const { game } = battleGame();
+  // Resolve Kael's turn, then the goblin's, leaving Mira active.
+  DnD.roundDeclare(game, 'main', 'kael', { action: 'Kael swings at the goblin.' });
+  DnD.executeTool(game, 'round', { action: 'next', actor: 'character:kael' }, { threadId: 'main', settings: {} });
+  DnD.executeTool(game, 'round', { action: 'next', actor: 'npc:goblin', note: 'Goblin throws a spear.' }, { threadId: 'main', settings: {} });
+  const summary = DnD.roundSummary(game, 'main');
+  assert.match(summary, /Kael swings at the goblin\./);
+  assert.match(summary, /Goblin throws a spear\./);
+  assert.match(summary, /turnPhase|declaring/);
+
+  // No usable enemy remains: the hint tells the DM the fight can end.
+  const goblin = game.state.npcs.find((npc) => npc.id === 'goblin');
+  goblin.status = 'fled';
+  const hintSummary = DnD.roundSummary(game, 'main');
+  assert.match(hintSummary, /no usable enemy actors/);
+});
+
+test('battle: AI INTENT appears for the current AI actor', () => {
+  const { game } = battleGame();
+  DnD.roundDeclare(game, 'main', 'kael', { action: 'Attack.' });
+  DnD.executeTool(game, 'round', { action: 'next', actor: 'character:kael' }, { threadId: 'main', settings: {} });
+  DnD.executeTool(game, 'round', { action: 'next', actor: 'npc:goblin', note: 'Goblin attacks.' }, { threadId: 'main', settings: {} });
+  DnD.roundDeclare(game, 'main', 'mira', { action: 'Mira casts a bolt.', intent: 'Keep the goblin pinned.' });
+  assert.match(DnD.roundSummary(game, 'main'), /INTENT: Keep the goblin pinned\./);
+});
