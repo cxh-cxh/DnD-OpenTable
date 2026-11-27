@@ -245,7 +245,7 @@
     };
   }
 
-  // Lossless serializer for canonical saves/*.json files. Unlike exportSave it
+  // Lossless serializer for canonical saves/<path>/save.json files. Unlike exportSave it
   // keeps backups, chat, rolls, sessions and worldFs; it only removes
   // credential-shaped fields. `meta.savePath` is stamped by the reader, never
   // trusted from file content, so it is stripped on write.

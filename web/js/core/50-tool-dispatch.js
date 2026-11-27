@@ -18,7 +18,7 @@
     const a = isPlainObject(args) ? args : {};
     try {
       switch (name) {
-        case 'roll_dice': return toolRollDice(game, a);
+        case 'roll_dice': return toolRollDice(game, a, ctx);
         case 'get_state': return toolGetState(game, a);
         case 'set_state': return toolSetState(game, a);
         case 'log_event': return toolLogEvent(game, a);

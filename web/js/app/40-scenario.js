@@ -33,11 +33,16 @@
   function scenarioOriginLabel(origin) {
     if (!origin) return '未知来源';
     if (origin.kind === 'builtin') return '内置';
+    if (origin.kind === 'sample') return '示例';
     if (origin.kind === 'research') return '联网研究';
     if (origin.kind === 'file') return '文件改编';
     if (origin.kind === 'import') return '导入';
     if (origin.kind === 'duplicate') return '副本';
     return 'AI 创作';
+  }
+
+  function scenarioOriginBadge(origin) {
+    return ['builtin', 'sample'].includes(origin?.kind) ? 'badge-human' : 'badge-ai';
   }
 
   function scenarioLevelLabel(level) {
@@ -47,7 +52,6 @@
 
   function scenarioCardHtml(s, options) {
     const o = options || {};
-    const builtin = !!s.builtin || s.origin?.kind === 'builtin';
     const subtitle = o.preferPremise ? (s.premise || s.subtitle || '') : (s.subtitle || s.premise || '');
     return `
       <button type="button" class="scenario-card ${s.id === o.selectedId ? 'active' : ''}" data-action="${attr(o.action)}" data-id="${attr(s.id)}">
@@ -57,7 +61,7 @@
         </span>
         <span class="scenario-card-sub">${esc(subtitle)}</span>
         <span class="scenario-card-meta">
-          <span class="badge ${builtin ? 'badge-human' : 'badge-ai'}">${esc(scenarioOriginLabel(s.origin))}</span>
+          <span class="badge ${scenarioOriginBadge(s.origin)}">${esc(scenarioOriginLabel(s.origin))}</span>
           <span class="faint">${esc(s.players)} 人</span>
           <span class="faint">· ${esc(s.sessions || '—')} 场</span>
           ${o.showFiles ? `<span class="faint">· ${s.fileCount} 文件</span>` : ''}
@@ -75,19 +79,11 @@
     if (!filtered.length) {
       return `<div class="empty">${all.length ? '没有匹配的剧本。' : '剧本库还是空的。用上面的按钮让专家 agent 创作，或导入一个剧本 JSON。'}</div>`;
     }
-    const builtins = filtered.filter((s) => s.builtin);
-    const mine = filtered.filter((s) => !s.builtin);
-    return `
-      ${builtins.length ? `<div class="scenario-group-title">内置</div>${builtins.map((s) => scenarioCardHtml(s, {
-        action: 'scenario-select',
-        selectedId: APP.scenarioSelectedId,
-        showFiles: true
-      })).join('')}` : ''}
-      ${mine.length ? `<div class="scenario-group-title">我的剧本</div>${mine.map((s) => scenarioCardHtml(s, {
-        action: 'scenario-select',
-        selectedId: APP.scenarioSelectedId,
-        showFiles: true
-      })).join('')}` : ''}`;
+    return filtered.map((s) => scenarioCardHtml(s, {
+      action: 'scenario-select',
+      selectedId: APP.scenarioSelectedId,
+      showFiles: true
+    })).join('');
   }
 
   function scenarioFileListHtml(scenario) {
@@ -129,12 +125,11 @@
     const sources = sourceUrls.length
       ? `<div class="scenario-sources"><b>研究来源</b>${sourceUrls.map((u) => `<div><a href="${attr(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a></div>`).join('')}</div>`
       : '';
-    const builtin = !!scenario.builtin;
     return `
       <div class="scenario-preview-head">
         <div>
           <div class="badge-row">
-            <span class="badge ${builtin ? 'badge-human' : 'badge-ai'}">${esc(scenarioOriginLabel(origin))}</span>
+            <span class="badge ${scenarioOriginBadge(origin)}">${esc(scenarioOriginLabel(origin))}</span>
             <span class="badge">${esc(scenarioLevelLabel(scenario.level))}</span>
             <span class="badge">${esc(scenario.players)} 人</span>
             <span class="badge">${esc(scenario.sessions || '—')} 场</span>
@@ -150,7 +145,7 @@
           <button class="btn" type="button" data-action="scenario-export" data-id="${attr(scenario.id)}">导出 JSON</button>
           <button class="btn" type="button" data-action="scenario-workflow-continue" data-id="${attr(scenario.id)}">继续完善</button>
           <button class="btn" type="button" data-action="scenario-duplicate" data-id="${attr(scenario.id)}">复制</button>
-          ${builtin ? '' : `<button class="btn btn-danger" type="button" data-action="scenario-delete" data-id="${attr(scenario.id)}" ${readOnly ? 'disabled' : ''}>删除</button>`}
+          <button class="btn btn-danger" type="button" data-action="scenario-delete" data-id="${attr(scenario.id)}" ${readOnly ? 'disabled' : ''}>删除</button>
         </div>
       </div>
       <div class="scenario-premise">${DnD.renderMarkdown(scenario.premise || '')}</div>

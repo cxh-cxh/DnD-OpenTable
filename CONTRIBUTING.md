@@ -45,14 +45,13 @@ node tools/mock-server.mjs 8899
 | `web/js/library-files.js` | server 模式文件库浏览器适配器；`config.js` 之后、`scenario.js` / `character.js` 之前加载。 |
 | `web/js/save-files.js` | server 模式存档浏览器适配器；在 `library-files.js` 之后、`save-store.js` 之前加载。 |
 | `web/js/save-store.js` | `Store`：IndexedDB/localStorage、file 后端、首次迁移、回退、`subscribe` 与自动保存策略。 |
-| `library/` | **用户数据**。server 模式下的角色/剧本 JSON；不是生成物，不被静态服务。不要提交密钥或个人隐私数据。 |
+| `library/` | **用户数据**。server 模式下的角色 JSON、剧本目录包；不是生成物，不被静态服务。不要提交密钥或个人隐私数据。 |
 | `saves/` | **用户数据（gitignored）**。server 模式下的战役存档 JSON；不是生成物，不被静态服务；不要提交个人存档。 |
 | `build.mjs` | 把 `web/` + `content/` 打包成 `dist/index.html`。 |
 | `dist/index.html` | **生成物**。不要手改；提交前重新 build。 |
 | `content/source/`、`content/seed/` | **生成物**。由 `tools/sync.mjs` 从上游镜像，不要手改。 |
 | `content/manifest.json` | 同步哈希。由 sync 生成。 |
 | `server.mjs` | 本地静态服务 + `/api/config`、`/api/chat`、`/api/models`、`/api/search`、`/api/fetch`、CORS 代理、`/api/library` 和 `/api/saves`。 |
-| `scenarios/` | 内置剧本包元数据；`include` 引用 `content/source` 文件。 |
 | `config/` | `providers.json` 是本地密钥文件（gitignored）；示例和说明可提交。 |
 | `tools/` | 同步、存档转换、mock API、结构/文档检查。 |
 
@@ -65,10 +64,10 @@ node tools/mock-server.mjs 8899
 - 状态结构：保持与原版 `campaign.json` 兼容；web 额外字段放在 game 对象，不要污染角色卡。
 - Prompt：DM 协议在 `web/js/core/80-protocols.js`，DM prompt 组装在 `83-prompt-dm.js`；玩家信息隔离在 `84-prompt-player.js` 的 `buildPlayerSystemPrompt` / `buildPlayerUserMessage`。改动后检查 **玩家 prompt 绝不能包含 `dm/` 秘密**。
 - API：请求适配器改 `web/js/api.js`；供应商模板、密钥库、配置脱敏和绑定解析改 `web/js/config.js`。不要引入 SDK。
-- 剧本：schema / 库 / 专家 prompt / PDF / 落盘改 `web/js/scenario.js`；内置剧本放 `scenarios/*.json`。剧本页不得创建角色，剧本包不得预设玩家角色。
+- 剧本：schema / 库 / 专家 prompt / PDF / 落盘改 `web/js/scenario.js`；示例和用户剧本都放 `library/scenarios/<id>/`（`scenario.json` + `dm/`/`players/`），构建不再嵌入剧本。开局时剧本包复制进存档。剧本页不得创建角色，剧本包不得预设玩家角色。
 - 角色：角色卡 schema / 角色库 / 角色专家 prompt / 校验改 `web/js/character.js`。角色卡必须独立于剧本；加入战役时要复制，角色专家只能读取玩家可见的剧本材料。
-- 文件库：server 模式的存储/迁移/只读回退在 `web/js/scenario.js` 和 `web/js/character.js`，HTTP 适配器在 `web/js/library-files.js`，服务端路由和磁盘操作在 `tools/library-http.mjs` / `tools/library-store.mjs`。改路由时保持 `GET/PUT/DELETE /api/library/:kind/:id`、`POST /api/library/:kind/init`，并保留 loopback 检查、id 白名单、`library/<kind>/` 路径沙箱、10MB body / 8MB item / 500 条列表上限。不要把 `library/` 变成静态目录，也不要从文件 API 读写 `config/`、`saves/` 或任意 URL。
-- 本地存档：file/browser 模式、首次迁移、回退和自动保存接口在 `web/js/save-store.js`，HTTP 适配器在 `web/js/save-files.js`，序列化在 `web/js/core/41-save.js` 的 `exportLocalSave` / `readSaveGame`，服务端路由和磁盘操作在 `tools/save-http.mjs` / `tools/save-store.mjs`。保持 **path 是身份**、`meta.savePath` 读时盖章/写时剥离、`importSave` 清空它、`exportLocalSave` 保留 backups、`.initialized` 只由 `POST /api/saves/init` 创建、网络/403/5xx 回退而 400/413/415/422 硬错误，以及 `/api/saves/*` 的 loopback + `saves/` 路径沙箱 + 32MB/200/256MB 上限。不要在 file 模式静默写 IndexedDB，不要把 `saves/` 静态服务或提交个人存档。
+- 文件库：server 模式的存储/迁移/只读回退在 `web/js/scenario.js` 和 `web/js/character.js`，HTTP 适配器在 `web/js/library-files.js`，目录包读写/路径校验在 `tools/scenario-package.mjs`，服务端路由和磁盘操作在 `tools/library-http.mjs` / `tools/library-store.mjs`。改路由时保持 `GET/PUT/DELETE /api/library/:kind/:id`、`POST /api/library/:kind/init`，并保留 loopback 检查、id 白名单、`library/<kind>/` 路径沙箱、10MB body / 角色 8MB / 剧本包 8MB / 500 条列表上限。不要把 `library/` 变成静态目录，也不要从文件 API 读写 `config/`、`saves/` 或任意 URL。
+- 本地存档：file/browser 模式、首次迁移、回退和自动保存接口在 `web/js/save-store.js`，HTTP 适配器在 `web/js/save-files.js`，序列化在 `web/js/core/41-save.js` 的 `exportLocalSave` / `readSaveGame`，服务端目录包和磁盘操作在 `tools/save-store.mjs` / `tools/save-http.mjs`，路径/文件校验在 `tools/scenario-package.mjs`。保持 **path 是身份**、`save.json` 不内嵌 `scenario.files`、旧 `.json` 仅在下次保存时迁移并备份、`.initialized` 只由 `POST /api/saves/init` 创建、网络/403/5xx 回退而 400/413/415/422 硬错误，以及 `/api/saves/*` 的 loopback + `saves/` 路径沙箱 + 32MB body/200 存档/256MB 列表上限。不要在 file 模式静默写 IndexedDB，不要把 `saves/` 静态服务或提交个人存档。
 - 开局适配：评估 / 队伍建议 / 适配版角色 prompt / 开局落盘改 `web/js/adapt.js`。必须有且仅有 1 名玩家控制角色；适配专家只能读取玩家可见的剧本材料；适配版必须保存为新卡。
 - 密钥边界：provider key 只能出现在 `config/providers.json`（服务端）或 `dnd-open.providers.v1`（浏览器）；绝不能进入游戏状态、prompt、聊天、日志、诊断或导出。
 - 联网研究：`/api/search`、`/api/fetch` 必须保留本机/同源和 SSRF 检查；不要允许 `config/`、内网地址或任意本地文件。

@@ -5,11 +5,13 @@
  * Browser mode keeps the historical IndexedDB store (`dnd-open-table` /
  * `games`) with a localStorage fallback when IndexedDB cannot open.
  *
- * Server mode treats JSON files under `saves/` as the canonical store. A save
- * is identified by its path relative to `saves/`, not by `game.id`, so the
- * same game id can live in several files (for example a hand-made copy).
- * IndexedDB is still used for the first migration and as a recoverable
- * fallback when the file API is unreachable.
+ * Server mode treats `saves/<path>/save.json` + `saves/<path>/scenario/`
+ * directory packages as the canonical store. A save is identified by its
+ * directory path relative to `saves/`, not by `game.id`, so the same game id
+ * can live in several packages (for example a hand-made copy). Legacy
+ * `saves/<path>.json` files remain readable and migrate on write. IndexedDB is
+ * still used for the first migration and as a recoverable fallback when the
+ * file API is unreachable.
  *
  *   const store = DnD.createSaveStore({
  *     isServerMode: () => DnD.ApiConfig.info().mode === 'server',
@@ -38,7 +40,7 @@
   const STORAGE_INDEXEDDB = 'indexedDB';
   const STORAGE_LOCAL = 'localStorage';
   const STORAGE_FALLBACK = 'indexedDB (fallback)';
-  const FALLBACK_TEXT = '本地存档服务不可用，当前存档只写入浏览器；服务恢复后请刷新本地存档，并把恢复条目保存为文件。';
+  const FALLBACK_TEXT = '本地存档服务不可用，当前存档只写入浏览器；服务恢复后请刷新本地存档，并把恢复条目保存为目录。';
 
   function clone(value) {
     if (value === undefined) return undefined;
@@ -59,10 +61,6 @@
   function isFallbackError(error) {
     const status = errorStatus(error);
     return status === 0 || status === 403 || status >= 500;
-  }
-
-  function isPathKey(key) {
-    return typeof key === 'string' && (key.includes('/') || /\.json$/i.test(key));
   }
 
   function recoveryKeyFor(id) {
@@ -205,8 +203,22 @@
     let notes = [];
     let fileIndex = new Map();
     let fileNewest = new Map();
+    let filePathSet = new Set();
     let fileIndexed = false;
+    let lastWarnings = [];
     const listeners = new Set();
+
+    // A save key is a path when it contains a separator, ends in `.json`
+    // (legacy), or was returned by the last list as a package directory.
+    // Top-level package names (e.g. `g1`) need the set because they are not
+    // distinguishable from a bare game id otherwise.
+    function isPathKey(key) {
+      return typeof key === 'string' && (
+        key.includes('/') ||
+        /\.json$/i.test(key) ||
+        filePathSet.has(key)
+      );
+    }
 
     function serverMode() {
       try {
@@ -219,6 +231,17 @@
     function addNote(text) {
       const value = String(text || '').trim();
       if (value && !notes.includes(value)) notes.push(value);
+    }
+
+    function noteFileWarnings(found) {
+      const warnings = Array.isArray(found?.warnings) ? found.warnings : [];
+      lastWarnings = warnings.slice();
+      for (const warning of warnings) {
+        const text = warning && typeof warning === 'object'
+          ? [warning.path, warning.error].filter(Boolean).join(': ')
+          : String(warning || '');
+        addNote(text);
+      }
     }
 
     function enterFallback(error) {
@@ -250,13 +273,15 @@
         parts.push(FALLBACK_TEXT + (fallbackMessage ? `（${fallbackMessage}）` : ''));
       }
       parts.push(...notes);
-      return {
+      const info = {
         mode: serverMode() ? 'server' : 'browser',
         storage: storageName(),
         warning: parts.join('；'),
         fileMode,
         fallback: fileFallback
       };
+      if (lastWarnings.length) info.lastWarnings = lastWarnings.slice();
+      return info;
     }
 
     function emit(event) {
@@ -417,15 +442,15 @@
 
     function chooseMigrationFile(id, candidates) {
       if (!candidates.length) return null;
-      const topLevel = `${id}.json`;
-      let chosen = candidates.find((item) => item.path === topLevel);
+      let chosen = candidates.find((item) => item.path === id) ||
+        candidates.find((item) => item.path === `${id}.json`);
       if (!chosen) {
         chosen = candidates
           .slice()
           .sort((a, b) => compareUpdated(b.game?.updatedAt, a.game?.updatedAt))[0];
       }
       if (candidates.length > 1) {
-        addNote(`存档 ${id} 在多个文件中存在，首次迁移使用 ${chosen.path}。`);
+        addNote(`存档 ${id} 在多个存档中重复，首次迁移使用 ${chosen.path}。`);
       }
       return chosen;
     }
@@ -444,8 +469,8 @@
     }
 
     function chooseIndexedEntry(id, entries) {
-      const topLevel = `${id}.json`;
-      const top = entries.find((entry) => entry.path === topLevel);
+      const top = entries.find((entry) => entry.path === id) ||
+        entries.find((entry) => entry.path === `${id}.json`);
       if (top) return top;
       return entries
         .slice()
@@ -453,7 +478,7 @@
     }
 
     // The id -> path index lets `get(id)` find a nested file (imports/foo.json)
-    // without guessing `<id>.json`. It also records the newest file per id so
+    // without guessing a top-level path. It also records the newest file per id so
     // recovery entries are only shown when they actually carry newer progress.
     function indexFileMeta(meta) {
       const entries = readFileItems(meta?.items);
@@ -466,6 +491,7 @@
       }
       fileIndex = new Map();
       fileNewest = new Map();
+      filePathSet = new Set(entries.map((entry) => entry.path));
       for (const [id, list] of byId) {
         fileIndex.set(id, chooseIndexedEntry(id, list));
         fileNewest.set(
@@ -481,7 +507,7 @@
       if (fileIndexed) return;
       const meta = await getFiles().list();
       for (const warning of Array.isArray(meta.warnings) ? meta.warnings : []) addNote(warning);
-      if (meta.truncated) addNote('本地存档文件过多，只列出了前一部分。');
+      if (meta.truncated) addNote('本地存档过多，只列出了前一部分。');
       indexFileMeta(meta);
     }
 
@@ -511,8 +537,8 @@
             await files.put(chosen.path, migrationCopy(raw));
           }
         } else {
-          const filePath = `${raw.id}.json`;
-          await files.put(filePath, migrationCopy(raw));
+          const written = await files.put(String(raw.id), migrationCopy(raw));
+          const filePath = written?.path || String(raw.id);
           byId.set(raw.id, [{ path: filePath, game: raw }]);
         }
       }
@@ -523,7 +549,7 @@
 
     async function mergeFileMeta(meta) {
       for (const warning of Array.isArray(meta.warnings) ? meta.warnings : []) addNote(warning);
-      if (meta.truncated) addNote('本地存档文件过多，只列出了前一部分。');
+      if (meta.truncated) addNote('本地存档过多，只列出了前一部分。');
 
       const { entries } = indexFileMeta(meta);
       const games = entries.map((entry) => stampFile(entry.path, entry.game));
@@ -607,7 +633,9 @@
       notes = [];
       fileIndex = new Map();
       fileNewest = new Map();
+      filePathSet = new Set();
       fileIndexed = false;
+      lastWarnings = [];
       exitFallback();
 
       if (!fileMode) {
@@ -628,11 +656,11 @@
       }
 
       for (const warning of Array.isArray(meta.warnings) ? meta.warnings : []) addNote(warning);
-      if (meta.truncated) addNote('本地存档文件过多，只列出了前一部分。');
+      if (meta.truncated) addNote('本地存档过多，只列出了前一部分。');
       indexFileMeta(meta);
 
       if (meta.truncated && !meta.initialized) {
-        addNote('本地存档文件过多，已跳过首次迁移；请先整理 saves/ 后重启。');
+        addNote('本地存档过多，已跳过首次迁移；请先整理 saves/ 后重启。');
         return info();
       }
 
@@ -716,6 +744,7 @@
       if (isPathKey(key)) {
         try {
           const found = await getFiles().get(key);
+          noteFileWarnings(found);
           return stampFile(found.path || key, found.game);
         } catch (error) {
           if (errorStatus(error) === 404) return null;
@@ -740,6 +769,7 @@
       if (indexed) {
         try {
           const found = await getFiles().get(indexed.path);
+          noteFileWarnings(found);
           return stampFile(found.path || indexed.path, found.game);
         } catch (error) {
           if (errorStatus(error) === 404) {
@@ -753,16 +783,19 @@
         }
       }
 
-      // Compatibility with an active key written by browser mode before the
-      // first migration: bare id, file already named <id>.json.
-      try {
-        const found = await getFiles().get(`${id}.json`);
-        return stampFile(found.path || `${id}.json`, found.game);
-      } catch (error) {
-        if (errorStatus(error) !== 404) {
-          if (!isFallbackError(error)) throw error;
-          enterFallback(error);
-          return getFallback(id);
+      // Compatibility with a bare id: try the package directory first, then a
+      // legacy `<id>.json` file.
+      for (const candidate of [id, `${id}.json`]) {
+        try {
+          const found = await getFiles().get(candidate);
+          noteFileWarnings(found);
+          return stampFile(found.path || candidate, found.game);
+        } catch (error) {
+          if (errorStatus(error) !== 404) {
+            if (!isFallbackError(error)) throw error;
+            enterFallback(error);
+            return getFallback(id);
+          }
         }
       }
 
@@ -776,11 +809,11 @@
       const reason = putOpts.reason || 'manual';
       const liveMeta = isPlainObject(game.meta) ? game.meta : {};
       // An IndexedDB-only recovery entry has savePath='' on purpose: saving it
-      // must create a new top-level `<id>.json` instead of overwriting the
+      // must create a new top-level `<id>/` package instead of overwriting the
       // original file (which may have changed externally). The live game from
       // a fallback write keeps meta.savePath, so that flow still writes back.
       const requested = putOpts.path || liveMeta.savePath || '';
-      const filePath = requested || `${game.id}.json`;
+      const filePath = requested || String(game.id);
       const wasRecovery = liveMeta.source === 'indexeddb' || !!liveMeta.recoveryKey || !!liveMeta.recoveryPath;
       const eventPath = fileMode ? (fileFallback ? '' : filePath) : requested;
       emit({ type: 'saving', reason, path: eventPath, storage: storageName() });
@@ -798,8 +831,9 @@
           return '';
         }
 
+        let written;
         try {
-          await getFiles().put(filePath, fileWriteCopy(game));
+          written = await getFiles().put(filePath, fileWriteCopy(game));
         } catch (error) {
           if (!isFallbackError(error)) throw error;
           enterFallback(error);
@@ -807,10 +841,17 @@
           emit({ type: 'saved', reason, path: '', storage: STORAGE_FALLBACK });
           return '';
         }
+        const savedPath = typeof written?.path === 'string' && written.path ? written.path : filePath;
+        for (const warning of Array.isArray(written?.warnings) ? written.warnings : []) {
+          const text = warning && typeof warning === 'object'
+            ? [warning.path, warning.error].filter(Boolean).join(': ')
+            : String(warning || '');
+          addNote(text);
+        }
 
         const nextMeta = {
           ...(isPlainObject(game.meta) ? game.meta : {}),
-          savePath: filePath
+          savePath: savedPath
         };
         if (nextMeta.source === 'indexeddb') delete nextMeta.source;
         delete nextMeta.recoveryKey;
@@ -818,10 +859,12 @@
         game.meta = nextMeta;
 
         if (fileIndexed) {
-          fileIndex.set(game.id, { path: filePath, game });
+          filePathSet.delete(filePath);
+          filePathSet.add(savedPath);
+          fileIndex.set(game.id, { path: savedPath, game });
           const newest = fileNewest.get(game.id);
           if (!newest || isNewer(game.updatedAt, newest.game?.updatedAt)) {
-            fileNewest.set(game.id, { path: filePath, game });
+            fileNewest.set(game.id, { path: savedPath, game });
           }
         }
 
@@ -831,12 +874,12 @@
           try {
             await removeRecord(game.id);
           } catch {
-            addNote(`已写入 ${filePath}，但浏览器恢复副本未能删除。`);
+            addNote(`已写入 ${savedPath}，但浏览器恢复副本未能删除。`);
           }
         }
 
-        emit({ type: 'saved', reason, path: filePath, storage: STORAGE_FILES });
-        return filePath;
+        emit({ type: 'saved', reason, path: savedPath, storage: STORAGE_FILES });
+        return savedPath;
       } catch (error) {
         emit({ type: 'error', reason, path: eventPath, storage: storageName(), error });
         throw error;
@@ -881,6 +924,7 @@
         }
         if (fileIndex.get(id)?.path === filePath) fileIndex.delete(id);
         if (fileNewest.get(id)?.path === filePath) fileNewest.delete(id);
+        filePathSet.delete(filePath);
       }
       emit({ type: 'saved', reason, path: filePath, storage: STORAGE_FILES });
       return { removed };
@@ -909,7 +953,7 @@
         // file on disk. Refuse instead of reporting success for an operation
         // that only removed a browser copy.
         if (fileFallback) {
-          const offline = new Error('本地存档服务不可用，不能删除存档文件；请恢复后重试。');
+          const offline = new Error('本地存档服务不可用，不能删除存档目录；请恢复后重试。');
           offline.status = 503;
           throw offline;
         }
@@ -919,7 +963,7 @@
             return await removeFilePath(key, reason);
           } catch (error) {
             if (!isFallbackError(error)) throw error;
-            const offline = new Error('本地存档服务不可用，不能删除存档文件；请恢复后重试。');
+            const offline = new Error('本地存档服务不可用，不能删除存档目录；请恢复后重试。');
             offline.status = error.status || 0;
             offline.cause = error;
             throw offline;
@@ -931,7 +975,7 @@
           await ensureFileIndex();
         } catch (error) {
           if (!isFallbackError(error)) throw error;
-          const offline = new Error('本地存档服务不可用，不能删除存档文件；请恢复后重试。');
+          const offline = new Error('本地存档服务不可用，不能删除存档目录；请恢复后重试。');
           offline.status = error.status || 0;
           offline.cause = error;
           throw offline;

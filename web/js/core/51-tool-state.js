@@ -63,8 +63,18 @@
     return parts.join(' · ');
   }
 
-  function toolRollDice(game, args) {
+  function toolRollDice(game, args, ctx) {
     const expression = args.expression || args.expr || '1d20';
+    const thread = (ctx?.headlessThreadId && threadById(game, ctx.headlessThreadId))
+      || (ctx?.threadId && threadById(game, ctx.threadId))
+      || activeThread(game);
+    const rollCharacterId = oneLine(args.character_id, 80);
+    if (rollCharacterId && thread) {
+      const rollCharacter = characterById(game, rollCharacterId);
+      if (!thread.present.includes(rollCharacter.id)) {
+        throw new Error(`${rollCharacter.name} is not in the current line (${thread.name}); roll in that character's scene`);
+      }
+    }
     const mode = args.mode || (args.adv ? 'advantage' : args.dis ? 'disadvantage' : 'normal');
     const provided = ['check_id', 'dc_tier', 'dc'].filter((key) => hasArg(args, key));
     if (provided.length > 1) {

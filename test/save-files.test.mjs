@@ -221,9 +221,9 @@ test('save-files: invalid paths are rejected before any request', async () => {
     'a/./g.json',
     '.hidden.json',
     'backups/g.json',
-    'g.txt',
     'g.tmp-1.json',
-    'g.tmp'
+    'g.tmp',
+    'a<b'
   ];
   for (const value of bad) {
     assert.throws(() => saves.get(value), /save path/i, `expected ${JSON.stringify(value)} to be rejected`);
@@ -262,9 +262,9 @@ test('save-files: adapter round-trips put/list/get/remove through the HTTP store
   const game = sampleGame();
   game.backups = [{ id: 'b1' }];
 
-  const written = await saves.put('imports/my save.json', game);
-  assert.equal(written.path, 'imports/my save.json');
-  const file = path.join(root, 'imports', 'my save.json');
+  const written = await saves.put('imports/my save', game);
+  assert.equal(written.path, 'imports/my save');
+  const file = path.join(root, 'imports', 'my save', 'save.json');
   assert.equal(fs.existsSync(file), true);
   const onDisk = JSON.parse(fs.readFileSync(file, 'utf8'));
   assert.equal(onDisk.format, 'dnd-open-save');
@@ -272,14 +272,14 @@ test('save-files: adapter round-trips put/list/get/remove through the HTTP store
 
   const listed = await saves.list();
   assert.equal(listed.initialized, false);
-  assert.deepEqual(listed.items.map((item) => item.path), ['imports/my save.json']);
+  assert.deepEqual(listed.items.map((item) => item.path), ['imports/my save']);
   assert.equal(listed.items[0].game.id, game.id);
 
-  const found = await saves.get('imports/my save.json');
-  assert.equal(found.path, 'imports/my save.json');
+  const found = await saves.get('imports/my save');
+  assert.equal(found.path, 'imports/my save');
   assert.equal(found.game.id, game.id);
 
-  const removed = await saves.remove('imports/my save.json');
+  const removed = await saves.remove('imports/my save');
   assert.equal(removed.removed, true);
   assert.equal(fs.existsSync(file), false);
 

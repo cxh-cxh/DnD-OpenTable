@@ -8,11 +8,9 @@
  * consumes them as content files.
  *
  * Storage:
- *   - built-in scenarios are embedded by build.mjs (window.__DND_SCENARIOS__)
- *     and include content files from the base bundle by path.
- *   - user scenarios live in IndexedDB (localStorage fallback) in browser
- *     mode, or in library/scenarios/*.json when served by server.mjs. They are
- *     self-contained: all files are stored inline.
+ *   - scenarios live in IndexedDB (localStorage fallback) in browser mode, or
+ *     in library/scenarios/<id>/ when served by server.mjs.
+ *   - every scenario is self-contained: all files are stored inline.
  *
  * Security: scenario files may only live under dm/ or players/. They cannot
  * reference config/, API keys, or arbitrary URLs. The scenario agent only
@@ -71,7 +69,6 @@
     getFileLibrary: () => DnD.FileLibrary
   });
   const state = engine.state;
-  state.builtin = [];
 
   /* ------------------------------------------------------------------ */
   /* Helpers                                                            */
@@ -275,7 +272,7 @@
   function normalizeOrigin(raw) {
     const o = raw || {};
     return {
-      kind: ['builtin', 'agent', 'research', 'file', 'import', 'duplicate'].includes(o.kind) ? o.kind : 'agent',
+      kind: ['builtin', 'sample', 'agent', 'research', 'file', 'import', 'duplicate'].includes(o.kind) ? o.kind : 'agent',
       model: oneLine(o.model, 160),
       providerId: oneLine(o.providerId, 120),
       fileName: oneLine(o.fileName, 200),
@@ -459,7 +456,6 @@
     const files = normalizeFiles(s.files);
     const id = scenarioId(s.id || s.title);
     const origin = normalizeOrigin(s.origin);
-    if (s.builtin) origin.kind = 'builtin';
     return {
       format: FORMAT,
       version: VERSION,
@@ -482,8 +478,6 @@
       worldSeed: normalizeWorldSeed(s.worldSeed),
       sessionPlan: normalizeSessionPlan(s.sessionPlan),
       files,
-      include: uniqueStrings(s.include, MAX_FILES, 240),
-      builtin: !!s.builtin,
       origin,
       createdAt: oneLine(s.createdAt, 40) || DnD.nowIso(),
       updatedAt: oneLine(s.updatedAt, 40) || DnD.nowIso()
@@ -496,16 +490,11 @@
     if (!s.title || s.title === '未命名剧本') problems.push('缺少剧本标题（title）。');
     if (!s.premise) problems.push('缺少一句话前提（premise）。');
     const inlineAdventure = s.files['dm/adventure.md'];
-    const adventureIncluded = !!s.builtin && s.include.includes('dm/adventure.md');
-    if (inlineAdventure) {
-      if (inlineAdventure.length < 200) {
-        problems.push('缺少 dm/adventure.md，或内容太短（至少 200 字）。');
-      }
-    } else if (!adventureIncluded) {
+    if (!inlineAdventure || inlineAdventure.length < 200) {
       problems.push('缺少 dm/adventure.md，或内容太短（至少 200 字）。');
     }
     if (s.level.max < s.level.min) problems.push('等级范围不合法。');
-    if (!Object.keys(s.files).length && !(s.builtin && s.include.length)) problems.push('剧本没有任何文件。');
+    if (!Object.keys(s.files).length) problems.push('剧本没有任何文件。');
     const total = Object.values(s.files).reduce((n, body) => n + body.length, 0);
     if (total > MAX_TOTAL_CHARS) problems.push(`剧本文件总长度超过 ${MAX_TOTAL_CHARS} 字符。`);
     problems.push(...validateSessionPlan(raw.sessionPlan));
@@ -725,26 +714,8 @@
   }
 
   /* ------------------------------------------------------------------ */
-  /* Built-in + user storage                                            */
+  /* Storage                                                            */
   /* ------------------------------------------------------------------ */
-
-  function builtinList() {
-    return Array.isArray(global.__DND_SCENARIOS__) ? global.__DND_SCENARIOS__ : [];
-  }
-
-  function expand(raw, content) {
-    const s = normalize(raw);
-    const files = { ...s.files };
-    const filesBase = content?.files || global.__DND_CONTENT__?.files || {};
-    for (const path of s.include) {
-      const safe = safePath(path);
-      if (safe && filesBase[safe] && !files[safe]) files[safe] = String(filesBase[safe]);
-    }
-    s.files = normalizeFiles(files);
-    s.include = [];
-    s.builtin = !!raw?.builtin;
-    return s;
-  }
 
   function metadata(raw) {
     const s = normalize(raw);
@@ -768,8 +739,7 @@
       contentWarnings: s.contentWarnings,
       start: s.start,
       origin: s.origin,
-      builtin: !!raw?.builtin,
-      fileCount: s.include.length || Object.keys(s.files).length,
+      fileCount: Object.keys(s.files).length,
       worldSeedCount: Object.values(s.worldSeed || {}).reduce((n, list) => n + (Array.isArray(list) ? list.length : 0), 0),
       sessionCount: s.sessionPlan.length,
       totalChars: total,
@@ -780,7 +750,6 @@
 
   async function init() {
     if (state.initialized) return info();
-    state.builtin = builtinList().map((s) => ({ ...s, builtin: true }));
     await engine.init();
     return info();
   }
@@ -794,35 +763,25 @@
   function info() {
     return {
       ...engine.info(),
-      builtin: state.builtin.length,
       user: state.user.length,
-      count: state.builtin.length + state.user.length
+      count: state.user.length
     };
   }
 
   function list() {
-    return [
-      ...state.builtin.map(metadata),
-      ...state.user.map(metadata)
-    ];
+    return state.user.map(metadata);
   }
 
   async function get(id) {
     if (!state.initialized) await init();
-    const builtin = state.builtin.find((s) => s.id === id);
-    if (builtin) return expand({ ...builtin, builtin: true }, null);
     const user = state.user.find((s) => s.id === id);
-    return user ? { ...normalize(user), builtin: false } : null;
+    return user ? normalize(user) : null;
   }
 
   async function save(raw, options) {
     if (!state.initialized) await init();
     const opts = options || {};
     const scenario = normalize(raw);
-    scenario.builtin = false;
-    if (state.builtin.some((s) => s.id === scenario.id)) {
-      scenario.id = `${scenario.id}-${Date.now().toString(36)}`;
-    }
     scenario.updatedAt = DnD.nowIso();
     if (!scenario.createdAt) scenario.createdAt = scenario.updatedAt;
     if (scenario.origin.kind === 'builtin') scenario.origin.kind = 'duplicate';
@@ -838,16 +797,15 @@
         throw new Error(`保存到本地文件库失败：${e?.message || e}`);
       }
       state.user = engine.normalizeFileItems(next.map((s) => ({ id: s.id, item: s })));
-      return { ...scenario, builtin: false };
+      return scenario;
     }
     await engine.writeUser(next);
     state.user = next.map(normalize);
-    return { ...scenario, builtin: false };
+    return scenario;
   }
 
   async function remove(id) {
     if (!state.initialized) await init();
-    if (state.builtin.some((s) => s.id === id)) throw new Error('内置剧本不能删除；可以复制一份再修改。');
     const next = state.user.filter((s) => s.id !== id);
     if (state.fileMode) {
       engine.requireWritable();
@@ -872,7 +830,6 @@
       ...source,
       id: `${source.id.slice(0, MAX_ID - suffix.length)}${suffix}`,
       title: `${source.title}（副本）`,
-      builtin: false,
       origin: { ...source.origin, kind: 'duplicate' }
     });
     return save(copy);
@@ -884,7 +841,7 @@
       format: FORMAT,
       version: VERSION,
       exportedAt: DnD.nowIso(),
-      scenario: { ...s, builtin: undefined }
+      scenario: s
     }, null, 2);
   }
 
@@ -897,9 +854,8 @@
     }
     const source = data?.scenario || data;
     if (!source || typeof source !== 'object') throw new Error('文件里没有剧本对象。');
-    // Callers cannot forge the built-in flag to bypass the inline adventure
-    // requirement; imports are always user scenarios.
-    const raw = { ...source, builtin: false };
+    // Imports must be self-contained; an include-only package has no files.
+    const raw = { ...source };
     const result = validate(raw);
     if (!result.ok) throw new Error(`剧本不完整：${result.problems.join(' ')}`);
     result.scenario.id = scenarioId(raw.id || raw.title);
@@ -966,16 +922,10 @@
         scenarioTitle: s.title,
         scenarioOrigin: s.origin.kind
       },
-      scenario: {
-        ...DnD.deepClone(s),
-        builtin: false
-      }
+      scenario: DnD.deepClone(s)
     });
     game.title = s.title;
-    game.scenario = {
-      ...DnD.deepClone(s),
-      builtin: false
-    };
+    game.scenario = DnD.deepClone(s);
     if (firstPlan) {
       game.sessions[0].planId = firstPlan.id;
     }
@@ -1687,7 +1637,6 @@
     save,
     remove,
     duplicate,
-    expand,
     metadata,
     normalize,
     validate,

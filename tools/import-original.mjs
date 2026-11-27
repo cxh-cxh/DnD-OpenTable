@@ -24,6 +24,7 @@ import vm from 'node:vm';
 import { webcrypto } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { readCore as readCoreSource } from './bundles.mjs';
+import { readItem } from './library-store.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -37,7 +38,7 @@ function usage() {
 
 Options:
   --out <file>             output dnd-open-save JSON (default: saves/imports/<slug>-<time>.json)
-  --scenario <id>          bind a built-in scenario from scenarios/<id>.json
+  --scenario <id>          bind a scenario from library/scenarios/<id>/
   --scenario-root <dir>    folder containing dm/ and players/ (default: parent of save dir)
   --sessions <dir>         folder containing session Markdown (default: save/sessions, ../sessions, or flat)
   --memory <dir>           folder containing players/memory Markdown (default: scenario root)
@@ -243,14 +244,20 @@ function readCore() {
   return context.DnD;
 }
 
-function expandScenario(id) {
+async function expandScenario(id) {
   if (!id) return null;
-  const file = path.join(ROOT, 'scenarios', `${id}.json`);
-  if (!fs.existsSync(file)) {
-    console.warn(`import-original: scenario not found: scenarios/${id}.json`);
+  let found;
+  try {
+    found = await readItem(path.join(ROOT, 'library'), 'scenarios', id);
+  } catch (err) {
+    console.warn(`import-original: cannot read scenario ${id}: ${err.message}`);
     return null;
   }
-  const raw = readJson(file);
+  if (!found) {
+    console.warn(`import-original: scenario not found: library/scenarios/${id}`);
+    return null;
+  }
+  const raw = found.item;
   const files = { ...(raw.files || {}) };
   for (const include of raw.include || []) {
     const safe = cleanPath(include);
@@ -262,19 +269,19 @@ function expandScenario(id) {
     }
     files[safe] = fs.readFileSync(source, 'utf8').replace(/\r\n?/g, '\n');
   }
+  delete raw.include;
+  delete raw.builtin;
   return {
     ...raw,
     files,
-    include: [],
-    builtin: true,
-    origin: { kind: 'builtin', id, title: raw.title || id },
+    origin: raw.origin || { kind: 'import' },
     updatedAt: new Date().toISOString()
   };
 }
 
 const scenario = noScenario
   ? null
-  : expandScenario(scenarioId || (/orlane|reptile/i.test(String(state.campaign?.name || '')) ? 'reptile-god-of-orlane' : ''));
+  : await expandScenario(scenarioId || (/orlane|reptile/i.test(String(state.campaign?.name || '')) ? 'reptile-god-of-orlane' : ''));
 
 function memoryKindFor(heading) {
   if (/我是谁/.test(heading)) return 'summary';
@@ -367,7 +374,7 @@ const game = DnD.createGame({
     originalSessionCount: sessions.filter((session) => session.content.trim()).length,
     scenarioId: scenario?.id || '',
     scenarioTitle: scenario?.title || '',
-    scenarioOrigin: scenario ? 'builtin' : ''
+    scenarioOrigin: scenario ? (scenario.origin?.kind || 'import') : ''
   }
 });
 

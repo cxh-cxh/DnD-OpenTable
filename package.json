@@ -1,6 +1,6 @@
 {
   "name": "dnd-open-table",
-  "version": "0.34.0",
+  "version": "0.35.0",
   "description": "A self-contained, open-source browser D&D 5e table with scenario and character libraries, per-character inventory and equipment, AI scenario/character/adaptation experts, party building, and bring-your-own API for the DM and AI players.",
   "type": "module",
   "license": "MIT",
@@ -16,6 +16,7 @@
     "check": "node tools/check-bundles.mjs && node tools/check-docs.mjs",
     "mock": "node tools/mock-server.mjs 8899",
     "sync": "node tools/sync.mjs",
+    "migrate:scenarios": "node tools/migrate-scenario-packages.mjs",
     "convert": "node tools/convert-save.mjs"
   },
   "keywords": [

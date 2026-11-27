@@ -472,7 +472,8 @@
   }
 
   function saveFileLabel(filePath) {
-    return filePath ? `saves/${filePath}` : '';
+    if (!filePath) return '';
+    return `saves/${filePath}${/\.json$/i.test(filePath) ? '' : '/'}`;
   }
 
   function clearSavePath(game) {
@@ -555,7 +556,7 @@
     if (idx >= 0) APP.games[idx] = game;
     else APP.games.push(game);
     // A successful save can supersede a stale row with the same path. This
-    // happens when a recovery entry is saved to <id>.json while the old file
+    // happens when a recovery entry is saved to <id>/ while the old file
     // row is still in memory, or after the current file was deleted and
     // recreated. Keep exactly one row per save key; after a successful file
     // write, also drop any leftover IndexedDB recovery row for the same id.
@@ -632,7 +633,7 @@
       if (!present) {
         if (APP.missingSavePath !== currentPath) {
           APP.missingSavePath = currentPath;
-          toast(`当前存档文件 ${saveFileLabel(currentPath)} 已被外部删除；继续保存会重新创建它。`, 'bad');
+          toast(`当前存档目录 ${saveFileLabel(currentPath)} 已被外部删除；继续保存会重新创建它。`, 'bad');
         }
       } else {
         APP.missingSavePath = '';

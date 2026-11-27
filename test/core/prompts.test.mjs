@@ -22,8 +22,7 @@ const { DnD, context } = loadCore({
   Blob,
   Response,
   localStorage: makeStorage(),
-  __DND_CONTENT__: { files: {} },
-  __DND_SCENARIOS__: []
+  __DND_CONTENT__: { files: {} }
 });
 for (const file of ['scenario.js', 'character.js']) {
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'web', 'js', file), 'utf8'), context);

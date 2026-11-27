@@ -1,5 +1,9 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { LibraryError } from './library-error.mjs';
+import { readScenarioPackage, writeScenarioPackage, removeScenarioPackage } from './scenario-package.mjs';
+
+export { LibraryError };
 
 export const KINDS = Object.freeze(['characters', 'scenarios']);
 
@@ -19,14 +23,6 @@ const JSON_EXT = '.json';
 const TMP_MARK = '.tmp-';
 
 let tmpCounter = 0;
-
-export class LibraryError extends Error {
-  constructor(message, status = 400) {
-    super(message);
-    this.name = 'LibraryError';
-    this.status = status;
-  }
-}
 
 export function safeId(id) {
   if (typeof id !== 'string') return null;
@@ -60,6 +56,13 @@ export function itemPath(dir, id) {
   const safe = safeId(id);
   if (!safe) throw new LibraryError(`invalid library id: ${id}`, 400);
   return confinedPath(dir, `${safe}${JSON_EXT}`);
+}
+
+/** Directory package target for a scenario id. */
+export function scenarioPackagePath(dir, id) {
+  const safe = safeId(id);
+  if (!safe) throw new LibraryError(`invalid library id: ${id}`, 400);
+  return confinedPath(dir, safe);
 }
 
 function isPlainObject(value) {
@@ -104,6 +107,7 @@ async function markerExists(dir) {
 
 export async function listKind(root, kind) {
   const dir = kindDir(root, kind);
+  if (kind === 'scenarios') return listScenarioKind(dir);
 
   let names;
   try {
@@ -176,10 +180,135 @@ export async function listKind(root, kind) {
   return { initialized, items, warnings, truncated };
 }
 
+async function readLegacyItem(dir, file, kind) {
+  const full = path.join(dir, file);
+  const stat = await fs.stat(full);
+  if (!stat.isFile()) throw new LibraryError('not a file', 422);
+  if (stat.size > MAX_LIBRARY_ITEM) {
+    throw new LibraryError('file exceeds the 8MB item limit', 413);
+  }
+  const text = await fs.readFile(full, 'utf8');
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new LibraryError('invalid JSON', 422);
+  }
+  return validatePayload(kind, parsed);
+}
+
+async function listScenarioKind(dir) {
+  let entries;
+  try {
+    entries = await fs.readdir(dir, { withFileTypes: true });
+  } catch (err) {
+    if (err.code === 'ENOENT') {
+      return { initialized: false, items: [], warnings: [], truncated: false };
+    }
+    throw err;
+  }
+
+  const initialized = await markerExists(dir);
+  const packages = new Map();
+  const legacy = new Map();
+  const warnings = [];
+  entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+
+  for (const entry of entries) {
+    const name = entry.name;
+    if (name.startsWith('.')) continue;
+    if (entry.isDirectory()) {
+      const id = safeId(name);
+      if (!id) {
+        warnings.push({ file: name, error: 'invalid package name' });
+        continue;
+      }
+      try {
+        const result = await readScenarioPackage(path.join(dir, name));
+        if (!result.scenario) {
+          warnings.push({ file: name, error: 'missing scenario.json' });
+          continue;
+        }
+        for (const warning of result.warnings) {
+          warnings.push({ file: `${name}/${warning.file}`, error: warning.error });
+        }
+        packages.set(id, result.scenario);
+      } catch (err) {
+        const message = err instanceof LibraryError
+          ? err.message
+          : `could not read package${err.code ? ` (${err.code})` : ''}`;
+        warnings.push({ file: name, error: message });
+      }
+      continue;
+    }
+    if (!entry.isFile() || !name.endsWith(JSON_EXT)) continue;
+    const id = safeId(name.slice(0, -JSON_EXT.length));
+    if (!id) {
+      warnings.push({ file: name, error: 'invalid file name' });
+      continue;
+    }
+    try {
+      legacy.set(id, { item: await readLegacyItem(dir, name, 'scenarios'), file: name });
+    } catch (err) {
+      const message = err instanceof LibraryError
+        ? err.message
+        : `could not read scenario${err.code ? ` (${err.code})` : ''}`;
+      warnings.push({ file: name, error: message });
+    }
+  }
+
+  const items = [];
+  let truncated = false;
+  let totalBytes = 0;
+  const ids = [...new Set([...packages.keys(), ...legacy.keys()])].sort();
+  for (const id of ids) {
+    if (items.length >= MAX_LIBRARY_ITEMS) {
+      truncated = true;
+      break;
+    }
+    let item;
+    if (packages.has(id)) {
+      item = packages.get(id);
+      if (legacy.has(id)) {
+        warnings.push({ file: legacy.get(id).file, error: 'ignored because a package with the same id exists' });
+      }
+    } else {
+      item = legacy.get(id).item;
+    }
+    const size = Buffer.byteLength(JSON.stringify({ id, item }), 'utf8');
+    if (totalBytes + size > MAX_LIBRARY_LIST) {
+      throw new LibraryError('library list exceeds the 64MB limit', 413);
+    }
+    totalBytes += size;
+    items.push({ id, item });
+  }
+
+  return { initialized, items, warnings, truncated };
+}
+
 export async function readItem(root, kind, id) {
   const dir = kindDir(root, kind);
-  const file = itemPath(dir, id);
   const safe = safeId(id);
+  if (!safe) throw new LibraryError(`invalid library id: ${id}`, 400);
+
+  if (kind === 'scenarios') {
+    const pkg = scenarioPackagePath(dir, safe);
+    try {
+      const stat = await fs.lstat(pkg);
+      if (stat.isSymbolicLink()) {
+        throw new LibraryError(`library item is a symbolic link: ${safe}`, 422);
+      }
+      if (stat.isDirectory()) {
+        const result = await readScenarioPackage(pkg);
+        return { id: safe, item: result.scenario };
+      }
+      throw new LibraryError(`library item is not a directory: ${safe}`, 422);
+    } catch (err) {
+      if (err.code !== 'ENOENT') throw err;
+    }
+  }
+
+  const file = itemPath(dir, safe);
   let text;
   try {
     const stat = await fs.stat(file);
@@ -207,9 +336,16 @@ export async function writeItem(root, kind, id, data) {
   const dir = kindDir(root, kind);
   const safe = safeId(id);
   if (!safe) throw new LibraryError(`invalid library id: ${id}`, 400);
-  const target = itemPath(dir, id);
-
   const item = validatePayload(kind, data);
+
+  if (kind === 'scenarios') {
+    await fs.mkdir(dir, { recursive: true });
+    await writeScenarioPackage(scenarioPackagePath(dir, safe), item);
+    await fs.rm(itemPath(dir, safe), { force: true }).catch(() => {});
+    return { id: safe };
+  }
+
+  const target = itemPath(dir, safe);
   const text = JSON.stringify(item);
   if (text === undefined) throw new LibraryError('library item is not serializable', 422);
   if (Buffer.byteLength(text, 'utf8') > MAX_LIBRARY_ITEM) {
@@ -246,8 +382,36 @@ export async function writeItem(root, kind, id, data) {
 
 export async function deleteItem(root, kind, id) {
   const dir = kindDir(root, kind);
-  const file = itemPath(dir, id);
+  const safe = safeId(id);
+  if (!safe) throw new LibraryError(`invalid library id: ${id}`, 400);
 
+  if (kind === 'scenarios') {
+    let removed = false;
+    const pkg = scenarioPackagePath(dir, safe);
+    try {
+      const stat = await fs.lstat(pkg);
+      if (stat.isDirectory()) {
+        await removeScenarioPackage(pkg);
+        removed = true;
+      } else if (stat.isFile()) {
+        await fs.rm(pkg, { force: true });
+        removed = true;
+      } else {
+        throw new LibraryError(`library item is not a directory: ${safe}`, 422);
+      }
+    } catch (err) {
+      if (err.code !== 'ENOENT') throw err;
+    }
+    try {
+      await fs.unlink(itemPath(dir, safe));
+      removed = true;
+    } catch (err) {
+      if (err.code !== 'ENOENT') throw err;
+    }
+    return { removed };
+  }
+
+  const file = itemPath(dir, safe);
   try {
     await fs.unlink(file);
     return { removed: true };

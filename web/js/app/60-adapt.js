@@ -255,7 +255,7 @@
         <div class="scenario-preview-head">
           <div>
             <div class="badge-row">
-              <span class="badge ${scenario.builtin ? 'badge-human' : 'badge-ai'}">${esc(scenarioOriginLabel(scenario.origin))}</span>
+              <span class="badge ${scenarioOriginBadge(scenario.origin)}">${esc(scenarioOriginLabel(scenario.origin))}</span>
               <span class="badge">${esc(scenarioLevelLabel(scenario.level))}</span>
               <span class="badge">${esc(scenario.players)} 人</span>
               <span class="badge">${esc(scenario.sessions || '—')} 场</span>

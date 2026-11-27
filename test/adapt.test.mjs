@@ -23,8 +23,7 @@ function loadAdapt() {
     Blob,
     Response,
     localStorage: storage,
-    __DND_CONTENT__: { files: {} },
-    __DND_SCENARIOS__: []
+    __DND_CONTENT__: { files: {} }
   });
   for (const file of ['scenario.js', 'character.js', 'adapt.js']) {
     vm.runInContext(fs.readFileSync(path.join(ROOT, 'web', 'js', file), 'utf8'), context);

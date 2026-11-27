@@ -172,7 +172,12 @@ async function route(req, res, root, url) {
       requireJsonType(req);
       const data = await readJsonBody(req, MAX_SAVE_BODY);
       const written = await writeSave(root, rel, data);
-      return sendJson(res, 200, { ok: true, path: written.path });
+      for (const warning of written.warnings || []) {
+        console.warn(`saves: ${warning.path}: ${warning.error}`);
+      }
+      const payload = { ok: true, path: written.path };
+      if (written.warnings?.length) payload.warnings = written.warnings;
+      return sendJson(res, 200, payload);
     }
     requireJsonType(req);
     const deleted = await deleteSave(root, rel);

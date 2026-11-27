@@ -5,8 +5,18 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { loadCore } from './helpers/core-harness.mjs';
+import { readScenarioPackage } from '../tools/scenario-package.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SAMPLE_SCENARIO_DIR = path.join(ROOT, 'library', 'scenarios');
+const SAMPLE_SCENARIO_NAMES = ['five-days-post-road', 'reptile-god-of-orlane', 'thornbury-thieves'];
+
+async function readSampleScenario(id) {
+  const dir = path.join(SAMPLE_SCENARIO_DIR, id);
+  if (!fs.existsSync(dir)) return null;
+  const result = await readScenarioPackage(dir);
+  return result.scenario;
+}
 
 function makeStorage() {
   const map = new Map();
@@ -43,8 +53,7 @@ function loadScenario(options = {}) {
     Response,
     DecompressionStream,
     localStorage: storage,
-    __DND_CONTENT__: content,
-    __DND_SCENARIOS__: options.scenarios || []
+    __DND_CONTENT__: content
   });
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'web', 'js', 'scenario.js'), 'utf8'), context);
   const created = [];
@@ -278,38 +287,49 @@ test('scenario: a scenario with a sessionPlan wires planId and title into state 
   assert.equal(game.sessions[0].planId, 's1');
 });
 
-test('scenario: built-in packages expand content files and stay built-in', async () => {
-  const { DnD } = loadScenario({
-    scenarios: [{
-      format: 'dnd-open-scenario',
-      version: 1,
-      id: 'builtin-test',
-      title: 'Built In',
-      builtin: true,
-      include: ['dm/adventure.md', 'dm/orlane.md'],
-      premise: 'Test',
-      files: {}
-    }]
-  });
+test('scenario: runtime no longer exposes built-in scenario storage', async () => {
+  const { DnD } = loadScenario();
   await DnD.Scenario.init();
-  const list = DnD.Scenario.list();
-  assert.equal(list.length, 1);
-  assert.equal(list[0].builtin, true);
-  assert.equal(list[0].fileCount, 2);
-  const full = await DnD.Scenario.get('builtin-test');
-  assert.equal(full.builtin, true);
-  assert.match(full.files['dm/adventure.md'], /Base adventure/);
-  assert.match(full.files['dm/orlane.md'], /Upstream village/);
+  const info = DnD.Scenario.info();
+  assert.equal('builtin' in info, false);
+  assert.equal(DnD.Scenario.expand, undefined);
+  assert.equal(DnD.Scenario.list().length, 0);
 });
 
-test('scenario: built-in packages with inline files validate', () => {
+test('scenario: sample library packages are self-contained', async (t) => {
   const { DnD } = loadScenario();
-  const dir = path.join(ROOT, 'scenarios');
-  for (const name of fs.readdirSync(dir).filter((value) => value.endsWith('.json'))) {
-    const raw = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
-    if (!raw.files || !Object.keys(raw.files).length) continue;
+  if (!fs.existsSync(SAMPLE_SCENARIO_DIR)) return t.skip('library/scenarios is not present');
+  let checked = 0;
+  for (const name of SAMPLE_SCENARIO_NAMES) {
+    const raw = await readSampleScenario(name);
+    if (!raw) {
+      t.diagnostic(`sample scenario missing: ${name}`);
+      continue;
+    }
+    checked++;
+    assert.equal(raw.include, undefined, `${name}: include must be absent`);
+    assert.equal(raw.builtin, undefined, `${name}: builtin is no longer a file property`);
+    assert.ok(Object.keys(raw.files || {}).length > 0, `${name}: no inline files`);
     const result = DnD.Scenario.validate(raw);
     assert.equal(result.ok, true, `${name}: ${result.problems.join(' ')}`);
+    assert.equal(result.scenario.origin.kind, 'sample', `${name}: origin.kind`);
+  }
+  if (!checked) return t.skip('no sample scenarios present');
+
+  const reptile = await readSampleScenario('reptile-god-of-orlane');
+  if (reptile) {
+    const expected = [
+      'dm/adventure.md',
+      'dm/orlane.md',
+      'dm/orlane-secrets.md',
+      'dm/orlane-dungeon.md',
+      'dm/screen.md',
+      'dm/threads.md',
+      'dm/world-events.md',
+      'dm/handouts/letter-from-elsbeth.md'
+    ];
+    assert.deepEqual(Object.keys(reptile.files).sort(), expected.sort());
+    assert.match(reptile.files['dm/adventure.md'], /Orlane/i);
   }
 });
 
@@ -382,7 +402,7 @@ test('scenario: save, export and import round trip', async () => {
   const saved = await DnD.Scenario.save(sampleScenario());
   assert.equal(saved.id, 'test-scenario');
   assert.equal(DnD.Scenario.list().length, 1);
-  assert.equal(DnD.Scenario.list()[0].builtin, false);
+  assert.equal('builtin' in DnD.Scenario.list()[0], false);
 
   const exported = DnD.Scenario.exportJson(saved);
   const imported = DnD.Scenario.importJson(exported);
@@ -512,10 +532,10 @@ test('scenario: worldSeed routes seed route files', () => {
   assert.match(DnD.Scenario.systemPrompt(), /120/);
 });
 
-test('scenario: five-days-post-road route chain is coherent', () => {
+test('scenario: five-days-post-road route chain is coherent', async (t) => {
   const { DnD } = loadScenario();
-  const file = path.join(ROOT, 'scenarios', 'five-days-post-road.json');
-  const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const raw = await readSampleScenario('five-days-post-road');
+  if (!raw) return t.skip('library/scenarios/five-days-post-road is not present');
   const result = DnD.Scenario.validate(raw);
   assert.equal(result.ok, true, result.problems.join(' '));
 
@@ -554,10 +574,10 @@ test('scenario: five-days-post-road route chain is coherent', () => {
   assert.doesNotMatch(s.start.opening, /你们三|三名冒险者|三名角色/);
 });
 
-test('scenario: five-days-post-road seeds routes and starts travel', () => {
+test('scenario: five-days-post-road seeds routes and starts travel', async (t) => {
   const { DnD } = loadScenario();
-  const file = path.join(ROOT, 'scenarios', 'five-days-post-road.json');
-  const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const raw = await readSampleScenario('five-days-post-road');
+  if (!raw) return t.skip('library/scenarios/five-days-post-road is not present');
   const game = DnD.Scenario.toGame(raw);
 
   const pc = DnD.newCharacter('pc', { name: 'Test Walker', class: 'Fighter', level: 1 });
@@ -593,10 +613,10 @@ test('scenario: five-days-post-road seeds routes and starts travel', () => {
   assert.equal(journey.checkpoint.reasons.includes('waypoint'), true);
 });
 
-test('scenario: five-days-post-road planned checkpoints match route metadata', () => {
+test('scenario: five-days-post-road planned checkpoints match route metadata', async (t) => {
   const { DnD } = loadScenario();
-  const file = path.join(ROOT, 'scenarios', 'five-days-post-road.json');
-  const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const raw = await readSampleScenario('five-days-post-road');
+  if (!raw) return t.skip('library/scenarios/five-days-post-road is not present');
   const expected = {
     'copper-anvil-grey-sail': [360],
     'grey-sail-broken-tooth': [360, 480],
@@ -960,15 +980,21 @@ test('scenario: a truncated uninitialized library refuses to migrate', async () 
   assert.deepEqual(callsOf(backend, 'init'), [], 'no marker while the list is truncated');
 });
 
-test('scenario: built-in session plans validate', () => {
+test('scenario: sample library session plans validate', async (t) => {
   const { DnD } = loadScenario();
   const expectedXp = {
-    'reptile-god-of-orlane.json': 300,
-    'five-days-post-road.json': 450
+    'reptile-god-of-orlane': 300,
+    'five-days-post-road': 450
   };
-  for (const name of ['reptile-god-of-orlane.json', 'five-days-post-road.json']) {
-    const raw = JSON.parse(fs.readFileSync(path.join(ROOT, 'scenarios', name), 'utf8'));
-    const result = DnD.Scenario.validate({ ...raw, builtin: true });
+  let checked = 0;
+  for (const name of Object.keys(expectedXp)) {
+    const raw = await readSampleScenario(name);
+    if (!raw) {
+      t.diagnostic(`sample scenario missing: ${name}`);
+      continue;
+    }
+    checked++;
+    const result = DnD.Scenario.validate(raw);
     assert.equal(result.ok, true, `${name}: ${result.problems.join(' ')}`);
     assert.equal(result.scenario.sessionPlan.length, 3);
     const quest = result.scenario.seed.quests[0];
@@ -979,28 +1005,23 @@ test('scenario: built-in session plans validate', () => {
       JSON.stringify(result.scenario.sessionPlan.map((session) => session.id))
     );
   }
+  if (!checked) return t.skip('no sample scenarios present');
 });
 
-test('scenario: an imported include-only scenario is rejected', () => {
+test('scenario: an imported include-only scenario is rejected', async (t) => {
   const { DnD } = loadScenario();
-  const raw = JSON.parse(fs.readFileSync(path.join(ROOT, 'scenarios', 'reptile-god-of-orlane.json'), 'utf8'));
-  const imported = { ...raw, builtin: false, files: {} };
+  const raw = await readSampleScenario('reptile-god-of-orlane');
+  if (!raw) return t.skip('library/scenarios/reptile-god-of-orlane is not present');
+  const imported = { ...raw, files: {}, include: ['dm/adventure.md'], builtin: true };
   assert.throws(() => DnD.Scenario.importJson(JSON.stringify(imported)), /dm\/adventure\.md/);
 });
 
-test('scenario: import cannot forge the built-in flag to skip the adventure file', () => {
+test('scenario: a short inline adventure is rejected', async (t) => {
   const { DnD } = loadScenario();
-  const raw = JSON.parse(fs.readFileSync(path.join(ROOT, 'scenarios', 'reptile-god-of-orlane.json'), 'utf8'));
-  const forged = { ...raw, builtin: true, include: ['dm/adventure.md'], files: {} };
-  assert.throws(() => DnD.Scenario.importJson(JSON.stringify(forged)), /dm\/adventure\.md/);
-});
-
-test('scenario: a short inline adventure is rejected even when include names it', () => {
-  const { DnD } = loadScenario();
-  const raw = JSON.parse(fs.readFileSync(path.join(ROOT, 'scenarios', 'reptile-god-of-orlane.json'), 'utf8'));
+  const raw = await readSampleScenario('reptile-god-of-orlane');
+  if (!raw) return t.skip('library/scenarios/reptile-god-of-orlane is not present');
   const result = DnD.Scenario.validate({
     ...raw,
-    builtin: true,
     files: { 'dm/adventure.md': '# 太短' }
   });
   assert.equal(result.ok, false);

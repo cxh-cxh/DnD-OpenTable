@@ -199,7 +199,9 @@
   function toolNpc(game, args, ctx) {
     const action = String(args.action || 'list');
     const npcs = game.state.npcs;
-    const thread = activeThread(game);
+    const thread = (ctx?.headlessThreadId && threadById(game, ctx.headlessThreadId))
+      || (ctx?.threadId && threadById(game, ctx.threadId))
+      || activeThread(game);
     if (action === 'list') {
       if (!npcs.length) return toolResult(true, 'no NPCs tracked');
       return toolResult(true, npcs.map((n) => `${n.id}\t${n.name}\t${n.attitude || 'neutral'}\t${n.location || ''}${n.inScene ? `\t[在场:${n.threadId || '?'}]` : ''}${n.status ? `\t${n.status}` : ''}${n.file ? `\t${n.file}` : ''}`).join('\n'));
@@ -286,6 +288,10 @@
       const id = slugify(args.id || '');
       const npc = npcs.find((n) => n.id === id);
       if (!npc) throw new Error(`NPC not found: ${id}`);
+      if (npc.inScene && npc.threadId && thread && npc.threadId !== thread.id) {
+        const owner = threadById(game, npc.threadId);
+        throw new Error(`${npc.name || npc.id} is in another line (${owner?.name || npc.threadId}); move them with the thread tools first`);
+      }
       const amount = intOr(args.amount, NaN);
       if (!Number.isFinite(amount) || amount < 0) throw new Error('amount 必须是非负整数。');
       if (!isPlainObject(npc.hp)) npc.hp = { current: 0, max: 0 };

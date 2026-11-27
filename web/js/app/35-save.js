@@ -10,17 +10,20 @@
     const currentPath = game.meta?.savePath || '';
     const recoveryPath = game.meta?.recoveryPath || '';
     const pathLine = currentPath
-      ? `当前存档文件：<span class="mono">${esc(saveFileLabel(currentPath))}</span>`
+      ? `当前存档目录：<span class="mono">${esc(saveFileLabel(currentPath))}</span>`
       : game.meta?.recoveryKey
-        ? `浏览器恢复条目${recoveryPath ? `（原文件：<span class="mono">${esc(saveFileLabel(recoveryPath))}</span>）` : ''}；保存后会写入本地文件。`
+        ? `浏览器恢复条目${recoveryPath ? `（原目录：<span class="mono">${esc(saveFileLabel(recoveryPath))}</span>）` : ''}；保存后会写入本地目录。`
         : '';
     const warningHtml = info.warning ? `<div class="notice bad mt-12 tiny">${esc(info.warning)}</div>` : '';
     const errorHtml = APP.saveError ? `<div class="notice bad mt-12 tiny">上次保存失败：${esc(APP.saveError)}</div>` : '';
     const missingHtml = currentPath && APP.missingSavePath === currentPath
-      ? `<div class="notice bad mt-12 tiny">当前存档文件 ${esc(saveFileLabel(currentPath))} 已被外部删除；继续保存会重新创建它。</div>`
+      ? `<div class="notice bad mt-12 tiny">当前存档目录 ${esc(saveFileLabel(currentPath))} 已被外部删除；继续保存会重新创建它。</div>`
       : '';
     const refreshButton = info.fileMode
       ? '<button class="btn btn-ghost" type="button" data-action="save-refresh">⟳ 刷新本地存档</button>'
+      : '';
+    const reloadScenarioButton = APP.game.scenario && currentPath && info.fileMode && !info.fallback
+      ? '<button class="btn" type="button" data-action="reload-scenario-files">重新读取剧本文件</button>'
       : '';
     const backups = game.backups || [];
     const backupHtml = backups.length
@@ -51,6 +54,7 @@
         <div class="form-actions">
           <button class="btn" type="button" data-action="save-now">立即保存</button>
           <button class="btn" type="button" data-action="backup">创建备份</button>
+          ${reloadScenarioButton}
           ${refreshButton}
           <button class="btn btn-ghost" type="button" data-action="open-settings" data-tab="game">游戏设置</button>
         </div>
@@ -75,6 +79,37 @@
       `,
       footer: `<span class="tiny faint">自动保存已开启；导出文件不包含 API Key。</span><span class="spacer"></span><button class="btn btn-ghost" type="button" data-action="show-start">所有战役</button><button class="btn btn-ghost" type="button" data-action="modal-close">关闭</button>`
     });
+  }
+
+  async function reloadScenarioFiles() {
+    if (!APP.game) return;
+    const info = Store.info();
+    const path = APP.game.meta?.savePath || '';
+    if (!info.fileMode || info.fallback || !path) {
+      toast('只有本地文件存档可以重新读取剧本文件', 'bad');
+      return;
+    }
+    try {
+      const loaded = await Store.get(path);
+      const files = loaded?.scenario?.files;
+      if (!files || !Object.keys(files).length) {
+        toast('存档的 scenario/ 里没有剧本文件', 'bad');
+        return;
+      }
+      APP.game.scenario = {
+        ...(APP.game.scenario || loaded.scenario || {}),
+        files: DnD.deepClone(files)
+      };
+      renderAll();
+      const warnings = Store.info().lastWarnings || [];
+      if (warnings.length) {
+        toast(`已重新读取剧本文件，但有 ${warnings.length} 条警告；请查看存档提示`, 'bad');
+      } else {
+        toast('已重新读取剧本文件');
+      }
+    } catch (e) {
+      toast(`重新读取剧本文件失败：${e.message}`, 'bad');
+    }
   }
 
   async function createBackup() {
@@ -199,13 +234,13 @@
     const game = APP.games.find((g) => saveKeyFor(g) === key) || (APP.game && saveKeyFor(APP.game) === key ? APP.game : null);
     const info = Store.info();
     if (info.fallback && !String(key).startsWith('idb:')) {
-      toast('本地存档服务不可用，暂时不能删除存档文件；请恢复后重试', 'bad');
+      toast('本地存档服务不可用，暂时不能删除存档目录；请恢复后重试', 'bad');
       return;
     }
     const target = info.fallback
-      ? '浏览器恢复记录（不会删除存档文件）'
+      ? '浏览器恢复记录（不会删除存档目录）'
       : info.fileMode
-        ? (String(key).startsWith('idb:') ? '浏览器恢复条目（不会删除存档文件）' : `存档文件 ${saveFileLabel(key)}`)
+        ? (String(key).startsWith('idb:') ? '浏览器恢复条目（不会删除存档目录）' : `存档目录 ${saveFileLabel(key)}`)
         : '浏览器存档';
     if (!confirm(`删除战役「${game?.title || key}」？这会移除${target}，无法撤销。建议先导出。`)) return;
     const wasCurrent = !!APP.game && saveKeyFor(APP.game) === key;
@@ -237,7 +272,7 @@
   }
 
 
-  const SAVE_ACTIONS = new Set(['open-save', 'open-about', 'start-seed', 'start-new', 'create-game', 'open-game', 'show-start', 'delete-game', 'import-save', 'save-now', 'save-refresh', 'backup', 'restore-backup', 'delete-backup', 'export-save', 'export-cli', 'export-md', 'export-rolls', 'delete-current-game', 'export-diagnostics']);
+  const SAVE_ACTIONS = new Set(['open-save', 'open-about', 'start-seed', 'start-new', 'create-game', 'open-game', 'show-start', 'delete-game', 'import-save', 'save-now', 'save-refresh', 'reload-scenario-files', 'backup', 'restore-backup', 'delete-backup', 'export-save', 'export-cli', 'export-md', 'export-rolls', 'delete-current-game', 'export-diagnostics']);
 
   async function handleSaveAction(action, el, event) {
     switch (action) {
@@ -293,6 +328,9 @@
         } catch (e) {
           toast(`刷新本地存档失败：${e.message}`, 'bad');
         }
+        return;
+      case 'reload-scenario-files':
+        await reloadScenarioFiles();
         return;
       case 'backup':
         await createBackup();

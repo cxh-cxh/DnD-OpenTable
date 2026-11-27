@@ -24,7 +24,6 @@ const CONTENT = path.join(ROOT, 'content');
 const SOURCE = path.join(CONTENT, 'source');
 const SEED = path.join(CONTENT, 'seed');
 const WEB = path.join(ROOT, 'web');
-const SCENARIOS = path.join(ROOT, 'scenarios');
 const DIST = path.join(ROOT, 'dist');
 const OUT = path.join(DIST, 'index.html');
 
@@ -158,37 +157,12 @@ async function readSeed(files) {
   };
 }
 
-async function readScenarios(files) {
-  if (!fs.existsSync(SCENARIOS)) return [];
-  const out = [];
-  for (const entry of await fsp.readdir(SCENARIOS, { withFileTypes: true })) {
-    if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
-    const file = path.join(SCENARIOS, entry.name);
-    try {
-      const data = JSON.parse((await fsp.readFile(file, 'utf8')).replace(/^\uFEFF/, ''));
-      if (!data || data.format !== 'dnd-open-scenario') {
-        fail(`${entry.name} is not a dnd-open-scenario package`);
-      }
-      if (!data.id || !data.title) fail(`${entry.name} is missing id or title`);
-      for (const include of Array.isArray(data.include) ? data.include : []) {
-        if (!files[include]) fail(`${entry.name} includes missing content file: ${include}`);
-      }
-      out.push({ ...data, builtin: true });
-    } catch (e) {
-      fail(`cannot read ${entry.name}: ${e.message}`);
-    }
-  }
-  out.sort((a, b) => String(a.title).localeCompare(String(b.title)));
-  return out;
-}
-
 async function main() {
   const files = await readContent();
   if (Object.keys(files).length === 0) {
     fail('content/source is empty — run: node tools/sync.mjs --from ../DnD');
   }
   const seed = await readSeed(files);
-  const scenarios = await readScenarios(files);
 
   const content = {
     format: 'dnd-open-content',
@@ -237,16 +211,11 @@ async function main() {
     .replace(/</g, '\\u003c')
     .replace(/\u2028/g, '\\u2028')
     .replace(/\u2029/g, '\\u2029');
-  const scenarioJson = JSON.stringify(scenarios)
-    .replace(/</g, '\\u003c')
-    .replace(/\u2028/g, '\\u2028')
-    .replace(/\u2029/g, '\\u2029');
 
   const buildTime = content.builtAt;
   const replacements = {
     __APP_CSS__: css,
     __DND_CONTENT__: `window.__DND_CONTENT__ = ${contentJson};`,
-    __DND_SCENARIOS__: `window.__DND_SCENARIOS__ = ${scenarioJson};`,
     __CORE_JS__: core,
     ...Object.fromEntries(webModules.map((module) => [module.placeholder, module.source])),
     __APP_JS__: app,
@@ -267,7 +236,7 @@ async function main() {
   const hash = crypto.createHash('sha256').update(html).digest('hex').slice(0, 12);
   const fileCount = Object.keys(files).length;
   const seedInfo = seed ? `${Object.keys(seed.characters).length} characters, ${seed.rolls.length} rolls` : 'no seed';
-  console.log(`build: dist/index.html — ${(bytes / 1024).toFixed(1)} KB, ${fileCount} content files, ${scenarios.length} scenarios, ${seedInfo}, sha256 ${hash}`);
+  console.log(`build: dist/index.html — ${(bytes / 1024).toFixed(1)} KB, ${fileCount} content files, ${seedInfo}, sha256 ${hash}`);
   console.log(`build: ${buildTime}`);
 }
 

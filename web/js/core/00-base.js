@@ -12,7 +12,7 @@
   const DnD = global.DnD || (global.DnD = {});
 
   const APP_NAME = 'DnD Open Table';
-  const VERSION = '0.34.0';
+  const VERSION = '0.35.0';
   const FORMAT_GAME = 'dnd-open-game';
   const FORMAT_SAVE = 'dnd-open-save';
 

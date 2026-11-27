@@ -19,15 +19,16 @@ API 供应商/密钥/绑定在 `web/js/config.js`，请求适配器在 `web/js/a
 
 ### 角色/剧本库的存储模式
 
-- **server 模式**（`DnD.ApiConfig.info().mode === 'server'` 且存在 `DnD.FileLibrary`）：`library/characters/*.json`、`library/scenarios/*.json` 是唯一真相。保存/删除直接写文件；外部改文件后由「刷新文件库」重新读取；首次运行把旧 IndexedDB 条目迁移进文件，成功后写 `.initialized`。
-- **浏览器模式**（直接打开 `dist/index.html` 或普通静态托管）：继续用 IndexedDB（localStorage 兜底），文件库适配器不参与。
+- **server 模式**（`DnD.ApiConfig.info().mode === 'server'` 且存在 `DnD.FileLibrary`）：`library/characters/<id>.json`、`library/scenarios/<id>/` 与 `saves/<path>/` 是唯一真相；剧本是目录包（`scenario.json` + `dm/`/`players/`），存档是 `save.json` + `scenario/`。保存/删除直接读写文件；外部改文件后由「刷新文件库」/「刷新本地存档」重新读取；首次运行把旧 IndexedDB 条目迁移进文件，成功后写 `.initialized`。
+- **浏览器模式**（直接打开 `dist/index.html` 或普通静态托管）：继续用 IndexedDB（localStorage 兜底），文件库适配器不参与；构建不再嵌入样例剧本，剧本库初始为空。真实目录包只在 server 模式生效。
 - 启动顺序：`99-boot.js` 先 `await DnD.ApiConfig.init()` 判断模式，再并行初始化 `Store`、`DnD.Scenario`、`DnD.Character`。`library-files.js` 必须在 `config.js` 之后、`scenario.js` / `character.js` 之前加载。
 - 文件 API 不可用时库进入**只读文件模式**（`storage: 'files (unavailable)'`），不回退写 IndexedDB，避免用户误以为已保存；修复后 `reload()` 恢复。
 
 ```text
 server:    库 UI → Scenario/Character.save → DnD.FileLibrary.put
            → PUT /api/library/:kind/:id → tools/library-http.mjs
-           → tools/library-store.mjs → library/<kind>/<id>.json
+           → tools/library-store.mjs → library/characters/<id>.json
+                                      或 library/scenarios/<id>/ + dm/players
 
 browser:   库 UI → Scenario/Character.save → IndexedDB (localStorage fallback)
 ```
@@ -36,14 +37,14 @@ browser:   库 UI → Scenario/Character.save → IndexedDB (localStorage fallba
 
 ### 存档的存储模式
 
-- **server 模式**：`saves/**/*.json` 是唯一真相，存档身份是相对路径（不是 `game.id`；同一 id 可存在于多个文件）。自动保存/手动保存走 `saveGameNow` → `Store.put` → `DnD.SaveFiles` → `/api/saves`；首次启动把旧 IndexedDB 战役按 `game.id` 迁移进文件，全部成功后写 `saves/.initialized`。
+- **server 模式**：`saves/<path>/save.json` + `saves/<path>/scenario/` 是唯一真相，存档身份是相对目录路径（不是 `game.id`；同一 id 可存在于多个目录）。自动保存/手动保存走 `saveGameNow` → `Store.put` → `DnD.SaveFiles` → `/api/saves`；首次启动把旧 IndexedDB 战役按 `game.id` 迁移进文件，全部成功后写 `saves/.initialized`。
 - **浏览器模式**：继续 IndexedDB（localStorage 兜底），`SaveFiles` 不参与。
-- 文件 API 网络/`403`/`5xx` 失败时会话内回退 IndexedDB 并显示警告；`400`/`413`/`415`/`422` 是硬错误，不回退。回退记录会在下一次 file 模式列表里作为 `idb:<id>` 恢复条目出现，保存后转为新的顶层文件。刷新/删除、`meta.savePath` 和自动保存扩展点见 [`docs/rules/save-files.md`](rules/save-files.md)。
+- 文件 API 网络/`403`/`5xx` 失败时会话内回退 IndexedDB 并显示警告；`400`/`413`/`415`/`422` 是硬错误，不回退。回退记录会在下一次 file 模式列表里作为 `idb:<id>` 恢复条目出现，保存后转为新的顶层目录。刷新/删除、`meta.savePath` 和自动保存扩展点见 [`docs/rules/save-files.md`](rules/save-files.md)。
 
 ```text
 server:   saveGameNow → Store.put → DnD.SaveFiles.put
-          → PUT /api/saves/item?path=<相对路径> → tools/save-http.mjs
-          → tools/save-store.mjs → saves/<相对路径>.json
+          → PUT /api/saves/item?path=<相对目录> → tools/save-http.mjs
+          → tools/save-store.mjs → saves/<相对目录>/save.json + scenario/
 
 browser:  saveGameNow → Store.put → IndexedDB (localStorage fallback)
 ```
@@ -153,9 +154,8 @@ DnD-Open/
 │  ├─ convert-save.mjs           # web 存档 → 原版目录
 │  ├─ import-original.mjs        # 原版目录 → 完整存档
 │  └─ mock-server.mjs            # 端到端 Mock API
-├─ scenarios/                    # 内置剧本元数据
-├─ library/                      # server 模式用户数据（characters/、scenarios/）
-├─ saves/                        # server 模式用户存档（gitignored；**/*.json）
+├─ library/                      # server 模式用户数据（characters/、scenarios/<id>/；含样例）
+├─ saves/                        # server 模式用户存档（gitignored；<path>/save.json + <path>/scenario/）
 ├─ config/                       # providers.json（gitignored）
 ├─ build.mjs                     # → dist/index.html
 └─ server.mjs                    # 静态服务 + /api/*

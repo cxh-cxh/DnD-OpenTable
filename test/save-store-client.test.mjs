@@ -578,8 +578,8 @@ test('save-store: a newer IndexedDB recovery copy is listed beside the file and 
   // Saving an IndexedDB-only recovery entry creates a fresh top-level file; it
   // must not overwrite the original file, which may have changed externally.
   const written = await store.put(opened);
-  assert.equal(written, 'rec.json');
-  assert.equal(api.items.get('rec.json').title, 'Recovered edit');
+  assert.equal(written, 'rec');
+  assert.equal(api.items.get('rec').title, 'Recovered edit');
   assert.equal(api.items.get('imports/orig.json').title, 'Older file');
   assert.equal(idb.records('dnd-open-table', 'games').length, 0);
 
@@ -587,7 +587,7 @@ test('save-store: a newer IndexedDB recovery copy is listed beside the file and 
   assert.equal(after.length, 2);
   assert.deepEqual(
     Array.from(after, (item) => item.meta.savePath).sort(),
-    ['imports/orig.json', 'rec.json']
+    ['imports/orig.json', 'rec']
   );
   assert.equal(after.filter((item) => item.id === 'rec').length, 2);
   assert.equal(after.some((item) => item.meta.recoveryKey), false);
@@ -804,8 +804,8 @@ test('save-store: first migration matches game ids across paths and writes the m
   assert.equal(api.items.has('imp1.json'), false, 'must not duplicate an imported path');
   assert.equal(api.items.get('imports/reptile.json').title, 'Browser edit');
   assert.equal(api.items.get('imports/reptile.json').updatedAt, '2026-02-01T00:00:00.000Z');
-  assert.equal(api.items.has('fresh.json'), true);
-  assert.equal(api.items.get('fresh.json').id, 'fresh');
+  assert.equal(api.items.has('fresh'), true);
+  assert.equal(api.items.get('fresh').id, 'fresh');
   assert.equal(api.items.has('stale.json'), false);
   assert.equal(api.items.get('imports/stale.json').title, 'Newer file version');
   assert.equal(api.items.has('imports/legacy.json'), true);
@@ -916,7 +916,7 @@ test('save-store: a partial migration failure falls back and retries idempotentl
     game(DnD, 'a2', 'Second', '2026-01-02T00:00:00.000Z')
   ]);
   const { api, files } = createFakeFiles();
-  api.failPutPaths.add('a2.json');
+  api.failPutPaths.add('a2');
 
   const store = makeStore(DnD, {
     indexedDB: idb,
@@ -927,8 +927,8 @@ test('save-store: a partial migration failure falls back and retries idempotentl
   await store.init();
 
   assert.equal(api.initialized, false);
-  assert.equal(api.items.has('a1.json'), true);
-  assert.equal(api.items.has('a2.json'), false);
+  assert.equal(api.items.has('a1'), true);
+  assert.equal(api.items.has('a2'), false);
   assert.equal(store.info().fallback, true);
   assert.match(store.info().warning, /浏览器/);
 
@@ -937,10 +937,10 @@ test('save-store: a partial migration failure falls back and retries idempotentl
 
   assert.equal(api.initialized, true);
   assert.equal(store.info().fallback, false);
-  assert.deepEqual(Array.from(api.items.keys()).sort(), ['a1.json', 'a2.json']);
+  assert.deepEqual(Array.from(api.items.keys()).sort(), ['a1', 'a2']);
   // a1 only had to be written once; the retry resumes with the missing file.
-  assert.equal(api.calls.put.filter((item) => item === 'a1.json').length, 1);
-  assert.equal(api.calls.put.filter((item) => item === 'a2.json').length, 2);
+  assert.equal(api.calls.put.filter((item) => item === 'a1').length, 1);
+  assert.equal(api.calls.put.filter((item) => item === 'a2').length, 2);
 });
 
 /* ------------------------------------------------------------------ */
@@ -1085,6 +1085,74 @@ test('save-store: put ignores future options and still writes exactly once', asy
   assert.deepEqual(api.calls.put, ['future1.json']);
   assert.equal(api.items.get('future1.json').id, 'future1');
   assert.equal(g.meta.savePath, 'future1.json');
+});
+
+test('save-store: put adopts the server package path after a legacy migration', async () => {
+  const DnD = loadStore();
+  let stored = null;
+  const files = {
+    async list() {
+      return { initialized: true, items: [], warnings: [], truncated: false };
+    },
+    async get() {
+      throw httpError(404, 'save not found');
+    },
+    async put(pathValue, value) {
+      stored = { pathValue, value };
+      return { ok: true, path: pathValue.replace(/\.json$/i, '') };
+    },
+    async remove() {
+      return { removed: true };
+    },
+    async init() {
+      return { ok: true };
+    }
+  };
+  const store = makeStore(DnD, {
+    indexedDB: createFakeIndexedDB(),
+    localStorage: createFakeStorage(),
+    isServerMode: () => true,
+    files: () => files
+  });
+  await store.init();
+
+  const value = game(DnD, 'g1', 'Legacy', '2026-01-02T00:00:00.000Z');
+  value.meta = { ...(value.meta || {}), savePath: 'g1.json' };
+  const written = await store.put(value);
+  assert.equal(written, 'g1');
+  assert.equal(value.meta.savePath, 'g1');
+  assert.equal(stored.pathValue, 'g1.json');
+});
+
+test('save-store: get surfaces package read warnings in info()', async () => {
+  const DnD = loadStore();
+  const files = {
+    async list() {
+      return { initialized: true, items: [], warnings: [], truncated: false };
+    },
+    async get() {
+      return {
+        path: 'g1',
+        game: game(DnD, 'g1', 'Game', '2026-01-02T00:00:00.000Z'),
+        warnings: [{ path: 'g1/scenario/dm/adventure.md', error: 'missing scenario file' }]
+      };
+    },
+    async put() { return { ok: true, path: 'g1' }; },
+    async remove() { return { removed: true }; },
+    async init() { return { ok: true }; }
+  };
+  const store = makeStore(DnD, {
+    indexedDB: createFakeIndexedDB(),
+    localStorage: createFakeStorage(),
+    isServerMode: () => true,
+    files: () => files
+  });
+  await store.init();
+
+  const loaded = await store.get('g1');
+  assert.equal(loaded.id, 'g1');
+  assert.equal(store.info().lastWarnings.length, 1);
+  assert.match(store.info().warning, /missing scenario file/);
 });
 
 test('save-store: defaultSavePolicy exposes the documented defaults', () => {

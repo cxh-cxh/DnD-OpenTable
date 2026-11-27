@@ -867,7 +867,7 @@
       ? `DM 使用：${esc(assignmentLabel(APP.settings.assignments.dm))} · ${esc(modeLabel)} · 已配置 ${apiInfo.count} 个供应商${apiInfo.error ? ` · 配置错误：${esc(apiInfo.error)}` : ''}`
       : `尚未配置 DM 模型。先添加供应商并选择模型（当前：${esc(modeLabel)}，${apiInfo.count} 个供应商）${apiInfo.error ? ` · 配置错误：${esc(apiInfo.error)}` : ''}。`;
     const scenarioLine = scenarioInfo.count
-      ? `剧本库：${scenarioInfo.count} 个剧本（内置 ${scenarioInfo.builtin} · 本地 ${scenarioInfo.user}）`
+      ? `剧本库：${scenarioInfo.count} 个剧本`
       : '剧本库还是空的：可以让剧本专家 agent 创作一个。';
     const characterLine = characterInfo.count
       ? `角色库：${characterInfo.count} 张独立角色卡，可用于任何剧本。`

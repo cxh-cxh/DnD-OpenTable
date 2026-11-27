@@ -57,11 +57,10 @@ DnD-Open 是多 agent harness 的一个变体（DM1/DM2、专家 agent、AI 玩�
 | `prompts/` | 构建 prompt；见 `prompts/README.md` |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 三层架构与数据流、源码切片树、改什么读哪里、构建/测试命令 |
 | [`docs/rules/`](docs/rules/) | 按需读取的规则包；索引见第 4 节 |
-| `scenarios/` | 内置剧本元数据；`include` 在运行时从嵌入内容展开 |
-| `library/` | 用户数据：server 模式的 `characters/*.json`、`scenarios/*.json` 与 `.initialized` 标记；不进入构建/静态服务 |
-| `saves/` | 用户数据（gitignored）：server 模式的 `**/*.json` 存档与 `.initialized` 标记；不进入构建/静态服务 |
+| `library/` | 用户数据：server 模式的 `characters/<id>.json`、`scenarios/<id>/scenario.json` + `dm/`/`players/` 与 `.initialized` 标记；仓库自带样例角色和剧本；不进入构建/静态服务 |
+| `saves/` | 用户数据（gitignored）：server 模式的 `<path>/save.json` + `<path>/scenario/` 目录包与 `.initialized` 标记；不进入构建/静态服务 |
 | `config/` | 本地 `providers.json`（gitignored）；示例与说明可提交 |
-| `build.mjs` | 内容 + 剧本 + UI → `dist/index.html` |
+| `build.mjs` | 内容 + UI → `dist/index.html` |
 | `server.mjs` | 静态服务 + `/api/config`、`/api/chat`、`/api/models`、`/api/search`、`/api/fetch`、`/api/proxy`、`/api/library`、`/api/saves` |
 | `tools/sync.mjs` | 上游镜像 |
 | `tools/bundles.mjs` | 切片拼接的唯一入口：按数字前缀排序 + `join('')`；build、测试 harness、导入和结构检查共用 |

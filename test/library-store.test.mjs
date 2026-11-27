@@ -160,6 +160,95 @@ test('library-store: normalized items that carry a format round-trip without a n
   );
 });
 
+test('library-store: scenarios write a directory package and read it back', async (t) => {
+  const root = tempRoot(t);
+  const item = {
+    format: 'dnd-open-scenario',
+    version: 1,
+    title: 'Quest',
+    files: {
+      'dm/adventure.md': '# Adventure\n\nThe village is in trouble.\n',
+      'players/handout.md': '# Handout\n\nA notice.\n'
+    }
+  };
+  await writeItem(root, 'scenarios', 'quest', item);
+
+  const pkg = path.join(root, 'scenarios', 'quest');
+  assert.equal(fs.statSync(pkg).isDirectory(), true);
+  const meta = JSON.parse(fs.readFileSync(path.join(pkg, 'scenario.json'), 'utf8'));
+  assert.equal(meta.files, undefined);
+  assert.equal(meta.title, 'Quest');
+  assert.equal(fs.readFileSync(path.join(pkg, 'dm', 'adventure.md'), 'utf8'), '# Adventure\n\nThe village is in trouble.\n');
+  assert.equal(fs.existsSync(path.join(root, 'scenarios', 'quest.json')), false);
+
+  assert.deepEqual(await readItem(root, 'scenarios', 'quest'), { id: 'quest', item });
+  const listed = await listKind(root, 'scenarios');
+  assert.deepEqual(listed.warnings, []);
+  assert.deepEqual(listed.items, [{ id: 'quest', item }]);
+});
+
+test('library-store: scenario packages win over legacy flat files and delete both', async (t) => {
+  const root = tempRoot(t);
+  const dir = path.join(root, 'scenarios');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, '.initialized'), '');
+  fs.writeFileSync(path.join(dir, 'quest.json'), JSON.stringify({
+    format: 'dnd-open-scenario',
+    version: 1,
+    title: 'Legacy Quest',
+    files: { 'dm/adventure.md': '# Legacy\n' }
+  }));
+  const packageItem = {
+    format: 'dnd-open-scenario',
+    version: 1,
+    title: 'Package Quest',
+    files: { 'dm/adventure.md': '# Package\n' }
+  };
+  await writeItem(root, 'scenarios', 'quest', packageItem);
+  // Simulate an externally restored legacy file alongside the package.
+  fs.writeFileSync(path.join(dir, 'quest.json'), JSON.stringify({
+    format: 'dnd-open-scenario',
+    version: 1,
+    title: 'Legacy Quest',
+    files: { 'dm/adventure.md': '# Legacy\n' }
+  }));
+
+  const listed = await listKind(root, 'scenarios');
+  assert.deepEqual(listed.items, [{ id: 'quest', item: packageItem }]);
+  assert.ok(listed.warnings.some((warning) => warning.file === 'quest.json'));
+
+  const read = await readItem(root, 'scenarios', 'quest');
+  assert.equal(read.item.title, 'Package Quest');
+
+  assert.deepEqual(await deleteItem(root, 'scenarios', 'quest'), { removed: true });
+  assert.equal(fs.existsSync(path.join(dir, 'quest')), false);
+  assert.equal(fs.existsSync(path.join(dir, 'quest.json')), false);
+});
+
+test('library-store: scenario packages reject unsafe and oversized file sets', async (t) => {
+  const root = tempRoot(t);
+  await assert.rejects(
+    writeItem(root, 'scenarios', 'quest', {
+      title: 'Quest',
+      files: { 'config/providers.json': 'secret' }
+    }),
+    (err) => err instanceof LibraryError && err.status === 422
+  );
+  await assert.rejects(
+    writeItem(root, 'scenarios', 'quest', {
+      title: 'Quest',
+      files: { 'dm/../escape.md': '# no' }
+    }),
+    (err) => err instanceof LibraryError && err.status === 422
+  );
+  const tooMany = {};
+  for (let i = 0; i < 49; i += 1) tooMany[`dm/file-${i}.md`] = '# x\n';
+  await assert.rejects(
+    writeItem(root, 'scenarios', 'quest', { title: 'Quest', files: tooMany }),
+    (err) => err instanceof LibraryError && err.status === 413
+  );
+});
+
 test('library-store: validatePayload unwraps wrappers and accepts minimal bare items', () => {
   assert.deepEqual(validatePayload('characters', char()), { id: 'kael', name: 'Kael', abilities: { str: 10 } });
   assert.deepEqual(validatePayload('characters', { id: 'x', name: 'X' }), { id: 'x', name: 'X' });

@@ -151,12 +151,12 @@
     game.id = `${DnD.slugify(game.title)}-${Date.now().toString(36)}`;
     game.title = seed.campaign?.campaign?.name || game.title;
     try {
-      const builtin = await DnD.Scenario.get('reptile-god-of-orlane');
-      if (builtin) {
-        game.scenario = builtin;
-        game.meta.scenarioId = builtin.id;
-        game.meta.scenarioTitle = builtin.title;
-        game.meta.scenarioOrigin = 'builtin';
+      const scenarioPackage = await DnD.Scenario.get('reptile-god-of-orlane');
+      if (scenarioPackage) {
+        game.scenario = scenarioPackage;
+        game.meta.scenarioId = scenarioPackage.id;
+        game.meta.scenarioTitle = scenarioPackage.title;
+        game.meta.scenarioOrigin = scenarioPackage.origin.kind;
       }
     } catch {
       /* the seed still works without a scenario package */

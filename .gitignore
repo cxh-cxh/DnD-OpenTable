@@ -17,6 +17,9 @@ config/providers.json.*.tmp
 # Local imported campaigns / exported saves are personal data.
 saves/
 
+# Library migration markers are local runtime state.
+library/**/.initialized
+
 # Isolated refactor worktrees
 .worktrees/
 

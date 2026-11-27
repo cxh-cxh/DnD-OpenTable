@@ -8,7 +8,7 @@
  *
  *   const saves = DnD.SaveFiles.create();
  *   await saves.list();
- *   await saves.put('imports/reptile.json', game);
+ *   await saves.put('imports/reptile-god-of-orlane', game);
  *
  * A save is identified by its path relative to the `saves/` root, so the path
  * is percent-encoded exactly once as the `path` query parameter. Every method
@@ -26,7 +26,6 @@
   const DEFAULT_TIMEOUT_MS = 20000;
   const client = DnD.createJsonClient({ label: 'save', makeError: saveError });
   const MAX_PATH_LENGTH = 512;
-  const JSON_EXT = '.json';
   const CONTROL_RE = /[\u0000-\u001f\u007f]/;
   const DEVICE_NAMES = new Set([
     'con', 'prn', 'aux', 'nul',
@@ -69,6 +68,9 @@
       if (segment.startsWith('.')) {
         throw saveError('save path must not reference hidden files', 400);
       }
+      if (/[<>"|?*]/.test(segment)) {
+        throw saveError('save path has an invalid segment', 400);
+      }
       if (segment.toLowerCase() === 'backups') {
         throw saveError('save path must not reference backups', 400);
       }
@@ -83,9 +85,6 @@
     }
 
     const file = segments[segments.length - 1];
-    if (!file.endsWith(JSON_EXT) || file.length <= JSON_EXT.length) {
-      throw saveError('save path must end with .json', 400);
-    }
     if (file.includes('.tmp-') || file.endsWith('.tmp')) {
       throw saveError('save path must not be a temporary file', 400);
     }

@@ -101,54 +101,54 @@ test('save-http: GET list returns the empty shape with a JSON content type', asy
   assert.deepEqual(json, { initialized: false, items: [], warnings: [], truncated: false });
 });
 
-test('save-http: PUT writes without the marker, GET reads it back, list sees it', async (t) => {
+test('save-http: PUT writes a package without the marker, GET reads it back, list sees it', async (t) => {
   const root = tempRoot(t);
-  const put = await call(root, 'PUT', '/api/saves/item?path=g1.json', wrapper());
+  const put = await call(root, 'PUT', '/api/saves/item?path=g1', wrapper());
   assert.equal(put.status, 200);
-  assert.deepEqual(put.json, { ok: true, path: 'g1.json' });
+  assert.deepEqual(put.json, { ok: true, path: 'g1' });
 
-  assert.equal(fs.existsSync(path.join(root, 'g1.json')), true);
+  assert.equal(fs.existsSync(path.join(root, 'g1', 'save.json')), true);
   assert.equal(fs.existsSync(path.join(root, '.initialized')), false);
 
-  const got = await call(root, 'GET', '/api/saves/item?path=g1.json');
+  const got = await call(root, 'GET', '/api/saves/item?path=g1');
   assert.equal(got.status, 200);
-  assert.equal(got.json.path, 'g1.json');
+  assert.equal(got.json.path, 'g1');
   assert.deepEqual(got.json.game, bareGame());
 
   const listed = await call(root, 'GET', '/api/saves');
   assert.equal(listed.status, 200);
   assert.equal(listed.json.initialized, false);
-  assert.deepEqual(listed.json.items, [{ path: 'g1.json', game: bareGame() }]);
+  assert.deepEqual(listed.json.items, [{ path: 'g1', game: bareGame() }]);
   assert.deepEqual(listed.json.warnings, []);
   assert.equal(listed.json.truncated, false);
 });
 
-test('save-http: PUT accepts a bare game and creates nested directories', async (t) => {
+test('save-http: PUT accepts a bare game and creates nested package directories', async (t) => {
   const root = tempRoot(t);
-  const put = await call(root, 'PUT', '/api/saves/item?path=imports%2Freptile.json', bareGame({ id: 'reptile' }));
+  const put = await call(root, 'PUT', '/api/saves/item?path=imports%2Freptile', bareGame({ id: 'reptile' }));
   assert.equal(put.status, 200);
-  assert.deepEqual(put.json, { ok: true, path: 'imports/reptile.json' });
-  assert.equal(fs.existsSync(path.join(root, 'imports', 'reptile.json')), true);
+  assert.deepEqual(put.json, { ok: true, path: 'imports/reptile' });
+  assert.equal(fs.existsSync(path.join(root, 'imports', 'reptile', 'save.json')), true);
 
-  const got = await call(root, 'GET', '/api/saves/item?path=imports%2Freptile.json');
+  const got = await call(root, 'GET', '/api/saves/item?path=imports%2Freptile');
   assert.equal(got.status, 200);
-  assert.equal(got.json.path, 'imports/reptile.json');
+  assert.equal(got.json.path, 'imports/reptile');
   assert.equal(got.json.game.id, 'reptile');
   assert.equal(fs.existsSync(path.join(root, '.initialized')), false);
 });
 
 test('save-http: path query encoding is decoded once', async (t) => {
   const root = tempRoot(t);
-  const put = await call(root, 'PUT', '/api/saves/item?path=my%20save.json', bareGame());
+  const put = await call(root, 'PUT', '/api/saves/item?path=my%20save', bareGame());
   assert.equal(put.status, 200);
-  assert.equal(put.json.path, 'my save.json');
-  assert.equal(fs.existsSync(path.join(root, 'my save.json')), true);
+  assert.equal(put.json.path, 'my save');
+  assert.equal(fs.existsSync(path.join(root, 'my save', 'save.json')), true);
 
-  const got = await call(root, 'GET', '/api/saves/item?path=my%20save.json');
+  const got = await call(root, 'GET', '/api/saves/item?path=my%20save');
   assert.equal(got.status, 200);
-  assert.equal(got.json.path, 'my save.json');
+  assert.equal(got.json.path, 'my save');
 
-  const missing = await call(root, 'GET', '/api/saves/item?path=my%2520save.json');
+  const missing = await call(root, 'GET', '/api/saves/item?path=my%2520save');
   assert.equal(missing.status, 404);
 });
 
@@ -168,7 +168,6 @@ test('save-http: unsafe save paths are rejected with 400 and nothing is written'
     '/abs.json',
     'C:/abs.json',
     'a\\b.json',
-    'notes.txt',
     'backups/x.json',
     '.hidden.json',
     'imports/.hidden.json',
@@ -185,23 +184,43 @@ test('save-http: unsafe save paths are rejected with 400 and nothing is written'
 
 test('save-http: GET one item returns 404 when missing', async (t) => {
   const root = tempRoot(t);
-  const missing = await call(root, 'GET', '/api/saves/item?path=missing.json');
+  const missing = await call(root, 'GET', '/api/saves/item?path=missing');
   assert.equal(missing.status, 404);
   assert.equal(typeof missing.json.error, 'string');
 });
 
-test('save-http: DELETE removes an item and reports a missing one', async (t) => {
+test('save-http: DELETE removes a package and reports a missing one', async (t) => {
   const root = tempRoot(t);
-  await call(root, 'PUT', '/api/saves/item?path=g1.json', bareGame());
+  await call(root, 'PUT', '/api/saves/item?path=g1', bareGame());
 
-  const first = await call(root, 'DELETE', '/api/saves/item?path=g1.json');
+  const first = await call(root, 'DELETE', '/api/saves/item?path=g1');
   assert.equal(first.status, 200);
   assert.deepEqual(first.json, { ok: true, removed: true });
-  assert.equal(fs.existsSync(path.join(root, 'g1.json')), false);
+  assert.equal(fs.existsSync(path.join(root, 'g1')), false);
 
-  const second = await call(root, 'DELETE', '/api/saves/item?path=g1.json');
+  const second = await call(root, 'DELETE', '/api/saves/item?path=g1');
   assert.equal(second.status, 200);
   assert.deepEqual(second.json, { ok: true, removed: false });
+});
+
+test('save-http: legacy path migrates and aliases to the package', async (t) => {
+  const root = tempRoot(t);
+  fs.writeFileSync(path.join(root, 'g1.json'), JSON.stringify(wrapper(bareGame({ title: 'Legacy' }))));
+
+  const before = await call(root, 'GET', '/api/saves/item?path=g1.json');
+  assert.equal(before.status, 200);
+  assert.equal(before.json.path, 'g1.json');
+
+  const put = await call(root, 'PUT', '/api/saves/item?path=g1.json', wrapper(bareGame({ title: 'Migrated' })));
+  assert.equal(put.status, 200);
+  assert.deepEqual(put.json, { ok: true, path: 'g1' });
+  assert.equal(fs.existsSync(path.join(root, 'g1.json')), false);
+  assert.equal(fs.existsSync(path.join(root, 'g1', 'save.json')), true);
+
+  const alias = await call(root, 'GET', '/api/saves/item?path=g1.json');
+  assert.equal(alias.status, 200);
+  assert.equal(alias.json.path, 'g1');
+  assert.equal(alias.json.game.title, 'Migrated');
 });
 
 test('save-http: POST init creates the marker and is idempotent', async (t) => {
@@ -223,8 +242,8 @@ test('save-http: unknown methods return 405', async (t) => {
   const root = tempRoot(t);
   assert.equal((await call(root, 'PATCH', '/api/saves')).status, 405);
   assert.equal((await call(root, 'POST', '/api/saves')).status, 405);
-  assert.equal((await call(root, 'POST', '/api/saves/item?path=g1.json', bareGame())).status, 405);
-  assert.equal((await call(root, 'PATCH', '/api/saves/item?path=g1.json')).status, 405);
+  assert.equal((await call(root, 'POST', '/api/saves/item?path=g1', bareGame())).status, 405);
+  assert.equal((await call(root, 'PATCH', '/api/saves/item?path=g1')).status, 405);
   assert.equal((await call(root, 'GET', '/api/saves/init')).status, 405);
   assert.equal((await call(root, 'PUT', '/api/saves/init', {})).status, 405);
   assert.equal((await call(root, 'GET', '/api/saves/other')).status, 400);
@@ -232,21 +251,21 @@ test('save-http: unknown methods return 405', async (t) => {
 
 test('save-http: mutating requests require application/json', async (t) => {
   const root = tempRoot(t);
-  const put = await call(root, 'PUT', '/api/saves/item?path=g1.json', bareGame(), { 'content-type': 'text/plain' });
+  const put = await call(root, 'PUT', '/api/saves/item?path=g1', bareGame(), { 'content-type': 'text/plain' });
   assert.equal(put.status, 415);
   assert.equal(typeof put.json.error, 'string');
 
-  const del = await call(root, 'DELETE', '/api/saves/item?path=g1.json', undefined, { 'content-type': 'text/plain' });
+  const del = await call(root, 'DELETE', '/api/saves/item?path=g1', undefined, { 'content-type': 'text/plain' });
   assert.equal(del.status, 415);
 
   const init = await call(root, 'POST', '/api/saves/init', undefined, { 'content-type': '' });
   assert.equal(init.status, 415);
 
   // Missing content-type is not JSON either.
-  const none = await call(root, 'PUT', '/api/saves/item?path=g1.json', bareGame(), { 'content-type': undefined });
+  const none = await call(root, 'PUT', '/api/saves/item?path=g1', bareGame(), { 'content-type': undefined });
   assert.equal(none.status, 415);
 
-  assert.equal(fs.existsSync(path.join(root, 'g1.json')), false);
+  assert.equal(fs.existsSync(path.join(root, 'g1')), false);
   assert.equal(fs.existsSync(path.join(root, '.initialized')), false);
 
   // GET needs no JSON body type.
@@ -257,19 +276,19 @@ test('save-http: mutating requests require application/json', async (t) => {
 test('save-http: invalid JSON is 400 and a wrong shape is 422', async (t) => {
   const root = tempRoot(t);
   const r = res();
-  const request = reqRaw('PUT', '/api/saves/item?path=g1.json', '{not json');
+  const request = reqRaw('PUT', '/api/saves/item?path=g1', '{not json');
   assert.equal(await handleSaves(request, r, { root }), true);
   assert.equal(r.out.status, 400);
   assert.equal(typeof parseJson(r.out.body).error, 'string');
 
-  const empty = await call(root, 'PUT', '/api/saves/item?path=g1.json', undefined);
+  const empty = await call(root, 'PUT', '/api/saves/item?path=g1', undefined);
   assert.equal(empty.status, 400);
 
-  const wrongShape = await call(root, 'PUT', '/api/saves/item?path=g1.json', { foo: 1 });
+  const wrongShape = await call(root, 'PUT', '/api/saves/item?path=g1', { foo: 1 });
   assert.equal(wrongShape.status, 422);
   assert.equal(typeof wrongShape.json.error, 'string');
 
-  assert.equal(fs.existsSync(path.join(root, 'g1.json')), false);
+  assert.equal(fs.existsSync(path.join(root, 'g1')), false);
   assert.equal(fs.existsSync(path.join(root, '.initialized')), false);
 });
 

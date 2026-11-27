@@ -115,15 +115,15 @@ DM 需要调用掷骰、状态、角色、任务等工具。绑定里有三种�
 
 用 `npm start` / `node server.mjs` 打开时，角色库和剧本库以文件为唯一真相：
 
-- 目录：`library/characters/<id>.json`、`library/scenarios/<id>.json`；文件名 stem 就是条目 id。
-- 新建、修改、复制、导入、专家生成和删除都直接读写文件；应用内删除会删除对应文件。
+- 目录：`library/characters/<id>.json`、`library/scenarios/<id>/scenario.json` + `dm/`/`players/`；角色文件名 stem、剧本目录名就是条目 id。
+- 新建、修改、复制、导入、专家生成和删除都直接读写文件；应用内删除角色会删除 JSON，删除剧本会删除整个目录（并清理同 id 旧 `.json`）。
 - 首次进入 server 模式时，浏览器 IndexedDB 里已有的角色/剧本会一次性迁移到 `library/`；全部写入成功后分别在 `library/characters/`、`library/scenarios/` 创建 `.initialized` 标记，之后文件是唯一真相。部分失败会保留旧数据并在下次重试。
 - 迁移完成后，外部删除文件并刷新不会让条目从 IndexedDB 复活；空目录就是空库。
-- 文件是规范化后的 JSON：没有导出包装和 `exportedAt`，保留 `createdAt` / `updatedAt`；导出包装只在导入/保存请求里作为传输信封，不会写回文件。可以直接用编辑器或 coding agent 维护。
-- 外部改文件后，在角色库/剧本库点「刷新文件库」，或刷新页面。没有实时文件监听。
+- 角色是规范化后的 JSON；剧本是目录包：`scenario.json` 只存大纲/元数据，`dm/`、`players/` 下是真实 Markdown。旧版 `library/scenarios/<id>.json` 继续可读，保存时迁移为目录包。
+- 外部改文件后，在角色库/剧本库点「刷新文件库」，或刷新页面；没有实时文件监听。剧本的 `.md` 可以直接编辑。
 - 库页面存储行会显示 `存储：本地文件（library/characters）` / `library/scenarios`；损坏文件、超过 500 项或列表被截断会有提示。
 - 文件 API 不可用（权限、服务未启动等）时库进入只读：不把旧 IndexedDB 数据伪装成文件库，也不允许保存/删除；修复后点「刷新文件库」恢复。
-- 浏览器模式（直接打开 `dist/index.html` 或普通静态托管）完全不变：仍用 IndexedDB（localStorage 兜底）+ 导入/导出，`library/` 不参与。
+- 浏览器模式（直接打开 `dist/index.html` 或普通静态托管）仍用 IndexedDB（localStorage 兜底）+ 导入/导出，`library/` 不参与；构建不再嵌入样例剧本，所以剧本库初始为空。
 - `library/` 是用户数据，不是构建产物，不会被静态服务，也不进入 `dist/index.html`；默认可以提交到 git。**不要提交 API key、`config/providers.json`、`.env` 或真实玩家隐私数据**；不想提交个人角色时把 `library/` 加进 `.gitignore` 即可。
 - 安全：`/api/library/*` 只接受本机 loopback 同源请求，经过 id 白名单和 `library/<kind>/` 路径沙箱；单条 8MB、列表最多 500 条 / 64MB。详见 [`docs/rules/library-files.md`](docs/rules/library-files.md) 和 [`library/README.md`](library/README.md)。
 
@@ -133,14 +133,16 @@ DM 需要调用掷骰、状态、角色、任务等工具。绑定里有三种�
 
 用 `npm start` / `node server.mjs` 打开时，游戏存档也以文件为唯一真相：
 
-- 目录：`saves/**/*.json`；相对 `saves/` 的路径就是存档身份。新战役和自动保存写 `saves/<id>.json`，`saves/imports/*.json` 这类已有导入文件会直接出现在存档列表。允许子目录，但只接受 `.json`。
-- 文件是完整的 `dnd-open-save` 包装，包含世界、`worldFs`、角色、聊天、rolls、sessions 和 backups；写入时只剥离 credential 字段。手动「导出完整存档」仍是会清空 backups、做文本擦除的分享用导出，两者不是同一格式。
-- 首次进入 server 模式时，IndexedDB 里的旧战役会迁移到 `saves/`：按 `game.id` 在所有文件中匹配，优先顶层 `<id>.json`，否则取最新的文件；全部写入成功后由 `POST /api/saves/init` 创建 `.initialized`，失败会在下次启动幂等重试。
-- 外部增删改文件后，在存档弹窗点「⟳ 刷新本地存档」，或刷新页面；没有实时文件监听。外部删除非当前文件后文件条目会消失：纯 file 模式创建、没有 IndexedDB 副本的存档会彻底消失；迁移或回退留下的 IndexedDB 副本如果同 id 文件全部不存在，会以 `idb:<id>` 恢复条目重新出现。应用内删除会清掉文件和同 id 的恢复记录，但如果浏览器恢复副本比被删文件更新，会保留该副本；如果文件已经被外部删除，`DELETE` 不会清理恢复记录，刷新后仍可能出现恢复条目。删除当前文件后再保存会重新创建它。
-- 本地服务断开时，自动保存回退到 IndexedDB 并明确警告“只写浏览器，未写 `saves/`”；恢复后刷新，浏览器里的恢复条目可以保存为文件。路径非法、存档过大等 400/413/415/422 不回退，会直接报错。删除不是保存：服务断开时删除文件会直接报错，不会只删除浏览器副本。
+- 目录：`saves/<path>/save.json` + `saves/<path>/scenario/`；相对 `saves/` 的目录路径就是存档身份。新战役和自动保存写 `saves/<id>/`，`saves/imports/<id>/` 这类已有目录直接出现在存档列表。旧版 `saves/**/*.json` 继续可读。
+- `save.json` 是完整的 `dnd-open-save` 包装，包含世界、`worldFs`、角色、聊天、rolls、sessions 和 backups；`game.scenario.files` 不写进 `save.json`，剧本正文在 `scenario/` 下。写入时只剥离 credential 字段。手动「导出完整存档」仍是会清空 backups、做文本擦除的分享用导出，两者不是同一格式。
+- 开局时把剧本包的 `scenario.json` + `dm/` + `players/` 复制进存档；之后战役只依赖存档里的副本。外部改 `scenario/` 文件后，点存档弹窗的「重新读取剧本文件」生效，不影响战役状态。
+- 首次进入 server 模式时，IndexedDB 里的旧战役会迁移到 `saves/`：按 `game.id` 在所有存档中匹配，优先顶层 `<id>/`，其次 `<id>.json`；全部写入成功后由 `POST /api/saves/init` 创建 `.initialized`，失败会在下次启动幂等重试。
+- 旧单文件存档在第一次保存时迁移为目录包，旧 JSON 会移到 `saves/.backups/<timestamp>/`；同 stem 的 `foo.json` 只作为 `foo/` 的兼容别名，不会写回旧文件。
+- 外部增删改目录后，在存档弹窗点「⟳ 刷新本地存档」，或刷新页面；没有实时文件监听。外部删除非当前目录后条目会消失：纯 file 模式创建、没有 IndexedDB 副本的存档会彻底消失；迁移或回退留下的 IndexedDB 副本如果同 id 目录全部不存在，会以 `idb:<id>` 恢复条目重新出现。应用内删除会清掉目录和同 id 的恢复记录，但如果浏览器恢复副本比被删目录更新，会保留该副本；如果目录已经被外部删除，`DELETE` 不会清理恢复记录，刷新后仍可能出现恢复条目。删除当前目录后再保存会重新创建它。
+- 本地服务断开时，自动保存回退到 IndexedDB 并明确警告“只写浏览器，未写 `saves/`”；恢复后刷新，浏览器里的恢复条目可以保存为目录。路径非法、存档过大等 400/413/415/422 不回退，会直接报错。删除不是保存：服务断开时删除目录会直接报错，不会只删除浏览器副本。
 - 浏览器模式（直接打开 `dist/index.html` 或普通静态托管）不参与：仍是 IndexedDB（localStorage 兜底）+ 导入/导出。
 - `saves/` 是用户数据，已 gitignore，不会被静态服务，也不进入 `dist/index.html`；**不要提交个人存档**。
-- 安全：`/api/saves/*` 只接受本机 loopback 同源请求（`DND_ALLOW_REMOTE=1` 也不放宽），路径限制在 `saves/` 内；单存档 / PUT body 32MB，列表最多 200 个文件 / 256MB。详见 [`docs/rules/save-files.md`](docs/rules/save-files.md)。
+- 安全：`/api/saves/*` 只接受本机 loopback 同源请求（`DND_ALLOW_REMOTE=1` 也不放宽），路径限制在 `saves/` 内；`save.json` / PUT body（含剧本文件）32MB，列表最多 200 个存档 / 256MB。详见 [`docs/rules/save-files.md`](docs/rules/save-files.md)。
 
 ---
 
@@ -152,7 +154,7 @@ DM 需要调用掷骰、状态、角色、任务等工具。绑定里有三种�
 
 | 来源 | 做法 |
 |---|---|
-| **内置** | `scenarios/*.json` 在构建时嵌入；当前内置 *The Reptile God of Orlane*、测试短团 *The Thieves of Thornbury*（3 名 1 级角色，单场）和旅行测试剧本《五日驿路》（三段驿路 + 交付后调查，通用队伍），可直接使用或复制修改。 |
+| **仓库样例** | 三个示例剧本随仓库放在 `library/scenarios/<id>/`（`scenario.json` + `dm/`/`players/` 真实文件），server 模式直接读取；当前有 *The Reptile God of Orlane*、测试短团 *The Thieves of Thornbury*（3 名 1 级角色，单场）和旅行测试剧本《五日驿路》（三段驿路 + 交付后调查，通用队伍），可直接使用、复制或修改。浏览器模式不读取这些文件。 |
 | **让 agent 原创** | 填写标题 / 前提 / 基调 / 等级 / session 数，剧本专家写出完整剧本包。 |
 | **从文件改编** | 上传 `.md` / `.txt` / `.pdf`；选择忠实改编或大幅改写。PDF 为尽力提取，扫描件/复杂 CJK 字体建议先转 Markdown。 |
 | **联网研究** | 需要本地服务模式。agent 通过 `/api/search` 和 `/api/fetch` 搜索公开资料、读取网页，并记录来源 URL；不会复制商业模组长段原文。 |
@@ -176,8 +178,10 @@ DM 需要调用掷骰、状态、角色、任务等工具。绑定里有三种�
 
 ### 库与保存
 
-- 内置剧本来自构建产物，只读；可以「复制」成自己的版本。
-- 浏览器模式下用户剧本保存在 IndexedDB（`dnd-open-scenarios`）；server 模式直接写入 `library/scenarios/<id>.json`（见上一节）。可导出/导入 JSON，导出包含全部 `dm/` 与 `players/` 文件，换机器可带走。
+- 仓库样例带 `origin.kind = "sample"`，库页面显示“示例”；你复制或导入的版本按对应来源显示。
+- 仓库样例和用户剧本一样是普通目录包；server 模式下可编辑、复制、删除，没有“内置”只读保护。
+- 浏览器模式下剧本保存在 IndexedDB（`dnd-open-scenarios`），初始为空；server 模式直接读写 `library/scenarios/<id>/`（见上一节）。可导出/导入 JSON，导出包含全部 `dm/` 与 `players/` 内容，换机器可带走。
+- 剧本包结构：`scenario.json` 存大纲/元数据；`dm/*.md`、`players/*.md` 是真实文件。开局时整个包会复制进 `saves/<path>/scenario/`，之后战役不依赖剧本库。
 - 剧本页支持过滤、预览、导出、复制、删除；不会出现角色列表或角色创建。
 
 ### 专家模型设置
@@ -559,7 +563,7 @@ node tools/save.mjs validate
 node tools/import-original.mjs ..\DnD\saves --out saves\imports\orlane.json
 ```
 
-生成的 `dnd-open-save` JSON 可以直接从应用的「导入存档」载入；导入后会出现在「所有战役 / 切换战役」列表里。`--scenario reptile-god-of-orlane` 可以显式绑定内置剧本，`--no-scenario` 则不绑定。原版 `DnD/` 只读，工具不会写入该目录。
+生成的 `dnd-open-save` JSON 可以直接从应用的「导入存档」载入；导入后会出现在「所有战役 / 切换战役」列表里。`--scenario reptile-god-of-orlane` 可以显式绑定 `library/scenarios/` 里的剧本，`--no-scenario` 则不绑定。原版 `DnD/` 只读，工具不会写入该目录。
 
 ---
 
@@ -681,12 +685,10 @@ DnD-Open/
 │        ├─ 86-new-game-import.js
 │        ├─ 88-content.js
 │        └─ 99-boot.js
-├─ scenarios/
-│  ├─ reptile-god-of-orlane.json  # 内置剧本元数据 + 内容文件 include
-│  ├─ thornbury-thieves.json      # 单场测试短团（内嵌文件与 worldSeed）
-│  └─ five-days-post-road.json    # 旅行测试剧本（三段路线、交付后调查）
-├─ library/             # server 模式用户数据（characters/.initialized、scenarios/.initialized）
-├─ saves/               # server 模式用户存档（gitignored；**/*.json、.initialized）
+├─ library/             # server 模式用户数据；仓库自带样例
+│  ├─ characters/       # <id>.json + .initialized
+│  └─ scenarios/        # <id>/scenario.json + dm/ + players/ + .initialized（含三个示例）
+├─ saves/               # server 模式用户存档（gitignored；<path>/save.json + <path>/scenario/）
 ├─ config/
 │  ├─ providers.example.json  # 手动编辑模板（无真实 key）
 │  └─ providers.json          # 本地密钥配置（gitignored，运行时创建）

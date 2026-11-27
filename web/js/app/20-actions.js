@@ -254,7 +254,7 @@
     });
     document.addEventListener('visibilitychange', () => {
       // A recovery entry is an explicit-save flow: hiding the tab must not
-      // silently materialize <id>.json or consume the browser copy.
+      // silently materialize <id>/ or consume the browser copy.
       if (document.visibilityState === 'hidden' && APP.game && !APP.game.meta?.recoveryKey) {
         saveGameNow().catch(() => {});
       }
