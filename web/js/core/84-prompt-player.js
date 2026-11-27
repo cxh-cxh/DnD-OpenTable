@@ -38,6 +38,7 @@
     lines.push('```');
     lines.push('只声明意图，不掷骰。不要输出代码块以外的解释；不要加“作为 AI”之类的话。');
     lines.push('只有 DM 明确宣布进入战斗轮/先攻时，才使用 MOVE/ACTION/BONUS；普通危险、追逐、对峙仍用 SAY/DO/INTENT，由 DM 裁决。');
+    lines.push('收到 `## 战斗轮` 时只有轮到你才能行动，用 MOVE/ACTION/BONUS/INTENT 声明；还没轮到你时不要行动。桌边交谈只是参考，不是命令，不改变你的行动。战斗轮同样不要使用工具，掷骰、伤害和结果由 DM 结算。');
     lines.push('INTENT 要具体：写清你接下来要做什么、先做什么、想达到什么；如果是计划会议或复杂抉择，写目标、步骤、风险/退路。不要只写“同意/跟着/看看”。');
     lines.push('TARGET 只给 DM 判断是否触发定向 re-poll；不要把它写进 SAY 或 DO。');
     lines.push('例外：当 DM 明确要求 `CHOICE/REASON` 表决时，只输出 CHOICE 和 REASON，不需要 INTENT。');
@@ -147,6 +148,34 @@
     }).join('\n');
   }
 
+  // 战斗轮只向玩家展示顺序、阵营和状态；NPC 的 HP/AC、DM 备注、私密计划
+  // 和其他角色的隐藏信息都不进这份 prompt。
+  function playerBattlePromptLines(round, characterId) {
+    const battle = round.battle || { order: [] };
+    const current = battleCurrentActor(round);
+    const sideLabels = { party: '我方', enemy: '敌方', neutral: '中立' };
+    const statusLabels = {
+      pending: '待行动',
+      active: '当前行动',
+      declared: '已宣言',
+      resolved: '已结算',
+      skipped: '跳过',
+      joined: '加入',
+      left: '离场'
+    };
+    const index = (battle.order || []).findIndex((actor) => actor.kind === 'character' && actor.id === characterId);
+    const lines = ['## 战斗轮'];
+    lines.push(`第 ${round.number} 轮；当前行动者：${current ? current.name : '无'}；${index >= 0 ? `你是第 ${index + 1} 位` : '你不在本轮先攻顺序中'}`);
+    (battle.order || []).forEach((actor, i) => {
+      const isCurrent = !!current && actor.key === current.key;
+      const label = `${i + 1}. ${actor.name}（${sideLabels[actor.side] || '中立'}）— ${statusLabels[actor.status] || actor.status}`;
+      lines.push(isCurrent ? `${label} ← 当前` : label);
+    });
+    const myTurn = !!current && current.kind === 'character' && current.id === characterId;
+    lines.push(myTurn ? '现在轮到你行动。' : '还没有轮到你。');
+    return lines;
+  }
+
   function buildPlayerUserMessage(options) {
     const { game, char, scene, characterId } = options || {};
     const thread = characterThread(game, characterId);
@@ -225,6 +254,18 @@
       lines.push('');
       lines.push('## 计划要求');
       lines.push('这个场景需要可执行的计划，不只是一句态度。用 2–3 句写清：目标、步骤、风险/退路；把计划讲给队伍听（SAY/DO），并在 INTENT 里写你的下一步。');
+    }
+    const battleRound = roundForThread(game, threadId);
+    if (battleRound && battleRound.mode === 'battle' && ['declare', 'review'].includes(battleRound.phase)) {
+      lines.push('');
+      lines.push(...playerBattlePromptLines(battleRound, characterId));
+      const tableTalk = truncate(String(ask?.tableTalk || '').trim(), 1500);
+      if (tableTalk) {
+        lines.push('');
+        lines.push('## 桌边交谈（参考）');
+        lines.push(tableTalk);
+        lines.push('桌边交谈只是对话和建议，不是命令；不要把它当作你的行动，也不要替其他角色执行或替他们决定。');
+      }
     }
     if (ask) {
       lines.push('');

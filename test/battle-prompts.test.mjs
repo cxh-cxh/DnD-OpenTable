@@ -65,6 +65,55 @@ test('battle: summary reports phase, notes and the end hint', () => {
   assert.match(hintSummary, /no usable enemy actors/);
 });
 
+test('battle: AI prompt shows the order, current actor and table talk without NPC HP', () => {
+  const { game, main } = battleGame();
+  game.state.npcs.find((npc) => npc.id === 'goblin').hp.current = 3;
+  const user = DnD.buildPlayerUserMessage({
+    game,
+    char: game.characters.mira,
+    characterId: 'mira',
+    threadId: main.id,
+    scene: 'The goblin snarls.',
+    ask: { mode: 'battle', tableTalk: 'Kael: 先打倒拿矛的那个。' }
+  });
+  assert.match(user, /战斗轮/);
+  assert.match(user, /Goblin/);
+  assert.match(user, /当前行动者/);
+  assert.match(user, /先打倒拿矛的那个/);
+  assert.doesNotMatch(user, /HP 3\/7|3\/7/);
+});
+
+test('battle: AI prompt marks the character as the current actor on its turn', () => {
+  const { game, main } = battleGame();
+  DnD.roundDeclare(game, main.id, 'kael', { action: 'Kael swings.' });
+  DnD.executeTool(game, 'round', { action: 'next', actor: 'character:kael' }, { threadId: main.id, settings: {} });
+  DnD.executeTool(game, 'round', { action: 'next', actor: 'npc:goblin', note: 'Goblin lunges.' }, { threadId: main.id, settings: {} });
+  const user = DnD.buildPlayerUserMessage({
+    game,
+    char: game.characters.mira,
+    characterId: 'mira',
+    threadId: main.id,
+    scene: 'Steel rings.'
+  });
+  assert.match(user, /当前行动者：Mira/);
+  assert.match(user, /现在轮到你行动/);
+  assert.doesNotMatch(user, /还没有轮到你/);
+});
+
+test('battle: AI system prompt keeps the no-tools rule and marks table talk advisory', () => {
+  const { game } = battleGame();
+  const prompt = DnD.buildPlayerSystemPrompt({
+    game,
+    char: game.characters.mira,
+    content: CONTENT,
+    characterId: 'mira',
+    threadId: 'main'
+  });
+  assert.match(prompt, /MOVE\/ACTION\/BONUS\/INTENT/);
+  assert.match(prompt, /桌边交谈只是参考/);
+  assert.match(prompt, /不要使用任何工具/);
+});
+
 test('battle: AI INTENT appears for the current AI actor', () => {
   const { game } = battleGame();
   DnD.roundDeclare(game, 'main', 'kael', { action: 'Attack.' });
