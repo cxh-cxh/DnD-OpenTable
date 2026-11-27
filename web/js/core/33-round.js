@@ -461,19 +461,19 @@
     if (!actorKey || actorKey !== current.key) {
       throw new Error(`round next requires the current actor; current actor is ${current.key}`);
     }
-    if (current.kind === 'character') {
+    if (current.kind === 'character' && current.controller !== 'dm') {
       if (!['declared', 'submitted'].includes(current.status)) {
         throw new Error(`${current.key} must declare before round next`);
-      }
-      const participant = round.participants.find((entry) => entry.id === current.id);
-      if (participant) {
-        participant.status = 'resolved';
-        participant.updatedAt = nowIso();
       }
     } else {
       const note = truncate(String(opts.note || '').trim(), BATTLE_MAX_NOTE);
       if (!note) throw new Error(`round next requires a note for ${current.key}`);
       current.note = note;
+    }
+    const participant = round.participants.find((entry) => entry.id === current.id);
+    if (participant) {
+      participant.status = 'resolved';
+      participant.updatedAt = nowIso();
     }
     current.status = 'resolved';
     current.updatedAt = nowIso();

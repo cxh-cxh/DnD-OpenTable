@@ -252,3 +252,30 @@ test('battle: the last next enters round_end and resolve advances one minute', (
   assert.equal(DnD.roundForThread(game, 'main').phase, 'resolved');
   assert.equal(DnD.roundCanAutoResolve(game, 'main'), false);
 });
+
+test('battle: a DM-controlled companion advances with a note instead of declaring', () => {
+  const game = threadGame();
+  const nora = DnD.newCharacter('nora', { name: 'Nora', class: 'Cleric', level: 1 });
+  game.characters.nora = nora;
+  game.players.nora = { controller: 'dm', enabled: true, api: null };
+  game.state.party.push('nora');
+  const main = game.state.threads.find((thread) => thread.kind === 'main');
+  if (!main.present.includes('nora')) main.present.push('nora');
+  openBattle(game, [
+    { kind: 'character', id: 'kael', side: 'party' },
+    { kind: 'character', id: 'nora', side: 'party' },
+    { kind: 'character', id: 'mira', side: 'party' }
+  ]);
+  DnD.roundDeclare(game, 'main', 'kael', { action: 'Attack.' });
+  let res = DnD.executeTool(game, 'round', { action: 'next', actor: 'character:kael' }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, true);
+  assert.equal(res.next.key, 'character:nora');
+  res = DnD.executeTool(game, 'round', { action: 'next', actor: 'character:nora', note: 'Nora calls down a blessing.' }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, true);
+  assert.equal(res.next.key, 'character:mira');
+  const round = DnD.roundForThread(game, 'main');
+  const actor = DnD.battleActorByKey(round, 'character:nora');
+  assert.equal(actor.status, 'resolved');
+  assert.equal(actor.note, 'Nora calls down a blessing.');
+  assert.equal(round.participants.find((entry) => entry.id === 'nora').status, 'resolved');
+});
