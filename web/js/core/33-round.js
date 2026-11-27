@@ -146,10 +146,14 @@
       order.push(actor);
       if (order.length >= BATTLE_MAX_ORDER) break;
     }
+    const turnPhase = BATTLE_TURN_PHASES.includes(raw.turnPhase) ? raw.turnPhase : 'declaring';
+    // round_end/ended park the cursor at order.length (past the last actor) so
+    // no actor reads as current; otherwise the cursor stays on a real entry.
+    const maxTurnIndex = turnPhase === 'round_end' || turnPhase === 'ended' ? order.length : Math.max(0, order.length - 1);
     return {
       order,
-      turnIndex: clamp(intOr(raw.turnIndex, 0), 0, Math.max(0, order.length - 1)),
-      turnPhase: BATTLE_TURN_PHASES.includes(raw.turnPhase) ? raw.turnPhase : 'declaring',
+      turnIndex: clamp(intOr(raw.turnIndex, 0), 0, maxTurnIndex),
+      turnPhase,
       endReason: truncate(String(raw.endReason || ''), BATTLE_MAX_NOTE)
     };
   }
@@ -157,6 +161,7 @@
   function battleCurrentActor(round) {
     const battle = round?.battle;
     if (!battle || !Array.isArray(battle.order) || !battle.order.length) return null;
+    if (battle.turnPhase === 'round_end' || battle.turnPhase === 'ended') return null;
     return battle.order[clamp(intOr(battle.turnIndex, 0), 0, battle.order.length - 1)] || null;
   }
 
@@ -392,6 +397,17 @@
     const id = oneLine(characterId, 80);
     const entry = round.participants.find((value) => value.id === id);
     if (!entry) throw new Error(`not a round participant: ${id}`);
+    let battleActor = null;
+    if (round.mode === 'battle') {
+      const current = battleCurrentActor(round);
+      if (round.battle?.turnPhase !== 'declaring') {
+        throw new Error('battle round is not accepting declarations');
+      }
+      if (!current || current.kind !== 'character' || current.id !== id) {
+        throw new Error(`only the current actor may declare; current actor is ${current ? current.key : 'none'}`);
+      }
+      battleActor = current;
+    }
     const data = isPlainObject(payload) ? payload : {};
     const warning = (round.warnings || []).find((value) => value.target === id) || null;
     entry.status = ROUND_STATUSES.includes(data.status)
@@ -419,6 +435,70 @@
     if (round.warnings?.length) {
       round.warnings = round.warnings.filter((entry) => entry.target !== id);
     }
+    if (battleActor) {
+      battleActor.status = 'declared';
+      battleActor.updatedAt = entry.updatedAt;
+      round.battle.turnPhase = 'resolving';
+    }
+    round.updatedAt = nowIso();
+    touchGame(game);
+    return round;
+  }
+
+  function roundNext(game, threadId, options) {
+    const round = roundForThread(game, threadId);
+    if (!round) throw new Error('no round is open');
+    if (round.phase === 'resolved' || round.phase === 'closed') throw new Error('round is already closed');
+    const battle = round.battle;
+    if (round.mode !== 'battle' || !battle) throw new Error('round next is only available in battle rounds');
+    if (!['declaring', 'resolving'].includes(battle.turnPhase)) {
+      throw new Error(`battle round is not taking turns (${battle.turnPhase})`);
+    }
+    const current = battleCurrentActor(round);
+    if (!current) throw new Error('battle round has no current actor');
+    const opts = isPlainObject(options) ? options : {};
+    const actorKey = oneLine(opts.actor, 80);
+    if (!actorKey || actorKey !== current.key) {
+      throw new Error(`round next requires the current actor; current actor is ${current.key}`);
+    }
+    if (current.kind === 'character') {
+      if (!['declared', 'submitted'].includes(current.status)) {
+        throw new Error(`${current.key} must declare before round next`);
+      }
+      const participant = round.participants.find((entry) => entry.id === current.id);
+      if (participant) {
+        participant.status = 'resolved';
+        participant.updatedAt = nowIso();
+      }
+    } else {
+      const note = truncate(String(opts.note || '').trim(), BATTLE_MAX_NOTE);
+      if (!note) throw new Error(`round next requires a note for ${current.key}`);
+      current.note = note;
+    }
+    current.status = 'resolved';
+    current.updatedAt = nowIso();
+    const thread = threadById(game, round.threadId);
+    let nextIndex = -1;
+    for (let i = battle.turnIndex + 1; i < battle.order.length; i += 1) {
+      const candidate = battle.order[i];
+      if (candidate.status !== 'pending') continue;
+      if (!battleActorUsable(game, thread, candidate)) {
+        candidate.status = 'skipped';
+        candidate.updatedAt = nowIso();
+        continue;
+      }
+      nextIndex = i;
+      break;
+    }
+    if (nextIndex >= 0) {
+      battle.turnIndex = nextIndex;
+      battle.turnPhase = 'declaring';
+      battle.order[nextIndex].status = 'active';
+      battle.order[nextIndex].updatedAt = nowIso();
+    } else {
+      battle.turnIndex = battle.order.length;
+      battle.turnPhase = 'round_end';
+    }
     round.updatedAt = nowIso();
     touchGame(game);
     return round;
@@ -427,6 +507,7 @@
   function roundReference(game, threadId, fromId, toId, text) {
     const round = roundForThread(game, threadId);
     if (!round) throw new Error('no round is open');
+    if (round.mode === 'battle') throw new Error('battle rounds do not use review actions');
     if (round.phase === 'resolved' || round.phase === 'closed') throw new Error('round is already closed');
     if (round.phase !== 'review') throw new Error('round reference is only available during the review phase');
     const from = round.participants.find((value) => value.id === oneLine(fromId, 80));
@@ -464,6 +545,7 @@
   function roundConflict(game, threadId, text, target) {
     const round = roundForThread(game, threadId);
     if (!round) throw new Error('no round is open');
+    if (round.mode === 'battle') throw new Error('battle rounds do not use review actions');
     if (round.phase === 'resolved' || round.phase === 'closed') throw new Error('round is already closed');
     if (round.phase !== 'review') throw new Error('round conflict is only available during the review phase');
     if (round.conflict) throw new Error('a conflict is already open; resolve it before opening another');
@@ -508,6 +590,7 @@
   function roundReject(game, threadId, text, target) {
     const round = roundForThread(game, threadId);
     if (!round) throw new Error('no round is open');
+    if (round.mode === 'battle') throw new Error('battle rounds do not use review actions');
     if (round.phase === 'resolved' || round.phase === 'closed') throw new Error('round is already closed');
     if (round.phase !== 'review') throw new Error('round reject is only available during the review phase');
     const id = oneLine(target, 80);
@@ -569,6 +652,7 @@
   function roundWarn(game, threadId, text, target) {
     const round = roundForThread(game, threadId);
     if (!round) throw new Error('no round is open');
+    if (round.mode === 'battle') throw new Error('battle rounds do not use review actions');
     if (round.phase === 'resolved' || round.phase === 'closed') throw new Error('round is already closed');
     if (round.phase !== 'review') throw new Error('round warn is only available during the review phase');
     const id = oneLine(target, 80);
@@ -636,7 +720,9 @@
 
   function roundMarkReview(game, threadId) {
     const round = roundForThread(game, threadId);
-    if (!round || round.phase !== 'declare') return round;
+    if (!round) return round;
+    if (round.mode === 'battle') throw new Error('battle rounds do not enter review');
+    if (round.phase !== 'declare') return round;
     round.phase = 'review';
     round.updatedAt = nowIso();
     touchGame(game);
@@ -646,6 +732,9 @@
   function roundCanAutoResolve(game, threadId) {
     const round = roundForThread(game, threadId);
     if (!round || !['declare', 'review'].includes(round.phase)) return false;
+    // Battle rounds advance actor by actor through `round next`, never by
+    // polling every participant, so they are never auto-resolved.
+    if (round.mode === 'battle') return false;
     roundSyncEligibility(game, threadId);
     if (!round.participants.length) return false;
     if (round.reference || round.conflict || (round.rejections && round.rejections.length) || (round.warnings && round.warnings.length)) return false;
@@ -731,8 +820,14 @@
     const round = roundForThread(game, threadId);
     if (!round) return null;
     const opts = isPlainObject(options) ? options : {};
+    const battle = round.mode === 'battle';
+    if (battle && round.battle?.turnPhase !== 'round_end') {
+      throw new Error('battle round resolve requires round_end');
+    }
     round.phase = 'resolved';
-    round.durationMinutes = clamp(intOr(opts.durationMinutes, 1), 1, 1440);
+    // A battle round lasts one minute by definition; any other duration would
+    // let the table stretch a single exchange into a long rest.
+    round.durationMinutes = battle ? 1 : clamp(intOr(opts.durationMinutes, 1), 1, 1440);
     round.resolveNote = truncate(String(opts.note || ''), 500);
     round.resolvedAt = nowIso();
     round.rejections = [];
@@ -740,6 +835,7 @@
     for (const entry of round.participants) {
       if (entry.status !== 'excluded') entry.status = 'resolved';
     }
+    if (battle) round.battle.turnPhase = 'ended';
     round.updatedAt = nowIso();
     touchGame(game);
     return round;

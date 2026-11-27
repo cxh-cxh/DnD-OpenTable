@@ -167,20 +167,43 @@
 
   function toolRound(game, args, ctx) {
     const a = isPlainObject(args) ? args : {};
-    const action = ['open', 'status', 'reference', 'conflict', 'reject', 'warn', 'close', 'resolve'].includes(a.action) ? a.action : 'open';
+    const action = ['open', 'status', 'next', 'reference', 'conflict', 'reject', 'warn', 'close', 'resolve'].includes(a.action) ? a.action : 'open';
     const thread = activeThread(game);
     const threadId = ctx?.headlessThreadId || ctx?.threadId || thread?.id || game.state.activeThreadId || 'main';
     if (action === 'status') {
       return toolResult(true, roundSummary(game, threadId) || 'no active round');
     }
+    if (action === 'next') {
+      const actor = oneLine(a.actor, 80);
+      if (!actor) throw new Error('round next requires actor: the current actor key');
+      const round = roundNext(game, threadId, { actor, note: a.note });
+      const next = battleCurrentActor(round);
+      return toolResult(true, next
+        ? `battle turn → ${next.name}（${next.key}）`
+        : 'battle turn → round_end; call round resolve', {
+        next,
+        turnPhase: round.battle.turnPhase,
+        battle: round.battle
+      });
+    }
     if (action === 'resolve') {
       const round = roundForThread(game, threadId);
       if (!round) throw new Error('no round is open');
-      if (round.phase !== 'review') throw new Error('round resolve is only available during review');
+      const battle = round.mode === 'battle';
+      if (battle) {
+        if (round.battle?.turnPhase !== 'round_end') {
+          throw new Error('battle round resolve requires round_end; call round next until every actor has acted');
+        }
+        if (a.duration_minutes !== undefined && intOr(a.duration_minutes, 0) !== 1) {
+          throw new Error('battle rounds resolve in exactly 1 minute');
+        }
+      } else if (round.phase !== 'review') {
+        throw new Error('round resolve is only available during review');
+      }
       if (round.reference || round.conflict || (round.rejections && round.rejections.length) || (round.warnings && round.warnings.length)) {
         throw new Error('round resolve requires clearing the open reference/conflict/rejection/warning first');
       }
-      const minutes = clamp(intOr(a.duration_minutes, 1), 1, 1440);
+      const minutes = battle ? 1 : clamp(intOr(a.duration_minutes, 1), 1, 1440);
       const summary = oneLine(`第 ${round.number} 轮结算（耗时 ${minutes} 分钟）${a.note ? `：${a.note}` : ''}`, 500);
       const xpResolved = validateXpAwards(game, { threadId, round, awards: a.xp_awards });
       let tickResult;

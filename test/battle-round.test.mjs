@@ -167,3 +167,88 @@ test('battle: open rejects NPCs with an incapacitating condition', () => {
   ]);
   assert.equal(res.ok, true);
 });
+
+test('battle: only the current actor may declare', () => {
+  const game = threadGame();
+  addNpc(game, 'goblin', 'main');
+  openBattle(game, [
+    { kind: 'character', id: 'kael', side: 'party' },
+    { kind: 'character', id: 'mira', side: 'party' },
+    { kind: 'npc', id: 'goblin', side: 'enemy' }
+  ]);
+  assert.throws(() => DnD.roundDeclare(game, 'main', 'mira', { action: 'Cast a spell.' }), /current/i);
+  assert.equal(DnD.roundCanAutoResolve(game, 'main'), false);
+  assert.throws(() => DnD.roundMarkReview(game, 'main'), /battle/i);
+  DnD.roundDeclare(game, 'main', 'kael', { action: 'Attack the goblin.' });
+  assert.equal(DnD.roundForThread(game, 'main').battle.turnPhase, 'resolving');
+});
+
+test('battle: next requires the current actor key and a declaration', () => {
+  const game = threadGame();
+  addNpc(game, 'goblin', 'main');
+  openBattle(game, [
+    { kind: 'character', id: 'kael', side: 'party' },
+    { kind: 'character', id: 'mira', side: 'party' },
+    { kind: 'npc', id: 'goblin', side: 'enemy' }
+  ]);
+  let res = DnD.executeTool(game, 'round', { action: 'next', actor: 'character:mira' }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /current actor/i);
+  res = DnD.executeTool(game, 'round', { action: 'next', actor: 'character:kael' }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /declare/i);
+  DnD.roundDeclare(game, 'main', 'kael', { action: 'Attack.' });
+  res = DnD.executeTool(game, 'round', { action: 'next', actor: 'character:kael' }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, true);
+  assert.equal(res.next.key, 'character:mira');
+});
+
+test('battle: duplicate next does not skip another actor', () => {
+  const game = threadGame();
+  openBattle(game, [
+    { kind: 'character', id: 'kael', side: 'party' },
+    { kind: 'character', id: 'mira', side: 'party' }
+  ]);
+  DnD.roundDeclare(game, 'main', 'kael', { action: 'Attack.' });
+  DnD.executeTool(game, 'round', { action: 'next', actor: 'character:kael' }, { threadId: 'main', settings: {} });
+  const res = DnD.executeTool(game, 'round', { action: 'next', actor: 'character:kael' }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, false);
+  assert.equal(DnD.roundForThread(game, 'main').battle.turnIndex, 1);
+});
+
+test('battle: DM actors require a note and batch to the next DM actor', () => {
+  const game = threadGame();
+  addNpc(game, 'goblin', 'main');
+  addNpc(game, 'goblin-2', 'main');
+  openBattle(game, [
+    { kind: 'npc', id: 'goblin', side: 'enemy' },
+    { kind: 'npc', id: 'goblin-2', side: 'enemy' },
+    { kind: 'character', id: 'kael', side: 'party' }
+  ]);
+  let res = DnD.executeTool(game, 'round', { action: 'next', actor: 'npc:goblin' }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /note/i);
+  res = DnD.executeTool(game, 'round', { action: 'next', actor: 'npc:goblin', note: 'Goblin throws a spear.' }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, true);
+  assert.equal(res.next.key, 'npc:goblin-2');
+  assert.equal(DnD.roundForThread(game, 'main').battle.turnPhase, 'declaring');
+});
+
+test('battle: the last next enters round_end and resolve advances one minute', () => {
+  const game = threadGame();
+  openBattle(game, [
+    { kind: 'character', id: 'kael', side: 'party' },
+    { kind: 'character', id: 'mira', side: 'party' }
+  ]);
+  DnD.roundDeclare(game, 'main', 'kael', { action: 'Attack.' });
+  DnD.executeTool(game, 'round', { action: 'next', actor: 'character:kael' }, { threadId: 'main', settings: {} });
+  DnD.roundDeclare(game, 'main', 'mira', { action: 'Cast a spell.' });
+  DnD.executeTool(game, 'round', { action: 'next', actor: 'character:mira' }, { threadId: 'main', settings: {} });
+  assert.equal(DnD.roundForThread(game, 'main').battle.turnPhase, 'round_end');
+  let res = DnD.executeTool(game, 'round', { action: 'resolve', duration_minutes: 2 }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, false);
+  res = DnD.executeTool(game, 'round', { action: 'resolve', duration_minutes: 1 }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, true);
+  assert.equal(DnD.roundForThread(game, 'main').phase, 'resolved');
+  assert.equal(DnD.roundCanAutoResolve(game, 'main'), false);
+});

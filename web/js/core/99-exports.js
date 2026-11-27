@@ -280,6 +280,7 @@
     roundCanAct,
     roundOpen,
     roundDeclare,
+    roundNext,
     roundReference,
     roundConflict,
     roundClearConflict,
