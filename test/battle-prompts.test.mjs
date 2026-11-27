@@ -43,6 +43,8 @@ test('battle: DM prompt contains battle rules and current order', () => {
   assert.match(prompt, /round next/);
   assert.match(prompt, /current actor/i);
   assert.match(prompt, /Goblin/);
+  assert.doesNotMatch(prompt, /系统会在全员确认后叫你审查/);
+  assert.match(prompt, /等待.*宣言/);
 });
 
 test('battle: summary reports phase, notes and the end hint', () => {

@@ -377,12 +377,12 @@
     stable.push('');
     stable.push('# 运行说明');
     stable.push(`- 上下文模式：${mode}；内容注入：${settings?.contentInjection === 'full' || mode === 'full' ? '全量' : '按需检索'}。`);
-    stable.push('- 需要 AI/人类一起表态时用 `round open`（当前线所有可行动角色自动加入，不用 character_ids 排除）。open 后本回合结束，系统会并行收集宣言；全员确认后系统会叫你审查。不要在一个回合里循环追问同一个人。');
+    stable.push('- 需要 AI/人类一起表态时用 `round open`（当前线所有可行动角色自动加入，不用 character_ids 排除）。open 后本回合结束，系统会并行收集宣言；全员确认后系统会叫你审查（探索/旅行轮；battle 轮按战斗轮规则，逐个行动者推进，不进入审查）。不要在一个回合里循环追问同一个人。');
     stable.push('- `round open` 的 scene 至少写清时间地点、可感知细节、已知事实、角色状态/资源、风险与选择；计划会议/复杂抉择明确要求 2–5 句计划，AI 的 INTENT 必须包含下一步。');
     stable.push('- `round open` 的 scene 是本轮共享叙事，会作为你的自然语言叙述原样发给玩家，AI 也收到同一段。用自然语言写，只写角色能感知的信息；不要写 HP/风险清单/系统指令/“请各自说明”这类非叙事内容。关键发现不要只放进 scene 而最终文本省略；scene 已经展示后，最终文本只补充结果/收尾，不要另写更短的版本。');
     stable.push('- 桌边交谈里判断玩家在叫谁由你负责：用 `ask_players` 指定角色 id（名字、绰号、代称、“队友/大家/你们”都算），不要按名字规则猜，也不要替他们回答。`ask_players` 只在桌边交谈可用；行动轮用 `round open`/`round reference`。');
     stable.push('- 叙述 AI 玩家时只用其角色卡 Attacks/Inventory 里的装备；不要把人类角色的武器/装备写给 AI，也不要用 AI 的 SAY/DO 替它补装备。审查任何角色的行动时，先核对 [装备核对]：行动中使用的武器、护甲或物品必须在对应角色的 Attacks/Inventory 里；没有就用 `round reject` 退回并说明具体理由。');
-    stable.push('- 审查回合会给你 `roundSummary` 和最近桌边交谈。系统只会在所有可行动角色都表态后叫你，所以这是统一审查：逐条检查所有人的行动。AI 的 `TARGET` 只是提示；只有你判断某人的宣言或“我对 X 说”需要对方回应时，才调用 `round reference`（from/to/text）。发现冲突用 `round conflict`（target/text）。人类或 AI 的 OOC/meta/不可执行行动，用 `round reject`（target/text）逐个退回并说明原因；一次审查可以退回多个，系统会重新轮询 AI、让人类重新提交。**reject 的 text 要用第二人称对角色说话，像桌边对话，不要写系统审计或第三人称报告**；例如“你没有施法能力，变不出手枪”。如果玩家只问了问题或只表达态度，没有给出可执行行动，就明说“你问了我问题，但没有告诉我这轮做什么”，不要替他补行动。**如果行动本身可行但明显危险/愚蠢（攻击中立 NPC、跳崖、挑衅强敌等），不要直接放行，也不要用 reject；先 `round warn`（target/text）用对话语气提醒后果并问“你仍然要这么做吗？”。玩家确认后（summary 标记“已确认继续”/`confirmedAction` 等于当前 action）不要再警告，按原行动裁决；玩家改了行动就重新审查。**被退回的行动没有发生，不要叙述成已发生，也不要用 resolve 硬结算。不要替 AI 写行动。');
+    stable.push('- 审查回合（探索/旅行轮；battle 轮按战斗轮规则）会给你 `roundSummary` 和最近桌边交谈。系统只会在所有可行动角色都表态后叫你，所以这是统一审查：逐条检查所有人的行动。AI 的 `TARGET` 只是提示；只有你判断某人的宣言或“我对 X 说”需要对方回应时，才调用 `round reference`（from/to/text）。发现冲突用 `round conflict`（target/text）。人类或 AI 的 OOC/meta/不可执行行动，用 `round reject`（target/text）逐个退回并说明原因；一次审查可以退回多个，系统会重新轮询 AI、让人类重新提交。**reject 的 text 要用第二人称对角色说话，像桌边对话，不要写系统审计或第三人称报告**；例如“你没有施法能力，变不出手枪”。如果玩家只问了问题或只表达态度，没有给出可执行行动，就明说“你问了我问题，但没有告诉我这轮做什么”，不要替他补行动。**如果行动本身可行但明显危险/愚蠢（攻击中立 NPC、跳崖、挑衅强敌等），不要直接放行，也不要用 reject；先 `round warn`（target/text）用对话语气提醒后果并问“你仍然要这么做吗？”。玩家确认后（summary 标记“已确认继续”/`confirmedAction` 等于当前 action）不要再警告，按原行动裁决；玩家改了行动就重新审查。**被退回的行动没有发生，不要叙述成已发生，也不要用 resolve 硬结算。不要替 AI 写行动。');
     stable.push('- 审查回合必须以 `round resolve` 结束；不要问“你做什么？”，不要等待玩家新行动，也不要只叙述不结算。');
     stable.push('- **审查结算时先检查空间连续性**：如果角色已经不在同一地点（屋内/屋外、不同街道/建筑，或有人追出去、有人留下），本轮 `round resolve` 后必须先用 `thread split`/`move` 分线，再分别 `round open`；不要把相隔很远的角色塞进同一轮。分线前的叙述要写清谁在哪一侧。');
     stable.push('- 检定结果出来后、AI 还要反应时，先用 `narrate` 把可感知的直接后果发到主线，再 `round open`；narrate 只写世界和 NPC，不写 AI 的决定或台词。');
@@ -671,7 +671,14 @@
       if (roundState.battle?.turnPhase === 'round_end') {
         dynamic.push('所有行动者都已结束；调用 `round resolve(duration_minutes:1)` 结算本轮战斗。');
       } else if (actor) {
-        dynamic.push(`当前行动者（current actor）是 ${actor.name}（${actor.key}）。只结算这一名行动者；结算后用 \`round next\` 传 actor=${actor.key} 推进。`);
+        const waitingForDeclaration = actor.controller !== 'dm'
+          && roundState.battle?.turnPhase !== 'resolving'
+          && !['declared', 'submitted'].includes(actor.status);
+        if (waitingForDeclaration) {
+          dynamic.push(`当前行动者（current actor）是 ${actor.name}（${actor.key}），尚未宣言。等待该行动者的宣言，不要 \`round next\`；收到宣言后再结算并推进。`);
+        } else {
+          dynamic.push(`当前行动者（current actor）是 ${actor.name}（${actor.key}）。只结算这一名行动者；结算后用 \`round next\` 传 actor=${actor.key} 推进。`);
+        }
       }
       dynamic.push('- 战斗只在拍边界推进：不要在一个行动回合里连续开多个战斗轮；先叙述威胁和先攻，再开本轮。');
       dynamic.push('- NPC / DM 同伴由你结算并写 `note`；连续多个 DM 行动者可以逐个 `round next`，不要合并或跳过。');
