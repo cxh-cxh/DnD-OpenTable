@@ -490,3 +490,51 @@ test('battle: NPC death marks left while an in-scene NPC at 0 HP is skipped', ()
   assert.equal(DnD.battleActorByKey(round, 'npc:ogre').status, 'left');
   assert.equal(DnD.battleCurrentActor(round).key, 'character:kael');
 });
+
+test('battle: damage after a resolved turn keeps the resolved actor and their XP line', () => {
+  const game = threadGame();
+  addNpc(game, 'goblin', 'main');
+  openBattle(game, [
+    { kind: 'character', id: 'kael', side: 'party' },
+    { kind: 'character', id: 'mira', side: 'party' },
+    { kind: 'npc', id: 'goblin', side: 'enemy' }
+  ]);
+  DnD.roundDeclare(game, 'main', 'kael', { action: 'Kael swings at the goblin.' });
+  DnD.executeTool(game, 'round', { action: 'next', actor: 'character:kael' }, { threadId: 'main', settings: {} });
+  DnD.roundDeclare(game, 'main', 'mira', { action: 'Mira casts a bolt.' });
+  DnD.executeTool(game, 'round', { action: 'next', actor: 'character:mira' }, { threadId: 'main', settings: {} });
+
+  const damage = DnD.executeTool(game, 'character', { action: 'damage', id: 'kael', amount: 999 }, {});
+  assert.equal(damage.ok, true);
+
+  const round = DnD.roundForThread(game, 'main');
+  assert.equal(DnD.battleCurrentActor(round).key, 'npc:goblin');
+  assert.equal(DnD.battleActorByKey(round, 'character:kael').status, 'resolved');
+  assert.equal(round.participants.some((entry) => entry.id === 'kael'), true);
+  assert.equal(round.participants.find((entry) => entry.id === 'kael').status, 'resolved');
+  assert.match(DnD.roundSummary(game, 'main'), /Kael swings at the goblin\./);
+});
+
+test('battle: damage does not rewrite an actor already marked left', () => {
+  const game = threadGame();
+  addNpc(game, 'goblin', 'main');
+  openBattle(game, [
+    { kind: 'character', id: 'kael', side: 'party' },
+    { kind: 'character', id: 'mira', side: 'party' },
+    { kind: 'npc', id: 'goblin', side: 'enemy' }
+  ]);
+  DnD.executeTool(game, 'thread', {
+    action: 'split', name: 'North Alley', character_ids: ['mira'], location: 'North Alley'
+  }, { content: { files: {} } });
+  DnD.executeTool(game, 'thread', {
+    action: 'move', thread_id: 'main', character_ids: ['mira']
+  }, { content: { files: {} } });
+  assert.equal(DnD.battleActorByKey(DnD.roundForThread(game, 'main'), 'character:mira').status, 'left');
+
+  const damage = DnD.executeTool(game, 'character', { action: 'damage', id: 'mira', amount: 999 }, {});
+  assert.equal(damage.ok, true);
+
+  const round = DnD.roundForThread(game, 'main');
+  assert.equal(DnD.battleActorByKey(round, 'character:mira').status, 'left');
+  assert.equal(round.participants.some((entry) => entry.id === 'mira'), false);
+});

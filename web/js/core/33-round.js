@@ -558,7 +558,9 @@
     let changed = false;
     const current = battleCurrentActor(round);
     for (const actor of battle.order) {
-      if (actor.status === 'left') continue;
+      // 已行动（resolved）或已离场（left）的条目不重写：保留本轮 participant、
+      // action 与 XP，即使之后倒地或被移出。只有 pending/joined/active 可以被 bench。
+      if (['left', 'resolved'].includes(actor.status)) continue;
       const state = battleActorState(game, thread, actor);
       if (state === 'active') continue;
       if (actor === current && battle.turnPhase === 'resolving') continue;
