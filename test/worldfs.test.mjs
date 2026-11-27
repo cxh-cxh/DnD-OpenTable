@@ -233,6 +233,75 @@ test('worldfs: world_event and world_brief write files with location metadata', 
   assert.ok(Object.values(game.worldFs.files).find((f) => f.kind === 'brief'));
 });
 
+function eventScenarioGame() {
+  const game = sampleGame();
+  game.scenario = {
+    id: 'event-scenario',
+    sessionPlan: [{
+      id: 's1',
+      number: 1,
+      title: 'Rain Night',
+      keyEvents: [{
+        id: 'e1',
+        label: 'Gate',
+        kind: 'other',
+        xp: 25,
+        once: true,
+        questId: 'q1',
+        trigger: 'Session 1；磨坊；Nessa；谈判',
+        description: 'FULL_EVENT_DESCRIPTION'
+      }]
+    }]
+  };
+  return DnD.ensureGame(game);
+}
+
+test('worldfs: scenario key events seed complete event cards', () => {
+  const game = eventScenarioGame();
+  const path = 'world/events/plan-s1--e1.md';
+  const file = DnD.worldFileByPath(game, path);
+  assert.ok(file);
+  assert.equal(file.kind, 'event');
+  assert.equal(file.visibility, 'dm');
+  assert.equal(file.summary, 'Session 1；磨坊；Nessa；谈判');
+  assert.match(file.body, /参考节拍，不是必做清单/);
+  assert.match(file.body, /FULL_EVENT_DESCRIPTION/);
+  assert.equal(file.meta.sessionId, 's1');
+  assert.equal(file.meta.eventId, 'e1');
+  assert.equal(file.meta.xp, 25);
+  assert.equal(game.scenario.sessionPlan[0].keyEvents[0].description, 'FULL_EVENT_DESCRIPTION');
+});
+
+test('worldfs: event card edits are not overwritten and missing cards are recreated', () => {
+  let game = eventScenarioGame();
+  const path = 'world/events/plan-s1--e1.md';
+  DnD.worldFileByPath(game, path).body = 'EDITED_BY_DM';
+  game = DnD.ensureGame(game);
+  assert.equal(DnD.worldFileByPath(game, path).body, 'EDITED_BY_DM');
+  delete game.worldFs.files[path];
+  game = DnD.ensureGame(game);
+  assert.ok(DnD.worldFileByPath(game, path));
+});
+
+test('worldfs: old scenario events without trigger still seed a useful card', () => {
+  const game = sampleGame();
+  game.scenario = {
+    id: 'legacy-scenario',
+    sessionPlan: [{
+      id: 's2',
+      number: 2,
+      title: 'Rain Night',
+      keyEvents: [{ id: 'e1', label: 'Gate', description: 'LEGACY_DESCRIPTION' }]
+    }]
+  };
+  const loaded = DnD.ensureGame(game);
+  const file = DnD.worldFileByPath(loaded, 'world/events/plan-s2--e1.md');
+  assert.ok(file);
+  assert.match(file.summary, /Session 2：Rain Night/);
+  assert.match(file.summary, /地点\/人物\/起因未注明/);
+  assert.match(file.body, /LEGACY_DESCRIPTION/);
+});
+
 test('prompts: DM2 gets a world manifest but not DM1 chat/session', () => {
   const game = sampleGame();
   DnD.worldWrite(game, { path: 'world/lore/marsh.md', kind: 'lore', title: 'Marsh', summary: 'Wet', body: 'Fog.' });

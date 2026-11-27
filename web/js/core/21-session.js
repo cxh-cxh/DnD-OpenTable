@@ -122,6 +122,23 @@
       .map((quest) => oneLine(quest.title, 240) || questRootId(quest));
   }
 
+  // 关键事件的 world 卡路径：按 session/event id 生成，plan- 前缀避免与
+  // world_event 写入的事件卡冲突。旧 id 缺省由 slugify 归一。
+  function scenarioEventFilePath(sessionId, eventId) {
+    return `world/events/plan-${slugify(oneLine(sessionId, 120))}--${slugify(oneLine(eventId, 120))}.md`;
+  }
+
+  // 事件触发摘要：优先用剧本给出的 trigger；旧剧本缺失时用 session/标题兜底，
+  // 保证事件卡仍能说明“何时/何地/谁/起因未注明”，且长度不超过 120。
+  function eventTriggerText(session, event) {
+    const explicit = oneLine(event?.trigger, 120);
+    if (explicit) return explicit;
+    const number = intOr(session?.number, 0);
+    const sessionTitle = oneLine(session?.title, 80);
+    const label = oneLine(event?.label, 80) || oneLine(event?.id, 80);
+    return oneLine(`Session ${number || '?'}${sessionTitle ? `：${sessionTitle}` : ''}；地点/人物/起因未注明；${label}`, 120);
+  }
+
   // 新 session 的紧凑卡片：标题、XP 预算、关键事件（含描述与发放状态）、
   // keyChecks、keyEnemies（含所属事件与触发）、fallback 与相关任务。
   function sessionCardLines(game, planSession) {

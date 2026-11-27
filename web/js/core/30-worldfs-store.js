@@ -162,6 +162,50 @@
     return lines.join('\n');
   }
 
+  // 将 sessionPlan.keyEvents 投影成 DM-only 的 world/events/plan-*.md。
+  // 只补建缺失文件：DM 对事件卡的编辑不会被覆盖；完整事件正文仍留在
+  // scenario/adventure.md，这里只做只读投影。
+  function seedScenarioEvents(game, put) {
+    let created = 0;
+    const plan = Array.isArray(game?.scenario?.sessionPlan) ? game.scenario.sessionPlan : [];
+    for (const session of plan) {
+      if (!isPlainObject(session) || !session.id) continue;
+      for (const event of Array.isArray(session.keyEvents) ? session.keyEvents : []) {
+        if (!isPlainObject(event) || !event.id) continue;
+        const path = scenarioEventFilePath(session.id, event.id);
+        if (game.worldFs.files[path]) continue;
+        const trigger = eventTriggerText(session, event);
+        const description = String(event.description || '');
+        const body = [
+          '【使用方式】参考节拍，不是必做清单；按玩家行动决定是否发生；事件未发生不发放 XP。',
+          '',
+          `【触发】${trigger}`,
+          '',
+          `【完整事件】${description || '（未提供完整事件正文）'}`
+        ].join('\n');
+        const file = put(path, {
+          kind: 'event',
+          title: oneLine(event.label, 160) || oneLine(event.id, 120),
+          summary: trigger,
+          body,
+          visibility: 'dm',
+          scope: 'global',
+          meta: {
+            sessionId: session.id,
+            eventId: event.id,
+            kind: event.kind || 'other',
+            xp: Math.max(0, intOr(event.xp, 0)),
+            questId: event.questId || '',
+            once: event.once !== false,
+            autoBody: true
+          }
+        });
+        if (file) created += 1;
+      }
+    }
+    return created;
+  }
+
   function ensureWorldFs(game, options) {
     if (!isPlainObject(game.worldFs)) {
       game.worldFs = { version: WORLD_FS_VERSION, files: {}, recent: [], pins: {}, seq: 0, migratedAt: null };
@@ -197,6 +241,7 @@
       });
     }
     seedWorldFromScenario(game);
+    seedScenarioEvents(game, put);
     for (const npc of game.state?.npcs || []) {
       if (!npc?.id || !npc.notes || npc.file) continue;
       const pathValue = `world/npcs/${slugify(npc.id)}.md`;
