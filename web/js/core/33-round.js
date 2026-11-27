@@ -197,7 +197,8 @@
       .filter((id) => roundCanAct(game, id));
   }
 
-  // 战斗可用性校验：角色必须在当前线且可行动；NPC 必须在场、属于当前线、有 HP 且非失能状态。
+  // 战斗可用性校验：角色必须在当前线且可行动；NPC 必须在场、属于当前线、有 HP 且非失能状态
+  // （status 与 conditions 两条线都要看，NPC 的 conditions 是自由文本列表）。
   function battleActorUsable(game, thread, actor) {
     const kind = actor?.kind === 'npc' ? 'npc' : 'character';
     const id = oneLine(actor?.id, 80);
@@ -216,6 +217,8 @@
     if (!hp || intOr(hp.current, 0) <= 0) return false;
     const status = String(npc.status || '').toLowerCase();
     if (/(dead|unconscious|fled|surrendered|missing|死亡|昏迷|逃跑|投降|失踪)/.test(status)) return false;
+    const conditions = (Array.isArray(npc.conditions) ? npc.conditions : []).map((value) => String(value).toLowerCase());
+    if (conditions.some((value) => /unconscious|dead|incapacitated|resting|asleep|stunned|paralyzed|petrified|昏迷|死亡|休息|麻痹|石化/.test(value))) return false;
     return true;
   }
 
@@ -245,6 +248,8 @@
     const participants = [];
     const seen = new Set();
     for (const raw of source) {
+      // 复用旧顺序时丢弃已离开战斗的条目（大多仍存活、仍在场）。
+      if (!explicit && raw?.status === 'left') continue;
       const kind = raw?.kind === 'npc' ? 'npc' : 'character';
       const id = oneLine(raw?.id, 80);
       if (!id) {

@@ -113,3 +113,57 @@ test('battle: open activates the first actor and keeps participants to the order
   assert.equal(round.battle.order[1].status, 'pending');
   assert.deepEqual(Array.from(round.participants, (entry) => entry.id), ['kael', 'mira']);
 });
+
+test('battle: reusing an order drops actors whose status is left', () => {
+  const game = threadGame();
+  addNpc(game, 'goblin', 'main');
+  const opened = openBattle(game, [
+    { kind: 'character', id: 'kael', side: 'party' },
+    { kind: 'npc', id: 'goblin', side: 'enemy' },
+    { kind: 'character', id: 'mira', side: 'party' }
+  ]);
+  assert.equal(opened.ok, true);
+  const round = DnD.roundForThread(game, 'main');
+  round.phase = 'resolved';
+  round.resolvedAt = '2026-01-01T00:00:00.000Z';
+  // The goblin is still present, alive and in scene, but it left the fight.
+  round.battle.order[1].status = 'left';
+
+  const res = openBattle(game, undefined);
+  assert.equal(res.ok, true);
+  const reopened = DnD.roundForThread(game, 'main');
+  assert.deepEqual(
+    Array.from(reopened.battle.order, (actor) => actor.key),
+    ['character:kael', 'character:mira']
+  );
+  assert.equal(reopened.battle.order[0].status, 'active');
+  assert.equal(reopened.battle.order[1].status, 'pending');
+});
+
+test('battle: open rejects NPCs with an incapacitating condition', () => {
+  const game = threadGame();
+  addNpc(game, 'goblin', 'main', { conditions: ['unconscious'] });
+  let res = openBattle(game, [
+    { kind: 'character', id: 'kael', side: 'party' },
+    { kind: 'npc', id: 'goblin', side: 'enemy' }
+  ]);
+  assert.equal(res.ok, false);
+  assert.match(res.result, /not usable/i);
+
+  game.state.npcs.length = 0;
+  addNpc(game, 'ogre', 'main', { conditions: ['昏迷'] });
+  res = openBattle(game, [
+    { kind: 'character', id: 'kael', side: 'party' },
+    { kind: 'npc', id: 'ogre', side: 'enemy' }
+  ]);
+  assert.equal(res.ok, false);
+  assert.match(res.result, /not usable/i);
+
+  game.state.npcs.length = 0;
+  addNpc(game, 'wolf', 'main', { conditions: ['prone'] });
+  res = openBattle(game, [
+    { kind: 'character', id: 'kael', side: 'party' },
+    { kind: 'npc', id: 'wolf', side: 'enemy' }
+  ]);
+  assert.equal(res.ok, true);
+});
