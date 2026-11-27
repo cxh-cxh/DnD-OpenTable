@@ -670,9 +670,28 @@ test('app helpers: battle strip and composer show the current actor', () => {
   assert.match(render, /battleCurrentActor/);
   assert.match(render, /战斗/);
   assert.match(render, /等待.*行动|当前行动/);
-  const round = files['31-round.js'];
-  assert.match(round, /battleCurrentActor/);
-  assert.match(round, /action.*disabled|disabled.*action/);
+
+  const submit = bodyOf(files['31-round.js'], 'submitRoundAction');
+  assert.match(submit, /battleSubmissionBlocked\(round, humanId\)/);
+  assert.ok(
+    submit.indexOf('battleSubmissionBlocked(round, humanId)') < submit.indexOf('DnD.roundDeclare'),
+    'the battle gate must run before roundDeclare'
+  );
+
+  const composer = bodyOf(render, 'setComposerModeUi');
+  const battleStart = composer.indexOf('if (actionMode && battle) {');
+  const gateStart = composer.indexOf('if (battleGate) {');
+  const gateEnd = composer.indexOf('} else if (actionMode && round && human', gateStart);
+  assert.ok(battleStart >= 0 && gateStart > battleStart && gateEnd > gateStart, 'battle composer gate is missing');
+  const battleBranch = composer.slice(battleStart, gateEnd);
+  assert.match(battleBranch, /battleCurrent\.id !== humanId/);
+  assert.match(battleBranch, /if \(battleGate\) \{\s*input\.disabled = true;\s*input\.placeholder = battleGate;/);
+
+  const css = fs.readFileSync(path.join(ROOT, 'web', 'css', 'app.css'), 'utf8');
+  assert.match(css, /\.round-chip\.current\b/);
+  assert.match(css, /\.round-chip\.current \.round-dot\b/);
+  assert.match(css, /\.round-chip\.skipped\b/);
+  assert.match(css, /\.round-chip\.left\b/);
 });
 
 test('app helpers: battle rounds hide the explore AI-notice', () => {
