@@ -58,6 +58,28 @@ test('prompts: short notes are not books', () => {
   assert.match(bookTool.function.description, /短内容/);
 });
 
+test('prompts: rule 7 delegates details to canonical sections', () => {
+  const protocol = DnD.DM_PROTOCOL;
+  const rule7 = protocol.match(/7\. \*\*不替 AI 玩家说话或行动\*\*[^\n]*/)?.[0] || '';
+  assert.ok(rule7.length > 0);
+  assert.ok(rule7.length < 700, `rule 7 is ${rule7.length} chars`);
+  assert.match(rule7, /「多人玩家」/);
+  assert.match(rule7, /「桌边规则」/);
+  assert.match(rule7, /「分线纪律」/);
+
+  const between = (start, end) => protocol.slice(protocol.indexOf(start), protocol.indexOf(end, protocol.indexOf(start)));
+  const party = between('# 多人玩家', '# 世界状态与时间');
+  assert.match(party, /round warn/);
+  assert.match(party, /round reject/);
+  const table = between('# 桌边规则', '# 多人玩家');
+  assert.match(table, /桌边交谈不是行动/);
+  const threads = between('# 分线纪律', '# 存档纪律');
+  assert.match(threads, /round resolve/);
+  assert.match(threads, /空间连续/);
+  const inventory = between('# 背包与物品', '# 书籍与阅读');
+  assert.match(inventory, /\[装备核对\]/);
+});
+
 test('player bindings reference providers and models, never keys', () => {
   const game = sampleGame();
   game.players.kael = {
