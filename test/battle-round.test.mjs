@@ -557,6 +557,14 @@ test('battle: resolve advances one minute and the next battle round reuses the o
   assert.equal(DnD.roundForThread(game, 'main').phase, 'resolved');
   assert.equal(DnD.roundForThread(game, 'main').battle.turnPhase, 'ended');
 
+  // A resolved battle does not need close; a bare close must explain that
+  // supplying a reason is what ends the fight.
+  const prematureClose = DnD.executeTool(game, 'round', { action: 'close' }, { threadId: 'main', settings: {} });
+  assert.equal(prematureClose.ok, false);
+  assert.match(prematureClose.result, /ends the battle|does not need close/i);
+  assert.equal(DnD.roundForThread(game, 'main').phase, 'resolved');
+  assert.equal(DnD.roundForThread(game, 'main').battle.endReason, '');
+
   const next = openBattle(game, undefined);
   assert.equal(next.ok, true);
   const round = DnD.roundForThread(game, 'main');
@@ -579,6 +587,7 @@ test('battle: close records a reason, does not move time and refuses while resol
   res = DnD.executeTool(game, 'round', { action: 'close', reason: '   ' }, { threadId: 'main', settings: {} });
   assert.equal(res.ok, false);
   assert.match(res.result, /reason/i);
+  assert.match(res.result, /ends the battle|does not need close/i);
   res = DnD.executeTool(game, 'round', { action: 'close', reason: 'The goblin flees.' }, { threadId: 'main', settings: {} });
   assert.equal(res.ok, true);
   assert.equal(DnD.roundForThread(game, 'main').phase, 'closed');

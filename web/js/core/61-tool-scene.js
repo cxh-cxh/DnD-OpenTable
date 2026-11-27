@@ -253,7 +253,7 @@
           throw new Error('battle round close is not available while the current turn is resolving; call round next first');
         }
         const reason = truncate(String(a.reason || '').trim(), BATTLE_MAX_NOTE);
-        if (!reason) throw new Error('battle round close requires a reason');
+        if (!reason) throw new Error('battle round close requires a reason and ends the battle (a resolved battle does not need close)');
         current.battle.endReason = reason;
         current.battle.turnPhase = 'ended';
         const closed = roundClose(game, threadId);
