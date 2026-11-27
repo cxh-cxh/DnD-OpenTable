@@ -3,7 +3,7 @@
   // card compact so a maximal plan cannot crowd out the actual turn context.
   const SESSION_CARD_MAX_CHARS = 6000;
   const SESSION_CARD_MAX_LINES = 80;
-  const SESSION_CARD_DESCRIPTION_CHARS = 300;
+  const SESSION_EVENT_INDEX_MAX = 30;
   const SESSION_CARD_TRUNCATED = '…（session 卡片已截断）';
 
   function capSessionCardLines(rawLines) {
@@ -139,8 +139,8 @@
     return oneLine(`Session ${number || '?'}${sessionTitle ? `：${sessionTitle}` : ''}；地点/人物/起因未注明；${label}`, 120);
   }
 
-  // 新 session 的紧凑卡片：标题、XP 预算、关键事件（含描述与发放状态）、
-  // keyChecks、keyEnemies（含所属事件与触发）、fallback 与相关任务。
+  // 新 session 的紧凑卡片：标题、XP 预算、关键事件索引（只给 id/触发/卡路径，
+  // 完整事件用 world_read 读取）、keyChecks、keyEnemies、fallback 与相关任务。
   function sessionCardLines(game, planSession) {
     const s = planSession || currentPlanSession(game);
     const lines = [];
@@ -158,14 +158,19 @@
     lines.push(`XP 预算：${budget}/角色；本 session 已发：${awardedText || '无'}`);
     const events = Array.isArray(s.keyEvents) ? s.keyEvents : [];
     if (events.length) {
-      lines.push('关键事件（参考节拍，不是必做清单；按玩家行动决定是否发生）：');
-      for (const ev of events) {
+      lines.push('关键事件（参考节拍，不是必做清单；按玩家行动决定是否发生；完整事件用 world_read 读取对应路径）：');
+      for (const ev of events.slice(0, SESSION_EVENT_INDEX_MAX)) {
         const claimed = isSessionEventClaimed(game, number, ev);
         const label = oneLine(ev?.label, 160) || oneLine(ev?.id, 120) || '';
         const kind = oneLine(ev?.kind, 40) || 'other';
         const xp = intOr(ev?.xp, 0);
-        lines.push(`- ${oneLine(ev?.id, 120)} ${label}（${kind}，${xp} XP，${claimed ? '已发放' : '未发放'}）`);
-        if (ev?.description) lines.push(`  ${oneLine(ev.description, SESSION_CARD_DESCRIPTION_CHARS)}`);
+        const path = ev?.id ? scenarioEventFilePath(s.id, ev.id) : '';
+        const hasFile = path && game.worldFs?.files?.[path];
+        lines.push(`- ${oneLine(ev?.id, 120)} ${label}（${kind}，${xp} XP，${claimed ? '已发放' : '未发放'}）${hasFile ? ` — ${path}` : ''}`);
+        lines.push(`  触发：${eventTriggerText(s, ev)}`);
+      }
+      if (events.length > SESSION_EVENT_INDEX_MAX) {
+        lines.push(`- … 事件索引已截断（还有 ${events.length - SESSION_EVENT_INDEX_MAX} 个）；用 world_index kind=event 查看。`);
       }
     }
     const fallback = isPlainObject(s.fallback) ? s.fallback : {};

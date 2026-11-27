@@ -576,6 +576,51 @@ test('worldfs: re-adding a deleted NPC restores the archived file', () => {
   assert.match(DnD.worldFileByPath(game, 'world/npcs/misha.md').body, /second/);
 });
 
+test('worldfs: session card lists event index without full descriptions', () => {
+  const game = eventScenarioGame();
+  const card = DnD.sessionCardLines(game).join('\n');
+  assert.match(card, /参考节拍，不是必做清单；按玩家行动决定是否发生/);
+  assert.match(card, /world\/events\/plan-s1--e1\.md/);
+  assert.match(card, /触发：Session 1；磨坊；Nessa；谈判/);
+  assert.doesNotMatch(card, /FULL_EVENT_DESCRIPTION/);
+});
+
+test('prompts: DM1 world manifest excludes events but DM2 keeps them', () => {
+  const game = eventScenarioGame();
+  const dm1 = DnD.worldManifestText(game, { threadId: game.state.activeThreadId, excludeEvents: true });
+  assert.doesNotMatch(dm1, /world\/events/);
+  const dm2 = DnD.worldManifestText(game, { threadId: game.state.activeThreadId });
+  assert.match(dm2, /world\/events/);
+  const prompt = DnD.buildDMSystemPrompt({ game, content: { files: {} }, settings: {} });
+  assert.match(prompt, /world\/events\/plan-s1--e1\.md/);
+  assert.match(prompt, /参考节拍，不是必做清单；按玩家行动决定是否发生/);
+  const thread = game.state.threads.find((entry) => entry.id === game.state.activeThreadId);
+  DnD.worldPin(game, { path: 'world/events/plan-s1--e1.md', threadId: game.state.activeThreadId });
+  const working = DnD.worldWorkingSetText(game, thread, { excludeEvents: true });
+  assert.doesNotMatch(working, /world\/events/);
+  const normalWorking = DnD.worldWorkingSetText(game, thread, {});
+  assert.match(normalWorking, /world\/events/);
+});
+
+test('worldfs: session card caps the event index with an actionable hint', () => {
+  const game = eventScenarioGame();
+  const events = Array.from({ length: 31 }, (_, index) => ({
+    id: `e${index + 1}`,
+    label: `Event ${index + 1}`,
+    kind: 'other',
+    xp: 10,
+    once: true,
+    trigger: `Session 1；地点 ${index + 1}；人物；起因`,
+    description: `Description ${index + 1}`
+  }));
+  game.scenario.sessionPlan[0].keyEvents = events;
+  DnD.ensureGame(game);
+  const card = DnD.sessionCardLines(game).join('\n');
+  assert.match(card, /事件索引已截断/);
+  assert.match(card, /world_index kind=event/);
+  assert.doesNotMatch(card, /Description 31/);
+});
+
 test('worldfs: direct npc world_write without meta.npcId syncs state summary', () => {
   const game = sampleGame();
   DnD.executeTool(game, 'npc', { action: 'add', id: 'misha', name: 'Misha', notes: 'stub' }, { content: {} });
