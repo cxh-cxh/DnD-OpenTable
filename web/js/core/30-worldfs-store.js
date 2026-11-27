@@ -182,10 +182,11 @@
         body: game.campaignNotes, visibility: 'players', scope: 'global'
       });
     }
-    if (!game.worldFs.files['world/notes/dm.md'] && game.state?.dmNotes) {
+    if (!game.worldFs.files['world/notes/dm.md']) {
+      const dmNotes = String(game.state?.dmNotes || '');
       put('world/notes/dm.md', {
-        kind: 'note', title: 'DM Notes', summary: oneLine(game.state.dmNotes, 500),
-        body: game.state.dmNotes, visibility: 'dm', scope: 'global'
+        kind: 'note', title: 'DM Notes', summary: oneLine(dmNotes, 500),
+        body: dmNotes, visibility: 'dm', scope: 'global'
       });
     }
     if (!game.worldFs.files['world/notes/campaign-card.md']) {

@@ -750,6 +750,26 @@ test('workflow: a complete draft passes final validation', () => {
   assert.equal(result.ok, true, result.problems.join(' '));
 });
 
+test('workflow: final validation requires dm notes for world/notes/dm.md', () => {
+  const W = loadWorkflow();
+  const draft = buildStatsDraft(W);
+  draft.stages.details.data.dmNotes = '';
+  draft.stages.world.data.seed.dmNotes = '';
+  const result = W.validateDraft(draft);
+  assert.equal(result.ok, false);
+  assert.ok(result.problems.some((problem) => problem.includes('dmNotes')));
+});
+
+test('workflow: final validation requires title and premise for campaign-card.md', () => {
+  const W = loadWorkflow();
+  const draft = buildStatsDraft(W);
+  draft.stages.outline.data.meta.title = '';
+  draft.stages.outline.data.meta.premise = '';
+  const result = W.validateDraft(draft);
+  assert.equal(result.ok, false);
+  assert.ok(result.problems.some((problem) => problem.includes('campaign-card.md')));
+});
+
 test('workflow: quest.sessions is the single source of truth', () => {
   const W = loadWorkflow();
   const draft = buildStatsDraft(W);

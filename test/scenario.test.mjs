@@ -370,6 +370,10 @@ test('scenario: creates a campaign with zero characters and seeded state', () =>
   const card = DnD.worldFileByPath(game, 'world/notes/campaign-card.md');
   assert.ok(card);
   assert.match(card.body, /The Clockwork Marsh/);
+  const dm = DnD.worldFileByPath(game, 'world/notes/dm.md');
+  assert.ok(dm);
+  assert.equal(dm.kind, 'note');
+  assert.equal(dm.visibility, 'dm');
 });
 
 test('scenario: save, export and import round trip', async () => {

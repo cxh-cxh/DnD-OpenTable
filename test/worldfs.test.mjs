@@ -19,7 +19,7 @@ function sampleGame() {
   });
 }
 
-test('worldfs: new game seeds a public campaign card', () => {
+test('worldfs: new game seeds a public campaign card and dm notes', () => {
   const game = sampleGame();
   assert.equal(game.worldFs.version, 1);
   const card = DnD.worldFileByPath(game, 'world/notes/campaign-card.md');
@@ -29,6 +29,11 @@ test('worldfs: new game seeds a public campaign card', () => {
   assert.equal(card.scope, 'global');
   assert.match(card.body, /Test Campaign/);
   assert.match(card.body, /A cold marsh mystery/);
+  const dm = DnD.worldFileByPath(game, 'world/notes/dm.md');
+  assert.ok(dm);
+  assert.equal(dm.kind, 'note');
+  assert.equal(dm.visibility, 'dm');
+  assert.equal(dm.scope, 'global');
 });
 
 test('worldfs: migration seeds campaign notes, dm notes and npc files idempotently', () => {
@@ -240,7 +245,10 @@ test('prompts: DM2 gets a world manifest but not DM1 chat/session', () => {
 test('prompts: world fs replaces brief, campaign notes and full session log', () => {
   const game = sampleGame();
   game.campaignNotes = 'FULL_CAMPAIGN_NOTES_SHOULD_NOT_APPEAR';
-  game.state.dmNotes = 'FULL_DM_NOTES_SHOULD_NOT_APPEAR';
+  game.state.dmNotes = 'FULL_DM_NOTES_SHOULD_APPEAR';
+  const dmFile = DnD.worldFileByPath(game, 'world/notes/dm.md');
+  dmFile.body = 'FULL_DM_NOTES_SHOULD_APPEAR';
+  dmFile.summary = 'FULL_DM_NOTES_SHOULD_APPEAR';
   game.sessions[0].content = 'OLD_HEAD_SENTINEL\n' + 'x'.repeat(3000) + '\nTAIL_SENTINEL';
   DnD.worldWrite(game, { path: 'world/npcs/misha.md', kind: 'npc', title: 'Misha', summary: 'Guard', body: 'BODY_SECRET' });
   DnD.worldPin(game, { path: 'world/npcs/misha.md', threadId: game.state.activeThreadId });
@@ -250,7 +258,12 @@ test('prompts: world fs replaces brief, campaign notes and full session log', ()
   assert.match(prompt, /SCREEN_TEXT/);
   assert.doesNotMatch(prompt, /ADVENTURE_TEXT/);
   assert.doesNotMatch(prompt, /FULL_CAMPAIGN_NOTES_SHOULD_NOT_APPEAR/);
-  assert.doesNotMatch(prompt, /FULL_DM_NOTES_SHOULD_NOT_APPEAR/);
+  assert.match(prompt, /# DM Notes/);
+  assert.match(prompt, /FULL_DM_NOTES_SHOULD_APPEAR/);
+  assert.match(prompt, /world\/notes\/dm\.md — 已注入prompt/);
+  assert.match(prompt, /world\/notes\/campaign-card\.md — 已注入prompt/);
+  assert.doesNotMatch(prompt, /world\/notes\/dm\.md \[note\]/);
+  assert.doesNotMatch(prompt, /world\/notes\/campaign-card\.md \[note\]/);
   assert.doesNotMatch(prompt, /BODY_SECRET/);
   assert.doesNotMatch(prompt, /OLD_HEAD_SENTINEL/);
   assert.match(prompt, /TAIL_SENTINEL/);
@@ -274,7 +287,7 @@ test('worldfs: backup and full save round-trip preserve world files', () => {
 test('worldfs: stats and original-compatible export include world files', () => {
   const game = sampleGame();
   DnD.worldWrite(game, { path: 'world/lore/marsh.md', kind: 'lore', title: 'Marsh', summary: 'Wet', body: 'Fog.' });
-  assert.equal(DnD.gameStats(game).worldFiles, 2); // campaign card + marsh
+  assert.equal(DnD.gameStats(game).worldFiles, 3); // campaign card + dm notes + marsh
   const cli = DnD.exportForCli(game);
   assert.ok(Array.isArray(cli.worldFiles));
   assert.ok(cli.worldFiles.some((file) => file.path === 'world/lore/marsh.md'));

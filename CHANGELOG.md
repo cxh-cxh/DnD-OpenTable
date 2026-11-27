@@ -6,6 +6,7 @@ All notable changes to DnD Open Table.
 
 ### Changed
 
+- **World notes are required and prompt-injected.** Scenario format checks now require `seed.dmNotes` and a campaign title/premise, so `world/notes/dm.md` and `world/notes/campaign-card.md` exist as soon as a scenario becomes a game. Both notes are injected into the DM prompt; the World file index lists only their paths with `已注入prompt` instead of repeating their summaries.
 - **Scenario expert entry is a choice.** “让 agent 创作” now opens a chooser instead of starting a one-shot generation, lists unfinished drafts for resume, and keeps 快速生成 for the old one-shot flow. Existing scenario drafts stay in the browser and are not written to `library/` until the final save.
 
 ### Added

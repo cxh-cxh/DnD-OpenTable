@@ -2469,8 +2469,20 @@
 
     const outline = stageData(draft, 'outline') || {};
     const world = stageData(draft, 'world') || {};
+    const details = stageData(draft, 'details') || {};
     const seed = isPlainObject(world.seed) ? world.seed : {};
+    const meta = isPlainObject(outline.meta) ? outline.meta : {};
     const sessionIds = idSet(outline.sessions);
+
+    // Format check for the two World notes that the DM prompt auto-injects.
+    // world/notes/dm.md comes from dmNotes; campaign-card.md comes from
+    // meta.title + meta.premise. Both must exist before final save.
+    if (!text(details.dmNotes) && !text(seed.dmNotes)) {
+      problems.push('dmNotes 必须存在（用于生成 world/notes/dm.md）。');
+    }
+    if (!text(meta.title) || !text(meta.premise)) {
+      problems.push('meta.title 和 meta.premise 必须存在（用于生成 world/notes/campaign-card.md）。');
+    }
 
     const derivedBySession = new Map();
     for (const quest of asList(seed.quests)) {
@@ -6174,6 +6186,7 @@
       '写作要求：',
       '- 先读 outline 和 world，按已有实体和事件细化；不新增实体 id，也不改大纲结构。',
       '- dm/adventure.md 至少 1200 字；建议 dm/secrets.md 至少 600 字、dm/screen.md 至少 300 字。',
+      '- dmNotes 必须写（非空）；它会在生成战役时成为 world/notes/dm.md。',
       '- 把大纲的 arcs 幕结构写进 dm/adventure.md，让 DM 能按幕推进。',
       '- 每个主要地点和主要 NPC 至少一段完整正文；每个 session 至少有一个关键事件、一条可调查线索或一个挑战。',
       '- 写清秘密、误导、冗余线索、非战斗路径和失败推进；玩家手札只写玩家可见内容，DM 秘密只放 dm/ 文件。',

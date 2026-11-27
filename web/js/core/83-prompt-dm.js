@@ -91,16 +91,29 @@
     return `# Campaign Card\n${truncate(text, intOr(options?.maxChars, 600))}`;
   }
 
+  // DM notes are auto-injected as their own block. The manifest only keeps the
+  // path so the DM can find/update the file without a second copy of the body.
+  function worldDmNotesText(game, options) {
+    const file = worldFileByPath(game, 'world/notes/dm.md');
+    const text = file?.body || game?.state?.dmNotes || '';
+    if (!text) return '';
+    return `# DM Notes\n${truncate(text, intOr(options?.maxChars, 12000))}`;
+  }
+
   function worldManifestText(game, options) {
     const opts = options || {};
     const threadId = worldThreadId(game, opts.threadId);
     const maxChars = clamp(intOr(opts.maxChars, settingsWorldManifestChars(opts.settings)), 1000, 12000);
+    const autoInjected = opts.autoInjectedNotes === true;
+    const injectedPaths = new Set(['world/notes/dm.md', 'world/notes/campaign-card.md']);
     const entries = worldIndex(game, { threadId, includeArchived: false });
     const lines = ['# World 文件索引'];
     let used = lines[0].length;
     let omitted = 0;
     for (const entry of entries) {
-      const line = `- ${entry.path} [${entry.kind}] — ${entry.title}: ${entry.summary}`;
+      const line = autoInjected && injectedPaths.has(entry.path)
+        ? `- ${entry.path} — 已注入prompt`
+        : `- ${entry.path} [${entry.kind}] — ${entry.title}: ${entry.summary}`;
       if (used + line.length + 1 > maxChars) {
         omitted++;
         continue;
@@ -410,6 +423,11 @@
       dynamic.push('');
       dynamic.push(cardText);
     }
+    const dmNotesText = worldDmNotesText(game, { maxChars: 12000 });
+    if (dmNotesText) {
+      dynamic.push('');
+      dynamic.push(dmNotesText);
+    }
     dynamic.push('');
     dynamic.push('# 分线');
     dynamic.push(threadPromptTable(game, { currentOnly: metaTurn || tableTalkTurn }));
@@ -599,7 +617,12 @@
         dynamic.push(`- ${game.characters[entry.id]?.name || entry.id}: ${entry.count} 条（阈值 ${MEMORY_COMPACT_THRESHOLD}）— 用 \`memory\` 的 \`compact\` 归档旧记忆。`);
       }
     }
-    const manifest = worldManifestText(game, { threadId: currentThread?.id, maxChars: intOr(settings?.worldManifestChars, DEFAULT_WORLD_MANIFEST_CHARS), settings });
+    const manifest = worldManifestText(game, {
+      threadId: currentThread?.id,
+      maxChars: intOr(settings?.worldManifestChars, DEFAULT_WORLD_MANIFEST_CHARS),
+      autoInjectedNotes: true,
+      settings
+    });
     if (manifest) {
       dynamic.push('');
       dynamic.push(manifest);
