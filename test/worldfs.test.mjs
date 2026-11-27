@@ -583,6 +583,9 @@ test('worldfs: session card lists event index without full descriptions', () => 
   assert.match(card, /world\/events\/plan-s1--e1\.md/);
   assert.match(card, /触发：Session 1；磨坊；Nessa；谈判/);
   assert.doesNotMatch(card, /FULL_EVENT_DESCRIPTION/);
+  const eventPath = 'world/events/plan-s1--e1.md';
+  DnD.worldArchive(game, { path: eventPath, base_rev: DnD.worldFileByPath(game, eventPath).rev });
+  assert.doesNotMatch(DnD.sessionCardLines(game).join('\n'), /world\/events\/plan-s1--e1\.md/);
 });
 
 test('prompts: DM1 world manifest excludes events but DM2 keeps them', () => {
@@ -616,9 +619,12 @@ test('worldfs: session card caps the event index with an actionable hint', () =>
   game.scenario.sessionPlan[0].keyEvents = events;
   DnD.ensureGame(game);
   const card = DnD.sessionCardLines(game).join('\n');
+  assert.match(card, /仅列前 30 个，其余用 world_index kind=event 查看/);
   assert.match(card, /事件索引已截断/);
   assert.match(card, /world_index kind=event/);
-  assert.doesNotMatch(card, /Description 31/);
+  assert.match(card, /Event 30/);
+  assert.doesNotMatch(card, /Event 31/);
+  assert.doesNotMatch(card, /Description 30/);
 });
 
 test('worldfs: direct npc world_write without meta.npcId syncs state summary', () => {

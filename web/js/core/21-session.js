@@ -158,18 +158,22 @@
     lines.push(`XP 预算：${budget}/角色；本 session 已发：${awardedText || '无'}`);
     const events = Array.isArray(s.keyEvents) ? s.keyEvents : [];
     if (events.length) {
-      lines.push('关键事件（参考节拍，不是必做清单；按玩家行动决定是否发生；完整事件用 world_read 读取对应路径）：');
+      const capped = events.length > SESSION_EVENT_INDEX_MAX;
+      lines.push(capped
+        ? `关键事件（参考节拍，不是必做清单；按玩家行动决定是否发生；完整事件用 world_read 读取对应路径；仅列前 ${SESSION_EVENT_INDEX_MAX} 个，其余用 world_index kind=event 查看）：`
+        : '关键事件（参考节拍，不是必做清单；按玩家行动决定是否发生；完整事件用 world_read 读取对应路径）：');
       for (const ev of events.slice(0, SESSION_EVENT_INDEX_MAX)) {
         const claimed = isSessionEventClaimed(game, number, ev);
         const label = oneLine(ev?.label, 160) || oneLine(ev?.id, 120) || '';
         const kind = oneLine(ev?.kind, 40) || 'other';
         const xp = intOr(ev?.xp, 0);
         const path = ev?.id ? scenarioEventFilePath(s.id, ev.id) : '';
-        const hasFile = path && game.worldFs?.files?.[path];
+        const file = path ? game.worldFs?.files?.[path] : null;
+        const hasFile = file && file.archived !== true;
         lines.push(`- ${oneLine(ev?.id, 120)} ${label}（${kind}，${xp} XP，${claimed ? '已发放' : '未发放'}）${hasFile ? ` — ${path}` : ''}`);
         lines.push(`  触发：${eventTriggerText(s, ev)}`);
       }
-      if (events.length > SESSION_EVENT_INDEX_MAX) {
+      if (capped) {
         lines.push(`- … 事件索引已截断（还有 ${events.length - SESSION_EVENT_INDEX_MAX} 个）；用 world_index kind=event 查看。`);
       }
     }
