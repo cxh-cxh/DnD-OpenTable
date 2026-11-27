@@ -9,15 +9,15 @@
 2. **不要手改生成物**：`content/source/`、`content/seed/`、`content/manifest.json` 由 `tools/sync.mjs` 生成；`dist/index.html` 由 `build.mjs` 生成。
 3. **不要引入运行时依赖 / CDN / 分析脚本 / 远程字体。** 目标是单文件、离线、零依赖。
 4. **不要提交 API Key、个人存档、`.env` 或真实玩家数据。** 示例 seed 来自上游，发布前确认授权。
-5. **不要把模型输出直接塞进 `innerHTML`。** 必须经过 `DnD.renderMarkdown`（内部先 escape）或 `escapeHtml`。
-6. **文件库 API 仅限本机。** `/api/library/*` 只接受 loopback（不受 `DND_ALLOW_REMOTE=1` 放宽），写入必须经过 id 校验和 `library/<kind>/` 路径沙箱；不得把 API key、`config/providers.json`、`.env` 或真实玩家隐私写进 `library/`。`library/` 是用户数据，不进入 `dist/`，也不被静态服务。
-7. **存档文件 API 仅限本机。** `/api/saves/*` 同样只接受 loopback（`DND_ALLOW_REMOTE=1` 不放宽）并经过 `saves/` 相对路径沙箱；`saves/` 已 gitignore，是用户数据，不进入 `dist/`、不被静态服务，也不要提交个人战役。
+5. **不要把模型输出直接塞进 `innerHTML`。** 必须经过 `DnD.renderMarkdown`（先 escape）或 `escapeHtml`。
+6. **文件库 API 仅限本机。** `/api/library/*` 只接受 loopback（不受 `DND_ALLOW_REMOTE=1` 放宽），写入必须经过 id 校验和 `library/<kind>/` 路径沙箱；不得把 API key、`config/providers.json`、`.env` 或真实玩家隐私写进 `library/`。`library/` 是用户数据，不进入 `dist/` 或静态服务。
+7. **存档文件 API 仅限本机。** `/api/saves/*` 同样只接受 loopback（`DND_ALLOW_REMOTE=1` 不放宽）并经过 `saves/` 相对路径沙箱；`saves/` 已 gitignore，是用户数据，不进入 `dist/` 或静态服务，也不要提交个人战役。
 
 ## 0.1 三层架构原则
 
 这是整个项目的硬性原则，所有功能都必须遵守：
 
-1. **系统层以 hard code 为主，维护一致的游戏机制。** 规则、状态转换、时间与进度、资源消耗、随机判定、存档规范化、信息隔离都由 `web/js/core/` 等系统代码实现；系统不解析自然语言，不做“看起来像某个动作”的猜测。示例：阅读的时长、进度累计、语言校验、检定/豁免、固定效果和物品转交后的可见性都必须由系统结算，不能靠 DM 记忆或叙述维持。
+1. **系统层以 hard code 为主，维护一致的游戏机制。** 规则、状态转换、时间与进度、资源消耗、随机判定、存档规范化、信息隔离都由 `web/js/core/` 等系统代码实现；系统不解析自然语言，不做“看起来像某个动作”的猜测。例如阅读时长、进度、语言校验、检定/豁免、固定效果和物品转交后的可见性必须由系统结算，不能靠 DM 记忆或叙述维持。
 2. **DM 层是灵活的 agent，也是玩家/AI 与系统之间的唯一桥梁。** DM 理解自由输入、判断可行性、决定谁参与、叙述后果，并把这些决定翻译成 `book` / `inventory` / `thread` / `character` 等工具调用。DM 可以做世界内的合理裁量，但不能绕过系统工具直接改状态。
 3. **玩家/AI 层是自由输入，不直接接触系统层。** AI 玩家没有工具 schema，只能通过 SAY/DO/INTENT 表达意图；需要 AI 决定时必须先 `round open`，再由 DM 调用系统工具。人类玩家同样只通过对话框行动，不直接调用工具。
 4. **UI 只展示和预填，不是系统入口。** 背包、角色卡、书籍卡等界面可以显示系统状态，也可以把一句自然语言填入输入框；但不得自动发送、不得直接开始阅读/装备/接受任务，也不得直接修改进度、完成状态、结果或发现内容。
@@ -28,7 +28,7 @@
 
 ## 0.2 Agent harness 优化原则
 
-DnD-Open 是多 agent harness 的一个变体（DM1/DM2、专家 agent、AI 玩家、工具层、上下文预算）。新增功能时必须沿用 harness 的优化纪律：
+DnD-Open 是多 agent harness 变体（DM1/DM2、专家 agent、AI 玩家、工具层、上下文预算）；新增功能必须沿用 harness 的优化纪律：
 
 1. **稳定块 / 动态块分离**：规则、工具目录、静态设定放稳定块；进度、时钟、当前线状态、待办放 `PROMPT_CACHE_MARKER` 之后的动态块。不要把每回合变化的数据写回稳定块。
 2. **检索优先**：prompt 只注入当前线的最小必要摘要；完整目录、长文本、历史记录用专用查询工具按需读取。不要每回合 dump 全量 `state` 或全部作品/记录。
@@ -57,11 +57,11 @@ DnD-Open 是多 agent harness 的一个变体（DM1/DM2、专家 agent、AI 玩�
 | `prompts/` | 构建 prompt；见 `prompts/README.md` |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 三层架构与数据流、源码切片树、改什么读哪里、构建/测试命令 |
 | [`docs/rules/`](docs/rules/) | 按需读取的规则包；索引见第 4 节 |
-| `library/` | 用户数据：server 模式的 `characters/<id>.json`、`scenarios/<id>/scenario.json` + `dm/`/`players/` 与 `.initialized` 标记；仓库自带样例角色和剧本；不进入构建/静态服务 |
+| `library/` | 用户数据：server 模式的 `characters/<id>.json`、`scenarios/<id>/scenario.json` + `dm/`/`players/` 与 `.initialized` 标记；含样例角色和剧本；不进入构建/静态服务 |
 | `saves/` | 用户数据（gitignored）：server 模式的 `<path>/save.json` + `<path>/scenario/` 目录包与 `.initialized` 标记；不进入构建/静态服务 |
 | `config/` | 本地 `providers.json`（gitignored）；示例与说明可提交 |
 | `build.mjs` | 内容 + UI → `dist/index.html` |
-| `server.mjs` | 静态服务 + `/api/config`、`/api/chat`、`/api/models`、`/api/search`、`/api/fetch`、`/api/proxy`、`/api/library`、`/api/saves` |
+| `server.mjs` | 静态服务 + `/api/` 的 config、chat、models、search、fetch、proxy、library、saves |
 | `tools/sync.mjs` | 上游镜像 |
 | `tools/bundles.mjs` | 切片拼接的唯一入口：按数字前缀排序 + `join('')`；build、测试 harness、导入和结构检查共用 |
 | `tools/prompts.mjs` | 注入 `prompts/*.md` 到 core |
@@ -78,7 +78,7 @@ DnD-Open 是多 agent harness 的一个变体（DM1/DM2、专家 agent、AI 玩�
 | `test/` | `node:test` 核心测试 |
 | `BACKLOG.md` | 尚未实现的优化、验证和清理项；新想法先写这里再排期 |
 
-`web/js/app/` 分片共享外层 IIFE：`00-base.js` 打开 `(function () {`，`99-boot.js` 关闭 `})();`，中间文件不自包。分片按数字前缀排序；`build.mjs` 拼接并做语法检查。
+`web/js/app/` 分片共享外层 IIFE：`00-base.js` 打开，`99-boot.js` 关闭，中间文件不自包；按数字前缀排序后由 `build.mjs` 拼接并检查语法。
 
 ## 2. 常用命令
 
@@ -101,7 +101,7 @@ node tools/import-original.mjs ..\DnD\saves --out saves\imports\orlane.json
 
 ## 4. 规则索引表
 
-详细规则按主题拆到 `docs/rules/`。AGENTS.md 只保留硬边界和索引；改到相关区域时先读对应文件：
+详细规则按主题拆到 `docs/rules/`；改到相关区域时先读对应文件：
 
 | 改什么 | 先读 |
 |---|---|

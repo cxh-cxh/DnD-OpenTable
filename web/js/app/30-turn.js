@@ -840,11 +840,24 @@
           if (!battleRound || battleRound.mode !== 'battle' || !['resolved', 'closed'].includes(battleRound.phase)) {
             return 'ERROR: 战斗回合里只有当前战斗轮已经 resolve/close 后才能 round open；先结算当前行动者并用 round next 推进。';
           }
+        } else if (action === 'join') {
+          if (battleRound?.battle?.turnPhase === 'resolving') {
+            return 'ERROR: 当前行动者正在结算，不能 round join；先用 round next 结束这一回合，再让新参战者加入下一轮。';
+          }
         } else if (!['next', 'resolve', 'close', 'status'].includes(action)) {
-          return 'ERROR: 战斗回合只允许 round next/resolve/close/status；不要 reference/conflict/reject/warn，也不要在同一轮重复 open。';
+          return 'ERROR: 战斗回合只允许 round next/resolve/close/status（非结算阶段还可 round join）；不要 reference/conflict/reject/warn，也不要在同一轮重复 open。';
         }
       } else if (name === 'thread') {
-        return 'ERROR: 战斗回合不能使用 thread wait/wake/continue；战斗结束请用 round close 写清原因。';
+        const threadAction = String(args?.action || 'list');
+        if (['wait', 'wake', 'continue'].includes(threadAction)) {
+          return 'ERROR: 战斗回合不能使用 thread wait/wake/continue；战斗结束请用 round close 写清原因。';
+        }
+        if (!['split', 'move', 'merge', 'close'].includes(threadAction)) {
+          return `ERROR: 战斗回合只允许 thread split/move/merge/close 调整参战者；不能使用 thread ${threadAction}。`;
+        }
+        if (battleRound?.battle?.turnPhase === 'resolving') {
+          return 'ERROR: 当前行动者正在结算，不能改分线拓扑；先用 round next 结束这一回合。';
+        }
       } else if (name === 'tick' || name === 'request_time_skip') {
         return 'ERROR: 战斗回合不推进时间；所有耗时由 round resolve(1) 结算。';
       } else if (!['narrate', 'roll_dice', 'character', 'npc', 'inventory', 'log_event'].includes(name)) {

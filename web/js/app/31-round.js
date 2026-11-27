@@ -458,9 +458,7 @@
     scheduleSave();
     renderLive({ forceScroll: true });
     if (round.mode === 'battle') {
-      const live = DnD.roundForThread(game, threadId);
-      const current = live ? DnD.battleCurrentActor(live) : null;
-      startBattleDmTurn({ threadId, actorKey: current?.key || DnD.battleCurrentActor(round)?.key }).catch((err) => {
+      startBattleDmTurn({ threadId }).catch((err) => {
         console.error('battle DM turn failed', err);
         toast(`战斗结算失败：${DnD.API.friendlyError(err).split('\n')[0]}`, 'bad');
       });

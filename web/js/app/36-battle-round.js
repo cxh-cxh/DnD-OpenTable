@@ -41,7 +41,7 @@
         await startBattleAiTurn(actor, threadId);
         return true;
       }
-      await startBattleDmTurn({ threadId, actorKey: actor.key });
+      await startBattleDmTurn({ threadId });
       return true;
     } finally {
       // A handoff into a newly opened round starts its own run and bumps runId;
@@ -132,7 +132,7 @@
     }
     renderLive({ forceScroll: true });
     scheduleSave();
-    await startBattleDmTurn({ threadId, actorKey: actor.key });
+    await startBattleDmTurn({ threadId });
     return true;
   }
 
@@ -464,11 +464,11 @@ ${talk}
       if (turnPhase === 'resolving') {
         // The actor declared but its settlement failed or was interrupted;
         // re-run the DM turn for that same actor.
-        await startBattleDmTurn({ threadId: id, actorKey: current?.key });
+        await startBattleDmTurn({ threadId: id });
       } else if (turnPhase === 'declaring' && current?.controller === 'ai') {
         await startBattleAiTurn(current, id);
       } else {
-        await startBattleDmTurn({ threadId: id, actorKey: current?.key });
+        await startBattleDmTurn({ threadId: id });
       }
       return true;
     } finally {
@@ -702,5 +702,5 @@ ${talk}
     }
     runtime.battleNoticeRoundId = '';
     resetBattleRetry(runtime);
-    await startBattleDmTurn({ threadId, actorKey: current.key });
+    await startBattleDmTurn({ threadId });
   }

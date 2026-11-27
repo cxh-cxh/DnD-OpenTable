@@ -191,6 +191,9 @@
       if (!battleActorUsable(game, thread, actor)) continue;
       sides[side].usable += 1;
     }
+    // A neutral-only order (or one with no party/enemy entries at all) gives no
+    // meaningful "side is empty" signal; do not claim the battle can end.
+    if (!sides.party.total && !sides.enemy.total) return { canEnd: false, reasons: [], sides };
     const reasons = [];
     if (!sides.enemy.usable) reasons.push('no usable enemy actors');
     if (!sides.party.usable) reasons.push('no usable party actors');
@@ -256,7 +259,7 @@
     const hp = isPlainObject(npc.hp) ? npc.hp : null;
     if (!hp || intOr(hp.current, 0) <= 0) return false;
     const status = String(npc.status || '').toLowerCase();
-    if (/(dead|unconscious|fled|surrendered|missing|死亡|昏迷|逃跑|投降|失踪)/.test(status)) return false;
+    if (/(dead|unconscious|fled|surrendered|missing|死亡|昏迷|逃跑|逃离|投降|失踪)/.test(status)) return false;
     const conditions = (Array.isArray(npc.conditions) ? npc.conditions : []).map((value) => String(value).toLowerCase());
     if (conditions.some((value) => /unconscious|dead|incapacitated|resting|asleep|stunned|paralyzed|petrified|昏迷|死亡|休息|麻痹|石化/.test(value))) return false;
     return true;
@@ -264,7 +267,7 @@
 
   // NPC “不再是这条线的人/这场战斗的人”的状态。HP 归零或失能 condition 只是暂时
   // 无法行动（skipped），不算离场。
-  const BATTLE_LEFT_NPC_STATUS = /(dead|fled|surrendered|missing|死亡|逃跑|投降|失踪)/;
+  const BATTLE_LEFT_NPC_STATUS = /(dead|fled|surrendered|missing|死亡|逃跑|逃离|投降|失踪)/;
 
   // 区分“已离开当前线”（left，复用顺序时丢弃）和“仍在场但暂时无法行动”
   // （skipped，只让出当前轮；下一次 round open 恢复可用时会重置为 pending）。
@@ -295,6 +298,9 @@
   // 构建战斗先攻顺序与参与者列表。rawOrder 为显式顺序时逐项校验并拒绝非法项；
   // rawOrder 缺省时仅在上一轮为已结算的战斗轮且未结束的情况下复用并丢弃失效项。
   function buildBattleOrder(game, thread, rawOrder, previousRound) {
+    if (rawOrder !== undefined && rawOrder !== null && !Array.isArray(rawOrder)) {
+      throw new Error('battle open order must be an array of { kind, id, side } entries');
+    }
     const explicit = Array.isArray(rawOrder);
     let source;
     if (explicit) {
@@ -326,6 +332,10 @@
         if (!explicit) continue;
         throw new Error('battle order entry requires an id');
       }
+      if (!BATTLE_SIDES.includes(raw?.side)) {
+        if (!explicit) continue;
+        throw new Error(`battle order entry "${id}" requires side: party, enemy or neutral`);
+      }
       const entry = { kind, id, side: raw?.side, initiative: raw?.initiative };
       if (!battleActorUsable(game, thread, entry)) {
         if (!explicit) continue;
@@ -354,6 +364,9 @@
       }
       seen.add(actor.key);
       order.push(actor);
+      if (order.length > BATTLE_MAX_ORDER) {
+        throw new Error(`battle order supports at most ${BATTLE_MAX_ORDER} entries`);
+      }
       if (kind === 'character') {
         participants.push({
           id,
@@ -365,6 +378,11 @@
           target: '',
           revisions: 0
         });
+        // ROUND_MAX_PARTICIPANTS truncates the participant list; a larger
+        // character order would leave actors that can never declare or advance.
+        if (participants.length > ROUND_MAX_PARTICIPANTS) {
+          throw new Error(`battle order supports at most ${ROUND_MAX_PARTICIPANTS} character entries; move some characters to another line or keep them out of this fight`);
+        }
       }
     }
     if (!order.length) throw new Error('battle open requires an order');
@@ -471,6 +489,9 @@
       if (!current || current.kind !== 'character' || current.id !== id) {
         throw new Error(`only the current actor may declare; current actor is ${current ? current.key : 'none'}`);
       }
+      if (current.controller === 'dm') {
+        throw new Error(`${current.key} is DM-controlled and cannot declare; settle it with round next`);
+      }
       battleActor = current;
     }
     const data = isPlainObject(payload) ? payload : {};
@@ -535,7 +556,11 @@
       if (!note) throw new Error(`round next requires a note for ${current.key}`);
       current.note = note;
     }
-    const participant = round.participants.find((entry) => entry.id === current.id);
+    // Participants only hold characters; an NPC sharing a PC id must not mark
+    // that PC's turn resolved.
+    const participant = current.kind === 'character'
+      ? round.participants.find((entry) => entry.id === current.id)
+      : null;
     if (participant) {
       participant.status = 'resolved';
       participant.updatedAt = nowIso();
@@ -654,6 +679,14 @@
     const existing = battleActorByKey(round, key);
     if (existing && existing.status !== 'left') {
       throw new Error(`battle actor already in this order: ${key}`);
+    }
+    if (kind === 'character') {
+      const characters = round.battle.order.filter((actor) => (
+        actor.kind === 'character' && actor.status !== 'left' && actor.key !== key
+      )).length;
+      if (characters >= ROUND_MAX_PARTICIPANTS) {
+        throw new Error(`battle order supports at most ${ROUND_MAX_PARTICIPANTS} character entries`);
+      }
     }
     if (!existing && round.battle.order.length >= BATTLE_MAX_ORDER) {
       throw new Error(`battle order is full (max ${BATTLE_MAX_ORDER})`);
@@ -972,7 +1005,9 @@
     if (round.resolveNote) lines.push(`结算备注：${round.resolveNote}`);
     lines.push('顺序：');
     battle.order.forEach((actor, index) => {
-      const participant = round.participants.find((entry) => entry.id === actor.id);
+      const participant = actor.kind === 'character'
+        ? round.participants.find((entry) => entry.id === actor.id)
+        : null;
       const action = actor.action || participant?.action || '';
       const intent = actor.controller === 'ai' ? (participant?.intent || '') : '';
       let line = `${index + 1}. ${actor.name}（${actor.kind}/${actor.controller}/${actor.side}）— ${actor.status}`;

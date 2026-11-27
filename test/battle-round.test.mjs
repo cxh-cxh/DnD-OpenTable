@@ -4,7 +4,7 @@ import { loadCore } from './helpers/core-harness.mjs';
 import { createFixtures } from './helpers/fixtures.mjs';
 
 const { DnD } = loadCore();
-const { threadGame } = createFixtures(DnD);
+const { threadGame, addAi } = createFixtures(DnD);
 
 test('battle: normalizeBattle dedupes keys, clamps cursor and defaults status', () => {
   const battle = DnD.normalizeBattle({
@@ -613,6 +613,169 @@ test('battle: full handoff loop resolves one minute and reuses the order', () =>
   assert.equal(res.ok, true);
   assert.equal(game.state.threads.find((thread) => thread.id === 'main').clock.minute, before + 1);
   assert.equal(DnD.roundForThread(game, 'main').battle.turnPhase, 'ended');
+
+  // The next battle round reopens with an omitted order and reuses the same
+  // actors in the same positions, reset to a fresh active/pending cycle.
+  const reopened = openBattle(game, undefined);
+  assert.equal(reopened.ok, true);
+  const next = DnD.roundForThread(game, 'main');
+  assert.deepEqual(
+    Array.from(next.battle.order, (actor) => actor.key),
+    ['character:kael', 'character:mira', 'npc:goblin']
+  );
+  assert.equal(next.battle.order[0].status, 'active');
+  assert.equal(next.battle.order[1].status, 'pending');
+  assert.equal(next.battle.order[2].status, 'pending');
+  assert.equal(next.battle.turnIndex, 0);
+  assert.equal(next.battle.turnPhase, 'declaring');
+});
+
+test('battle: end hint recognizes the Chinese fled status 逃离', () => {
+  const game = threadGame();
+  addNpc(game, 'goblin', 'main');
+  openBattle(game, [
+    { kind: 'character', id: 'kael', side: 'party' },
+    { kind: 'npc', id: 'goblin', side: 'enemy' }
+  ]);
+  game.state.npcs.find((npc) => npc.id === 'goblin').status = '逃离';
+  const hint = DnD.battleEndHint(game, 'main');
+  assert.equal(hint.canEnd, true);
+  assert.equal(hint.sides.enemy.usable, 0);
+  assert.match(hint.reasons.join(' '), /enemy/i);
+});
+
+test('battle: end hint recognizes 死亡 and 逃跑 NPC statuses and 0 HP', () => {
+  const game = threadGame();
+  addNpc(game, 'dead-one', 'main');
+  addNpc(game, 'fled-one', 'main');
+  addNpc(game, 'downed-one', 'main');
+  openBattle(game, [
+    { kind: 'character', id: 'kael', side: 'party' },
+    { kind: 'npc', id: 'dead-one', side: 'enemy' },
+    { kind: 'npc', id: 'fled-one', side: 'enemy' },
+    { kind: 'npc', id: 'downed-one', side: 'enemy' }
+  ]);
+  const npc = (id) => game.state.npcs.find((entry) => entry.id === id);
+  npc('dead-one').status = '死亡';
+  npc('fled-one').status = '逃跑';
+  npc('downed-one').hp.current = 0;
+  const hint = DnD.battleEndHint(game, 'main');
+  assert.equal(hint.canEnd, true);
+  assert.equal(hint.sides.enemy.usable, 0);
+});
+
+test('battle: an order from another line cannot add an NPC', () => {
+  const game = threadGame();
+  addNpc(game, 'goblin', 'other-line');
+  const res = openBattle(game, [
+    { kind: 'character', id: 'kael', side: 'party' },
+    { kind: 'npc', id: 'goblin', side: 'enemy' }
+  ]);
+  assert.equal(res.ok, false);
+  assert.match(res.result, /not usable/i);
+});
+
+test('battle: round join is rejected while the current turn is resolving', () => {
+  const game = threadGame();
+  openBattle(game, [{ kind: 'character', id: 'kael', side: 'party' }]);
+  DnD.roundDeclare(game, 'main', 'kael', { action: 'Attack.' });
+  const res = DnD.executeTool(game, 'round', {
+    action: 'join', kind: 'character', id: 'mira', side: 'party'
+  }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /resolving/i);
+});
+
+test('battle: order rejects 25 character entries at the 24 participant boundary', () => {
+  const game = threadGame();
+  const order = [{ kind: 'character', id: 'kael', side: 'party' }];
+  for (let i = 0; i < 24; i += 1) {
+    const id = `extra-${i}`;
+    addAi(game, id, `Extra ${i}`, 'Rogue');
+    order.push({ kind: 'character', id, side: 'party' });
+  }
+  const res = openBattle(game, order);
+  assert.equal(res.ok, false);
+  assert.match(res.result, /24|character/i);
+  assert.equal(DnD.roundForThread(game, 'main'), null);
+});
+
+test('battle: round join cannot exceed the 24-character participant boundary', () => {
+  const game = threadGame();
+  const order = [{ kind: 'character', id: 'kael', side: 'party' }];
+  for (let i = 0; i < 23; i += 1) {
+    const id = `extra-${i}`;
+    addAi(game, id, `Extra ${i}`, 'Rogue');
+    order.push({ kind: 'character', id, side: 'party' });
+  }
+  assert.equal(openBattle(game, order).ok, true);
+  addAi(game, 'late', 'Late', 'Rogue');
+  const res = DnD.executeTool(game, 'round', {
+    action: 'join', kind: 'character', id: 'late', side: 'party'
+  }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /24|character/i);
+});
+
+test('battle: an order entry without a valid side is rejected', () => {
+  const game = threadGame();
+  let res = openBattle(game, [{ kind: 'character', id: 'kael' }]);
+  assert.equal(res.ok, false);
+  assert.match(res.result, /side/i);
+  res = openBattle(game, [{ kind: 'character', id: 'kael', side: 'bogus' }]);
+  assert.equal(res.ok, false);
+  assert.match(res.result, /side/i);
+});
+
+test('battle: a neutral-only order opens but never produces an end hint', () => {
+  const game = threadGame();
+  const res = openBattle(game, [{ kind: 'character', id: 'kael', side: 'neutral' }]);
+  assert.equal(res.ok, true);
+  const hint = DnD.battleEndHint(game, 'main');
+  assert.equal(hint.canEnd, false);
+  assert.deepEqual(Array.from(hint.reasons), []);
+  assert.equal(hint.sides.party.total, 0);
+  assert.equal(hint.sides.enemy.total, 0);
+});
+
+test('battle: a non-array order is invalid rather than omitted', () => {
+  const game = threadGame();
+  const res = openBattle(game, 'kael');
+  assert.equal(res.ok, false);
+  assert.match(res.result, /array|order/i);
+});
+
+test('battle: a DM-controlled character cannot declare for itself', () => {
+  const game = threadGame();
+  const nora = DnD.newCharacter('nora', { name: 'Nora', class: 'Cleric', level: 1 });
+  game.characters.nora = nora;
+  game.players.nora = { controller: 'dm', enabled: true, api: null };
+  game.state.party.push('nora');
+  const main = game.state.threads.find((thread) => thread.id === 'main');
+  if (!main.present.includes('nora')) main.present.push('nora');
+  openBattle(game, [
+    { kind: 'character', id: 'nora', side: 'party' },
+    { kind: 'character', id: 'kael', side: 'party' }
+  ]);
+  assert.throws(() => DnD.roundDeclare(game, 'main', 'nora', { action: 'Attack.' }), /DM|dm/i);
+  assert.equal(DnD.roundForThread(game, 'main').battle.turnPhase, 'declaring');
+});
+
+test('battle: an NPC sharing a PC id cannot resolve the character participant', () => {
+  const game = threadGame();
+  addNpc(game, 'mira', 'main');
+  openBattle(game, [
+    { kind: 'npc', id: 'mira', side: 'enemy' },
+    { kind: 'character', id: 'mira', side: 'party' },
+    { kind: 'character', id: 'kael', side: 'party' }
+  ]);
+  const res = DnD.executeTool(game, 'round', {
+    action: 'next', actor: 'npc:mira', note: 'The NPC snarls.'
+  }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, true);
+  const round = DnD.roundForThread(game, 'main');
+  const participant = round.participants.find((entry) => entry.id === 'mira');
+  assert.equal(participant.status, 'thinking');
 });
 
 test('battle: end hint recognizes downed enemies and downed party members', () => {

@@ -115,9 +115,9 @@
             order: { type: 'array', description: 'open（battle）：先攻顺序，按先攻从高到低排列，只列参与战斗的角色和 NPC。', items: { type: 'object', properties: {
               kind: { type: 'string', enum: ['character', 'npc'], description: '角色或 NPC' },
               id: { type: 'string', description: '角色/NPC 的 id' },
-              side: { type: 'string', enum: ['party', 'enemy', 'neutral'], description: '阵营' },
+              side: { type: 'string', enum: ['party', 'enemy', 'neutral'], description: '阵营（必填）' },
               initiative: { type: 'integer', description: '先攻值（可选）' }
-            }, required: ['kind', 'id'] } },
+            }, required: ['kind', 'id', 'side'] } },
             kind: { type: 'string', enum: ['character', 'npc'], description: 'join：中途加入的实体类型，默认 character' },
             id: { type: 'string', description: 'join：角色/NPC 的 id，必须在当前线且可行动' },
             side: { type: 'string', enum: ['party', 'enemy', 'neutral'], description: 'join：阵营' },

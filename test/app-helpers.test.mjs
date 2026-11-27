@@ -569,6 +569,20 @@ test('app helpers: battle rounds own their own turn routing', () => {
   assert.match(turn, /round next|action === 'next'/);
 });
 
+test('app helpers: battle settlement permits join and topology changes outside resolving', () => {
+  const turn = files['30-turn.js'];
+  const gate = bodyOf(turn, 'runToolCall');
+  const start = gate.indexOf('if (limits.battleTurn)');
+  const end = gate.indexOf('if (limits.battleBoundary)');
+  assert.ok(start >= 0 && end > start, 'battleTurn gate is missing');
+  const battle = gate.slice(start, end);
+  assert.match(battle, /action === 'join'/);
+  assert.match(battle, /\['split', 'move', 'merge', 'close'\]/);
+  assert.match(battle, /'wait', 'wake', 'continue'/);
+  assert.match(battle, /turnPhase === 'resolving'/);
+  assert.match(battle, /thread/i);
+});
+
 test('app helpers: battle handoff and boundary recovery are explicit', () => {
   const round = `${files['31-round.js']}\n${files['36-battle-round.js'] || ''}`;
   assert.match(round, /function startBattleBoundaryTurn\(/);

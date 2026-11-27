@@ -18,7 +18,7 @@
 
 - 只能在该线**没有 active round** 时开启：上一轮已经 `resolved` / `closed`，或这是该线的第一轮；这就是 resolved/closed 边界。`round open` 还必须通过现有调度检查（另一条线有未结算 round 时拒绝）。
 - battle 不能插进另一个已经打开的 round；当前 turn 处于 `resolving` 时也不能开新一轮。
-- `round resolve` 之后进入 `resolved` 边界。DM 可以在同一个 DM 回合里直接 `round open` 下一轮 battle 或 explore；如果 DM 没有选择，app 进入 **battle boundary 回合**，只允许 `round open` / `round close` / `round status`，并等待 DM 决定继续战斗、回到探索或结束场景。
+- `round resolve` 之后进入 `resolved` 边界。DM 可以在同一个 DM 回合里直接 `round open` 下一轮 battle 或 explore；如果 DM 没有选择，app 进入 **battle boundary 回合**，只允许 `round open` / `round close` / `round status` / `narrate`，并等待 DM 决定继续战斗、回到探索或结束场景。
 - app **不会**在战斗结算后自动切 explore，也不会自动重开 battle。
 
 ## 3. 数据
@@ -73,10 +73,11 @@ round open {
 - DM 先用 `roll_dice` 掷先攻，再把**有序**数组传给系统；系统不掷先攻、不自动排序。
 - 第一次 battle 必须传 `order`；之后正常的下一轮可以省略 `order`，复用上一轮已 resolve 且未 close 的战斗顺序。
 - 复用顺序时，`left` 条目会丢弃，暂时不可用的条目跳过；`joined` 条目在下一轮重置为 `pending`。
-- 显式 `order` 逐项校验：角色必须在当前线且可行动（HP > 0、无失能类状态、未等待）；NPC 必须存在、属于当前线、`inScene`、HP > 0 且状态可用。非法条目拒绝开轮并给出原因。
+- 显式 `order` 逐项校验：每个条目必须带合法 `side`（`party` / `enemy` / `neutral`）；角色必须在当前线且可行动（HP > 0、无失能类状态、未等待）；NPC 必须存在、属于当前线、`inScene`、HP > 0 且状态可用。非法条目拒绝开轮并给出原因。
+- `order` 最多 **48 条总条目**，其中 `kind:"character"` 最多 **24 条**。超过 24 名角色会超出 `round.participants` 的截断上限，后面的角色永远无法宣言或推进，所以系统直接拒绝开轮。
 - order 允许没有敌人（例如友方切磋），但 DM 需要在 scene 里说明。
 - 开轮后第一位行动者 `active`，其余 `pending`，`turnPhase = 'declaring'`。第一位是 AI 时 app 只调用该 AI；是人类时启用行动卡；是 DM/NPC 时启动 DM 战斗结算回合。
-- 最多 48 个 order 条目；battle 状态会随存档、备份、导入导出和世界日志保留，`normalizeBattle` 负责去重、夹取 cursor、回退未知 status 和截断文本。
+- 最多 48 个 order 条目（其中 character 最多 24 个）；battle 状态会随存档、备份和导入导出保留，`normalizeBattle` 负责去重、夹取 cursor、回退未知 status 和截断文本。
 
 ## 5. 当前行动者与宣言
 
@@ -100,7 +101,7 @@ round next { action: 'next', actor: '<current-key>', note: '...' }
 
 ## 7. 一轮结束与 1 分钟
 
-- 所有 order 条目都进入 `resolved` / `skipped` / `left` 后，`turnPhase = 'round_end'`。
+- 所有 order 条目都进入 `resolved` / `skipped` / `left` 后，`turnPhase = 'round_end'`；`joined` 不算已结束，它要等下一轮 `round open` 才行动。
 - 只有 `round_end` 可以调用 `round resolve`；固定 `duration_minutes: 1`，其他时长（包括 2 分钟）会被拒绝。
 - `round resolve` 推进本线时钟 1 分钟，`phase = 'resolved'`，`battle.turnPhase = 'ended'`，本轮结束。可选 `xp_awards` 走现有 XP 审计。
 - battle 不按轮自动发 XP；建议在战斗结束时通过 `round resolve` 的 `xp_awards` 发放。
@@ -116,7 +117,7 @@ round join { action: 'join', kind: 'character', id: 'mira', side: 'party', initi
 
 - battle 专用；角色必须在当前线且可行动，NPC 必须在当前线 `inScene`。
 - 战斗已经开启时，加入者一律标记 `joined`，**本轮不行动，下一轮才行动**；本轮不进入 participants，不拿本轮战斗 XP，也不进入本轮装备核对。
-- 新加入者追加到 order 末尾；`left` 过的角色重新加入时保留原 key 位置，状态重置为 `joined`。重复加入（仍在 order 中且非 `left`）会被拒绝。
+- 新加入者追加到 order 末尾；`left` 过的角色重新加入时保留原 key 位置，状态重置为 `joined`。重复加入（仍在 order 中且非 `left`）会被拒绝；character 条目达到 24 个后不能再通过 join 增加角色。
 - 下一轮 `round open` 省略 order 复用顺序时，`joined` 变为 `pending`，按 order 位置行动；显式传 order 时以新名单为准。
 - 开战前就要参战的人直接写进 `round open` 的 `order`，不要先开轮再 `round join` 期待本轮行动。
 - 加入者只看到加入后公开的桌边交谈和 DM 叙述，不自动获得之前的战斗记忆。
@@ -125,14 +126,14 @@ round join { action: 'join', kind: 'character', id: 'mira', side: 'party', initi
 ### 8.2 离场与 skipped
 
 - 角色离开当前线走 `thread split` / `move` / `merge`；NPC 离开场景用 `npc set in_scene:false` 或 `status`。拓扑/NPC 变化后会调用 `reconcileBattleOrder`。
-- `left`：不再属于当前线的角色、离开场景的 NPC、NPC 状态为 `dead` / `fled` / `surrendered` / `missing`（或中文 `死亡` / `逃跑` / `投降` / `失踪`）。从当前轮 participants 移除，下一轮复用 order 时丢弃。
+- `left`：不再属于当前线的角色、离开场景的 NPC、NPC 状态为 `dead` / `fled` / `surrendered` / `missing`（或中文 `死亡` / `逃跑` / `逃离` / `投降` / `失踪`）。从当前轮 participants 移除，下一轮复用 order 时丢弃。
 - `skipped`：仍在场但暂时无法行动的角色（HP 0、失能类 condition、等待等）。只让出当前轮，order 条目保留；下一轮恢复可用时在 `round open` 中重置为 `pending`。
 - 已经 `resolved` 的 actor 不会被 reconcile 改写成 `skipped` / `left`，也保留本轮 participant、action 和 XP。
 - 角色离场后不保留本场 action/intent；记忆只记录其亲历内容。
 - 当前 actor 在 `declaring` 阶段变得不可用时，自动跳到下一位；在 `resolving` 阶段则先完成当前结算，由 `round next` 推进。
 - battle 期间（活动中的 battle round）拒绝 `thread wait` / `wake` / `continue`；需要离场/加入时用 split/move/merge + `round join`。战斗 resolve 后的边界可以正常做等待/分线。
 - 旅行 `start/stop/resume/cancel` 仍按现有 round 边界锁定；除 split/move/merge 和 NPC 的 `in_scene` / `status` / `damage` / `heal` 外，其他改线操作在活动 battle round 中保持锁定。
-- `turnPhase === 'resolving'` 时拒绝所有拓扑和 NPC 场景变更，避免结算到一半改变参战者。
+- `turnPhase === 'resolving'` 时锁定分线拓扑：`thread split/move/merge/close`、NPC `in_scene` 变化等拒绝，避免结算到一半改变参战者；NPC 的 `damage` / `heal` / `status` 仍可用于结算当前行动的结果，但这些变化不会推进战斗回合。
 
 ## 9. 战斗结束
 
@@ -143,12 +144,12 @@ round close { action: 'close', reason: 'The goblin flees into the sewers.' }
 ```
 
 - `reason` 必填；`round close` 记录 `battle.endReason`，`battle.turnPhase = 'ended'`，`phase = 'closed'`，**不推进时间**。
-- 如果想把当前 round 的 1 分钟计入，先在 `round_end` 调用 `round resolve(1)`，再结束；已经 resolve 的战斗轮不需要再 close。
+- 如果想把当前 round 的 1 分钟计入，先在 `round_end` 调用 `round resolve(1)`。`resolved` 的战斗轮已经结束，不需要再 close；只有还想补记结束原因时才带非空 `reason` 调用 close（仍不推进时间），不带 `reason` 会报错。
 - `resolving` 时拒绝 close；必须先 `round next` 完成当前行动者。
 - 系统只在 round/status 摘要里给出 `battleEndHint`，**不自动结束战斗**：
   - 统计 `party` / `enemy` 两侧 order 条目的 `total` 和 `usable`。
-  - `left` / `skipped` 条目不计为可用；NPC HP ≤ 0、约定的不可用 `npc.status`、失能 condition、离开场景或不属于当前线的 NPC 都不可用；角色不可用按 `roundCanAct` 判断（HP 0、失能类 condition、等待等）。
-  - 任一侧 `usable` 为 0 时给出提示（`no usable enemy actors` / `no usable party actors`）。
+  - `left` / `skipped` 条目不计为可用；NPC HP ≤ 0、约定的不可用 `npc.status`（`dead` / `fled` / `surrendered` / `missing` 或中文 `死亡` / `逃跑` / `逃离` / `投降` / `失踪`）、失能 condition、离开场景或不属于当前线的 NPC 都不可用；角色不可用按 `roundCanAct` 判断（HP 0、失能类 condition、等待等）。
+  - party 或 enemy 至少一侧有 order 条目、且该侧 `usable` 为 0 时给出提示（`no usable enemy actors` / `no usable party actors`）；两侧 `total` 都是 0（例如纯 neutral 切磋）时不给结束提示。
   - 自由文本状态（如 `knocked out`、`dying`）不会触发提示；DM 可以直接按叙事判断结束。目标完成、谈判成功、撤退成功也可以结束，不受提示限制。
 - 战斗结束后可以在 `resolved` / `closed` 边界开 explore / travel / battle 下一轮。
 
