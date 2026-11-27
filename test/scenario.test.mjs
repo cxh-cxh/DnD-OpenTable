@@ -1006,3 +1006,34 @@ test('scenario: a short inline adventure is rejected even when include names it'
   assert.equal(result.ok, false);
   assert.ok(result.problems.some((problem) => problem.includes('dm/adventure.md')));
 });
+
+test('scenario: key event trigger is preserved and capped', () => {
+  const { DnD } = loadScenario();
+  const scenario = DnD.Scenario.normalize({
+    id: 'trigger-test',
+    title: 'Trigger Test',
+    premise: 'A test.',
+    start: { currentLocation: 'Mill', opening: 'Opening' },
+    files: { 'dm/adventure.md': 'x'.repeat(1200) },
+    seed: { quests: [], books: [], clocks: {}, flags: {}, dmNotes: '' },
+    worldSeed: {},
+    sessionPlan: [{
+      id: 's1',
+      number: 1,
+      title: 'Session 1',
+      summary: '',
+      nextId: '',
+      xpBudget: 100,
+      keyEvents: [
+        { id: 'e1', label: 'Gate', description: 'Full event', trigger: 'Session 1；磨坊；Nessa；谈判' },
+        { id: 'e2', label: 'Long', description: 'Full event', trigger: 'x'.repeat(200) }
+      ],
+      keyChecks: [],
+      keyEnemies: [],
+      fallback: null,
+      questIds: []
+    }]
+  });
+  assert.equal(scenario.sessionPlan[0].keyEvents[0].trigger, 'Session 1；磨坊；Nessa；谈判');
+  assert.equal(scenario.sessionPlan[0].keyEvents[1].trigger.length, 120);
+});

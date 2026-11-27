@@ -608,7 +608,8 @@
         kind: oneLine(e.kind, 40),
         once: e.once !== false,
         questId: slugOr(e.questId),
-        description: text(e.description, MAX_WORLD_TEXT)
+        description: text(e.description, MAX_WORLD_TEXT),
+        trigger: text(e.trigger, 120)
       };
     });
   }
@@ -788,7 +789,8 @@
         kind: oneLine(e.kind, 40),
         once: e.once !== false,
         questId: slugOr(e.questId),
-        description: text(e.description, MAX_WORLD_TEXT)
+        description: text(e.description, MAX_WORLD_TEXT),
+        trigger: text(e.trigger, 120)
       };
     });
   }
@@ -1698,6 +1700,12 @@
       if (e.questId && !questIds.has(e.questId)) {
         problems.push(`event.questId 引用不存在的 quest: '${e.questId}' (event ${e.id})。`);
       }
+      // `trigger` is a retrieval index, not the event itself: a missing or long
+      // one weakens search without breaking the package, so it is a warning.
+      const trigger = text(e.trigger);
+      if (!trigger || trigger.length > 100) {
+        warnings.push(`event '${e.label || e.id}' 的 trigger 缺失或超过 100 字；只写何时/何地/谁/为什么，完整事件写在 description。`);
+      }
     }
     for (const q of quests) {
       for (const sid of q.sessionIds) {
@@ -1816,6 +1824,10 @@
       if (outlineEventIds.has(e.id)) problems.push(`world.events.id 与大纲事件冲突: '${e.id}'。`);
       if (e.questId && !questIds.has(e.questId)) {
         problems.push(`world.events.questId 引用不存在的 quest: '${e.questId}'。`);
+      }
+      const trigger = text(e.trigger);
+      if (!trigger || trigger.length > 100) {
+        warnings.push(`world.events '${e.label || e.id}' 的 trigger 缺失或超过 100 字；只写何时/何地/谁/为什么，完整事件写在 description。`);
       }
     }
 
@@ -2736,6 +2748,7 @@
           kind: e.kind,
           once: e.once,
           questId: e.questId,
+          trigger: e.trigger,
           description: composeEventDescription(e, detail)
         };
       });
@@ -6159,6 +6172,7 @@
       '- 先立核心冲突、幕结构和 session 节奏；每个 session 说明它推进什么、玩家面对什么选择。',
       '- session.number 从 1 连续编号，nextId 线性指向下一场，最后一场为空；id 由系统 slugify，同阶段同类型内唯一。',
       '- 每个关键事件写清：谁在什么条件下做什么、后果是什么、发生在哪里；description 只写这些，不写数值。',
+      '- 每个关键事件写 trigger（≤100 字）：只写何时/何地/谁/为什么可能发生；不要写进展、成功/失败或结果。',
       '- 主要 NPC 至少写 role/motivation/secretHint，主要地点写 region/type，派系写 goal/stance；任务标明 main/side。',
       '- 任务与 session 的双向引用先在大纲里保持一致；阶段 2 会以 seed.quests.sessions 为唯一真相源再校验一次。',
       '',
@@ -6175,6 +6189,7 @@
       '- 路线用 meta.from / meta.to 指向地点标题或 id；路线时长、危险度、遭遇率等数值留到阶段 4。',
       '- seed.quests 引用存在的 session；clocks 写 label/value/max；flags 必须是对象；start 写地点、区域、日期、时段、天气、开场 session 和短开场。',
       '- 阶段 2 只新增事件，不改大纲事件；历史或世界背景写进 worldSeed.lore，不新增顶层事件字段。',
+      '- 每个新增事件写 trigger（≤100 字）：只写何时/何地/谁/为什么可能发生；不要写进展、成功/失败或结果。',
       '- 不写 files，不写 XP/DC/敌人 statblock 或任何路线/地点数值。',
       '',
       '完成标准：大纲地点、NPC、派系、任务全部覆盖；引用可解析；调用 scenario_finish 通过本阶段校验后再结束。'
@@ -6189,6 +6204,7 @@
       '- dmNotes 必须写（非空）；它会在生成战役时成为 world/notes/dm.md。',
       '- 把大纲的 arcs 幕结构写进 dm/adventure.md，让 DM 能按幕推进。',
       '- 每个主要地点和主要 NPC 至少一段完整正文；每个 session 至少有一个关键事件、一条可调查线索或一个挑战。',
+      '- trigger 只是索引摘要；完整事件仍写进 eventDetails 和 dm/adventure.md。',
       '- 写清秘密、误导、冗余线索、非战斗路径和失败推进；玩家手札只写玩家可见内容，DM 秘密只放 dm/ 文件。',
       '- 只写 prose、线索和叙述字段；不写 ability、skill、DC、count、CR、XP、HP、AC 等数值或 statblock，留到阶段 4。',
       '- 文件路径只能是 dm/ 或 players/ 下的 .md/.txt；不写 players/memory/。',

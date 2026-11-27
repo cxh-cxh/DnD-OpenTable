@@ -2308,3 +2308,29 @@ test('workflow run: reports unsupported tool calling after two silent turns', as
   assert.match(out.result.error, /当前模型不支持分阶段工具调用/);
   assert.match(out.result.error, /快速生成/);
 });
+
+test('workflow: event trigger survives outline normalization and assembly', () => {
+  const W = loadWorkflow();
+  const outline = W.normalizeOutline({
+    events: [{ id: 'e1', sessionId: 's1', label: 'Gate', trigger: 'Session 1；磨坊；Nessa；谈判' }]
+  });
+  assert.equal(outline.events[0].trigger, 'Session 1；磨坊；Nessa；谈判');
+  const world = W.normalizeWorld({
+    events: [{ id: 'e2', sessionId: 's1', label: 'World event', trigger: 'Session 1；村口；守卫；盘查' }]
+  });
+  assert.equal(world.events[0].trigger, 'Session 1；村口；守卫；盘查');
+  const draft = buildStatsDraft(W);
+  draft.stages.outline.data.events[0].trigger = 'Session 1；磨坊；Nessa；谈判';
+  assert.equal(W.assembleScenario(draft).sessionPlan[0].keyEvents[0].trigger, 'Session 1；磨坊；Nessa；谈判');
+});
+
+test('workflow: missing or long event trigger is a warning', () => {
+  const W = loadWorkflow();
+  const draft = buildStatsDraft(W);
+  draft.stages.outline.data.events[0].trigger = '';
+  let result = W.validateStage(draft, 'outline');
+  assert.ok(result.warnings.some((warning) => warning.includes('trigger')));
+  draft.stages.outline.data.events[0].trigger = 'x'.repeat(101);
+  result = W.validateStage(draft, 'outline');
+  assert.ok(result.warnings.some((warning) => warning.includes('100')));
+});

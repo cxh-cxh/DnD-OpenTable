@@ -311,6 +311,7 @@
       id: DnD.slugify(oneLine(e.id || label, 120)) || `event-${index + 1}`,
       label,
       description: str(e.description, 2000),
+      trigger: str(e.trigger, 120),
       kind: oneLine(e.kind, 40) || 'other',
       xp: Math.max(0, DnD.intOr(e.xp, 0)),
       once: e.once !== false,
