@@ -1,6 +1,6 @@
 # Backlog
 
-Last updated: 2026-11-19 · version 0.29.1
+Last updated: 2026-11-27 · version 0.35.0
 
 The first three context optimizations are implemented:
 
@@ -80,6 +80,18 @@ Current retrieval uses heading and term matching. For large homebrew packs:
 - add frontmatter tags (`location`, `npc`, `quest`, `chapter`)
 - optionally use local embeddings or a cheap retrieval model
 - keep the always-include list small and deterministic
+
+### Queryable item / spell / recipe world files
+
+Future content packs should make weapons, armor, consumables, spells, recipes and similar entries first-class world files instead of prose in `dm/` or hard-coded tables.
+
+- Add stable world kinds/prefixes (or one shared catalog kind) for item, spell and recipe entries; define id, name, aliases, tags, type, rarity/level, source and the mechanics each consumer needs.
+- Keep retrieval first: `world_index` kind filters, `world_lookup` by name/alias/tag, `world_search`; `world_read` one entry. Never inject the whole catalog into the DM prompt.
+- Let inventory/equipment, character spells, crafting, shops/loot and scenario `worldSeed` reference the entry id instead of duplicating numbers.
+- Define recipe shape (inputs/outputs, tool/location, time, checks, failure) and spell shape (level, school, classes, components, range, duration, resolution) before implementation.
+- The system still owns validation and resolution; a world entry is the queryable content source, not a way to bypass tools or hard rules.
+- Add import/export, source/license fields and redistributable sample packs; validate duplicate ids, broken references, unsupported fields and catalog size limits.
+- Optional UI: a catalog browser and pickers; previews only, no direct state mutation.
 
 ### Long skips and multi-line catch-up
 
