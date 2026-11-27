@@ -171,6 +171,32 @@
     return (round?.battle?.order || []).find((actor) => actor.key === value) || null;
   }
 
+  // 战斗结束提示：只按系统可判定的事实给建议（是否还有能行动的双方），
+  // 由 DM 决定是否真的结束；系统不会自动 close。left/skipped 条目即使角色卡
+  // 仍可行动也不再计为可用。
+  function battleEndHint(game, threadId) {
+    const thread = threadById(game, threadId);
+    const round = thread?.round;
+    const battle = round?.mode === 'battle' ? round.battle : null;
+    const sides = {
+      party: { total: 0, usable: 0 },
+      enemy: { total: 0, usable: 0 }
+    };
+    if (!battle) return { canEnd: false, reasons: [], sides };
+    for (const actor of battle.order || []) {
+      const side = actor.side === 'party' ? 'party' : actor.side === 'enemy' ? 'enemy' : null;
+      if (!side) continue;
+      sides[side].total += 1;
+      if (['left', 'skipped'].includes(actor.status)) continue;
+      if (!battleActorUsable(game, thread, actor)) continue;
+      sides[side].usable += 1;
+    }
+    const reasons = [];
+    if (!sides.enemy.usable) reasons.push('no usable enemy actors');
+    if (!sides.party.usable) reasons.push('no usable party actors');
+    return { canEnd: reasons.length > 0, reasons, sides };
+  }
+
   function roundForThread(game, threadId) {
     const thread = threadById(game, threadId);
     return thread?.round || null;

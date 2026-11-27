@@ -274,6 +274,7 @@
     normalizeBattle,
     battleCurrentActor,
     battleActorByKey,
+    battleEndHint,
     roundForThread,
     activeRound,
     roundParticipantIds,

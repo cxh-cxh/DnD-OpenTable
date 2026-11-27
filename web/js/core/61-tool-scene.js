@@ -171,7 +171,11 @@
     const thread = activeThread(game);
     const threadId = ctx?.headlessThreadId || ctx?.threadId || thread?.id || game.state.activeThreadId || 'main';
     if (action === 'status') {
-      return toolResult(true, roundSummary(game, threadId) || 'no active round');
+      const round = roundForThread(game, threadId);
+      const extra = round?.mode === 'battle'
+        ? { battleEndHint: battleEndHint(game, threadId) }
+        : undefined;
+      return toolResult(true, roundSummary(game, threadId) || 'no active round', extra);
     }
     if (action === 'next') {
       const actor = oneLine(a.actor, 80);
@@ -241,6 +245,23 @@
     if (action === 'close') {
       const current = roundForThread(game, threadId);
       if (!current) return toolResult(true, 'no active round');
+      // Battle close is the DM's explicit exit from the fight: it records why,
+      // ends the battle and leaves the clock alone. The current turn must land
+      // first so nobody's declaration is discarded mid-resolution.
+      if (current.mode === 'battle' && current.battle) {
+        if (current.battle.turnPhase === 'resolving') {
+          throw new Error('battle round close is not available while the current turn is resolving; call round next first');
+        }
+        const reason = truncate(String(a.reason || '').trim(), BATTLE_MAX_NOTE);
+        if (!reason) throw new Error('battle round close requires a reason');
+        current.battle.endReason = reason;
+        current.battle.turnPhase = 'ended';
+        const closed = roundClose(game, threadId);
+        return toolResult(true, `battle round closed: ${reason}`, {
+          round: closed,
+          battle: closed.battle
+        });
+      }
       if (!['resolved', 'closed'].includes(current.phase)) {
         throw new Error('round close is only available after round resolve; use round resolve(duration_minutes) to finish the review first');
       }

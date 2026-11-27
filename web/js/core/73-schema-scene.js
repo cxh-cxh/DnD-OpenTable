@@ -94,12 +94,13 @@
         parameters: {
           type: 'object',
           properties: {
-            action: { type: 'string', enum: ['open', 'status', 'join', 'next', 'reference', 'conflict', 'reject', 'warn', 'close', 'resolve'], description: 'open 开启；status 查看；join 战斗中途加入一名行动者（下一轮生效）；next 战斗轮推进到下一个行动者；reference 定向 re-poll；conflict 重开冲突方的行动；reject 退回无效行动并重新轮询；warn 提醒危险行动并等待确认；resolve 结算并推进一次时钟；close 仅在 resolve 后清理' },
+            action: { type: 'string', enum: ['open', 'status', 'join', 'next', 'reference', 'conflict', 'reject', 'warn', 'close', 'resolve'], description: 'open 开启；status 查看；join 战斗中途加入一名行动者（下一轮生效）；next 战斗轮推进到下一个行动者；reference 定向 re-poll；conflict 重开冲突方的行动；reject 退回无效行动并重新轮询；warn 提醒危险行动并等待确认；resolve 结算并推进一次时钟；close 在 resolve 后清理，或在 battle 轮中带 reason 直接结束战斗（不推进时间）' },
             scene: { type: 'string', description: 'open：本轮共享叙事，会作为 DM 自然语言叙述原样发给玩家和 AI；只写角色能感知的内容，不写 HP/风险清单/系统提示；问题/选项放 question/options。' },
             question: { type: 'string', description: '本轮要回答的问题（可选）' },
             options: { type: 'array', items: { type: 'string' }, description: '表决选项（可选，最多 8 个）' },
             duration_minutes: { type: 'integer', minimum: 1, maximum: 1440, description: 'resolve：根据本轮所有行动决定一个统一的本轮耗时（分钟）。主线 1440 会走长跳限制；支线 round 按这个时长实际推进，不与主线时钟对齐。battle 固定 1 分钟。更长的休息/阅读/赶路用 thread wait。' },
             note: { type: 'string', description: 'resolve：结算备注/耗时理由；next：DM/NPC 行动者本轮的行动摘要（必填）' },
+            reason: { type: 'string', description: 'close（battle）：结束战斗的原因；系统只记录，不推进时间。' },
             actor: { type: 'string', description: 'next：当前行动者的 key，例如 character:kael 或 npc:goblin；过期 key 会被拒绝' },
             xp_awards: { type: 'array', description: 'resolve：本轮结算时发放的 XP。每个对象只能指定 event_id/kind/quest_id 之一（xp 可覆盖该值），或只给 xp。事件与即兴奖励发给本轮参与者（不含 excluded）；任务按 scope 发放（party=全队，participants=本轮参与者，ids=显式名单）。', items: { type: 'object', properties: {
               event_id: { type: 'string', description: '当前 session 计划中的关键事件 id（每个 session 只能领一次）' },

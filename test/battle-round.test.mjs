@@ -538,3 +538,78 @@ test('battle: damage does not rewrite an actor already marked left', () => {
   assert.equal(DnD.battleActorByKey(round, 'character:mira').status, 'left');
   assert.equal(round.participants.some((entry) => entry.id === 'mira'), false);
 });
+
+test('battle: resolve advances one minute and the next battle round reuses the order', () => {
+  const game = threadGame();
+  const main = game.state.threads.find((thread) => thread.id === 'main');
+  addNpc(game, 'goblin', 'main');
+  openBattle(game, [
+    { kind: 'character', id: 'kael', side: 'party' },
+    { kind: 'npc', id: 'goblin', side: 'enemy' }
+  ]);
+  DnD.roundDeclare(game, 'main', 'kael', { action: 'Attack.' });
+  DnD.executeTool(game, 'round', { action: 'next', actor: 'character:kael' }, { threadId: 'main', settings: {} });
+  DnD.executeTool(game, 'round', { action: 'next', actor: 'npc:goblin', note: 'Goblin attacks.' }, { threadId: 'main', settings: {} });
+  const before = { day: main.clock.day, minute: main.clock.minute };
+  const res = DnD.executeTool(game, 'round', { action: 'resolve', duration_minutes: 1 }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, true);
+  assert.equal(main.clock.minute, before.minute + 1);
+  assert.equal(DnD.roundForThread(game, 'main').phase, 'resolved');
+  assert.equal(DnD.roundForThread(game, 'main').battle.turnPhase, 'ended');
+
+  const next = openBattle(game, undefined);
+  assert.equal(next.ok, true);
+  const round = DnD.roundForThread(game, 'main');
+  assert.equal(round.battle.order[0].id, 'kael');
+  assert.equal(round.battle.order[1].id, 'goblin');
+  assert.equal(round.battle.order[0].status, 'active');
+});
+
+test('battle: close records a reason, does not move time and refuses while resolving', () => {
+  const game = threadGame();
+  const main = game.state.threads.find((thread) => thread.id === 'main');
+  openBattle(game, [{ kind: 'character', id: 'kael', side: 'party' }]);
+  DnD.roundDeclare(game, 'main', 'kael', { action: 'Attack.' });
+  let res = DnD.executeTool(game, 'round', { action: 'close', reason: 'The goblin flees.' }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /resolving/i);
+  res = DnD.executeTool(game, 'round', { action: 'next', actor: 'character:kael' }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, true);
+  const before = { day: main.clock.day, minute: main.clock.minute };
+  res = DnD.executeTool(game, 'round', { action: 'close', reason: '   ' }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /reason/i);
+  res = DnD.executeTool(game, 'round', { action: 'close', reason: 'The goblin flees.' }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, true);
+  assert.equal(DnD.roundForThread(game, 'main').phase, 'closed');
+  assert.equal(DnD.roundForThread(game, 'main').battle.endReason, 'The goblin flees.');
+  assert.deepEqual({ day: main.clock.day, minute: main.clock.minute }, before);
+});
+
+test('battle: end hint recognizes downed enemies and downed party members', () => {
+  const game = threadGame();
+  addNpc(game, 'goblin', 'main');
+  openBattle(game, [
+    { kind: 'character', id: 'kael', side: 'party' },
+    { kind: 'npc', id: 'goblin', side: 'enemy' }
+  ]);
+  let hint = DnD.battleEndHint(game, 'main');
+  assert.equal(hint.canEnd, false);
+  assert.equal(hint.sides.party.total, 1);
+  assert.equal(hint.sides.party.usable, 1);
+  assert.equal(hint.sides.enemy.total, 1);
+  assert.equal(hint.sides.enemy.usable, 1);
+  const status = DnD.executeTool(game, 'round', { action: 'status' }, { threadId: 'main', settings: {} });
+  assert.equal(status.ok, true);
+  assert.equal(status.battleEndHint.canEnd, false);
+  const goblin = game.state.npcs.find((npc) => npc.id === 'goblin');
+  goblin.status = 'fled';
+  hint = DnD.battleEndHint(game, 'main');
+  assert.equal(hint.canEnd, true);
+  assert.match(hint.reasons.join(' '), /enemy/i);
+  assert.equal(hint.sides.enemy.usable, 0);
+  game.characters.kael.combat.hp.current = 0;
+  hint = DnD.battleEndHint(game, 'main');
+  assert.match(hint.reasons.join(' '), /party/i);
+  assert.equal(hint.sides.party.usable, 0);
+});
