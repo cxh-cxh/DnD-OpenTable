@@ -32,6 +32,7 @@ Architecture overview and “change X → read Y” live in
 | `33-party-turn.js` | Party decision turn |
 | `34-modals.js` | Generic modal helpers |
 | `35-save.js` | Save, backup and export UI |
+| `36-battle-round.js` | Battle round routing: one current actor, AI declaration, DM settlement and handoff |
 | `40-scenario.js` | Scenario library and scenario expert |
 | `41-scenario-workflow.js` | Staged scenario workflow shell, Stage 1, stage run loop and resume |
 | `42-scenario-workflow-stages.js` | Stages 2–4 previews, auto-run, stale handling |

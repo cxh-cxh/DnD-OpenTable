@@ -555,6 +555,20 @@ test('scenario workflow: saved scenarios continue and save as copy or overwrite'
   assert.match(save, /draft\.baseScenarioId = saved\.id/);
 });
 
+test('app helpers: battle rounds own their own turn routing', () => {
+  const round = `${files['31-round.js']}\n${files['36-battle-round.js'] || ''}`;
+  assert.match(round, /function startBattleRound\(/);
+  assert.match(round, /function startBattleAiTurn\(/);
+  assert.match(round, /function startBattleDmTurn\(/);
+  assert.match(round, /function battleTurnPrompt\(/);
+  assert.match(round, /mode === 'battle'/);
+  assert.match(round, /battleCurrentActor/);
+  const turn = files['30-turn.js'];
+  assert.match(turn, /battleTurn/);
+  assert.match(turn, /battleBoundary/);
+  assert.match(turn, /round next|action === 'next'/);
+});
+
 test('app helpers: scenario context window replaces the legacy budget field', () => {
   assert.match(files['70-api.js'], /setting-scenario-context-window/);
   assert.match(files['70-api.js'], /contextWindow/);

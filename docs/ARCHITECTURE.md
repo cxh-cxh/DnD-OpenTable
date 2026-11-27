@@ -119,7 +119,7 @@ DnD-Open/
 │     │  ├─ 86-turn-hints.js     # DM 回合隐藏提示与 buildTurnHints
 │     │  ├─ 90-markdown.js       # 安全 Markdown
 │     │  └─ 99-exports.js        # DnD 导出表与 IIFE 收尾
-│     ├─ app/                    # 28 个 UI 切片，共享另一个 IIFE
+│     ├─ app/                    # 29 个 UI 切片，共享另一个 IIFE
 │     │  ├─ 00-base.js … 99-boot.js
 │     │  ├─ 41-scenario-workflow.js       # 分阶段创作的屏幕外壳、阶段 1 和运行循环
 │     │  ├─ 42-scenario-workflow-stages.js # 阶段 2–4 预览、自动推进和需重做
@@ -196,7 +196,7 @@ DnD-Open/
 | 任务阶段、任务卡、分支合并 | `web/js/core/38-quest-merge.js`、`52-tool-quest.js` | `test/core/quests.test.mjs` |
 | 跨线传讯、任务快照、传讯确认 | `web/js/core/37-contact-normalize.js`、`39-contact.js`、`40-tool-contact.js` | `test/core/contact.test.mjs` |
 | 工具分派、工具结果封装 | `web/js/core/50-tool-dispatch.js` | `test/core/state-tools.test.mjs` |
-| 场景、narrate、round、回合隐藏提示 | `web/js/core/61-tool-scene.js`、`web/js/core/86-turn-hints.js`、`web/js/app/30-turn.js`、`web/js/app/31-round.js` | `test/core/prompts.test.mjs`、`test/core/turn-hints.test.mjs` |
+| 场景、narrate、round、回合隐藏提示 | `web/js/core/61-tool-scene.js`、`web/js/core/86-turn-hints.js`、`web/js/app/30-turn.js`、`web/js/app/31-round.js`、`web/js/app/36-battle-round.js` | `test/core/prompts.test.mjs`、`test/core/turn-hints.test.mjs`、`test/app-helpers.test.mjs` |
 | 新增/修改工具 schema | `web/js/core/70-schema-core.js` … `76-schema-index.js` | `test/schema.test.mjs` |
 | DM 协议、工具目录、缓存标记 | `web/js/core/80-protocols.js`、`83-prompt-dm.js` | `test/core/prompts.test.mjs` |
 | 按需内容检索、内容预算 | `web/js/core/81-content-brief.js`、`83-prompt-dm.js` | `test/core/prompts.test.mjs` |

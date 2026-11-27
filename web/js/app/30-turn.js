@@ -59,17 +59,20 @@
       }
       DnD.wakeDueWaits(APP.game, turnThread);
     }
-    const hintState = (!opts.headless && !opts.kickoff && !opts.openNextRound && !opts.travelCheckpoint && !opts.travelArrival)
+    const hintState = (!opts.headless && !opts.kickoff && !opts.openNextRound && !opts.travelCheckpoint && !opts.travelArrival && !opts.battleTurn && !opts.battleBoundary)
       ? DnD.buildTurnHintState(APP.game, turnThreadId)
       : { metaLock: false, metaHint: '' };
     const metaLock = hintState.metaLock;
     const metaHint = hintState.metaHint;
     const tableTalk = !!opts.tableTalk;
+    // Battle turns are system-scheduled settlements, not replies to the latest
+    // player message; they also must not deliver new dispatches mid-fight.
+    const battleMode = !!(opts.battleTurn || opts.battleBoundary);
     // A meta / status question must not trigger new deliveries or world events.
     // Table talk is also free: it is not an action and must not advance the world.
-    const delivered = (metaHint || tableTalk) ? [] : DnD.deliverDueDispatches(APP.game, { threadId: turnThreadId });
+    const delivered = (metaHint || tableTalk || battleMode) ? [] : DnD.deliverDueDispatches(APP.game, { threadId: turnThreadId });
     if (delivered.length && !opts.headless) renderChat({ forceScroll: true });
-    const turnHints = (!opts.headless && !opts.kickoff && !opts.openNextRound && !tableTalk)
+    const turnHints = (!opts.headless && !opts.kickoff && !opts.openNextRound && !tableTalk && !battleMode)
       ? DnD.buildTurnHints(APP.game, turnThreadId, {
         humanId: APP.game.activeCharacterId || activeHumanId(),
         offerHumanId: activeHumanId(),
@@ -92,18 +95,24 @@
       tableTalk: tableTalk && !metaLock,
       tableTalkQueue: [],
       levelUpQueue: [],
-      openNextRound: !!opts.openNextRound
+      openNextRound: !!opts.openNextRound,
+      battleTurn: !!opts.battleTurn,
+      battleBoundary: !!opts.battleBoundary
     };
     const controller = new AbortController();
     APP.abort = controller;
     APP.waitHeartbeat = !!opts.waitHeartbeat;
-    const busyLabel = opts.openNextRound
-      ? 'DM 正在写下一轮开场…'
-      : opts.roundReview
-        ? 'DM 正在审查本轮…'
-        : (opts.headless && turnThread)
-          ? `DM 正在推进支线「${turnThread.name}」…`
-          : 'DM 正在思考…';
+    const busyLabel = opts.battleBoundary
+      ? 'DM 正在选择下一轮…'
+      : opts.battleTurn
+        ? 'DM 正在结算战斗…'
+        : opts.openNextRound
+          ? 'DM 正在写下一轮开场…'
+          : opts.roundReview
+            ? 'DM 正在审查本轮…'
+            : (opts.headless && turnThread)
+              ? `DM 正在推进支线「${turnThread.name}」…`
+              : 'DM 正在思考…';
     setBusy(true, busyLabel);
 
     const turnContent = contentForGame(APP.game);
@@ -126,7 +135,7 @@
           content: turnContent,
           settings,
           textMode,
-          heartbeat: !!opts.headless && !opts.waitHeartbeat && !opts.roundReview,
+          heartbeat: !!opts.headless && !opts.waitHeartbeat && !opts.roundReview && !battleMode,
           waitHeartbeat: !!opts.waitHeartbeat,
           meta: !!metaHint,
           tableTalk
@@ -167,7 +176,7 @@
           content: turnContent,
           settings,
           textMode,
-          heartbeat: !!opts.headless && !opts.waitHeartbeat && !opts.roundReview,
+          heartbeat: !!opts.headless && !opts.waitHeartbeat && !opts.roundReview && !battleMode,
           waitHeartbeat: !!opts.waitHeartbeat,
           meta: !!metaHint,
           tableTalk
@@ -347,9 +356,9 @@
         clearRoundResolveNotice(APP.game, liveRound.id);
       }
       pruneStaleRoundResolveNotices(APP.game);
-      if (!metaHint && !tableTalk) DnD.clearThreadArrivals(APP.game, turnThreadId, arrivalIdsAtStart);
+      if (!metaHint && !tableTalk && !battleMode) DnD.clearThreadArrivals(APP.game, turnThreadId, arrivalIdsAtStart);
 
-      if (!roundRuntime(turnThreadId).reviewing && roundRuntime(turnThreadId).pendingOpen) {
+      if (!roundRuntime(turnThreadId).reviewing && !opts.battleTurn && roundRuntime(turnThreadId).pendingOpen) {
         const roundJob = roundRuntime(turnThreadId);
         const pending = roundJob.pendingOpen;
         roundJob.pendingOpen = null;
@@ -791,6 +800,40 @@
         if (!['open', 'status', 'close'].includes(action)) {
           return 'ERROR: 本轮只允许 round open/status/close；上一轮已经结算，不要再 resolve/reference/conflict/reject/warn。';
         }
+      }
+    }
+    if (limits.battleTurn) {
+      const battleThreadId = APP.headless || APP.game.state.activeThreadId;
+      const battleRound = DnD.roundForThread(APP.game, battleThreadId);
+      if (name === 'round') {
+        const action = ['open', 'status', 'join', 'next', 'reference', 'conflict', 'reject', 'warn', 'close', 'resolve'].includes(args?.action)
+          ? args.action
+          : 'open';
+        if (action === 'open') {
+          if (!battleRound || battleRound.mode !== 'battle' || !['resolved', 'closed'].includes(battleRound.phase)) {
+            return 'ERROR: 战斗回合里只有当前战斗轮已经 resolve/close 后才能 round open；先结算当前行动者并用 round next 推进。';
+          }
+        } else if (!['next', 'resolve', 'close', 'status'].includes(action)) {
+          return 'ERROR: 战斗回合只允许 round next/resolve/close/status；不要 reference/conflict/reject/warn，也不要在同一轮重复 open。';
+        }
+      } else if (name === 'thread') {
+        return 'ERROR: 战斗回合不能使用 thread wait/wake/continue；战斗结束请用 round close 写清原因。';
+      } else if (name === 'tick' || name === 'request_time_skip') {
+        return 'ERROR: 战斗回合不推进时间；所有耗时由 round resolve(1) 结算。';
+      } else if (!['narrate', 'roll_dice', 'character', 'npc', 'inventory', 'log_event'].includes(name)) {
+        return `ERROR: 战斗结算回合不允许 ${name}；只结算当前行动者（round next/resolve/close），必要时用 narrate/roll_dice/character/npc/inventory/log_event。`;
+      }
+    }
+    if (limits.battleBoundary) {
+      if (name === 'round') {
+        const action = ['open', 'status', 'join', 'next', 'reference', 'conflict', 'reject', 'warn', 'close', 'resolve'].includes(args?.action)
+          ? args.action
+          : 'open';
+        if (!['open', 'close', 'status'].includes(action)) {
+          return 'ERROR: 战斗结束回合只能选择 round open（下一轮战斗或探索）/close/status。';
+        }
+      } else if (name !== 'narrate') {
+        return `ERROR: 战斗结束回合不允许 ${name}；只选择下一轮（round open）、结束场景（round close）或简短叙述（narrate）。`;
       }
     }
     if (limits.meta) {
