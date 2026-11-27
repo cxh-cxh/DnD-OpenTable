@@ -633,6 +633,9 @@
     if (!game.worldFs) ensureWorldFs(game);
     const active = Object.values(game.worldFs.files)
       .filter((file) => file.kind === kind && !file.archived)
+      // Scenario plan projections are regenerated from sessionPlan and must not
+      // be auto-archived by the runtime event/brief rotation.
+      .filter((file) => !(file.kind === 'event' && file.meta?.autoBody === true))
       .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)) || String(a.path).localeCompare(String(b.path)));
     const remove = Math.max(0, active.length - Math.max(0, intOr(maxActive, 0)));
     const archived = [];

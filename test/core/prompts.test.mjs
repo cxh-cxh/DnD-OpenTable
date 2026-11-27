@@ -610,7 +610,7 @@ test('prompts: current session exposes events, checks and attached enemies', () 
   game.state.session.planId = 's1';
   const prompt = DnD.buildDMSystemPrompt({ game, content: CONTENT, settings: { contextMode: 'standard' } });
   assert.match(prompt, /# 当前 session/);
-  assert.match(prompt, /关键事件（参考节拍，不是必做清单；按玩家行动决定是否发生；完整事件用 world_read 读取对应路径）：/);
+  assert.match(prompt, /关键事件（参考节拍，不是必做清单；事件未发生不发放 XP；按玩家行动决定是否发生；完整事件用 world_read 读取对应路径）：/);
   assert.doesNotMatch(prompt, /A gate at dusk/);
   assert.match(prompt, /Combat if forced/);
   assert.match(prompt, /# 队伍 XP/);

@@ -1037,3 +1037,11 @@ test('scenario: key event trigger is preserved and capped', () => {
   assert.equal(scenario.sessionPlan[0].keyEvents[0].trigger, 'Session 1；磨坊；Nessa；谈判');
   assert.equal(scenario.sessionPlan[0].keyEvents[1].trigger.length, 120);
 });
+
+test('scenario: quick generation prompt asks for an event trigger', () => {
+  const { DnD } = loadScenario();
+  const prompt = DnD.Scenario.generationPrompt({ title: 'Trigger Test', premise: 'A test.' });
+  assert.match(prompt, /trigger/);
+  assert.match(prompt, /≤100 字/);
+  assert.match(prompt, /何时\/何地\/谁\/为什么/);
+});

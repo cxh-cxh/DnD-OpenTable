@@ -100,21 +100,29 @@
     return `# DM Notes\n${truncate(text, intOr(options?.maxChars, 12000))}`;
   }
 
+  // Only scenario-plan projections use the `world/events/plan-` prefix. Runtime
+  // events written by `world_event` must stay visible to DM1 even when the
+  // session card already indexes the current plan's event cards.
+  function isPlanEventCardPath(pathValue) {
+    return String(pathValue || '').startsWith('world/events/plan-');
+  }
+
   function worldManifestText(game, options) {
     const opts = options || {};
     const threadId = worldThreadId(game, opts.threadId);
     const maxChars = clamp(intOr(opts.maxChars, settingsWorldManifestChars(opts.settings)), 1000, 12000);
     const autoInjected = opts.autoInjectedNotes === true;
     const injectedPaths = new Set(['world/notes/dm.md', 'world/notes/campaign-card.md']);
-    // The current session card already indexes plan events with their read
-    // paths; keeping them in the manifest doubles the list for DM1.
-    const excludeEvents = opts.excludeEvents === true && !!currentPlanSession(game);
+    // The current session card already indexes plan event cards with their read
+    // paths; keeping those in the manifest doubles the list for DM1. Runtime
+    // `world_event` files are not plan cards and stay in the manifest.
+    const excludeEventCards = opts.excludeEvents === true && !!currentPlanSession(game);
     const entries = worldIndex(game, { threadId, includeArchived: false });
     const lines = ['# World 文件索引'];
     let used = lines[0].length;
     let omitted = 0;
     for (const entry of entries) {
-      if (excludeEvents && entry.kind === 'event') continue;
+      if (excludeEventCards && entry.kind === 'event' && isPlanEventCardPath(entry.path)) continue;
       const line = autoInjected && injectedPaths.has(entry.path)
         ? `- ${entry.path} — 已注入prompt`
         : `- ${entry.path} [${entry.kind}] — ${entry.title}: ${entry.summary}`;
@@ -137,9 +145,9 @@
     const opts = options || {};
     const threadId = thread?.id || worldThreadId(game, opts.threadId);
     const maxChars = clamp(intOr(opts.maxChars, DEFAULT_WORLD_WORKING_SET_CHARS), 1000, 8000);
-    // DM1 reads plan events from the session card; DM2 has no session card and
-    // keeps events in its working set.
-    const excludeEvents = opts.excludeEvents === true && !!currentPlanSession(game);
+    // DM1 reads plan event cards from the session card; DM2 has no session card
+    // and keeps all events in its working set. Runtime events stay visible.
+    const excludeEventCards = opts.excludeEvents === true && !!currentPlanSession(game);
     const paths = new Set();
     const add = (pathValue) => {
       const file = worldFileByPath(game, pathValue);
@@ -175,7 +183,7 @@
     for (const pathValue of paths) {
       const file = worldFileByPath(game, pathValue);
       if (!file || !worldVisibleToThread(file, threadId)) continue;
-      if (excludeEvents && file.kind === 'event') continue;
+      if (excludeEventCards && file.kind === 'event' && isPlanEventCardPath(file.path)) continue;
       const line = `- ${file.path} [${file.kind}] — ${file.title}: ${file.summary}`;
       if (used + line.length + 1 > maxChars) {
         lines.push('- … working set 已截断；用 world_read 查看其余文件。');

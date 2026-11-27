@@ -297,15 +297,17 @@ test('worldfs: old scenario events without trigger still seed a useful card', ()
     sessionPlan: [{
       id: 's2',
       number: 2,
-      title: 'Rain Night',
+      title: 'A Very Long Session Title That Goes On And On And Should Not Erase The Event Label',
       keyEvents: [{ id: 'e1', label: 'Gate', description: 'LEGACY_DESCRIPTION' }]
     }]
   };
   const loaded = DnD.ensureGame(game);
   const file = DnD.worldFileByPath(loaded, 'world/events/plan-s2--e1.md');
   assert.ok(file);
-  assert.match(file.summary, /Session 2：Rain Night/);
+  assert.match(file.summary, /Session 2；Gate/);
   assert.match(file.summary, /地点\/人物\/起因未注明/);
+  assert.ok(file.summary.indexOf('Gate') < file.summary.indexOf('A Very Long Session Title'));
+  assert.ok(file.summary.length <= 120);
   assert.match(file.body, /LEGACY_DESCRIPTION/);
 });
 
@@ -579,7 +581,7 @@ test('worldfs: re-adding a deleted NPC restores the archived file', () => {
 test('worldfs: session card lists event index without full descriptions', () => {
   const game = eventScenarioGame();
   const card = DnD.sessionCardLines(game).join('\n');
-  assert.match(card, /参考节拍，不是必做清单；按玩家行动决定是否发生/);
+  assert.match(card, /参考节拍，不是必做清单；事件未发生不发放 XP；按玩家行动决定是否发生/);
   assert.match(card, /world\/events\/plan-s1--e1\.md/);
   assert.match(card, /触发：Session 1；磨坊；Nessa；谈判/);
   assert.doesNotMatch(card, /FULL_EVENT_DESCRIPTION/);
@@ -588,21 +590,32 @@ test('worldfs: session card lists event index without full descriptions', () => 
   assert.doesNotMatch(DnD.sessionCardLines(game).join('\n'), /world\/events\/plan-s1--e1\.md/);
 });
 
-test('prompts: DM1 world manifest excludes events but DM2 keeps them', () => {
+test('prompts: DM1 hides plan event cards but keeps runtime events; DM2 keeps both', () => {
   const game = eventScenarioGame();
+  DnD.worldWrite(game, {
+    path: 'world/events/0001-runtime.md',
+    kind: 'event',
+    title: 'Bell',
+    summary: 'A bell rings.',
+    body: 'RUNTIME_EVENT_BODY'
+  });
   const dm1 = DnD.worldManifestText(game, { threadId: game.state.activeThreadId, excludeEvents: true });
-  assert.doesNotMatch(dm1, /world\/events/);
+  assert.doesNotMatch(dm1, /world\/events\/plan-s1--e1\.md/);
+  assert.match(dm1, /world\/events\/0001-runtime\.md/);
   const dm2 = DnD.worldManifestText(game, { threadId: game.state.activeThreadId });
-  assert.match(dm2, /world\/events/);
+  assert.match(dm2, /world\/events\/plan-s1--e1\.md/);
+  assert.match(dm2, /world\/events\/0001-runtime\.md/);
   const prompt = DnD.buildDMSystemPrompt({ game, content: { files: {} }, settings: {} });
-  assert.match(prompt, /world\/events\/plan-s1--e1\.md/);
-  assert.match(prompt, /参考节拍，不是必做清单；按玩家行动决定是否发生/);
+  assert.match(prompt, /world\/events\/0001-runtime\.md/);
+  assert.match(prompt, /参考节拍，不是必做清单；事件未发生不发放 XP；按玩家行动决定是否发生/);
   const thread = game.state.threads.find((entry) => entry.id === game.state.activeThreadId);
   DnD.worldPin(game, { path: 'world/events/plan-s1--e1.md', threadId: game.state.activeThreadId });
+  DnD.worldPin(game, { path: 'world/events/0001-runtime.md', threadId: game.state.activeThreadId });
   const working = DnD.worldWorkingSetText(game, thread, { excludeEvents: true });
-  assert.doesNotMatch(working, /world\/events/);
+  assert.doesNotMatch(working, /world\/events\/plan-s1--e1\.md/);
+  assert.match(working, /world\/events\/0001-runtime\.md/);
   const normalWorking = DnD.worldWorkingSetText(game, thread, {});
-  assert.match(normalWorking, /world\/events/);
+  assert.match(normalWorking, /world\/events\/plan-s1--e1\.md/);
 });
 
 test('worldfs: session card caps the event index with an actionable hint', () => {
@@ -625,6 +638,43 @@ test('worldfs: session card caps the event index with an actionable hint', () =>
   assert.match(card, /Event 30/);
   assert.doesNotMatch(card, /Event 31/);
   assert.doesNotMatch(card, /Description 30/);
+});
+
+test('worldfs: event index stops at its own character budget', () => {
+  const game = eventScenarioGame();
+  const events = Array.from({ length: 30 }, (_, index) => ({
+    id: `e${index + 1}`,
+    label: `Event ${index + 1}`,
+    kind: 'other',
+    xp: 10,
+    once: true,
+    trigger: `Session 1；${'x'.repeat(110)}`,
+    description: `Description ${index + 1}`
+  }));
+  game.scenario.sessionPlan[0].keyEvents = events;
+  DnD.ensureGame(game);
+  const card = DnD.sessionCardLines(game).join('\n');
+  assert.match(card, /world_index kind=event/);
+  assert.match(card, /仅列前 \d+ 个/);
+  assert.match(card, /Event 1（/);
+  assert.doesNotMatch(card, /Event 30/);
+  assert.doesNotMatch(card, /Event 29/);
+});
+
+test('worldfs: event rotation archives runtime events but not plan cards', () => {
+  const game = eventScenarioGame();
+  DnD.worldWrite(game, {
+    path: 'world/events/0001-runtime.md',
+    kind: 'event',
+    title: 'Runtime',
+    summary: 'R',
+    body: 'B'
+  });
+  const archived = DnD.worldRotateKind(game, 'event', 0);
+  assert.equal(archived.length, 1);
+  assert.equal(archived[0], 'world/events/0001-runtime.md');
+  assert.equal(DnD.worldFileByPath(game, 'world/events/0001-runtime.md').archived, true);
+  assert.equal(DnD.worldFileByPath(game, 'world/events/plan-s1--e1.md').archived, false);
 });
 
 test('worldfs: direct npc world_write without meta.npcId syncs state summary', () => {

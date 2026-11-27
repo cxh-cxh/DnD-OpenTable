@@ -4,6 +4,9 @@
   const SESSION_CARD_MAX_CHARS = 6000;
   const SESSION_CARD_MAX_LINES = 80;
   const SESSION_EVENT_INDEX_MAX = 30;
+  // Event pairs have their own budget so a plan with many verbose triggers
+  // cannot consume the whole card and drop the fallback/checks/enemies.
+  const SESSION_EVENT_INDEX_CHARS = 4000;
   const SESSION_CARD_TRUNCATED = '…（session 卡片已截断）';
 
   function capSessionCardLines(rawLines) {
@@ -128,15 +131,17 @@
     return `world/events/plan-${slugify(oneLine(sessionId, 120))}--${slugify(oneLine(eventId, 120))}.md`;
   }
 
-  // 事件触发摘要：优先用剧本给出的 trigger；旧剧本缺失时用 session/标题兜底，
-  // 保证事件卡仍能说明“何时/何地/谁/起因未注明”，且长度不超过 120。
+  // 事件触发摘要：优先用剧本给出的 trigger；旧剧本缺失时用 session/标题兜底。
+  // label 放在 session 标题前，长标题截断时仍能看出是哪个事件。
   function eventTriggerText(session, event) {
     const explicit = oneLine(event?.trigger, 120);
     if (explicit) return explicit;
     const number = intOr(session?.number, 0);
     const sessionTitle = oneLine(session?.title, 80);
     const label = oneLine(event?.label, 80) || oneLine(event?.id, 80);
-    return oneLine(`Session ${number || '?'}${sessionTitle ? `：${sessionTitle}` : ''}；地点/人物/起因未注明；${label}`, 120);
+    const head = `Session ${number || '?'}${label ? `；${label}` : ''}`;
+    const tail = '；地点/人物/起因未注明';
+    return oneLine(sessionTitle ? `${head}；${sessionTitle}${tail}` : `${head}${tail}`, 120);
   }
 
   // 新 session 的紧凑卡片：标题、XP 预算、关键事件索引（只给 id/触发/卡路径，
@@ -158,11 +163,11 @@
     lines.push(`XP 预算：${budget}/角色；本 session 已发：${awardedText || '无'}`);
     const events = Array.isArray(s.keyEvents) ? s.keyEvents : [];
     if (events.length) {
-      const capped = events.length > SESSION_EVENT_INDEX_MAX;
-      lines.push(capped
-        ? `关键事件（参考节拍，不是必做清单；按玩家行动决定是否发生；完整事件用 world_read 读取对应路径；仅列前 ${SESSION_EVENT_INDEX_MAX} 个，其余用 world_index kind=event 查看）：`
-        : '关键事件（参考节拍，不是必做清单；按玩家行动决定是否发生；完整事件用 world_read 读取对应路径）：');
-      for (const ev of events.slice(0, SESSION_EVENT_INDEX_MAX)) {
+      const eventLines = [];
+      let rendered = 0;
+      let usedEventChars = 0;
+      for (const ev of events) {
+        if (rendered >= SESSION_EVENT_INDEX_MAX) break;
         const claimed = isSessionEventClaimed(game, number, ev);
         const label = oneLine(ev?.label, 160) || oneLine(ev?.id, 120) || '';
         const kind = oneLine(ev?.kind, 40) || 'other';
@@ -170,11 +175,23 @@
         const path = ev?.id ? scenarioEventFilePath(s.id, ev.id) : '';
         const file = path ? game.worldFs?.files?.[path] : null;
         const hasFile = file && file.archived !== true;
-        lines.push(`- ${oneLine(ev?.id, 120)} ${label}（${kind}，${xp} XP，${claimed ? '已发放' : '未发放'}）${hasFile ? ` — ${path}` : ''}`);
-        lines.push(`  触发：${eventTriggerText(s, ev)}`);
+        const pair = [
+          `- ${oneLine(ev?.id, 120)} ${label}（${kind}，${xp} XP，${claimed ? '已发放' : '未发放'}）${hasFile ? ` — ${path}` : ''}`,
+          `  触发：${eventTriggerText(s, ev)}`
+        ];
+        const cost = pair.reduce((sum, line) => sum + line.length + 1, 0);
+        if (usedEventChars + cost > SESSION_EVENT_INDEX_CHARS) break;
+        eventLines.push(...pair);
+        usedEventChars += cost;
+        rendered += 1;
       }
-      if (capped) {
-        lines.push(`- … 事件索引已截断（还有 ${events.length - SESSION_EVENT_INDEX_MAX} 个）；用 world_index kind=event 查看。`);
+      const truncated = rendered < events.length;
+      lines.push(truncated
+        ? `关键事件（参考节拍，不是必做清单；事件未发生不发放 XP；按玩家行动决定是否发生；完整事件用 world_read 读取对应路径；仅列前 ${rendered} 个，其余用 world_index kind=event 查看）：`
+        : '关键事件（参考节拍，不是必做清单；事件未发生不发放 XP；按玩家行动决定是否发生；完整事件用 world_read 读取对应路径）：');
+      lines.push(...eventLines);
+      if (truncated) {
+        lines.push(`- … 事件索引已截断（还有 ${events.length - rendered} 个）；用 world_index kind=event 查看。`);
       }
     }
     const fallback = isPlainObject(s.fallback) ? s.fallback : {};
