@@ -236,6 +236,36 @@
     return true;
   }
 
+  // NPC “不再是这条线的人/这场战斗的人”的状态。HP 归零或失能 condition 只是暂时
+  // 无法行动（skipped），不算离场。
+  const BATTLE_LEFT_NPC_STATUS = /(dead|fled|surrendered|missing|死亡|逃跑|投降|失踪)/;
+
+  // 区分“已离开当前线”（left，复用顺序时丢弃）和“仍在场但暂时无法行动”
+  // （skipped，只让出当前轮；下一次 round open 恢复可用时会重置为 pending）。
+  function battleActorState(game, thread, actor) {
+    if (battleActorUsable(game, thread, actor)) return 'active';
+    const kind = actor?.kind === 'npc' ? 'npc' : 'character';
+    const id = oneLine(actor?.id, 80);
+    if (!id) return 'left';
+    if (kind === 'character') {
+      if (!game?.characters?.[id]) return 'left';
+      return (thread?.present || []).includes(id) ? 'skipped' : 'left';
+    }
+    const npc = (game?.state?.npcs || []).find((entry) => entry.id === id);
+    if (!npc || !npc.inScene || npc.threadId !== thread?.id) return 'left';
+    if (BATTLE_LEFT_NPC_STATUS.test(String(npc.status || '').toLowerCase())) return 'left';
+    return 'skipped';
+  }
+
+  // 本轮不再行动的角色退出 participants（拿不到本轮战斗 XP、不进入装备清单），
+  // 但 order 条目保留，下一轮可用时由 roundOpen 重置。
+  function benchBattleParticipant(round, actor) {
+    if (actor?.kind !== 'character') return false;
+    const before = round.participants.length;
+    round.participants = round.participants.filter((entry) => entry.id !== actor.id);
+    return round.participants.length !== before;
+  }
+
   // 构建战斗先攻顺序与参与者列表。rawOrder 为显式顺序时逐项校验并拒绝非法项；
   // rawOrder 缺省时仅在上一轮为已结算的战斗轮且未结束的情况下复用并丢弃失效项。
   function buildBattleOrder(game, thread, rawOrder, previousRound) {
@@ -492,8 +522,10 @@
       const candidate = battle.order[i];
       if (candidate.status !== 'pending') continue;
       if (!battleActorUsable(game, thread, candidate)) {
-        candidate.status = 'skipped';
+        // 离场者丢弃、暂时倒下者只让出本轮，两者都不再拿本轮战斗 XP。
+        candidate.status = battleActorState(game, thread, candidate) === 'left' ? 'left' : 'skipped';
         candidate.updatedAt = nowIso();
+        benchBattleParticipant(round, candidate);
         continue;
       }
       nextIndex = i;
@@ -513,10 +545,11 @@
     return round;
   }
 
-  // 分线拓扑或 NPC 状态变化后对账先攻顺序：不再可用的行动者标记 left 并退出本轮
-  // participants；当前行动者在 declare 阶段离开时跳过并推进。resolving 期间不在
-  // 这里改状态/推进，交给 roundNext 结束该行动者的回合。新到场的角色不会自动加入，
-  // 只有 roundJoin 能进入战斗顺序。
+  // 分线拓扑或 HP/状态变化后对账先攻顺序：离开当前线的行动者标记 left（复用顺序
+  // 时丢弃），仍在场但暂时无法行动的标记 skipped（只让出当前轮，order 条目保留）。
+  // 两类都退出本轮 participants。当前行动者在 declare 阶段被跳过时推进到下一位；
+  // resolving 期间不在改状态/推进，交给 roundNext 结束该行动者的回合。新到场的
+  // 角色不会自动加入，只有 roundJoin 能进入战斗顺序。
   function reconcileBattleOrder(game, threadId) {
     const thread = threadById(game, threadId);
     const round = thread?.round;
@@ -525,36 +558,29 @@
     let changed = false;
     const current = battleCurrentActor(round);
     for (const actor of battle.order) {
-      if (!battleActorUsable(game, thread, actor)) {
-        if (actor === current && battle.turnPhase === 'resolving') continue;
-        if (actor.status === 'left') continue;
-        actor.status = 'left';
+      if (actor.status === 'left') continue;
+      const state = battleActorState(game, thread, actor);
+      if (state === 'active') continue;
+      if (actor === current && battle.turnPhase === 'resolving') continue;
+      const status = state === 'left' ? 'left' : 'skipped';
+      if (actor.status !== status) {
+        actor.status = status;
         actor.updatedAt = nowIso();
         changed = true;
       }
+      if (benchBattleParticipant(round, actor)) changed = true;
     }
-    // left 的角色不能继续拿战斗 XP 或出现在装备清单里；roundJoin 只把它放回顺序。
-    const leftIds = new Set(
-      battle.order.filter((actor) => actor.kind === 'character' && actor.status === 'left').map((actor) => actor.id)
-    );
-    if (leftIds.size) {
-      const remaining = round.participants.filter((entry) => !leftIds.has(entry.id));
-      if (remaining.length !== round.participants.length) {
-        round.participants = remaining;
-        changed = true;
-      }
-    }
-    // 当前行动者在 declare 阶段已不可用：跳过它的回合并推进（状态保留 left，
-    // 让顺序复用和摘要都能看出它已离开）。
-    if (current && current.status === 'left' && battle.turnPhase === 'declaring') {
+    // 当前行动者在 declare 阶段已无法行动（离场或倒下）：跳过其回合并推进。
+    if (current && ['left', 'skipped'].includes(current.status) && battle.turnPhase === 'declaring') {
       changed = true;
       let nextIndex = -1;
       for (let i = battle.turnIndex + 1; i < battle.order.length; i += 1) {
         const candidate = battle.order[i];
         if (candidate.status !== 'pending') continue;
         if (!battleActorUsable(game, thread, candidate)) {
-          candidate.status = 'skipped';
+          candidate.status = battleActorState(game, thread, candidate) === 'left' ? 'left' : 'skipped';
           candidate.updatedAt = nowIso();
+          benchBattleParticipant(round, candidate);
           continue;
         }
         nextIndex = i;

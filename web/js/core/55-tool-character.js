@@ -173,6 +173,9 @@
     if (thread && ['show', 'set', 'damage', 'heal'].includes(action) && args.id && !thread.present.includes(slugify(args.id))) {
       throw new Error(`${args.id} is not in the current line (${thread.name}); character changes must happen in their scene`);
     }
+    const reconcileBattle = () => {
+      if (thread?.round?.mode === 'battle') reconcileBattleOrder(game, thread.id);
+    };
     if (action === 'list') {
       const ids = thread
         ? thread.present
@@ -248,12 +251,14 @@
           actors: [ch.id]
         });
       }
+      reconcileBattle();
       touchGame(game);
       return toolResult(true, `${ch.id}.${args.path}: ${JSON.stringify(old)} → ${JSON.stringify(args.value)}`);
     }
     if (action === 'damage' || action === 'heal') {
       const ch = characterById(game, args.id);
       const res = action === 'damage' ? applyDamage(ch, args.amount) : applyHeal(ch, args.amount);
+      reconcileBattle();
       touchGame(game);
       const note = action === 'damage' && res.dropped ? ' ⚠ at 0 HP — unconscious; death saves at the start of each turn.' : '';
       return toolResult(true, `${ch.name}: HP ${res.current}/${res.max}${res.temp ? ` (temp ${res.temp})` : ''}${note}`);

@@ -347,7 +347,7 @@ test('battle: waits are rejected and topology changes lock during resolution', (
   assert.match(res.result, /locked|resolving/i);
 });
 
-test('battle: an NPC dropping to 0 HP leaves the order and its turn passes on', () => {
+test('battle: an NPC dropping to 0 HP is skipped and its turn passes on', () => {
   const game = threadGame();
   addNpc(game, 'goblin', 'main', { hp: { current: 4, max: 4 } });
   openBattle(game, [
@@ -357,7 +357,7 @@ test('battle: an NPC dropping to 0 HP leaves the order and its turn passes on', 
   const res = DnD.executeTool(game, 'npc', { action: 'damage', id: 'goblin', amount: 4 }, { threadId: 'main' });
   assert.equal(res.ok, true);
   const round = DnD.roundForThread(game, 'main');
-  assert.equal(DnD.battleActorByKey(round, 'npc:goblin').status, 'left');
+  assert.equal(DnD.battleActorByKey(round, 'npc:goblin').status, 'skipped');
   assert.equal(DnD.battleCurrentActor(round).key, 'character:kael');
 });
 
@@ -401,4 +401,92 @@ test('battle: reconciliation during resolution leaves the current actor to round
   const res = DnD.executeTool(game, 'round', { action: 'next', actor: 'character:kael' }, { threadId: 'main', settings: {} });
   assert.equal(res.ok, true);
   assert.equal(res.next.key, 'character:mira');
+});
+
+test('battle: a present PC dropped to 0 HP is skipped, not left, when the order reconciles', () => {
+  const game = threadGame();
+  addNpc(game, 'goblin', 'main');
+  openBattle(game, [
+    { kind: 'character', id: 'kael', side: 'party' },
+    { kind: 'character', id: 'mira', side: 'party' },
+    { kind: 'npc', id: 'goblin', side: 'enemy' }
+  ]);
+  const damage = DnD.executeTool(game, 'character', { action: 'damage', id: 'mira', amount: 999 }, {});
+  assert.equal(damage.ok, true);
+  let round = DnD.roundForThread(game, 'main');
+  let actor = DnD.battleActorByKey(round, 'character:mira');
+  assert.ok(actor);
+  assert.equal(actor.status, 'skipped');
+  assert.equal(round.participants.some((entry) => entry.id === 'mira'), false);
+
+  // Routine enemy bookkeeping also reconciles: it must not turn the downed PC
+  // into a permanent leaver.
+  const npcRes = DnD.executeTool(game, 'npc', { action: 'damage', id: 'goblin', amount: 1 }, { threadId: 'main' });
+  assert.equal(npcRes.ok, true);
+  round = DnD.roundForThread(game, 'main');
+  actor = DnD.battleActorByKey(round, 'character:mira');
+  assert.equal(actor.status, 'skipped');
+  assert.equal(round.participants.some((entry) => entry.id === 'mira'), false);
+});
+
+test('battle: a healed skipped PC rejoins the order when it is reused', () => {
+  const game = threadGame();
+  openBattle(game, [
+    { kind: 'character', id: 'kael', side: 'party' },
+    { kind: 'character', id: 'mira', side: 'party' }
+  ]);
+  DnD.executeTool(game, 'character', { action: 'damage', id: 'mira', amount: 999 }, {});
+  DnD.executeTool(game, 'character', { action: 'heal', id: 'mira', amount: 999 }, {});
+  const round = DnD.roundForThread(game, 'main');
+  assert.equal(DnD.battleActorByKey(round, 'character:mira').status, 'skipped');
+  round.phase = 'resolved';
+  round.resolvedAt = '2026-01-01T00:00:00.000Z';
+
+  const res = openBattle(game, undefined);
+  assert.equal(res.ok, true);
+  const reopened = DnD.roundForThread(game, 'main');
+  assert.equal(DnD.battleActorByKey(reopened, 'character:mira').status, 'pending');
+  assert.equal(reopened.participants.some((entry) => entry.id === 'mira'), true);
+});
+
+test('battle: a character who split from the line stays left and is dropped on reuse', () => {
+  const game = threadGame();
+  openBattle(game, [
+    { kind: 'character', id: 'kael', side: 'party' },
+    { kind: 'character', id: 'mira', side: 'party' }
+  ]);
+  DnD.executeTool(game, 'thread', {
+    action: 'split', name: 'North Alley', character_ids: ['mira'], location: 'North Alley'
+  }, { content: { files: {} } });
+  const round = DnD.roundForThread(game, 'main');
+  assert.equal(DnD.battleActorByKey(round, 'character:mira').status, 'left');
+  round.phase = 'resolved';
+  round.resolvedAt = '2026-01-01T00:00:00.000Z';
+
+  const res = openBattle(game, undefined);
+  assert.equal(res.ok, true);
+  const reopened = DnD.roundForThread(game, 'main');
+  assert.deepEqual(Array.from(reopened.battle.order, (actor) => actor.key), ['character:kael']);
+});
+
+test('battle: NPC death marks left while an in-scene NPC at 0 HP is skipped', () => {
+  const game = threadGame();
+  addNpc(game, 'goblin', 'main', { hp: { current: 5, max: 5 } });
+  addNpc(game, 'ogre', 'main', { hp: { current: 5, max: 5 } });
+  openBattle(game, [
+    { kind: 'npc', id: 'goblin', side: 'enemy' },
+    { kind: 'npc', id: 'ogre', side: 'enemy' },
+    { kind: 'character', id: 'kael', side: 'party' }
+  ]);
+  const downed = DnD.executeTool(game, 'npc', { action: 'damage', id: 'goblin', amount: 5 }, { threadId: 'main' });
+  assert.equal(downed.ok, true);
+  let round = DnD.roundForThread(game, 'main');
+  assert.equal(DnD.battleActorByKey(round, 'npc:goblin').status, 'skipped');
+  assert.equal(DnD.battleCurrentActor(round).key, 'npc:ogre');
+
+  const dead = DnD.executeTool(game, 'npc', { action: 'set', id: 'ogre', status: 'dead' }, { threadId: 'main' });
+  assert.equal(dead.ok, true);
+  round = DnD.roundForThread(game, 'main');
+  assert.equal(DnD.battleActorByKey(round, 'npc:ogre').status, 'left');
+  assert.equal(DnD.battleCurrentActor(round).key, 'character:kael');
 });
