@@ -11,3 +11,6 @@
 - `world_write` 不能写 `world/` 之外，不能改 `state.npcs`/`state.books`/`state.quests` 机械字段；`npc` 创建/更新时由系统双写文件。
 - `scope: 'thread'` 文件只对对应线可见；`visibility: 'dm'` / `secret: true` 不进入玩家 UI；玩家世界资料只显示 campaign notes、campaign card 和 handouts。
 - 剧本包可选 `worldSeed`：开局只补缺失的 locations / routes / npcs / factions / books / lore / handouts 文件；不预填 events/session；同名文件不覆盖。
+- `sessionPlan.keyEvents` 在 `ensureWorldFs` 时投影为 `world/events/plan-<sessionId>--<eventId>.md`（`visibility: 'dm'`、`createdBy: 'system'`）；`summary` 是 `trigger`，body 含使用方式警告、触发与完整事件。只补建缺失文件，已有文件（含 DM 修改）不覆盖；删除后下次加载会重新补建。
+- 事件卡是**单向投影**：`sessionPlan.keyEvents` 仍是 XP、发放状态和 `advance_session` 的真相源；`adventure.md` 保留完整事件正文用于创作与大纲。通过 `world_write` 修改事件卡只写入 `game.worldFs` / 存档，不回写 `sessionPlan`，也不回写 `adventure.md`；不要人工同时维护两份正文。
+- DM1 的 World 文件索引与当前场景 working set 在存在当前 session 计划时排除 `kind: event`：当前 session 的事件由 `# 当前 session` 的事件索引（id/label/kind/XP/发放状态/路径/触发）负责发现，完整事件在该索引给出的路径上用一次 `world_read` 读完，不需要再读 `adventure.md`。没有 `sessionPlan` 时 DM1 不排除事件文件，避免事件从 prompt 消失。DM2 没有 session 事件索引，其 World manifest 始终保留事件文件。
