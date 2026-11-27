@@ -119,6 +119,23 @@
       case 'retry-dm':
         if (APP.busy) return toast('DM 正在处理中');
         {
+          const game = APP.game;
+          const battleThread = game
+            ? (DnD.threadById(game, playerViewThreadId(game)) || DnD.activeThread(game))
+            : null;
+          const battleRound = battleThread?.round;
+          if (battleRound?.mode === 'battle' && battleRound.phase !== 'closed') {
+            const runtime = roundRuntime(battleRound.threadId || battleThread.id);
+            if (runtime.battleRetryExhausted) {
+              runtime.battleRetryExhausted = false;
+              runtime.battleFailures = 0;
+              runtime.battleExhaustedNotified = false;
+            }
+            if (runtime.running || runtime.boundaryActive) return toast('战斗结算正在进行中');
+            toast('重试战斗结算；保持当前行动者');
+            await resumeBattleTurn(battleRound.threadId || battleThread.id, { force: true });
+            return;
+          }
           const round = activeRoundForUi();
           if (round && round.phase === 'review') {
             const runtime = roundRuntime(round.threadId);
@@ -433,7 +450,7 @@
         } else if (!(await resolveEarlierSideLines(lineId))) {
           return;
         } else if (!submitRoundAction(text)) {
-          toast('当前不是你的行动轮；切到「桌边交谈」或等下一次询问', 'bad');
+          if (round?.mode !== 'battle') toast('当前不是你的行动轮；切到「桌边交谈」或等下一次询问', 'bad');
           return;
         } else {
           clearComposerDraft('action');

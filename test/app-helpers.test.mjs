@@ -664,6 +664,41 @@ test('app helpers: battle recovery exhausts instead of retrying forever', () => 
   assert.match(battle, /没有当前行动者/);
 });
 
+test('app helpers: battle strip and composer show the current actor', () => {
+  const render = files['10-render.js'];
+  assert.match(render, /round\.mode === 'battle'/);
+  assert.match(render, /battleCurrentActor/);
+  assert.match(render, /战斗/);
+  assert.match(render, /等待.*行动|当前行动/);
+  const round = files['31-round.js'];
+  assert.match(round, /battleCurrentActor/);
+  assert.match(round, /action.*disabled|disabled.*action/);
+});
+
+test('app helpers: battle rounds hide the explore AI-notice', () => {
+  const body = bodyOf(files['10-render.js'], 'renderRoundUi');
+  assert.match(body, /AI 还没有表态/);
+  assert.match(
+    body,
+    /round\.mode !== 'battle' && round\.participants\.some\(\(entry\) => entry\.controller === 'ai' && entry\.status === 'thinking'\)/
+  );
+});
+
+test('app helpers: retry-dm resumes a battle recovery instead of a generic turn', () => {
+  const body = bodyOf(files['20-actions.js'], 'handleGenericAction');
+  const start = body.indexOf("case 'retry-dm':");
+  const end = body.indexOf("case 'round-confirm':");
+  assert.ok(start >= 0 && end > start, 'retry-dm branch is missing');
+  const retry = body.slice(start, end);
+  assert.match(retry, /battleRetryExhausted/);
+  assert.match(retry, /battleRetryExhausted = false/);
+  assert.match(retry, /resumeBattleTurn\([^)]*\{ force: true \}\)/);
+  assert.ok(
+    retry.indexOf('resumeBattleTurn(') < retry.indexOf('await runDMTurn()'),
+    'battle recovery must run before the generic DM turn'
+  );
+});
+
 test('app helpers: scenario context window replaces the legacy budget field', () => {
   assert.match(files['70-api.js'], /setting-scenario-context-window/);
   assert.match(files['70-api.js'], /contextWindow/);

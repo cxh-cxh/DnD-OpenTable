@@ -265,35 +265,76 @@
     switch (entry.status) {
       case 'pending': return '未行动';
       case 'thinking': return '思考中';
+      case 'active': return '当前行动';
+      case 'joined': return '待下一轮';
       case 'declared': return '已宣言';
       case 'submitted': return '已提交';
       case 'referenced': return '待回应';
       case 'timeout': return '超时回退';
       case 'excluded': return '不参与';
       case 'resolved': return '已结算';
+      case 'skipped': return '跳过';
+      case 'left': return '已离场';
       default: return entry.status || '';
+    }
+  }
+
+  function battleSideLabel(side) {
+    switch (side) {
+      case 'party': return '我方';
+      case 'enemy': return '敌方';
+      case 'neutral': return '中立';
+      default: return '';
     }
   }
 
   function roundStripHtml(round, thread) {
     const game = APP.game;
-    const title = round.mode === 'travel'
-      ? `旅行决策点 · 第 ${round.number} 轮`
-      : `第 ${round.number} 轮 · 探索 / 社交`;
-    const sub = round.phase === 'resolved' ? '本轮已结算' : '公开宣言 · 桌边交谈与行动分开';
-    const acted = round.participants.filter((entry) => ['declared', 'submitted', 'timeout', 'resolved'].includes(entry.status));
-    const total = round.participants.filter((entry) => entry.status !== 'excluded').length;
-    const pct = total ? Math.round((acted.length / total) * 100) : 0;
+    const battle = round.mode === 'battle';
+    const order = battle && Array.isArray(round.battle?.order) ? round.battle.order : [];
+    const current = battle ? DnD.battleCurrentActor(round) : null;
+    const title = battle
+      ? `战斗 · 第 ${round.number} 轮`
+      : round.mode === 'travel'
+        ? `旅行决策点 · 第 ${round.number} 轮`
+        : `第 ${round.number} 轮 · 探索 / 社交`;
+    const sub = battle
+      ? round.phase === 'resolved'
+        ? '战斗轮已结算'
+        : '按先攻顺序逐个行动 · 桌边交谈可随时进行'
+      : round.phase === 'resolved' ? '本轮已结算' : '公开宣言 · 桌边交谈与行动分开';
+    const participants = round.participants.filter((entry) => entry.status !== 'excluded');
+    const acted = battle
+      ? order.filter((actor) => !['pending', 'active', 'joined', 'left'].includes(actor.status))
+      : round.participants.filter((entry) => ['declared', 'submitted', 'timeout', 'resolved'].includes(entry.status));
+    const total = battle
+      ? order.filter((actor) => !['left', 'joined'].includes(actor.status)).length
+      : participants.length;
+    const pct = total ? Math.max(0, Math.min(100, Math.round((acted.length / total) * 100))) : 0;
     const pending = round.participants.filter((entry) => !['declared', 'submitted', 'timeout', 'resolved', 'excluded'].includes(entry.status));
-    const chips = round.participants.map((entry) => {
-      const name = game.characters?.[entry.id]?.name || entry.id;
-      return `<span class="round-chip ${entry.status}"><span class="round-dot"></span>${esc(name)} · ${esc(roundStatusLabel(entry))}</span>`;
-    }).join('');
-    const pendingText = round.phase === 'resolved'
-      ? '本轮已结算'
-      : pending.length
-        ? `等待：${pending.map((entry) => game.characters?.[entry.id]?.name || entry.id).join('、')}`
-        : '行动已齐，DM 正在审查…';
+    const chips = battle && order.length
+      ? order.map((actor) => {
+        const active = !!current && actor.key === current.key;
+        const side = battleSideLabel(actor.side);
+        return `<span class="round-chip ${esc(actor.status)}${active ? ' current' : ''}"><span class="round-dot"></span>${esc(actor.name || actor.id)}${side ? ` · ${esc(side)}` : ''} · ${esc(roundStatusLabel(actor))}</span>`;
+      }).join('')
+      : round.participants.map((entry) => {
+        const name = game.characters?.[entry.id]?.name || entry.id;
+        return `<span class="round-chip ${entry.status}"><span class="round-dot"></span>${esc(name)} · ${esc(roundStatusLabel(entry))}</span>`;
+      }).join('');
+    const pendingText = battle
+      ? round.phase === 'resolved'
+        ? '战斗轮已结算'
+        : round.battle?.turnPhase === 'round_end'
+          ? '所有行动者已结束，等待 DM 结算战斗'
+          : current
+            ? `当前行动者：${current.name || current.id}${current.controller === 'human' ? '（人类）' : current.controller === 'ai' ? '（AI）' : '（DM）'}`
+            : '等待战斗推进…'
+      : round.phase === 'resolved'
+        ? '本轮已结算'
+        : pending.length
+          ? `等待：${pending.map((entry) => game.characters?.[entry.id]?.name || entry.id).join('、')}`
+          : '行动已齐，DM 正在审查…';
     const sideLines = DnD.schedulerThreads(game).filter((entry) => entry.status !== 'closed' && (entry.present || []).length);
     const sideText = sideLines.length
       ? `其他线：${sideLines.map((entry) => `${entry.name}（${DnD.worldClockText(entry.clock)}${APP.headless === entry.id ? '，推进中' : ''}）`).join('、')}`
@@ -331,16 +372,38 @@
     }
     const human = round ? roundHumanEntry(round) : null;
     const editing = round ? roundRuntime(round.threadId).editing : false;
-    if (actionMode && round && human && human.status === 'submitted' && !editing) {
+    const humanId = APP.game?.activeCharacterId || activeHumanId();
+    const battle = round?.mode === 'battle';
+    const battleCurrent = battle ? DnD.battleCurrentActor(round) : null;
+    let battleGate = '';
+    if (actionMode && battle) {
+      const turnPhase = round.battle?.turnPhase || 'declaring';
+      if (round.phase === 'resolved' || turnPhase === 'round_end') {
+        battleGate = '本轮战斗行动已结束；等待 DM 结算';
+      } else if (turnPhase === 'resolving') {
+        battleGate = '等待 DM 结算你的行动';
+      } else if (!battleCurrent) {
+        battleGate = '等待战斗推进；可切换到桌边交谈';
+      } else if (!humanId || battleCurrent.id !== humanId || battleCurrent.controller !== 'human') {
+        battleGate = `等待 ${battleCurrent.name || battleCurrent.id} 行动；可切换到桌边交谈`;
+      }
+    }
+    if (battleGate) {
+      input.disabled = true;
+      input.placeholder = battleGate;
+      send.textContent = '等待行动';
+      send.disabled = true;
+    } else if (actionMode && round && human && human.status === 'submitted' && !editing) {
       input.disabled = true;
       send.textContent = '已提交';
       send.disabled = true;
     } else {
       input.disabled = false;
       send.disabled = !!APP.busy;
+      if (actionMode && battle) input.placeholder = '你的战斗回合：写清 MOVE/ACTION/BONUS';
     }
     const existingEdit = modes.querySelector('[data-round-edit]');
-    if (round && human && human.status === 'submitted' && !editing) {
+    if (round && human && human.status === 'submitted' && !editing && !battleGate) {
       if (!existingEdit) {
         const button = document.createElement('button');
         button.type = 'button';
@@ -364,8 +427,10 @@
     const notice = $('#roundNotice');
     if (!strip || !modes || !notice) return;
     const active = round && round.phase !== 'closed' && round.phase !== 'resolved';
-    strip.classList.toggle('hidden', !active);
-    if (!active) {
+    const resolvedBattle = !!(round && round.mode === 'battle' && round.phase === 'resolved');
+    const showStrip = active || resolvedBattle;
+    strip.classList.toggle('hidden', !showStrip);
+    if (!showStrip) {
       strip.innerHTML = '';
       modes.classList.remove('hidden');
       notice.classList.add('hidden');
@@ -410,7 +475,7 @@
       notice.className = 'round-notice conflict';
       const otherCount = rejections.length - 1;
       notice.innerHTML = `<div class="round-notice-title">DM 退回了你的行动</div><div>${esc(myRejection.text)}</div><div class="tiny">本轮仍未行动；请提交一个有效行动。${otherCount > 0 ? `另有 ${otherCount} 个行动被退回，详见 DM 审查。` : ''}</div>`;
-    } else if (canActRound && human && round.participants.some((entry) => entry.controller === 'ai' && entry.status === 'thinking')) {
+    } else if (canActRound && human && round.mode !== 'battle' && round.participants.some((entry) => entry.controller === 'ai' && entry.status === 'thinking')) {
       const runtime = roundRuntime(round.threadId);
       const stale = !runtime.running || !runtime.runningSince || (Date.now() - runtime.runningSince > 30000);
       if (stale) {
@@ -426,11 +491,16 @@
     }
     const status = $('#turnStatus');
     if (status && !APP.busy) {
+      const battleCurrent = round.mode === 'battle' ? DnD.battleCurrentActor(round) : null;
       if (round.phase === 'resolved') status.textContent = '本轮已结算';
       else if (human?.status === 'submitted') status.textContent = '已提交';
       else if (human?.status === 'referenced') status.textContent = '待回应';
       else if (myWarning) status.textContent = '待确认';
-      else if (human) status.textContent = '等待你的行动';
+      else if (round.mode === 'battle') {
+        if (!battleCurrent) status.textContent = '等待 DM 结算战斗';
+        else if (human && battleCurrent.controller === 'human' && battleCurrent.id === human.id) status.textContent = '你的战斗回合';
+        else status.textContent = `等待 ${battleCurrent.name || battleCurrent.id} 行动`;
+      } else if (human) status.textContent = '等待你的行动';
       else status.textContent = '';
     }
   }

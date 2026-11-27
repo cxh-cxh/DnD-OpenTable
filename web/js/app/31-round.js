@@ -436,11 +436,10 @@
     const round = DnD.roundForThread(game, threadId);
     if (!round || round.phase === 'resolved' || round.phase === 'closed') return false;
     const humanId = game.activeCharacterId || activeHumanId();
+    // The action composer is disabled for other actors; enforce it here too.
+    if (battleSubmissionBlocked(round, humanId)) return false;
     const entry = round.participants.find((value) => value.id === humanId);
     if (!entry) return false;
-    const battleActor = round.mode === 'battle' ? DnD.battleCurrentActor(round) : null;
-    if (round.mode === 'battle' && (!battleActor || battleActor.id !== humanId
-      || battleActor.controller !== 'human' || round.battle?.turnPhase !== 'declaring')) return false;
     const value = String(text || '').trim();
     if (!value) return false;
     const revision = entry.status === 'submitted' || entry.status === 'referenced' || entry.revisions > 0
@@ -461,7 +460,7 @@
     if (round.mode === 'battle') {
       const live = DnD.roundForThread(game, threadId);
       const current = live ? DnD.battleCurrentActor(live) : null;
-      startBattleDmTurn({ threadId, actorKey: current?.key || battleActor.key }).catch((err) => {
+      startBattleDmTurn({ threadId, actorKey: current?.key || DnD.battleCurrentActor(round)?.key }).catch((err) => {
         console.error('battle DM turn failed', err);
         toast(`战斗结算失败：${DnD.API.friendlyError(err).split('\n')[0]}`, 'bad');
       });

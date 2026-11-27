@@ -64,6 +64,20 @@
     }
   }
 
+  // The composer is disabled for everyone except the current battle actor;
+  // submitRoundAction enforces the same rule so a stale composer or a direct
+  // shortcut cannot declare out of turn. Returns true when it refused.
+  function battleSubmissionBlocked(round, humanId) {
+    if (!round || round.mode !== 'battle') return false;
+    const actor = DnD.battleCurrentActor(round);
+    if (actor && actor.id === humanId && actor.controller === 'human'
+      && round.battle?.turnPhase === 'declaring') return false;
+    if (round.battle?.turnPhase === 'resolving') toast('你的行动已提交，等待 DM 结算');
+    else if (actor) toast(`等待 ${actor.name || actor.id} 行动；现在不是你的战斗回合`, 'bad');
+    else toast('战斗轮没有当前行动者；等待 DM 处理', 'bad');
+    return true;
+  }
+
   async function startBattleAiTurn(actor, threadIdArg) {
     const game = APP.game;
     if (!game || !actor) return false;
