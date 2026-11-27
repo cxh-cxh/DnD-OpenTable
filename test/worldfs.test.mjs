@@ -263,11 +263,18 @@ test('worldfs: scenario key events seed complete event cards', () => {
   assert.ok(file);
   assert.equal(file.kind, 'event');
   assert.equal(file.visibility, 'dm');
+  assert.equal(file.createdBy, 'system');
+  assert.equal(file.scope, 'global');
+  assert.equal(file.title, 'Gate');
   assert.equal(file.summary, 'Session 1；磨坊；Nessa；谈判');
+  assert.ok(file.summary.length <= 120);
   assert.match(file.body, /参考节拍，不是必做清单/);
   assert.match(file.body, /FULL_EVENT_DESCRIPTION/);
   assert.equal(file.meta.sessionId, 's1');
   assert.equal(file.meta.eventId, 'e1');
+  assert.equal(file.meta.kind, 'other');
+  assert.equal(file.meta.questId, 'q1');
+  assert.equal(file.meta.once, true);
   assert.equal(file.meta.xp, 25);
   assert.equal(game.scenario.sessionPlan[0].keyEvents[0].description, 'FULL_EVENT_DESCRIPTION');
 });

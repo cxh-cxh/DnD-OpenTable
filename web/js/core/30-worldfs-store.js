@@ -190,6 +190,7 @@
           body,
           visibility: 'dm',
           scope: 'global',
+          createdBy: 'system',
           meta: {
             sessionId: session.id,
             eventId: event.id,
