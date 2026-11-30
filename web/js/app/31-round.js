@@ -374,6 +374,7 @@
     }
   }
 
+  // Explore fallback: auto-open the next round from the last DM scene when no dedicated opening turn is available.
   async function maybeOpenNextRound(threadId, resolvedRound) {
     const game = APP.game;
     if (!game || !resolvedRound || resolvedRound.phase !== 'resolved') return false;
@@ -574,7 +575,7 @@
     const summary = DnD.roundSummary(game, threadId);
     const equipment = DnD.roundEquipmentSummary(game, threadId);
     const talk = recentRoundTalk(threadId, 6);
-    const message = `[审查回合 — 必须结算]\n这是审查回合，不是新的场景回合。读完下面的行动摘要后，必须调用 round resolve(duration_minutes) 结束本轮；不要问“你做什么？”，不要开新场景，不要只叙述。\n\n${summary}\n\n[装备核对]\n${equipment || '（无）'}\n\n[最近桌边交谈]\n${talk || '（无）'}\n\n请审查本轮行动。先核对每个角色的装备：行动中使用的武器、护甲或物品必须在对应角色的 Attacks/Inventory 里；没有就用 round reject 退回并说明具体理由（例如“Aelira 的角色卡没有弩”）。需要完整角色卡时用 character show。如果本轮有查阅、阅读、观察、检查物品/文件/痕迹的行动，resolve 的叙述必须先写出角色实际看到、读到或没能看到的内容；不能只推进时间或只写别人的反应。看不到、读不懂、被遮挡或没有发现也要明确说明。短纸条、便条、短笔记、账单、名单直接写出内容，不要 book start 或挂 wait；只有需要持续阅读的书籍/长文档才走 book start + 阅读 wait。按玩家实际要读的范围判断：只读当前一页/几行是短内容；要通读整本、摘录多页长文才走书籍/长文档流程。若某个 TARGET 或桌边话指向另一名角色，先调用 round reference（from/to/text）触发定向 re-poll；若发现冲突，调用 round conflict（target/text）。最终审查必须调用 round resolve（duration_minutes），根据本轮所有行动决定一个统一耗时；不要直接 tick。结算时先检查空间连续性：如果角色已经不在同一地点（屋内/屋外、不同街道/建筑，或有人追出去、有人留下），resolve 后必须先用 thread split/move 分线，再分别 round open；不要把相隔很远的角色塞进同一轮。duration_minutes 按本轮行动的真实耗时决定，不要为了对齐另一条线的时钟而改时长。resolve 后先让系统重新调度：如果另一条线时间更早，或同刻（同刻优先玩家线），本轮不要 round open；系统会在该线跑完后选择下一条。只有本线仍是下一条时才 round open 下一轮（scene 写清本轮结果后的新场景）；如果系统拒绝“还没轮到这条线”，直接结束叙述，不要重试。只有明确 downtime、旅行或场景结束才停在 resolved 或调用 round close。系统在你漏开时会自动开下一轮。`;
+    const message = `[审查回合 — 必须结算]\n这是审查回合，不是新的场景回合。读完下面的行动摘要后，必须调用 round resolve(duration_minutes) 结束本轮；不要问“你做什么？”，不要开新场景，不要只叙述。\n\n${summary}\n\n[装备核对]\n${equipment || '（无）'}\n\n[最近桌边交谈]\n${talk || '（无）'}\n\n请审查本轮行动。先核对每个角色的装备：行动中使用的武器、护甲或物品必须在对应角色的 Attacks/Inventory 里；没有就用 round reject 退回并说明具体理由（例如“Aelira 的角色卡没有弩”）。需要完整角色卡时用 character show。如果本轮有查阅、阅读、观察、检查物品/文件/痕迹的行动，resolve 的叙述必须先写出角色实际看到、读到或没能看到的内容；不能只推进时间或只写别人的反应。看不到、读不懂、被遮挡或没有发现也要明确说明。短纸条、便条、短笔记、账单、名单直接写出内容，不要 book start 或挂 wait；只有需要持续阅读的书籍/长文档才走 book start + 阅读 wait。按玩家实际要读的范围判断：只读当前一页/几行是短内容；要通读整本、摘录多页长文才走书籍/长文档流程。若某个 TARGET 或桌边话指向另一名角色，先调用 round reference（from/to/text）触发定向 re-poll；若发现冲突，调用 round conflict（target/text）。最终审查必须调用 round resolve（duration_minutes），根据本轮所有行动决定一个统一耗时；不要直接 tick。结算时先检查空间连续性：如果角色已经不在同一地点（屋内/屋外、不同街道/建筑，或有人追出去、有人留下），resolve 后必须先用 thread split/move 分线；本回合只发布结算叙述并结束，系统调度到各线后再分别 round open；不要把相隔很远的角色塞进同一轮。duration_minutes 按本轮行动的真实耗时决定，不要为了对齐另一条线的时钟而改时长。resolve 后先让系统重新调度：本回合只发布结算信息、推进时间和叙述，然后结束本回合；不要在同一回合 round open 下一轮。系统会在调度到本线时用下一轮开场回合写新场景并决定 mode；战斗轮先掷先攻再 round open。只有明确 downtime、旅行或场景结束才停在 resolved 或调用 round close。`;
     const headless = threadId !== playerViewThreadId(game);
     const previousHeadless = APP.headless;
     const previousThread = game.state.activeThreadId;

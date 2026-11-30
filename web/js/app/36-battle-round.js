@@ -205,6 +205,21 @@
     return true;
   }
 
+  function battleTurnRoundError(action, limits, battleRound) {
+    if (action === 'close' && battleRound?.phase === 'resolved') {
+      return 'ERROR: 本轮已经结算；先发布结算叙述并结束本回合，下一拍 boundary 再决定是否结束场景。';
+    }
+    if (action === 'open') {
+      if (limits?.battleAdvances > 0) {
+        return 'ERROR: 本轮已经推进/结算；先完成当前轮的 resolve（如果需要）并结束本回合的结算叙述，下一拍由系统调度后再决定是否开下一轮。';
+      }
+      if (!battleRound || battleRound.mode !== 'battle' || !['resolved', 'closed'].includes(battleRound.phase)) {
+        return 'ERROR: 战斗回合里只有当前战斗轮已经 resolve/close 后才能 round open；先结算当前行动者并用 round next 推进。';
+      }
+    }
+    return '';
+  }
+
   function maybeShowBattleIntroOnOpen(name, args, res) {
     if (!res?.ok || name !== 'round' || res.deferred?.type !== 'round'
       || res.deferred.action !== 'open' || String(args?.mode || '') !== 'battle') return false;
@@ -382,7 +397,7 @@ ${talk}
 要求：
 1. 只结算当前行动者及其直接结果；不要替玩家/AI 决定下一步，也不要抢先描写其他人的行动。
 2. 用 \`round next(actor="${actor.key}", note="...")\` 结束当前行动；DM/NPC 行动者必须写 note。连续多个 DM/NPC 行动者可以在本回合逐个 round next，不要合并或跳过；下一个行动者是玩家/AI 时立刻停止，把控制权交回系统。
-3. 若所有行动者都已结束（round_end），调用 \`round resolve(1)\` 结算本轮战斗；结算后同一回合可用 \`round open\` 继续战斗（mode:"battle"）或回到探索（mode:"explore"），战斗结束也可用 \`round close(reason:"…")\` 写清原因（reason 必填）。
+3. 若所有行动者都已结束（round_end），调用 \`round resolve(1)\` 结算本轮战斗，然后只发布结算信息和叙述并结束本回合；不要在同一回合 \`round open\` 下一轮或 \`round close\`。系统会按拍/时序调度，轮到该线时再由 boundary 回合决定继续战斗、回到探索或结束场景。
 4. 不要 tick / request_time_skip，不要用 round reference/conflict/reject/warn，也不要用 thread wait/wake/continue；战斗的时间只由 round resolve(1) 推进。
 5. 桌边交谈只是建议，不是战斗行动，不能代替 round next。`;
   }
@@ -434,7 +449,7 @@ ${talk}
 要求：
 1. 立即调用 \`round resolve(1)\` 结算本轮战斗；战斗耗时固定 1 分钟。
 2. 不要 round next、round open、tick 或 request_time_skip，也不要改用 thread 工具。
-3. 结算后同一回合可以用 \`round open\` 继续战斗（mode:"battle"）或回到探索（mode:"explore"）；战斗结束用 \`round close(reason:"…")\` 写清原因（reason 必填）。没有明确指令时停在 resolved，让系统询问下一轮。
+3. 结算后只发布结算信息、时间推进和本轮叙述，然后结束本回合；不要在同一回合 \`round open\` 下一轮或 \`round close\`。系统会按拍/时序调度，轮到该线时由 boundary 回合决定继续战斗、回到探索或结束场景。
 4. 只叙述本轮已经造成的结果，不要替玩家/AI 决定下一步。`;
   }
 
@@ -766,7 +781,7 @@ ${talk}
           battleBoundary: true,
           cycle: false,
           keepBusy: headless,
-          extraUserMessage: '战斗轮已结算。用 round open 选择继续战斗或回到探索；用 round close(reason:"…") 结束场景（reason 必填）。'
+          extraUserMessage: '战斗轮已结算。现在只决定下一拍：继续同一场战斗时复用上一轮顺序，round open(mode:"battle")（不重掷先攻、不传 order）；如果是新遭遇，先 roll_dice 掷先攻并传 order；回到探索用 round open(mode:"explore")；结束场景用 round close(reason:"…")。开场后按 mode 询问：战斗轮询问第一名角色，探索轮询问所有在场角色；不要替他们行动。'
         });
       } catch (err) {
         console.error('startBattleBoundaryTurn failed', err);

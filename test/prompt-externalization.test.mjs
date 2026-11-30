@@ -72,6 +72,13 @@ test('prompts: AI reactions in DM narration are not established continuity', () 
   assert.match(DnD.DM_PROTOCOL, /不构成事实/);
 });
 
+test('prompts: battle settlement ends before the next round opening', () => {
+  const { DnD } = loadCore();
+  assert.match(DnD.DM_PROTOCOL, /本轮结算后必须结束本回合/);
+  assert.match(DnD.DM_PROTOCOL, /不要在同一回合 `round open` 下一轮/);
+  assert.match(DnD.DM_PROTOCOL, /先 `roll_dice` 掷先攻/);
+});
+
 test('prompts: healing items use the DM roll and inventory consume applies it', () => {
   const { DnD } = loadCore();
   assert.match(DnD.DM_PROTOCOL, /先用 `roll_dice` 掷出治疗量/);

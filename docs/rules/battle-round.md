@@ -20,7 +20,7 @@
 
 - 只能在该线**没有 active round** 时开启：上一轮已经 `resolved` / `closed`，或这是该线的第一轮；这就是 resolved/closed 边界。`round open` 还必须通过现有调度检查（另一条线有未结算 round 时拒绝）。
 - battle 不能插进另一个已经打开的 round；当前 turn 处于 `resolving` 时也不能开新一轮。
-- `round resolve` 之后进入 `resolved` 边界。DM 可以在同一个 DM 回合里直接 `round open` 下一轮 battle 或 explore；如果 DM 没有选择，app 进入 **battle boundary 回合**，只允许 `round open` / `round close` / `round status` / `narrate`，并等待 DM 决定继续战斗、回到探索或结束场景。
+- `round resolve` 之后进入 `resolved` 边界。DM 只发布结算信息、推进时间并叙述本轮结果，然后结束本回合；**不能在同一回合 `round open` 下一轮**。系统按拍/时序调度；轮到该线时，app 进入 **battle boundary 回合**，只允许 `round open` / `round close` / `round status` / `roll_dice`（新遭遇先攻） / `narrate`，由 DM 决定继续战斗、回到探索或结束场景。同一场战斗续轮复用上一轮顺序（不重掷先攻、不传 order）；新战斗/新遭遇才先掷先攻，再 `round open`。
 - app **不会**在战斗结算后自动切 explore，也不会自动重开 battle。
 
 ## 3. 数据
@@ -108,7 +108,7 @@ round next { action: 'next', actor: '<current-key>', note: '...' }
 - 只有 `round_end` 可以调用 `round resolve`；固定 `duration_minutes: 1`，其他时长（包括 2 分钟）会被拒绝。
 - `round resolve` 推进本线时钟 1 分钟，`phase = 'resolved'`，`battle.turnPhase = 'ended'`，本轮结束。可选 `xp_awards` 走现有 XP 审计。
 - battle 不按轮自动发 XP；建议在战斗结束时通过 `round resolve` 的 `xp_awards` 发放。
-- resolve 后同一 DM 回合可以立即 `round open` 下一轮；没有开轮时停在 resolved 边界，由 battle boundary 回合处理。
+- resolve 后本回合只发布结算信息、推进时间并叙述，然后结束本回合；不要在同一回合 `round open` 下一轮。系统调度到该线后，由 battle boundary 回合决定继续战斗、回到探索或结束场景。
 
 ## 8. 中途加入 / 离场
 
@@ -154,7 +154,7 @@ round close { action: 'close', reason: 'The goblin flees into the sewers.' }
   - `left` / `skipped` 条目不计为可用；NPC HP ≤ 0、约定的不可用 `npc.status`（`dead` / `fled` / `surrendered` / `missing` 或中文 `死亡` / `逃跑` / `逃离` / `投降` / `失踪`）、失能 condition、离开场景或不属于当前线的 NPC 都不可用；角色不可用按 `roundCanAct` 判断（HP 0、失能类 condition、等待等）。
   - party 或 enemy 至少一侧有 order 条目、且该侧 `usable` 为 0 时给出提示（`no usable enemy actors` / `no usable party actors`）；两侧 `total` 都是 0（例如纯 neutral 切磋）时不给结束提示。
   - 自由文本状态（如 `knocked out`、`dying`）不会触发提示；DM 可以直接按叙事判断结束。目标完成、谈判成功、撤退成功也可以结束，不受提示限制。
-- 战斗结束后可以在 `resolved` / `closed` 边界开 explore / travel / battle 下一轮。
+- 战斗结束后先发布结束叙述并结束本回合；系统调度到该线后，再在 boundary / 下一轮开场回合开 explore / travel / battle 下一轮。
 
 ## 10. 非目标
 

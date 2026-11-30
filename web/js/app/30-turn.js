@@ -842,10 +842,9 @@
         const action = ['open', 'status', 'join', 'next', 'reference', 'conflict', 'reject', 'warn', 'close', 'resolve'].includes(args?.action)
           ? args.action
           : 'open';
-        if (action === 'open') {
-          if (!battleRound || battleRound.mode !== 'battle' || !['resolved', 'closed'].includes(battleRound.phase)) {
-            return 'ERROR: 战斗回合里只有当前战斗轮已经 resolve/close 后才能 round open；先结算当前行动者并用 round next 推进。';
-          }
+        if (action === 'open' || (action === 'close' && battleRound?.phase === 'resolved')) {
+          const roundError = battleTurnRoundError(action, limits, battleRound);
+          if (roundError) return roundError;
         } else if (action === 'join') {
           if (battleRound?.battle?.turnPhase === 'resolving') {
             return 'ERROR: 当前行动者正在结算，不能 round join；先用 round next 结束这一回合，再让新参战者加入下一轮。';
@@ -878,8 +877,8 @@
         if (!['open', 'close', 'status'].includes(action)) {
           return 'ERROR: 战斗结束回合只能选择 round open（下一轮战斗或探索）/close/status。';
         }
-      } else if (name !== 'narrate') {
-        return `ERROR: 战斗结束回合不允许 ${name}；只选择下一轮（round open）、结束场景（round close）或简短叙述（narrate）。`;
+      } else if (!['narrate', 'roll_dice'].includes(name)) {
+        return `ERROR: 战斗结束回合不允许 ${name}；只选择下一轮（round open）、掷先攻（roll_dice）、结束场景（round close）或简短叙述（narrate）。`;
       }
     }
     if (limits.meta) {

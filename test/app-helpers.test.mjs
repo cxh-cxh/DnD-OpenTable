@@ -675,6 +675,28 @@ test('app helpers: battle start overlay gates the player but not the battle flow
   assert.match(css, /@keyframes battle-intro/);
 });
 
+test('app helpers: battle settlement ends before the next round opening', () => {
+  const battle = files['36-battle-round.js'];
+  const guard = bodyOf(battle, 'battleTurnRoundError');
+  assert.match(guard, /action === 'close' && battleRound\?\.phase === 'resolved'/);
+  assert.match(guard, /battleAdvances > 0/);
+  assert.match(guard, /本轮已经推进\/结算/);
+  assert.match(guard, /下一拍由系统调度/);
+
+  const runTool = bodyOf(files['30-turn.js'], 'runToolCall');
+  assert.match(runTool, /battleTurnRoundError\(action, limits, battleRound\)/);
+  assert.match(runTool, /!\['narrate', 'roll_dice'\]\.includes\(name\)/);
+
+  const endPrompt = bodyOf(battle, 'battleRoundEndPrompt');
+  assert.match(endPrompt, /不要在同一回合/);
+  assert.match(endPrompt, /boundary/);
+
+  const boundary = bodyOf(battle, 'startBattleBoundaryTurn');
+  assert.match(boundary, /复用上一轮顺序/);
+  assert.match(boundary, /先 roll_dice 掷先攻/);
+  assert.match(boundary, /round open\(mode:"battle"/);
+});
+
 test('app helpers: battle settlement permits join and topology changes outside resolving', () => {
   const turn = files['30-turn.js'];
   const gate = bodyOf(turn, 'runToolCall');
