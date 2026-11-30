@@ -183,7 +183,26 @@ test('battle: normalizeBattle preserves the intro marker', () => {
   assert.equal(DnD.normalizeBattle({ order: [] }).introShown, false);
 });
 
-test('battle: ask_players can reach a non-current AI for table talk', () => {
+test('battle: only the current AI is marked thinking across participant turns', () => {
+  const game = threadGame();
+  openBattle(game, [
+    { kind: 'character', id: 'kael', side: 'party' },
+    { kind: 'character', id: 'mira', side: 'party' }
+  ]);
+  let round = DnD.roundForThread(game, 'main');
+  assert.equal(round.participants.find((entry) => entry.id === 'mira').status, 'pending');
+
+  DnD.roundDeclare(game, 'main', 'kael', { action: 'Attack.' });
+  const res = DnD.executeTool(game, 'round', {
+    action: 'next', actor: 'character:kael'
+  }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, true);
+  round = DnD.roundForThread(game, 'main');
+  assert.equal(round.participants.find((entry) => entry.id === 'kael').status, 'resolved');
+  assert.equal(round.participants.find((entry) => entry.id === 'mira').status, 'thinking');
+});
+
+test('battle: ask_players can reach a legacy non-current AI marked thinking', () => {
   const game = threadGame();
   const opened = openBattle(game, [
     { kind: 'character', id: 'kael', side: 'party' },
@@ -192,7 +211,8 @@ test('battle: ask_players can reach a non-current AI for table talk', () => {
   assert.equal(opened.ok, true);
   const round = DnD.roundForThread(game, 'main');
   const mira = round.participants.find((entry) => entry.id === 'mira');
-  assert.equal(mira.status, 'thinking');
+  // Old saves may still have every AI participant marked thinking.
+  mira.status = 'thinking';
   assert.equal(DnD.battleCurrentActor(round).id, 'kael');
 
   const res = DnD.executeTool(game, 'ask_players', {

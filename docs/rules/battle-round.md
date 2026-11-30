@@ -88,6 +88,7 @@ round open {
 - `roundDeclare` 只接受当前 actor，且当前 actor 必须是 `character`。非当前角色宣言返回可操作错误；NPC / DM 控制角色没有玩家宣言步骤。
 - 宣言成功后该 actor 变为 `declared`，`turnPhase = 'resolving'`，app 启动一次只结算该 actor 的 DM 战斗回合。
 - 未轮到的玩家/AI 不能行动，只能桌边交谈；桌边交谈不消耗 turn、不推进时间、不改变当前行动者。玩家在桌边交谈里让某个 AI 做“下一回合/等会”的计划或命令时，仍要用 `ask_players` 让该 AI 口头回应；不能用“还没轮到你”代替回答，也不能替它答应或拒绝。
+- 只有当前 AI 行动者的 participant 状态是 `thinking`（正在准备本轮宣言）；其他 AI 参战者保持 `pending`，不能被当作“正在提交”而拒绝桌边询问，也不应触发 AI watchdog。
 
 ## 6. `round next` 与 DM 批次
 

@@ -374,7 +374,7 @@
         participants.push({
           id,
           controller,
-          status: controller === 'human' ? 'pending' : controller === 'dm' ? 'declared' : 'thinking',
+          status: controller === 'human' ? 'pending' : controller === 'dm' ? 'declared' : 'pending',
           talk: '',
           action: '',
           intent: '',
@@ -391,6 +391,13 @@
     if (!order.length) throw new Error('battle open requires an order');
     order[0].status = 'active';
     for (let i = 1; i < order.length; i += 1) order[i].status = 'pending';
+    // Only the current actor is actually preparing a declaration. Marking every
+    // AI participant as thinking made table-talk/ask_players treat them as busy.
+    const first = order[0];
+    for (const entry of participants) {
+      if (entry.controller !== 'ai') continue;
+      entry.status = first.kind === 'character' && first.id === entry.id ? 'thinking' : 'pending';
+    }
     return { order, participants };
   }
 
@@ -600,8 +607,16 @@
     if (nextIndex >= 0) {
       battle.turnIndex = nextIndex;
       battle.turnPhase = 'declaring';
-      battle.order[nextIndex].status = 'active';
-      battle.order[nextIndex].updatedAt = nowIso();
+      const nextActor = battle.order[nextIndex];
+      nextActor.status = 'active';
+      nextActor.updatedAt = nowIso();
+      if (nextActor.kind === 'character') {
+        const nextParticipant = round.participants.find((entry) => entry.id === nextActor.id);
+        if (nextParticipant) {
+          nextParticipant.status = nextActor.controller === 'ai' ? 'thinking' : 'pending';
+          nextParticipant.updatedAt = nowIso();
+        }
+      }
     } else {
       battle.turnIndex = battle.order.length;
       battle.turnPhase = 'round_end';
