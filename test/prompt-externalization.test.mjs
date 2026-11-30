@@ -61,6 +61,13 @@ test('prompts: table talk designation is DM-decided, not name-matched', () => {
   assert.match(prompt, /ask_players/);
 });
 
+test('prompts: AI reactions in DM narration are not established continuity', () => {
+  const { DnD } = loadCore();
+  assert.match(DnD.DM_PROTOCOL, /连续性纠正/);
+  assert.match(DnD.DM_PROTOCOL, /只有在其 SAY\/DO 气泡中出现才算已经发生/);
+  assert.match(DnD.DM_PROTOCOL, /不构成事实/);
+});
+
 test('prompts: stable prefix hash stays fixed', () => {
   const { DnD } = loadCore();
   const { sampleGame } = createFixtures(DnD);

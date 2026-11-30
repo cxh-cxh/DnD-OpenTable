@@ -14,7 +14,7 @@ All notable changes to DnD Open Table.
 
 ### Changed
 
-- **Table-talk designation is a DM decision.** The stable DM protocol now explicitly covers players naming, nicknaming, describing or otherwise pointing at a character during table talk. The DM decides whether a character is being addressed and uses `ask_players` for an AI player; there is no name-matching hint and the DM must not write the AI's reaction or movement.
+- **Table-talk designation is a DM decision.** The stable DM protocol now explicitly covers players naming, nicknaming, describing or otherwise pointing at a character during table talk. The DM decides whether a character is being addressed and uses `ask_players` for an AI player; there is no name-matching hint and the DM must not write the AI's reaction or movement. A continuity-correction rule also makes clear that AI actions in prior DM narration are not established facts until they appear in the AI's own SAY/DO.
 - **Scenario expert entry is a choice.** “让 agent 创作” now opens a chooser instead of starting a one-shot generation, lists unfinished drafts for resume, and keeps 快速生成 for the old one-shot flow. Existing scenario drafts stay in the browser and are not written to `library/` until the final save.
 - **Event index and complete event cards.** Key events are now indexed inside `# 当前 session` with a short trigger, XP and a `world/events/...` path; the full event (trigger, progression, outcome) lives in a DM-only World file and is read with one `world_read`. The old “参考节拍，不是必做清单” warning is kept in both the session card and every event card. `adventure.md` keeps the full event prose.
 
