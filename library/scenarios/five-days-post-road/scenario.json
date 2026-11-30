@@ -552,7 +552,8 @@
           "kind": "social",
           "xp": 25,
           "once": true,
-          "questId": "deliver-the-first-lantern"
+          "questId": "deliver-the-first-lantern",
+          "trigger": "开场冷雾清晨，铜砧镇承运公会小厅；Oren Vask 把封死的包铁匣推上桌，要队伍在五天内送到银炉城。"
         },
         {
           "id": "s1-box",
@@ -560,7 +561,8 @@
           "description": "起因：匣子比同尺寸铁匣轻，封蜡是新的。后果：队伍发现新蜡下有旧矿号、贴近能听到规律震动，开始怀疑“纪念灯”的说法；地点在公会小厅桌前。",
           "kind": "investigation",
           "xp": 25,
-          "once": true
+          "once": true,
+          "trigger": "队伍在公会小厅桌前接触匣子、掂重量或查看封蜡与底座时；匣子比同尺寸铁匣轻，封蜡是新的。"
         },
         {
           "id": "s1-watcher",
@@ -568,7 +570,8 @@
           "description": "起因：一个灰斗篷人在马桩旁数驮袋，被问就转身走。后果：队伍若追上会捡到银泪形铜牌，得到 Cassian Vell 的第一条实物线索；地点在公会小厅外马桩。",
           "kind": "investigation",
           "xp": 25,
-          "once": true
+          "once": true,
+          "trigger": "队伍离开公会小厅、经过马桩旁时；一个披灰斗篷的人正在数驮袋，此人是常来货场等活的外乡人。"
         },
         {
           "id": "s1-ford",
@@ -577,7 +580,8 @@
           "kind": "exploration",
           "xp": 50,
           "once": true,
-          "questId": "deliver-the-first-lantern"
+          "questId": "deliver-the-first-lantern",
+          "trigger": "第一段驿路走到 360 分钟的白蜡溪浅滩；溪水上涨，对岸有翻倒的货车与死骡，石堆上插着新木桩和公会信筒。"
         },
         {
           "id": "s1-grey-sail",
@@ -585,7 +589,8 @@
           "description": "起因：队伍在 16:00 抵达灰桅驿站。后果：Nella 提供热汤、马料和“上一名信使的靴子还在楼上”，队伍得到 Tamsin 可能还活着的线索；地点在灰桅驿站。",
           "kind": "social",
           "xp": 50,
-          "once": true
+          "once": true,
+          "trigger": "第一段驿路在 16:00 抵达灰桅驿站、队伍进门歇脚时；Nella Fenn 在柜台后照看客人、马料与货账。"
         },
         {
           "id": "s1-cellar",
@@ -594,7 +599,8 @@
           "kind": "social",
           "xp": 50,
           "once": true,
-          "questId": "deliver-the-first-lantern"
+          "questId": "deliver-the-first-lantern",
+          "trigger": "队伍在灰桅驿站追问失踪信使、或对 Nella 守着的酒窖表示兴趣时；Tamsin 左腿受伤，藏在下面。"
         },
         {
           "id": "s1-night-intruders",
@@ -602,7 +608,8 @@
           "description": "起因：两名自称公会稽查的人晚饭后到驿站打听瘸腿女人。后果：如果匣子无人看守，他们半夜潜入偷匣；队伍可以抓住他们并拿到银泪铜牌和“Vell 出价高过 Rook”的口供；地点在灰桅驿站马厩与客房。",
           "kind": "combat",
           "xp": 75,
-          "once": true
+          "once": true,
+          "trigger": "队伍在灰桅驿站过夜、晚饭后有两名自称公会稽查的人来打听瘸腿女人时；匣子若留在马厩或客房。"
         }
       ],
       "keyChecks": [
@@ -906,7 +913,8 @@
           "description": "起因：第二段驿路 360 分钟 checkin，山路出现新鲜蹄印和灰红袖标。后果：斥候远远跟着，队伍可以加速、设伏或继续走；抓到斥候会得到画着铁匣的草图和银泪印；地点在灰桅—断牙盘山路。",
           "kind": "exploration",
           "xp": 25,
-          "once": true
+          "once": true,
+          "trigger": "第二段驿路走到 360 分钟的暂停点，山路出现新鲜蹄印和灰红袖标；断牙众的斥候远远跟着队伍。"
         },
         {
           "id": "s2-shrine",
@@ -914,7 +922,8 @@
           "description": "起因：480 分钟 waypoint，神龛周围插满刻名字的木牌，山下是断牙堡的烟。后果：队伍发现新凿记号指向堡后山羊道，可选择谈判、潜行或强攻；地点在矿工神龛。",
           "kind": "investigation",
           "xp": 50,
-          "once": true
+          "once": true,
+          "trigger": "第二段驿路 480 分钟、抵达矿工神龛时；石龛周围插满刻名字的木牌，山下能看见断牙堡的烟。"
         },
         {
           "id": "s2-checkpoint",
@@ -923,7 +932,8 @@
           "kind": "social",
           "xp": 75,
           "once": true,
-          "questId": "deliver-the-first-lantern"
+          "questId": "deliver-the-first-lantern",
+          "trigger": "队伍抵达断牙堡正门、要通过隘口时；门哨按规矩索要过路费，并要求开箱检查。"
         },
         {
           "id": "s2-pass-ambush",
@@ -932,7 +942,8 @@
           "kind": "combat",
           "xp": 150,
           "once": true,
-          "questId": "deliver-the-first-lantern"
+          "questId": "deliver-the-first-lantern",
+          "trigger": "队伍在断牙堡院子或隘口弯道与 Kara、Dorn 照面时；双方为过路费、匣子和 Dorn 的私单各打算盘。"
         },
         {
           "id": "s2-aqueduct",
@@ -941,7 +952,8 @@
           "kind": "combat",
           "xp": 100,
           "once": true,
-          "questId": "deliver-the-first-lantern"
+          "questId": "deliver-the-first-lantern",
+          "trigger": "第三段驿路 480 分钟、抵达银炉城外的旧引水渠时；石拱上刻着与匣底相同的旧矿号，Cassian 的接货人在渠边等货。"
         }
       ],
       "keyChecks": [
@@ -1342,7 +1354,8 @@
           "kind": "social",
           "xp": 100,
           "once": true,
-          "questId": "deliver-the-first-lantern"
+          "questId": "deliver-the-first-lantern",
+          "trigger": "队伍在截止前抵达银炉城分会高塔、要向 Rook 交匣时；Rook 在办公室等候，Maera 在旁记录。"
         },
         {
           "id": "s3-unboxing",
@@ -1350,7 +1363,8 @@
           "description": "起因：Rook 在分会地下石室用旧银印打开匣子。后果：队伍看到被水淹的矿道、背对的人与被按进泥里的契约，并短暂遗忘名字；Rook 把匣子送往第七池；地点在分会地下石室。",
           "kind": "investigation",
           "xp": 100,
-          "once": true
+          "once": true,
+          "trigger": "交付当晚，Rook 邀队伍到分会地下石室见证开匣；匣子摆在铁桌上，旧银印放在一旁。"
         },
         {
           "id": "s3-archive",
@@ -1358,7 +1372,8 @@
           "description": "起因：Ysolde 管着建城以来的税册、矿契与户籍。后果：队伍找到被改成“迁出”却从未离开的矿工名册，并把深脉矿、空碑和雾巷连起来；地点在分会高塔地下旧档案室。",
           "kind": "investigation",
           "xp": 100,
-          "once": true
+          "once": true,
+          "trigger": "队伍在银炉城调查矿难与户籍、到分会高塔地下旧档案室找 Ysolde 时；她管着建城以来的税册、矿契与户籍。"
         },
         {
           "id": "s3-maera",
@@ -1366,7 +1381,8 @@
           "description": "起因：Maera 抄下了被 Rook 压下的工程附件，却没有勇气公开。后果：队伍拿到“点灯与第七池水位同步、旧城区石阶沉降”的附件，并可争取她作证；地点在分会办公室。",
           "kind": "social",
           "xp": 75,
-          "once": true
+          "once": true,
+          "trigger": "队伍在分会办公室接触 Rook 的文书 Maera、想查工程记录或她的抄件时；她正为自己留后路。"
         },
         {
           "id": "s3-cistern",
@@ -1374,7 +1390,8 @@
           "description": "起因：纪念广场舞台下方连着第七池的检修通道。后果：队伍发现石壁上的旧矿号与被凿掉的名字，确认仪式现场与匣子的关系；地点在银炉城旧城区地下。",
           "kind": "investigation",
           "xp": 75,
-          "once": true
+          "once": true,
+          "trigger": "队伍在银炉城旧城区寻找仪式现场、从钟楼旁进入第七池检修通道时；石壁上有旧矿号与被凿掉的名字。"
         },
         {
           "id": "s3-warehouse",
@@ -1382,7 +1399,8 @@
           "description": "起因：银泪铜牌指向 Cassian Vell 的货仓。后果：Cassian 承认雇了断牙众，交出部分账目并反咬 Rook；他可以成为临时盟友，但只关心水权；地点在城东银泪仓库。",
           "kind": "social",
           "xp": 75,
-          "once": true
+          "once": true,
+          "trigger": "队伍循银泪铜牌到城东银泪仓库、要找 Cassian Vell 问买家与账目时；他正在货仓里处理自己的生意。"
         },
         {
           "id": "s3-ritual",
@@ -1391,7 +1409,8 @@
           "kind": "confrontation",
           "xp": 150,
           "once": true,
-          "questId": "deliver-the-first-lantern"
+          "questId": "deliver-the-first-lantern",
+          "trigger": "丰获月 7 日 18:00，银炉城纪念广场点灯仪式开始；Rook 在台上，理事会、市民与各方的人都在场。"
         },
         {
           "id": "s3-final-choice",
@@ -1400,7 +1419,8 @@
           "kind": "social",
           "xp": 100,
           "once": true,
-          "questId": "deliver-the-first-lantern"
+          "questId": "deliver-the-first-lantern",
+          "trigger": "点灯仪式当晚，纪念广场上 Rook、理事会与 Cassian 同时在场；队伍需要就灯火、名字与水权表明立场。"
         }
       ],
       "keyChecks": [
