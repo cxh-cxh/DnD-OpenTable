@@ -24,7 +24,7 @@
 - `round open` 的 `question` 可选；DM 的叙述和问题如实发布，不要由系统追加“你做什么”追问。`question` 只用于 AI/轮次提示，不自动补文案。
 - `round open` 的 `scene` 是本轮共享叙事：app 会把它作为 DM 自然语言消息发给玩家，AI 也收到同一段（`meta.roundScene` 仅用于去重；它是正常 DM 消息，会进入 DM 历史）。DM 要用自然语言写，不写 HP/风险清单/系统指令/“请各自说明”；玩家与 AI 看到的信息必须一致。玩家聊天会剥掉开头的日期/时间/地点/天气状态行，这些由顶端状态面板显示；AI prompt 保留完整 scene 上下文。
 - DM prompt 动态块在 session 日志前追加「# 当前 session」紧凑卡片（标题/摘要/XP 预算/已发 XP/关键事件索引/关键检定/关键敌人/fallback XP-DC-敌人模板/相关任务；事件每条约两行，事件索引单独限 30 条/4000 字符，整卡片 ≤80 行/6000 字符）、「# 队伍 XP」（每人 XP/下一级阈值/可升级）与「# 敌人」（关键敌人 + 已实例化敌人的 HP/AC/状态）。这些只进 DM prompt，不进玩家 prompt；关键事件是参考节拍，不是必做清单。玩家 prompt 绝不注入完整 sessionPlan、关键事件描述或敌人数值。
-- XP 发放成功后，core 追加 `role:"system"` 的“发放 XP：…”玩家可见提示（`meta.xp:true`，`includeInHistory:false`），同时保留 `worldLog` 的 XP 审计条；不要把 XP 只写进世界日志。
+- XP 发放成功后，core 追加 `role:"system"` 的“Kael 获得 150 XP、…”玩家可见提示（`meta.xp:true`，`includeInHistory:false`），同时保留 `worldLog` 的 XP 审计条；不要把 XP 只写进世界日志。
 - 关键事件的完整正文不进 session card：事件卡存放在 DM-only 的 `world/events/plan-<sessionId>--<eventId>.md`，session card 只列 id、label、kind、XP、发放状态、卡路径和 ≤120 字的触发摘要；卡缺失或已归档时省略路径。DM 用一次 `world_read` 即可读到触发、进展与结果，不需要再读 `adventure.md`。事件卡是 `sessionPlan` 的单向投影，编辑不回写计划或 `adventure.md`；DM1 的 World 索引/working set 在有当前计划时只排除 `world/events/plan-*` 计划事件卡，运行时 `world_event` 文件仍保留，DM2 保留全部事件。
 - session card 的事件段与每张事件卡都必须保留“参考节拍，不是必做清单；按玩家行动决定是否发生；事件未发生不发放 XP”的警告，防止 DM 为了触发事件或发放 XP 强行推进剧情；事件跳过不阻塞 `advance_session`。
 - 新写的 sessionPlan 中每个 session 必须有完整的 allback：xp 覆盖全部固定类别、dc 覆盖全部档位、enemy 覆盖 minion/standard/elite/boss；Scenario.validate 会拒绝缺项，不再依赖归一化默认值。无 sessionPlan 的旧存档仍可加载和游玩，但不能用于开始新战役。

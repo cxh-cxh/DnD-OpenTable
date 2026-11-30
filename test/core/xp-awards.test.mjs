@@ -52,7 +52,7 @@ test('xp: event XP goes to participants; party quest XP includes an absent chara
   const notice = game.chat.find((message) => message.meta?.xp);
   assert.ok(notice, 'XP award should leave a visible system notice');
   assert.equal(notice.role, 'system');
-  assert.match(notice.text, /Kael \+175/);
+  assert.match(notice.text, /Kael 获得 175 XP/);
   assert.deepEqual(JSON.parse(JSON.stringify(notice.meta.totals)), { kael: 175, mira: 175, maro: 150 });
 });
 

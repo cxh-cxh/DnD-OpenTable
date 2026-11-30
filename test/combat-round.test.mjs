@@ -104,7 +104,7 @@ test('combat: resolve advances the line clock once and awards combat XP to the r
   assert.equal(game.characters.kael.xp, 25);
   assert.equal(game.characters.mira.xp, 25);
   assert.match(DnD.roundSummary(game, 'main'), /本轮耗时：1 分钟/);
-  assert.match(game.worldLog.map((entry) => entry.summary).join('\n'), /发放 XP：Kael \+25、Mira \+25/);
+  assert.match(game.worldLog.map((entry) => entry.summary).join('\n'), /Kael 获得 25 XP、Mira 获得 25 XP/);
 });
 
 test('combat: a character downed before declaring is excluded and gets no combat XP', () => {

@@ -174,8 +174,8 @@
   // 紧凑的世界日志摘要：按角色列出本组合计 XP。
   function xpAwardSummary(game, totals) {
     const parts = Object.entries(totals || {})
-      .map(([id, xp]) => `${game.characters?.[id]?.name || id} +${intOr(xp, 0)}`);
-    return oneLine(`发放 XP：${parts.join('、') || '无'}`, 1000);
+      .map(([id, xp]) => `${game.characters?.[id]?.name || id} 获得 ${intOr(xp, 0)} XP`);
+    return oneLine(parts.join('、') || '无人获得 XP', 1000);
   }
 
   // 应用已校验的 XP：加 XP、写 xpAwarded、写领取记录、追加审计日志、写日志并 touch。
