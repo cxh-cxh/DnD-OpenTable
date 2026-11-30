@@ -56,7 +56,7 @@ round = {
 
 - `order` 是权威顺序；系统不会按 `initiative` 重排。
 - `key` 防止角色和 NPC 的 id 冲突；同一 order 中不能出现重复 key。
-- `round.participants` 只包含本轮可行动/已行动的 **character** order 条目，用于装备核对、XP 和 round 摘要；NPC、`joined`、`skipped`、`left` 和旁观者都不进入本轮 participants。
+- `round.participants` 只包含本轮可行动/已行动的 **character** order 条目，用于装备核对、XP 和 round 摘要；NPC、`joined`（仅 resolved 边界加入）、`skipped`、`left` 和旁观者都不进入本轮 participants；活动轮中加入者会立即成为 `active` 并进入 participants。
 
 ## 4. 开启战斗
 
@@ -105,7 +105,7 @@ round next { action: 'next', actor: '<current-key>', note: '...' }
 
 ## 7. 一轮结束与 2 分钟
 
-- 所有 order 条目都进入 `resolved` / `skipped` / `left` 后，`turnPhase = 'round_end'`；`joined` 不算已结束，它要等下一轮 `round open` 才行动。
+- 所有 order 条目都进入 `resolved` / `skipped` / `left` 后，`turnPhase = 'round_end'`；`joined`（只会在 `resolved` 边界出现）不算已结束，它要等下一轮 `round open` 才行动。
 - 只有 `round_end` 可以调用 `round resolve`；固定 `duration_minutes: 2`，其他时长（包括 1 分钟）会被拒绝。
 - `round resolve` 推进本线时钟 2 分钟，`phase = 'resolved'`，`battle.turnPhase = 'ended'`，本轮结束。可选 `xp_awards` 走现有 XP 审计。
 - battle 不按轮自动发 XP；建议在战斗结束时通过 `round resolve` 的 `xp_awards` 发放。
@@ -120,10 +120,11 @@ round join { action: 'join', kind: 'character', id: 'mira', side: 'party', initi
 ```
 
 - battle 专用；角色必须在当前线且可行动，NPC 必须在当前线 `inScene`。
-- 战斗已经开启时，加入者一律标记 `joined`，**本轮不行动，下一轮才行动**；本轮不进入 participants，不拿本轮战斗 XP，也不进入本轮装备核对。`resolved` 边界（未 close）也可以先 `thread move/merge` 再 `round join`，让刚到达的角色参加紧接着的下一轮；如果源线已空，必须先 `thread merge` 清掉待汇合，否则下一次 `round open` 会被拒绝。
-- 新加入者当前轮追加到 order 末尾；`left` 过的角色重新加入时保留原 key 位置，状态重置为 `joined`。重复加入（仍在 order 中且非 `left`）会被拒绝；character 条目达到 24 个后不能再通过 join 增加角色。
-- 下一轮 `round open` 省略 order 复用顺序时，所有 `joined` 条目会移到 order 最前面并变为 `pending`，按加入后的相对顺序优先行动；同一批加入的友方/敌人都会获得这个优先回合。显式传 order 时以新名单为准，系统不自动重排。
-- 开战前就要参战的人直接写进 `round open` 的 `order`，不要先开轮再 `round join` 期待本轮行动。
+- 战斗进行中加入者会**立即在当前轮行动**：`round join` 把加入者放到 order 第一位并设为 `active`，原当前行动者改为 `pending`；加入者进入本轮 participants，拿本轮战斗 XP，也进入本轮装备核对。调用 join 后本回合应结束，不要在同一回合继续结算原当前行动者。若当前行动者正在 `resolving`，先 `round next` 结束它，再 join。
+- `resolved` 边界（未 close）加入时本轮已经结束，加入者标记 `joined`，不进入已结算的 participants；下一轮 `round open` 复用顺序时才排到最前面行动。如果源线已空，必须先 `thread merge` 清掉待汇合，否则下一次 `round open` 会被拒绝。
+- `left` 过的角色重新加入时复用原 key（不新增条目）；在活动轮中会移动到 order 第一位并立即行动。重复加入（仍在 order 中且非 `left`）会被拒绝；character 条目达到 24 个后不能再通过 join 增加角色。
+- `resolved` 边界留下的 `joined` 条目在下一轮 `round open` 省略 order 时移到最前面并变为 `pending`，按加入后的相对顺序优先行动。显式传 order 时以新名单为准，系统不自动重排。
+- 开战前就要参战的人直接写进 `round open` 的 `order`；战斗中途才到的人用 `round join`，会立即获得当前轮的优先行动。`resolved` 边界加入则进入下一轮最前面。
 - 加入者只看到加入后公开的桌边交谈和 DM 叙述，不自动获得之前的战斗记忆。
 - `turnPhase === 'resolving'` 时拒绝加入。
 
@@ -175,7 +176,7 @@ battle mode **不**做完整战斗引擎：
 | `round open(mode:"battle", order)` | 在无 active round 的边界开战斗轮；第二次起可省略 order 复用顺序 |
 | `round status` | 返回 order、当前行动者、各 actor 状态、`battleEndHint` |
 | `round next(actor, note)` | 结束当前行动者；NPC/DM 必须带 note；玩家必须已宣言 |
-| `round join(kind, id, side, initiative?)` | 中途加入，下一轮行动；本轮不进入 participants |
+| `round join(kind, id, side, initiative?)` | 中途加入；活动轮立即优先行动并进入本轮 participants；resolved 边界则下一轮最前面 |
 | `round resolve(duration_minutes:2)` | 只在 `round_end` 可用；推进 2 分钟并结束本轮 |
 | `round close(reason)` | 非 resolving 时结束战斗；记录原因，不推进时间 |
 | `round reference/conflict/reject/warn` | battle 中拒绝（不进入 review） |

@@ -366,7 +366,7 @@ test('battle: a DM-controlled companion advances with a note instead of declarin
   assert.equal(round.participants.find((entry) => entry.id === 'nora').status, 'resolved');
 });
 
-test('battle: join waits for the next round after combat has started', () => {
+test('battle: joining gives a priority turn in the current round', () => {
   const game = threadGame();
   openBattle(game, [{ kind: 'character', id: 'kael', side: 'party' }]);
   const res = DnD.executeTool(game, 'round', {
@@ -375,10 +375,20 @@ test('battle: join waits for the next round after combat has started', () => {
   assert.equal(res.ok, true);
   const round = DnD.roundForThread(game, 'main');
   const joined = round.battle.order.find((actor) => actor.id === 'mira');
-  assert.equal(joined.status, 'joined');
-  assert.equal(round.participants.some((entry) => entry.id === 'mira'), false);
-  assert.equal(round.battle.order[round.battle.turnIndex].id, 'kael');
-  assert.equal(round.battle.order[round.battle.order.length - 1].id, 'mira');
+  assert.equal(joined.status, 'active');
+  assert.equal(round.battle.order[0].id, 'mira');
+  assert.equal(round.battle.turnIndex, 0);
+  assert.equal(DnD.battleCurrentActor(round).id, 'mira');
+  assert.equal(round.battle.order.find((actor) => actor.id === 'kael').status, 'pending');
+  assert.ok(round.participants.some((entry) => entry.id === 'mira'));
+  assert.equal(round.participants[0].id, 'mira');
+
+  DnD.roundDeclare(game, 'main', 'mira', { action: 'Cast a spell.' });
+  const next = DnD.executeTool(game, 'round', {
+    action: 'next', actor: 'character:mira'
+  }, { threadId: 'main', settings: {} });
+  assert.equal(next.ok, true);
+  assert.equal(next.next.id, 'kael');
 });
 
 test('battle: join rejects duplicates and cross-line actors', () => {
@@ -449,7 +459,7 @@ test('battle: an NPC dropping to 0 HP is skipped and its turn passes on', () => 
   assert.equal(DnD.battleCurrentActor(round).key, 'character:kael');
 });
 
-test('battle: a left character can rejoin the next round through round join', () => {
+test('battle: a left character can rejoin and act in the current round', () => {
   const game = threadGame();
   openBattle(game, [
     { kind: 'character', id: 'mira', side: 'party' },
@@ -467,10 +477,11 @@ test('battle: a left character can rejoin the next round through round join', ()
   }, { threadId: 'main', settings: {} });
   assert.equal(res.ok, true);
   const round = DnD.roundForThread(game, 'main');
-  assert.equal(DnD.battleActorByKey(round, 'character:mira').status, 'joined');
+  assert.equal(DnD.battleActorByKey(round, 'character:mira').status, 'active');
   assert.equal(round.battle.order.length, 2);
-  assert.equal(round.participants.some((entry) => entry.id === 'mira'), false);
-  assert.equal(DnD.battleCurrentActor(round).key, 'character:kael');
+  assert.equal(round.battle.order[0].id, 'mira');
+  assert.ok(round.participants.some((entry) => entry.id === 'mira'));
+  assert.equal(DnD.battleCurrentActor(round).key, 'character:mira');
 });
 
 test('battle: a late arrival can merge and join at the resolved boundary', () => {
@@ -510,6 +521,9 @@ test('battle: a late arrival can merge and join at the resolved boundary', () =>
     action: 'join', kind: 'character', id: 'mira', side: 'party', initiative: 12
   }, { threadId: 'main', settings: {} });
   assert.equal(res.ok, true);
+  const resolvedRound = DnD.roundForThread(game, 'main');
+  assert.equal(DnD.battleActorByKey(resolvedRound, 'character:mira').status, 'joined');
+  assert.equal(resolvedRound.battle.turnPhase, 'ended');
   res = DnD.executeTool(game, 'round', {
     action: 'open', mode: 'battle', scene: 'Round two.'
   }, { threadId: 'main', settings: {}, content: { files: {} } });
@@ -524,7 +538,7 @@ test('battle: a late arrival can merge and join at the resolved boundary', () =>
   assert.equal(round.battle.introShown, true);
 });
 
-test('battle: joined party and enemy actors both open the next round', () => {
+test('battle: an enemy joining takes a priority turn in the current round', () => {
   const game = threadGame();
   addNpc(game, 'goblin', 'main');
   addNpc(game, 'goblin-2', 'main');
@@ -536,30 +550,46 @@ test('battle: joined party and enemy actors both open the next round', () => {
     action: 'join', kind: 'npc', id: 'goblin-2', side: 'enemy', initiative: 18
   }, { threadId: 'main', settings: {} });
   assert.equal(res.ok, true);
+  const round = DnD.roundForThread(game, 'main');
+  assert.equal(round.battle.order[0].key, 'npc:goblin-2');
+  assert.equal(round.battle.order[0].status, 'active');
+  assert.equal(round.battle.turnIndex, 0);
+  assert.equal(DnD.battleCurrentActor(round).key, 'npc:goblin-2');
+  assert.equal(DnD.battleActorByKey(round, 'character:kael').status, 'pending');
+
   res = DnD.executeTool(game, 'round', {
+    action: 'next', actor: 'npc:goblin-2', note: 'The second goblin lunges at Kael.'
+  }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, true);
+  assert.equal(res.next.key, 'character:kael');
+});
+
+test('battle: a join at round_end adds a same-round priority turn', () => {
+  const game = threadGame();
+  openBattle(game, [{ kind: 'character', id: 'kael', side: 'party' }]);
+  DnD.roundDeclare(game, 'main', 'kael', { action: 'Attack.' });
+  DnD.executeTool(game, 'round', {
+    action: 'next', actor: 'character:kael'
+  }, { threadId: 'main', settings: {} });
+  let round = DnD.roundForThread(game, 'main');
+  assert.equal(round.battle.turnPhase, 'round_end');
+
+  const res = DnD.executeTool(game, 'round', {
     action: 'join', kind: 'character', id: 'mira', side: 'party', initiative: 12
   }, { threadId: 'main', settings: {} });
   assert.equal(res.ok, true);
-  DnD.roundDeclare(game, 'main', 'kael', { action: 'Attack.' });
-  DnD.executeTool(game, 'round', { action: 'next', actor: 'character:kael' }, { threadId: 'main', settings: {} });
-  DnD.executeTool(game, 'round', { action: 'next', actor: 'npc:goblin', note: 'Goblin attacks.' }, { threadId: 'main', settings: {} });
-  res = DnD.executeTool(game, 'round', {
-    action: 'resolve', duration_minutes: 2
-  }, { threadId: 'main', settings: {}, content: { files: {} } });
-  assert.equal(res.ok, true);
-  res = DnD.executeTool(game, 'round', {
-    action: 'open', mode: 'battle', scene: 'Round two.'
-  }, { threadId: 'main', settings: {}, content: { files: {} } });
-  assert.equal(res.ok, true);
-
-  const round = DnD.roundForThread(game, 'main');
-  assert.deepEqual(
-    Array.from(round.battle.order.slice(0, 2), (actor) => actor.key),
-    ['npc:goblin-2', 'character:mira']
-  );
+  round = DnD.roundForThread(game, 'main');
+  assert.equal(round.battle.turnPhase, 'declaring');
+  assert.equal(round.battle.order[0].id, 'mira');
   assert.equal(round.battle.order[0].status, 'active');
-  assert.equal(round.battle.turnIndex, 0);
-  assert.equal(round.participants[0].id, 'mira');
+  assert.equal(DnD.battleCurrentActor(round).id, 'mira');
+  assert.ok(round.participants.some((entry) => entry.id === 'mira'));
+
+  DnD.roundDeclare(game, 'main', 'mira', { action: 'Cast a spell.' });
+  DnD.executeTool(game, 'round', {
+    action: 'next', actor: 'character:mira'
+  }, { threadId: 'main', settings: {} });
+  assert.equal(DnD.roundForThread(game, 'main').battle.turnPhase, 'round_end');
 });
 
 test('battle: reconciliation during resolution leaves the current actor to round next', () => {

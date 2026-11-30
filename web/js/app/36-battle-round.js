@@ -397,9 +397,10 @@ ${talk}
 要求：
 1. 只结算当前行动者及其直接结果；不要替玩家/AI 决定下一步，也不要抢先描写其他人的行动。
 2. 用 \`round next(actor="${actor.key}", note="...")\` 结束当前行动；DM/NPC 行动者必须写 note。连续多个 DM/NPC 行动者可以在本回合逐个 round next，不要合并或跳过；下一个行动者是玩家/AI 时立刻停止，把控制权交回系统。
-3. 若所有行动者都已结束（round_end），调用 \`round resolve(2)\` 结算本轮战斗，然后只发布结算信息和叙述并结束本回合；不要在同一回合 \`round open\` 下一轮或 \`round close\`。系统会按拍/时序调度，轮到该线时再由 boundary 回合决定继续战斗、回到探索或结束场景。
-4. 不要 tick / request_time_skip，不要用 round reference/conflict/reject/warn，也不要用 thread wait/wake/continue；战斗的时间只由 round resolve(2) 推进。
-5. 桌边交谈只是建议，不是战斗行动，不能代替 round next。`;
+3. 如果有新参战者在本回合加入，调用 \`round join\`；它会立即成为当前行动者，原当前行动者改为待行动，本回合到此结束。不要在加入前先替原行动者掷骰/结算。
+4. 若所有行动者都已结束（round_end），调用 \`round resolve(2)\` 结算本轮战斗，然后只发布结算信息和叙述并结束本回合；不要在同一回合 \`round open\` 下一轮或 \`round close\`。系统会按拍/时序调度，轮到该线时再由 boundary 回合决定继续战斗、回到探索或结束场景。
+5. 不要 tick / request_time_skip，不要用 round reference/conflict/reject/warn，也不要用 thread wait/wake/continue；战斗的时间只由 round resolve(2) 推进。
+6. 桌边交谈只是建议，不是战斗行动，不能代替 round next。`;
   }
 
   // Reconciler hook for battle rounds. It resumes one actor at a time through
@@ -447,10 +448,11 @@ ${summary}
 ${talk}
 
 要求：
-1. 立即调用 \`round resolve(2)\` 结算本轮战斗；战斗耗时固定 2 分钟。
-2. 不要 round next、round open、tick 或 request_time_skip，也不要改用 thread 工具。
-3. 结算后只发布结算信息、时间推进和本轮叙述，然后结束本回合；不要在同一回合 \`round open\` 下一轮或 \`round close\`。系统会按拍/时序调度，轮到该线时由 boundary 回合决定继续战斗、回到探索或结束场景。
-4. 只叙述本轮已经造成的结果，不要替玩家/AI 决定下一步。`;
+1. 如果有新参战者刚到，先用 \`round join\` 让其在当前轮立即优先行动；随后本回合结束，不要继续结算原顺序。
+2. 否则立即调用 \`round resolve(2)\` 结算本轮战斗；战斗耗时固定 2 分钟。
+3. 不要 round next、round open、tick 或 request_time_skip，也不要改用 thread 工具。
+4. 结算后只发布结算信息、时间推进和本轮叙述，然后结束本回合；不要在同一回合 \`round open\` 下一轮或 \`round close\`。系统会按拍/时序调度，轮到该线时由 boundary 回合决定继续战斗、回到探索或结束场景。
+5. 只叙述本轮已经造成的结果，不要替玩家/AI 决定下一步。`;
   }
 
   async function startBattleDmTurn(options) {

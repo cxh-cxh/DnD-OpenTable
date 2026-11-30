@@ -847,7 +847,7 @@
           if (roundError) return roundError;
         } else if (action === 'join') {
           if (battleRound?.battle?.turnPhase === 'resolving') {
-            return 'ERROR: 当前行动者正在结算，不能 round join；先用 round next 结束这一回合，再让新参战者加入下一轮。';
+            return 'ERROR: 当前行动者正在结算，不能 round join；先用 round next 结束这一回合，再让新参战者加入本回合。';
           }
         } else if (!['next', 'resolve', 'close', 'status'].includes(action)) {
           return 'ERROR: 战斗回合只允许 round next/resolve/close/status（非结算阶段还可 round join）；不要 reference/conflict/reject/warn，也不要在同一轮重复 open。';
@@ -924,7 +924,7 @@
     }
     if (limits.battleTurn && name === 'round' && res.ok) {
       const battleAction = String(args?.action || 'open');
-      if (['next', 'resolve', 'close'].includes(battleAction)) limits.battleAdvances++;
+      if ((battleAction === 'join' && res.joinedThisRound) || ['next', 'resolve', 'close'].includes(battleAction)) limits.battleAdvances++;
     }
     if (res.deferred?.type === 'tableTalk') {
       limits.tableTalkQueue.push(res.deferred.payload);

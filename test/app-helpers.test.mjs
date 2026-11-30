@@ -211,7 +211,9 @@ test('app helpers: battle boundary can merge late arrivals and join them', () =>
   assert.match(battle, /thread move\/merge 处理/);
   assert.match(battle, /round close 只用于结束整场遭遇/);
   assert.match(battle, /round join 把他排到下一轮最前面/);
+  assert.match(battle, /立即成为当前行动者/);
   assert.match(battle, /round resolve\(2\)/);
+  assert.match(turn, /battleAction === 'join' && res\.joinedThisRound/);
 });
 
 test('app helpers: side-line progress and stuck review recovery are visible', () => {

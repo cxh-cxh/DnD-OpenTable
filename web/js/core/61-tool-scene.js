@@ -203,11 +203,17 @@
         initiative: a.initiative
       });
       const actor = battleActorByKey(round, battleActorKey(a.kind, a.id));
+      const current = battleCurrentActor(round);
+      const joinedThisRound = !!actor && actor.status === 'active' && current?.key === actor.key;
       return toolResult(true, actor
-        ? `battle join: ${actor.name}（${actor.key}）加入下一轮，本轮顺序不变`
+        ? (joinedThisRound
+          ? `battle join: ${actor.name}（${actor.key}）加入本回合并立即优先行动`
+          : `battle join: ${actor.name}（${actor.key}）加入下一轮最前面`)
         : 'battle join: actor added', {
         actor,
         joined: true,
+        joinedThisRound,
+        current: current?.key || '',
         turnPhase: round.battle.turnPhase,
         battle: round.battle
       });

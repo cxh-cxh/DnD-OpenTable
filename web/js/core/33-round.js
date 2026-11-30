@@ -369,8 +369,8 @@
       }
       seen.add(actor.key);
       order.push(actor);
-      // Reused orders put actors who joined during the previous round at the
-      // front of the next round, so a late arrival gets an immediate action.
+      // A join at a resolved boundary stays `joined`; put it at the front of
+      // the next round so the late arrival still gets a priority action.
       if (!explicit && raw?.status === 'joined') prioritizedJoins.add(actor.key);
       if (order.length > BATTLE_MAX_ORDER) {
         throw new Error(`battle order supports at most ${BATTLE_MAX_ORDER} entries`);
@@ -701,8 +701,7 @@
     return round;
   }
 
-  // 战斗进行中加入行动者：本轮只标记 joined，不进入当前顺序或 participants；
-  // 下一次 round open 复用顺序时排到最前面并按 pending 优先行动。left 过的角色可再次加入。
+  // 战斗进行中加入者立即成为当前行动者，原当前行动者改为 pending；本轮加入者进入 participants 并拿到本轮装备/XP。resolved 边界加入则标记 joined，下一轮 round open 排到最前面。
   function roundJoin(game, threadId, options) {
     const thread = threadById(game, threadId);
     if (!thread) throw new Error('round join needs an active thread');
@@ -741,8 +740,15 @@
     const name = kind === 'npc'
       ? ((game.state?.npcs || []).find((npc) => npc.id === id)?.name || id)
       : (game.characters?.[id]?.name || id);
+    // A join during an active battle gets an immediate priority turn in this
+    // round. At a resolved boundary the round is already over, so the actor
+    // waits for the next round and buildBattleOrder moves it to the front.
+    const sameRound = round.phase === 'declare'
+      && ['declaring', 'round_end'].includes(round.battle.turnPhase);
+    const current = battleCurrentActor(round);
+    let actor;
     if (existing) {
-      existing.status = 'joined';
+      existing.status = 'pending';
       existing.name = name;
       existing.controller = controller;
       if (BATTLE_SIDES.includes(opts.side)) existing.side = opts.side;
@@ -750,19 +756,53 @@
       existing.action = '';
       existing.note = '';
       existing.updatedAt = nowIso();
+      actor = existing;
     } else {
-      const actor = normalizeBattleActor({
+      actor = normalizeBattleActor({
         kind,
         id,
         name,
         controller,
         side: opts.side,
         initiative: opts.initiative,
-        status: 'joined'
+        status: 'pending'
       });
       if (!actor) throw new Error(`battle join entry "${id}" is invalid`);
       actor.updatedAt = nowIso();
       round.battle.order.push(actor);
+    }
+    if (sameRound) {
+      const oldIndex = round.battle.order.indexOf(actor);
+      if (oldIndex >= 0) round.battle.order.splice(oldIndex, 1);
+      if (current && current !== actor && current.status === 'active' && round.battle.turnPhase === 'declaring') {
+        current.status = 'pending';
+        current.updatedAt = nowIso();
+        const currentParticipant = round.participants.find((entry) => entry.id === current.id);
+        if (currentParticipant) {
+          currentParticipant.status = current.controller === 'dm' ? 'declared' : 'pending';
+          currentParticipant.updatedAt = current.updatedAt;
+        }
+      }
+      round.battle.order.unshift(actor);
+      actor.status = 'active';
+      actor.updatedAt = nowIso();
+      round.battle.turnIndex = 0;
+      round.battle.turnPhase = 'declaring';
+      if (kind === 'character') {
+        round.participants = round.participants.filter((entry) => entry.id !== id);
+        round.participants.unshift({
+          id,
+          controller,
+          status: controller === 'human' ? 'pending' : controller === 'dm' ? 'declared' : 'thinking',
+          talk: '',
+          action: '',
+          intent: '',
+          target: '',
+          revisions: 0
+        });
+      }
+    } else {
+      actor.status = 'joined';
     }
     round.updatedAt = nowIso();
     touchGame(game);
