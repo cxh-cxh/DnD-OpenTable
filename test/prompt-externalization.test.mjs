@@ -72,6 +72,14 @@ test('prompts: AI reactions in DM narration are not established continuity', () 
   assert.match(DnD.DM_PROTOCOL, /不构成事实/);
 });
 
+test('prompts: healing items are settled atomically by inventory consume', () => {
+  const { DnD } = loadCore();
+  assert.match(DnD.DM_PROTOCOL, /带 `heal` 的物品直接用 `inventory consume`/);
+  assert.match(DnD.DM_PROTOCOL, /不要先单独 `roll_dice`/);
+  assert.match(DnD.DM_PROTOCOL, /不要只 consume 不回血/);
+  assert.match(DnD.DM_PROTOCOL, /不要再调用 `character heal` 重复结算/);
+});
+
 test('prompts: stable prefix hash stays fixed', () => {
   const { DnD } = loadCore();
   const { sampleGame } = createFixtures(DnD);

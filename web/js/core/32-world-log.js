@@ -29,7 +29,8 @@
         role: 'roll',
         author: 'dice',
         record,
-        text: formatRollRecord(record)
+        text: formatRollRecord(record),
+        threadId: options?.threadId
       });
     }
     return record;

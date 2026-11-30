@@ -9,6 +9,7 @@
     const tags = (item.tags || []).length ? ` [${item.tags.join(', ')}]` : '';
     const equipped = item.equipped ? ' (equipped)' : '';
     const effects = [];
+    if (item.heal) effects.push(`恢复 ${item.heal} HP`);
     if (options?.showSurvivalEffects) {
       if (item.satiety) effects.push(`饱腹 +${item.satiety}`);
       if (item.energy) effects.push(`精力 +${item.energy}`);
@@ -43,12 +44,21 @@
     const countText = quantity > 1 ? `×${quantity}` : '';
     const consumeCountText = quantity > 1 || remaining > 0 ? `×${quantity || 1}` : '';
     const remainingText = remaining > 0 ? `（剩余 ${remaining}）` : '';
+    const heal = event?.heal && Number.isFinite(Number(event.heal.healed))
+      ? {
+          amount: Math.max(0, intOr(event.heal.amount, 0)),
+          healed: Math.max(0, intOr(event.heal.healed, 0)),
+          current: Math.max(0, intOr(event.heal.current, 0)),
+          max: Math.max(0, intOr(event.heal.max, 0))
+        }
+      : null;
+    const healText = heal ? `，恢复 ${heal.healed} HP（${heal.current}/${heal.max}）` : '';
     const text = kind === 'add'
       ? `${characterName} 获得了「${itemName}」${countText}`
       : kind === 'remove'
         ? `${characterName} 失去了「${itemName}」${countText}`
         : kind === 'consume'
-          ? `${characterName} 消耗了「${itemName}」${consumeCountText}${remainingText}`
+          ? `${characterName} 消耗了「${itemName}」${consumeCountText}${remainingText}${healText}`
           : kind === 'update'
             ? `${characterName} 的「${itemName}」已更新`
             : kind === 'annotate'
@@ -74,7 +84,8 @@
         characterId: oneLine(event.characterId, 80),
         characterName,
         otherCharacterId: oneLine(event.otherCharacterId, 80),
-        otherName
+        otherName,
+        heal: heal || undefined
       }
     });
   }
@@ -138,9 +149,13 @@
         description: args.description ?? book?.description,
         bookId: book?.id,
         satiety: args.satiety,
-        energy: args.energy
+        energy: args.energy,
+        heal: args.heal
       });
       if (!item) throw new Error('name is required');
+      if (args.heal !== undefined && !item.heal) {
+        throw new Error('heal must be a dice expression like 2d4+2 or a number');
+      }
       const addedQuantity = quantityProvided ? quantity : item.quantity;
       if ((item.slot || item.bookId) && addedQuantity > 1) {
         throw new Error('equipment and books cannot stack; add quantity 1 or separate entries');
@@ -187,6 +202,11 @@
       if (args.description !== undefined) item.description = normalizeItemDescription(args.description, MAX_ITEM_DESCRIPTION);
       if (args.satiety !== undefined) item.satiety = normalizeItemSurvivalEffect(args.satiety);
       if (args.energy !== undefined) item.energy = normalizeItemSurvivalEffect(args.energy);
+      if (args.heal !== undefined) {
+        const heal = normalizeItemHealEffect(args.heal);
+        if (!heal) throw new Error('heal must be a dice expression like 2d4+2 or a number');
+        item.heal = heal;
+      }
       if (args.quantity !== undefined) {
         const quantity = Number(args.quantity);
         if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_ITEM_QUANTITY) {
@@ -270,6 +290,27 @@
       if (count > item.quantity) {
         throw new Error(`only ${item.quantity} ${item.name} left on ${ch.name}`);
       }
+      let healResult = null;
+      if (action === 'consume' && item.heal) {
+        if (count !== 1) throw new Error('healing items must be consumed one at a time');
+        let amount;
+        if (args.heal !== undefined && args.heal !== null && args.heal !== '') {
+          amount = Number(args.heal);
+          if (!Number.isFinite(amount) || amount < 0) {
+            throw new Error('heal must be the pre-rolled healing amount (a non-negative integer)');
+          }
+          amount = Math.trunc(amount);
+        } else if (/^\d+$/.test(item.heal)) {
+          amount = Number(item.heal);
+        } else {
+          const record = rollDice(item.heal, { reason: `${ch.name} 使用「${item.name}」恢复生命值` });
+          pushRoll(game, record, { threadId: thread?.id });
+          amount = record.results.reduce((sum, result) => sum + intOr(result.total, 0), 0);
+        }
+        healResult = { amount };
+      } else if (action === 'consume' && args.heal !== undefined) {
+        throw new Error('this item has no healing effect; add heal to the item first');
+      }
       const remaining = item.quantity - count;
       if (remaining > 0) {
         item.quantity = remaining;
@@ -291,6 +332,15 @@
           survivalNote = `；饱腹 ${recovery.satiety >= 0 ? '+' : ''}${Math.round(recovery.satiety)}，精力 ${recovery.energy >= 0 ? '+' : ''}${Math.round(recovery.energy)}`;
         }
       }
+      if (healResult) {
+        const applied = applyHeal(ch, healResult.amount);
+        healResult = {
+          ...healResult,
+          healed: applied.healed,
+          current: applied.current,
+          max: applied.max
+        };
+      }
       touchGame(game);
       pushInventoryChatEvent(game, {
         kind: action,
@@ -300,13 +350,16 @@
         quantity: count,
         remaining,
         characterId: ch.id,
-        characterName: ch.name
+        characterName: ch.name,
+        heal: healResult || undefined
       });
       const verb = action === 'consume' ? 'consumed' : 'removed';
       const reason = args.reason ? ` (${args.reason})` : '';
       const countText = count > 1 ? ` ×${count}` : '';
       const left = remaining > 0 ? `${remaining} left` : `${ch.inventory.length} items left`;
-      return toolResult(true, `${verb} ${item.name}${countText} from ${ch.name}${reason}; ${left}${survivalNote}`);
+      const healNote = healResult ? `；恢复 ${healResult.healed} HP（${healResult.current}/${healResult.max}）` : '';
+      const healGuard = healResult ? '；治疗已由系统结算，不要再调用 character heal' : '';
+      return toolResult(true, `${verb} ${item.name}${countText} from ${ch.name}${reason}; ${left}${survivalNote}${healNote}${healGuard}`);
     }
 
     if (action === 'transfer') {

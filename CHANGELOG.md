@@ -15,6 +15,7 @@ All notable changes to DnD Open Table.
 ### Fixed
 
 - **Battle start prompt no longer repeats across rounds.** The “already shown” marker now lives on the battle round (`battle.introShown`) instead of only in app memory, so a page reload or runtime reset cannot re-show the overlay on a later round of the same encounter. Consecutive battle rounds inherit the marker; a new encounter after `round close` starts with a fresh prompt.
+- **Healing potions apply their HP effect when consumed.** Items can carry a `heal` effect (`2d4+2` or a flat value); `inventory consume` now rolls it (or accepts a pre-rolled `heal` amount) and restores HP in the same atomic call. The inventory notice shows the actual healing and current HP, and legacy “Potion of healing” / “治疗药水” items are migrated automatically. This closes the gap where the potion was consumed and narrated but HP stayed unchanged because the DM also had to call `character heal`.
 
 ### Changed
 

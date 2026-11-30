@@ -212,6 +212,7 @@
       const quantity = item.quantity > 1 ? ` ×${item.quantity}` : '';
       const tags = item.tags?.length ? ` [${item.tags.join(', ')}]` : '';
       const effects = [];
+      if (item.heal) effects.push(`恢复 ${item.heal} HP`);
       if (survivalEnabled(options?.game)) {
         if (item.satiety) effects.push(`饱腹 +${item.satiety}`);
         if (item.energy) effects.push(`精力 +${item.energy}`);

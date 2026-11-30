@@ -730,7 +730,7 @@
       inventory: [
         { name: 'Longsword', tags: ['武器', '近战'], slot: 'weapon', equipped: true, description: '1d8+3 挥砍。' },
         { name: 'Chain Mail', tags: ['护甲', '重甲'], slot: 'armor', equipped: true, description: 'AC 16。' },
-        { name: 'Potion of Healing', tags: ['消耗品', '治疗'], description: '恢复 2d4+2 HP。' },
+        { name: 'Potion of Healing', tags: ['消耗品', '治疗'], heal: '2d4+2', description: '恢复 2d4+2 HP。' },
         { name: 'Elara 的便条', tags: ['信息'], description: '“地窖第三块砖后。”' },
         { name: '手绘村庄地图', tags: ['信息', '地图'], description: '【村庄】方位：上北。图例：S=南门；M=市场；T=钟楼。路线：S→M→T。' }
       ],

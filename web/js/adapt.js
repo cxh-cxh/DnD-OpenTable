@@ -305,7 +305,7 @@
         attacks: [{ name: 'Longsword', bonus: 5, damage: '1d8+3 slashing', notes: '' }],
         inventory: [
           { name: 'Longsword', tags: ['武器', '近战'], slot: 'weapon', equipped: true, description: '1d8+3 挥砍。' },
-          { name: 'Potion of Healing', tags: ['消耗品', '治疗'], description: '恢复 2d4+2 HP。' }
+          { name: 'Potion of Healing', tags: ['消耗品', '治疗'], heal: '2d4+2', description: '恢复 2d4+2 HP。' }
         ],
         features: ['Second Wind'],
         spells: { ability: '', saveDC: 0, attackBonus: 0, cantrips: [], known: [], slots: {} },

@@ -37,6 +37,93 @@ test('character: derived stats and HP math', () => {
   assert.equal(ch.senses.passivePerception, 11);
 });
 
+test('inventory: consuming a healing item applies its heal effect', () => {
+  const game = threadGame();
+  const kael = game.characters.kael;
+  kael.combat.hp.current = 5;
+  let res = DnD.executeTool(game, 'inventory', {
+    action: 'add',
+    character_id: 'kael',
+    name: 'Test Potion',
+    tags: ['consumable', 'healing'],
+    heal: '4',
+    description: 'Heals 4 HP.'
+  }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  const potion = kael.inventory.find((item) => item.name === 'Test Potion');
+  assert.equal(potion.heal, '4');
+
+  res = DnD.executeTool(game, 'inventory', {
+    action: 'consume',
+    character_id: 'kael',
+    item_id: potion.id
+  }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(kael.combat.hp.current, 9);
+  assert.equal(kael.inventory.some((item) => item.id === potion.id), false);
+  assert.match(res.result, /恢复 4 HP/);
+  assert.match(res.result, /9\/12/);
+});
+
+test('inventory: a dice-healing item rolls once, caps at max and logs the roll', () => {
+  const game = threadGame();
+  const kael = game.characters.kael;
+  kael.combat.hp.current = 5;
+  let res = DnD.executeTool(game, 'inventory', {
+    action: 'add',
+    character_id: 'kael',
+    name: 'Potion of Healing',
+    tags: ['consumable', 'potion'],
+    description: 'Heals 2d4+2 HP. One use.'
+  }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  const potion = kael.inventory.find((item) => item.name === 'Potion of Healing');
+  // Legacy potions without a structured effect still get the standard heal.
+  assert.equal(potion.heal, '2d4+2');
+
+  const rollsBefore = game.rolls.length;
+  res = DnD.executeTool(game, 'inventory', {
+    action: 'consume',
+    character_id: 'kael',
+    item_id: potion.id
+  }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.ok(kael.combat.hp.current >= 9 && kael.combat.hp.current <= 12);
+  assert.equal(game.rolls.length, rollsBefore + 1);
+  const record = game.rolls[game.rolls.length - 1];
+  assert.match(record.reason, /Potion of Healing/);
+  assert.ok(game.chat.some((message) => message.role === 'roll' && message.record?.id === record.id));
+  const notice = game.chat.filter((message) => message.role === 'inventory').pop();
+  assert.match(notice.text, /恢复 \d+ HP/);
+});
+
+test('inventory: consume accepts a pre-rolled heal amount without rolling again', () => {
+  const game = threadGame();
+  const kael = game.characters.kael;
+  kael.combat.hp.current = 5;
+  let res = DnD.executeTool(game, 'inventory', {
+    action: 'add',
+    character_id: 'kael',
+    name: 'Potion of Healing',
+    tags: ['consumable', 'potion'],
+    heal: '2d4+2',
+    description: 'Heals 2d4+2 HP. One use.'
+  }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  const potion = kael.inventory.find((item) => item.name === 'Potion of Healing');
+  const rollsBefore = game.rolls.length;
+  res = DnD.executeTool(game, 'inventory', {
+    action: 'consume',
+    character_id: 'kael',
+    item_id: potion.id,
+    heal: '7'
+  }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(kael.combat.hp.current, 12);
+  assert.equal(game.rolls.length, rollsBefore);
+  assert.match(res.result, /恢复 7 HP/);
+});
+
 test('inventory: migrates equipment, writes items and transfers between characters', () => {
   const game = sampleGame();
   game.characters.kael.equipment = ['Longsword', 'Rope'];

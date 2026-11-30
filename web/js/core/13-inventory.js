@@ -23,6 +23,44 @@
     return clamp(intOr(value, 0), 0, SURVIVAL_MAX);
   }
 
+  // Healing is a fixed item effect, not a separate DM step. The value is a
+  // dice expression ("2d4+2") or a flat amount ("4"); `inventory consume`
+  // rolls/applies it atomically.
+  const LEGACY_HEALING_ITEMS = {
+    'potion of healing': '2d4+2',
+    'potion of greater healing': '4d4+4',
+    'potion of superior healing': '8d4+8',
+    'potion of supreme healing': '10d4+20',
+    '治疗药水': '2d4+2',
+    '高等治疗药水': '4d4+4',
+    '强效治疗药水': '8d4+8',
+    '极效治疗药水': '10d4+20'
+  };
+
+  function normalizeItemHealEffect(value) {
+    if (value === undefined || value === null || value === '') return '';
+    const text = String(value).trim();
+    if (!text) return '';
+    try {
+      const terms = parseDiceExpression(text);
+      const minimum = terms.reduce((sum, term) => {
+        const magnitude = term.kind === 'dice'
+          ? (term.keep ? term.keep.n : term.count)
+          : term.value;
+        return sum + (term.sign < 0 ? -magnitude : magnitude);
+      }, 0);
+      if (minimum <= 0) return '';
+    } catch {
+      return '';
+    }
+    return text;
+  }
+
+  function inferLegacyItemHeal(name) {
+    const key = String(name || '').trim().toLowerCase();
+    return LEGACY_HEALING_ITEMS[key] || '';
+  }
+
   // Legacy saves often encode counts in the name ("20 bolts", "2 药水",
   // "20 支箭"). Migrate the unambiguous non-equipment forms once, then keep
   // quantity as the source of truth. Equipment names stay untouched because a
@@ -60,6 +98,7 @@
       item.description || '',
       item.satiety || 0,
       item.energy || 0,
+      item.heal || '',
       updates
     ]);
   }
@@ -203,7 +242,8 @@
         updates: [],
         bookId: '',
         satiety: 0,
-        energy: 0
+        energy: 0,
+        heal: inferLegacyItemHeal(finalName)
       };
     }
     const item = isPlainObject(raw) ? raw : {};
@@ -228,7 +268,8 @@
       updates: normalizeItemUpdates(item.updates || item.annotations),
       bookId,
       satiety: normalizeItemSurvivalEffect(item.satiety ?? item.survival?.satiety),
-      energy: normalizeItemSurvivalEffect(item.energy ?? item.survival?.energy)
+      energy: normalizeItemSurvivalEffect(item.energy ?? item.survival?.energy),
+      heal: normalizeItemHealEffect(item.heal ?? item.effects?.heal) || inferLegacyItemHeal(finalName)
     };
   }
 
@@ -265,7 +306,8 @@
         updates: Array.isArray(old.updates) ? old.updates : item.updates,
         bookId: old.bookId || '',
         satiety: old.satiety ?? item.satiety ?? 0,
-        energy: old.energy ?? item.energy ?? 0
+        energy: old.energy ?? item.energy ?? 0,
+        heal: old.heal || item.heal || ''
       };
     });
   }
