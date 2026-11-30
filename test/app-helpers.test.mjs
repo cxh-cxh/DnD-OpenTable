@@ -569,6 +569,32 @@ test('app helpers: battle rounds own their own turn routing', () => {
   assert.match(turn, /round next|action === 'next'/);
 });
 
+test('app helpers: battle start overlay gates the player but not the battle flow', () => {
+  const battle = files['36-battle-round.js'];
+  assert.ok(battle, '36-battle-round.js is missing');
+  assert.match(battle, /const BATTLE_INTRO_MS = 10000/);
+  assert.match(battle, /function maybeShowBattleIntro\(/);
+  assert.match(battle, /function showBattleIntro\(/);
+  assert.match(battle, /function dismissBattleIntro\(/);
+  assert.match(battle, /function clearBattleIntro\(/);
+  assert.match(battle, /battleIntroShown/);
+  assert.match(battle, /\.inert\s*=\s*true/);
+  assert.match(battle, /data-battle-intro-confirm/);
+
+  const start = bodyOf(files['31-round.js'], 'startRound');
+  assert.match(start, /maybeShowBattleIntro\(round, threadId\)/);
+  assert.doesNotMatch(start, /await maybeShowBattleIntro/);
+  assert.ok(
+    start.indexOf('maybeShowBattleIntro(round, threadId)') < start.indexOf('startBattleRound(payload)'),
+    'the overlay must be triggered before the first battle actor is routed'
+  );
+
+  const css = fs.readFileSync(path.join(ROOT, 'web', 'css', 'app.css'), 'utf8');
+  assert.match(css, /\.battle-intro\s*\{[^}]*pointer-events:\s*auto/s);
+  assert.match(css, /\.battle-intro\s*\{[^}]*z-index:\s*80/s);
+  assert.match(css, /@keyframes battle-intro/);
+});
+
 test('app helpers: battle settlement permits join and topology changes outside resolving', () => {
   const turn = files['30-turn.js'];
   const gate = bodyOf(turn, 'runToolCall');
