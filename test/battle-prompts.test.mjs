@@ -47,6 +47,16 @@ test('battle: DM prompt contains battle rules and current order', () => {
   assert.match(prompt, /等待.*宣言/);
 });
 
+test('battle: table talk can use ask_players without breaking turn order', () => {
+  const { game } = battleGame();
+  const prompt = DnD.buildDMSystemPrompt({
+    game, content: CONTENT, settings: {}, textMode: false
+  });
+  assert.match(prompt, /桌边交谈不受轮次限制/);
+  assert.match(prompt, /ask_players/);
+  assert.match(prompt, /没有轮到行动的角色不能行动/);
+});
+
 test('battle: summary reports phase, notes and the end hint', () => {
   const { game } = battleGame();
   // Resolve Kael's turn, then the goblin's, leaving Mira active.
