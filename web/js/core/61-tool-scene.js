@@ -200,16 +200,20 @@
         kind: a.kind,
         id: a.id,
         side: a.side,
-        initiative: a.initiative
+        initiative: a.initiative,
+        position: a.position
       });
       const actor = battleActorByKey(round, battleActorKey(a.kind, a.id));
       const current = battleCurrentActor(round);
       const joinedThisRound = !!actor && actor.status === 'active' && current?.key === actor.key;
-      return toolResult(true, actor
-        ? (joinedThisRound
-          ? `battle join: ${actor.name}（${actor.key}）加入本回合并立即优先行动`
-          : `battle join: ${actor.name}（${actor.key}）加入下一轮最前面`)
-        : 'battle join: actor added', {
+      const joinText = !actor
+        ? 'battle join: actor added'
+        : actor.status === 'joined'
+          ? `battle join: ${actor.name}（${actor.key}）加入下一轮最前面`
+          : actor.status === 'active'
+            ? `battle join: ${actor.name}（${actor.key}）加入本回合并立即行动`
+            : `battle join: ${actor.name}（${actor.key}）加入本回合，按指定顺序等待行动`;
+      return toolResult(true, joinText, {
         actor,
         joined: true,
         joinedThisRound,

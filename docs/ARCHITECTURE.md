@@ -89,6 +89,7 @@ DnD-Open/
 │     │  ├─ 40-tool-contact.js   # toolContact
 │     │  ├─ 41-save.js           # 校验、备份/恢复、导出/导入
 │     │  ├─ 42-content.js        # 内容索引/读取/搜索/路径校验
+│     │  ├─ 43-round-battle.js   # 战斗 order、出场对账、round join
 │     │  ├─ 44-xp-awards.js      # 回合结算 XP：事件/即兴/任务/手动与领取记录
 │     │  ├─ 50-tool-dispatch.js  # executeTool / executeWorldTool
 │     │  ├─ 51-tool-state.js     # 掷骰、状态、tick、session、备份工具

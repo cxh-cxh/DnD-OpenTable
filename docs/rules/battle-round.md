@@ -1,7 +1,7 @@
 # 战斗轮规则
 
 > **何时读我**：修改 battle 轮、先攻顺序、当前行动者、`round next` / `round join` / `round resolve` / `round close`、战斗结束提示，或战斗相关 prompt/UI 时。
-> **关联源码切片**：`web/js/core/33-round.js`、`web/js/core/61-tool-scene.js`、`web/js/core/54-tool-thread.js`、`web/js/core/55-tool-character.js`、`web/js/core/53-tool-npc.js`、`web/js/core/73-schema-scene.js`、`web/js/core/83-prompt-dm.js`、`web/js/core/84-prompt-player.js`、`web/js/app/36-battle-round.js`、`web/js/app/10-render.js`。
+> **关联源码切片**：`web/js/core/33-round.js`、`web/js/core/43-round-battle.js`、`web/js/core/61-tool-scene.js`、`web/js/core/54-tool-thread.js`、`web/js/core/55-tool-character.js`、`web/js/core/53-tool-npc.js`、`web/js/core/73-schema-scene.js`、`web/js/core/83-prompt-dm.js`、`web/js/core/84-prompt-player.js`、`web/js/app/36-battle-round.js`、`web/js/app/10-render.js`。
 > 设计稿：`docs/superpowers/specs/2026-11-27-battle-round-design.md`
 > 战斗开始提示设计：`docs/superpowers/specs/2026-11-30-battle-start-overlay-design.md`
 
@@ -120,11 +120,12 @@ round join { action: 'join', kind: 'character', id: 'mira', side: 'party', initi
 ```
 
 - battle 专用；角色必须在当前线且可行动，NPC 必须在当前线 `inScene`。
-- 战斗进行中加入者会**立即在当前轮行动**：`round join` 把加入者放到 order 第一位并设为 `active`，原当前行动者改为 `pending`；加入者进入本轮 participants，拿本轮战斗 XP，也进入本轮装备核对。调用 join 后本回合应结束，不要在同一回合继续结算原当前行动者。若当前行动者正在 `resolving`，先 `round next` 结束它，再 join。
+- 战斗进行中加入者会在**当前轮行动**，顺序由 `position` 决定：`first` 放到 order 第一位并设为 `active`，原当前行动者改为 `pending`；`next`（默认）插到当前行动者之后，当前行动者不变；`last` 插到所有未行动者之后。加入者进入本轮 participants，拿本轮战斗 XP，也进入本轮装备核对。`turnPhase === 'round_end'` 时加入者获得一个额外行动回合。
 - `resolved` 边界（未 close）加入时本轮已经结束，加入者标记 `joined`，不进入已结算的 participants；下一轮 `round open` 复用顺序时才排到最前面行动。如果源线已空，必须先 `thread merge` 清掉待汇合，否则下一次 `round open` 会被拒绝。
-- `left` 过的角色重新加入时复用原 key（不新增条目）；在活动轮中会移动到 order 第一位并立即行动。重复加入（仍在 order 中且非 `left`）会被拒绝；character 条目达到 24 个后不能再通过 join 增加角色。
+- `left` 过的角色重新加入时复用原 key（不新增条目）；在活动轮中按 `position` 插入并行动。重复加入（仍在 order 中且非 `left`）会被拒绝；character 条目达到 24 个后不能再通过 join 增加角色。
 - `resolved` 边界留下的 `joined` 条目在下一轮 `round open` 省略 order 时移到最前面并变为 `pending`，按加入后的相对顺序优先行动。显式传 order 时以新名单为准，系统不自动重排。
-- 开战前就要参战的人直接写进 `round open` 的 `order`；战斗中途才到的人用 `round join`，会立即获得当前轮的优先行动。`resolved` 边界加入则进入下一轮最前面。
+- 开战前就要参战的人直接写进 `round open` 的 `order`；战斗中途才到的召唤物/增援用 `round join` + `position`，由 DM 决定本回合顺序。`resolved` 边界加入则进入下一轮最前面。
+- **分线到达只在 round 边界**：活动战斗轮中不能把其他线的角色 `thread move` / `thread merge` 进战斗线；先 `round resolve`，到 boundary 再汇合并 `round join`。战斗中途离开战斗线仍可用 `thread split` / `thread move` 出去。
 - 加入者只看到加入后公开的桌边交谈和 DM 叙述，不自动获得之前的战斗记忆。
 - `turnPhase === 'resolving'` 时拒绝加入。
 
@@ -136,7 +137,7 @@ round join { action: 'join', kind: 'character', id: 'mira', side: 'party', initi
 - 已经 `resolved` 的 actor 不会被 reconcile 改写成 `skipped` / `left`，也保留本轮 participant、action 和 XP。
 - 角色离场后不保留本场 action/intent；记忆只记录其亲历内容。
 - 当前 actor 在 `declaring` 阶段变得不可用时，自动跳到下一位；在 `resolving` 阶段则先完成当前结算，由 `round next` 推进。
-- battle 期间（活动中的 battle round）拒绝 `thread wait` / `wake` / `continue`；需要离场/加入时用 split/move/merge + `round join`。战斗 resolve 后的边界可以正常做等待/分线。
+- battle 期间（活动中的 battle round）拒绝 `thread wait` / `wake` / `continue`；活动轮中不能把其他线 `thread move` / `thread merge` 进来，从别处到达只能等 `resolved` 边界再汇合 + `round join`。离开战斗线仍可用 `thread split` / `thread move`。战斗 resolve 后的边界可以正常做等待/分线。
 - 旅行 `start/stop/resume/cancel` 仍按现有 round 边界锁定；除 split/move/merge 和 NPC 的 `in_scene` / `status` / `damage` / `heal` 外，其他改线操作在活动 battle round 中保持锁定。
 - `turnPhase === 'resolving'` 时锁定分线拓扑：`thread split/move/merge/close`、NPC `in_scene` 变化等拒绝，避免结算到一半改变参战者；NPC 的 `damage` / `heal` / `status` 仍可用于结算当前行动的结果，但这些变化不会推进战斗回合。
 

@@ -489,6 +489,7 @@
       const ids = uniqueStrings(args.character_ids, 24, 80).filter((characterId) => game.characters[characterId]);
       if (!ids.length) throw new Error('move requires character_ids');
       const sources = threads.filter((thread) => thread.id !== target.id && ids.some((id) => thread.present.includes(id)));
+      assertBattleArrivalUnlocked(target);
       assertThreadTopologyUnlocked(target);
       for (const source of sources) assertThreadTopologyUnlocked(source);
       const latest = sources.reduce((max, thread) => (diffWorldClock(thread.clock, max) > 0 ? thread.clock : max), target.clock);
@@ -543,6 +544,7 @@
       const into = threadById(game, args.into_thread_id || args.thread_id || '');
       if (!from || !into) throw new Error('merge requires from_thread_id and into_thread_id');
       if (from.id === into.id) throw new Error('cannot merge a thread into itself');
+      assertBattleArrivalUnlocked(into);
       assertThreadTopologyUnlocked(from);
       assertThreadTopologyUnlocked(into);
       if (from.status === 'closed') throw new Error(`thread is already closed: ${from.id}`);

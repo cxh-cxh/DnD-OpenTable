@@ -366,11 +366,11 @@ test('battle: a DM-controlled companion advances with a note instead of declarin
   assert.equal(round.participants.find((entry) => entry.id === 'nora').status, 'resolved');
 });
 
-test('battle: joining gives a priority turn in the current round', () => {
+test('battle: joining first takes a priority turn in the current round', () => {
   const game = threadGame();
   openBattle(game, [{ kind: 'character', id: 'kael', side: 'party' }]);
   const res = DnD.executeTool(game, 'round', {
-    action: 'join', kind: 'character', id: 'mira', side: 'party', initiative: 20
+    action: 'join', kind: 'character', id: 'mira', side: 'party', initiative: 20, position: 'first'
   }, { threadId: 'main', settings: {} });
   assert.equal(res.ok, true);
   const round = DnD.roundForThread(game, 'main');
@@ -389,6 +389,59 @@ test('battle: joining gives a priority turn in the current round', () => {
   }, { threadId: 'main', settings: {} });
   assert.equal(next.ok, true);
   assert.equal(next.next.id, 'kael');
+});
+
+test('battle: joining next defaults to after the current actor in the same round', () => {
+  const game = threadGame();
+  openBattle(game, [{ kind: 'character', id: 'kael', side: 'party' }]);
+  const res = DnD.executeTool(game, 'round', {
+    action: 'join', kind: 'character', id: 'mira', side: 'party', initiative: 20
+  }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, true);
+  let round = DnD.roundForThread(game, 'main');
+  assert.deepEqual(Array.from(round.battle.order, (actor) => actor.key), [
+    'character:kael', 'character:mira'
+  ]);
+  assert.equal(DnD.battleCurrentActor(round).key, 'character:kael');
+  assert.equal(DnD.battleActorByKey(round, 'character:mira').status, 'pending');
+  assert.equal(round.participants[0].id, 'kael');
+
+  DnD.roundDeclare(game, 'main', 'kael', { action: 'Attack.' });
+  DnD.executeTool(game, 'round', {
+    action: 'next', actor: 'character:kael'
+  }, { threadId: 'main', settings: {} });
+  round = DnD.roundForThread(game, 'main');
+  assert.equal(DnD.battleCurrentActor(round).key, 'character:mira');
+});
+
+test('battle: joining last acts after the other pending actors in the same round', () => {
+  const game = threadGame();
+  addNpc(game, 'goblin', 'main');
+  openBattle(game, [
+    { kind: 'character', id: 'kael', side: 'party' },
+    { kind: 'npc', id: 'goblin', side: 'enemy' }
+  ]);
+  const res = DnD.executeTool(game, 'round', {
+    action: 'join', kind: 'character', id: 'mira', side: 'party', initiative: 20, position: 'last'
+  }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, true);
+  let round = DnD.roundForThread(game, 'main');
+  assert.deepEqual(Array.from(round.battle.order, (actor) => actor.key), [
+    'character:kael', 'npc:goblin', 'character:mira'
+  ]);
+  assert.equal(DnD.battleCurrentActor(round).key, 'character:kael');
+
+  DnD.roundDeclare(game, 'main', 'kael', { action: 'Attack.' });
+  DnD.executeTool(game, 'round', {
+    action: 'next', actor: 'character:kael'
+  }, { threadId: 'main', settings: {} });
+  round = DnD.roundForThread(game, 'main');
+  assert.equal(DnD.battleCurrentActor(round).key, 'npc:goblin');
+  DnD.executeTool(game, 'round', {
+    action: 'next', actor: 'npc:goblin', note: 'The goblin attacks.'
+  }, { threadId: 'main', settings: {} });
+  round = DnD.roundForThread(game, 'main');
+  assert.equal(DnD.battleCurrentActor(round).key, 'character:mira');
 });
 
 test('battle: join rejects duplicates and cross-line actors', () => {
@@ -459,29 +512,67 @@ test('battle: an NPC dropping to 0 HP is skipped and its turn passes on', () => 
   assert.equal(DnD.battleCurrentActor(round).key, 'character:kael');
 });
 
-test('battle: a left character can rejoin and act in the current round', () => {
+test('battle: moving a character into the battle line is rejected until the round resolves', () => {
   const game = threadGame();
-  openBattle(game, [
-    { kind: 'character', id: 'mira', side: 'party' },
-    { kind: 'character', id: 'kael', side: 'party' }
-  ]);
-  DnD.executeTool(game, 'thread', {
-    action: 'split', name: 'North Alley', character_ids: ['mira'], location: 'North Alley'
+  let res = DnD.executeTool(game, 'thread', {
+    action: 'split', name: 'B Road', character_ids: ['mira'], location: 'B'
   }, { content: { files: {} } });
-  DnD.executeTool(game, 'thread', {
+  assert.equal(res.ok, true);
+  openBattle(game, [{ kind: 'character', id: 'kael', side: 'party' }]);
+
+  res = DnD.executeTool(game, 'thread', {
     action: 'move', thread_id: 'main', character_ids: ['mira']
   }, { content: { files: {} } });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /active battle|resolve the round/i);
+  assert.equal(DnD.threadById(game, 'main').present.includes('mira'), false);
 
-  const res = DnD.executeTool(game, 'round', {
-    action: 'join', kind: 'character', id: 'mira', side: 'party'
+  DnD.roundDeclare(game, 'main', 'kael', { action: 'Attack.' });
+  DnD.executeTool(game, 'round', {
+    action: 'next', actor: 'character:kael'
   }, { threadId: 'main', settings: {} });
+  res = DnD.executeTool(game, 'round', {
+    action: 'resolve', duration_minutes: 2
+  }, { threadId: 'main', settings: {}, content: { files: {} } });
   assert.equal(res.ok, true);
-  const round = DnD.roundForThread(game, 'main');
-  assert.equal(DnD.battleActorByKey(round, 'character:mira').status, 'active');
-  assert.equal(round.battle.order.length, 2);
-  assert.equal(round.battle.order[0].id, 'mira');
-  assert.ok(round.participants.some((entry) => entry.id === 'mira'));
-  assert.equal(DnD.battleCurrentActor(round).key, 'character:mira');
+
+  res = DnD.executeTool(game, 'thread', {
+    action: 'move', thread_id: 'main', character_ids: ['mira']
+  }, { content: { files: {} } });
+  assert.equal(res.ok, true);
+  assert.equal(DnD.threadById(game, 'main').present.includes('mira'), true);
+});
+
+test('battle: merging a side line into the battle line is rejected until the round resolves', () => {
+  const game = threadGame();
+  let res = DnD.executeTool(game, 'thread', {
+    action: 'split', name: 'B Road', character_ids: ['mira'], location: 'B'
+  }, { content: { files: {} } });
+  assert.equal(res.ok, true);
+  const side = game.state.threads.find((thread) => thread.name === 'B Road');
+  openBattle(game, [{ kind: 'character', id: 'kael', side: 'party' }]);
+
+  res = DnD.executeTool(game, 'thread', {
+    action: 'merge', from_thread_id: side.id, into_thread_id: 'main'
+  }, { content: { files: {} } });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /active battle|resolve the round/i);
+  assert.equal(side.status, 'open');
+
+  DnD.roundDeclare(game, 'main', 'kael', { action: 'Attack.' });
+  DnD.executeTool(game, 'round', {
+    action: 'next', actor: 'character:kael'
+  }, { threadId: 'main', settings: {} });
+  res = DnD.executeTool(game, 'round', {
+    action: 'resolve', duration_minutes: 2
+  }, { threadId: 'main', settings: {}, content: { files: {} } });
+  assert.equal(res.ok, true);
+
+  res = DnD.executeTool(game, 'thread', {
+    action: 'merge', from_thread_id: side.id, into_thread_id: 'main'
+  }, { content: { files: {} } });
+  assert.equal(res.ok, true);
+  assert.equal(side.status, 'closed');
 });
 
 test('battle: a late arrival can merge and join at the resolved boundary', () => {
@@ -538,7 +629,7 @@ test('battle: a late arrival can merge and join at the resolved boundary', () =>
   assert.equal(round.battle.introShown, true);
 });
 
-test('battle: an enemy joining takes a priority turn in the current round', () => {
+test('battle: an enemy joining first takes a priority turn in the current round', () => {
   const game = threadGame();
   addNpc(game, 'goblin', 'main');
   addNpc(game, 'goblin-2', 'main');
@@ -547,7 +638,7 @@ test('battle: an enemy joining takes a priority turn in the current round', () =
     { kind: 'npc', id: 'goblin', side: 'enemy' }
   ]);
   let res = DnD.executeTool(game, 'round', {
-    action: 'join', kind: 'npc', id: 'goblin-2', side: 'enemy', initiative: 18
+    action: 'join', kind: 'npc', id: 'goblin-2', side: 'enemy', initiative: 18, position: 'first'
   }, { threadId: 'main', settings: {} });
   assert.equal(res.ok, true);
   const round = DnD.roundForThread(game, 'main');
@@ -733,12 +824,17 @@ test('battle: damage does not rewrite an actor already marked left', () => {
   DnD.executeTool(game, 'thread', {
     action: 'split', name: 'North Alley', character_ids: ['mira'], location: 'North Alley'
   }, { content: { files: {} } });
-  DnD.executeTool(game, 'thread', {
+  const move = DnD.executeTool(game, 'thread', {
     action: 'move', thread_id: 'main', character_ids: ['mira']
   }, { content: { files: {} } });
+  assert.equal(move.ok, false);
   assert.equal(DnD.battleActorByKey(DnD.roundForThread(game, 'main'), 'character:mira').status, 'left');
 
+  const side = game.state.threads.find((thread) => thread.name === 'North Alley');
+  const previousThread = game.state.activeThreadId;
+  game.state.activeThreadId = side.id;
   const damage = DnD.executeTool(game, 'character', { action: 'damage', id: 'mira', amount: 999 }, {});
+  game.state.activeThreadId = previousThread;
   assert.equal(damage.ok, true);
 
   const round = DnD.roundForThread(game, 'main');

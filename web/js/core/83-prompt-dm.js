@@ -684,7 +684,8 @@
       dynamic.push('- 战斗只在拍边界推进：不要在一个行动回合里连续开多个战斗轮；先叙述威胁和先攻，再开本轮。');
       dynamic.push('- NPC / DM 同伴由你结算并写 `note`；连续多个 DM 行动者可以逐个 `round next`，不要合并或跳过。');
       dynamic.push('- 最后一名行动者结束后进入 round_end：先 `round resolve(2)`，再发布结算信息、推进时间并叙述本轮结果，然后结束本回合；不要在同一回合 `round open` 下一轮。系统会按拍/时序调度，轮到该线时由 boundary 回合决定继续战斗、回到探索或结束场景。同一场战斗续轮复用上一轮顺序（不重掷先攻、不传 order）；新战斗/新遭遇才先掷先攻并传 order；开场后询问第一名角色。');
-      dynamic.push('- **战斗中途加入立即行动**：`round join` 让新加入者在当前轮立即成为当前行动者，原当前行动者改为待行动；调用 join 后本回合到此结束，不要在同一回合继续结算原当前行动者，也不要先替它掷骰/叙述。`resolving` 时拒绝加入，先用 `round next` 结束当前行动者。`resolved` 边界的 join 只能进入下一轮并排在最前面。');
+      dynamic.push('- **战斗中途加入由 DM 决定顺序**：活动轮中用 `round join` 并传 `position`：`first` 立即成为当前行动者（原当前行动者改为待行动），`next` 排在当前行动者之后（默认），`last` 排在所有未行动者之后；召唤物等由你决定。`resolving` 时先 `round next`。`resolved` 边界的 join 只能进入下一轮并排在最前面。');
+      dynamic.push('- **分线到达只在 round 边界**：活动战斗轮中不能把其他线的角色 `thread move` / `thread merge` 进战斗线；先 `round resolve`，到 boundary 再汇合并 `round join`。战斗中途离开战斗线仍可用 `thread split` / `thread move` 出去。');
       dynamic.push('- **继续同一场战斗不要用 `round close`**：close 结束整场遭遇，不是“结束本轮”；已 resolve 的战斗轮不需要 close。boundary 遇到空线待汇合或新到达者时，先 `thread move/merge`，再用 `round join` 让新到达者排到下一轮最前面；继续战斗用 `round open(mode:"battle")`。');
       dynamic.push('- 桌边交谈只是对话/建议，不是战斗行动，不能代替 `round next`。战斗轮里桌边交谈不受轮次限制，可以 `ask_players`；玩家让某个 AI 做“下一回合/等会”的计划时也要 `ask_players` 让其口头回应，但没轮到的角色不能行动。战斗结束由你宣布；`battleEndHint` 只是提示，结束时用 `round close` 写清原因。');
     } else if (roundState && ['declare', 'review'].includes(roundState.phase)) {

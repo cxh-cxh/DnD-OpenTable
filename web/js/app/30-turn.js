@@ -854,12 +854,10 @@
         }
       } else if (name === 'thread') {
         const threadAction = String(args?.action || 'list');
-        if (['wait', 'wake', 'continue'].includes(threadAction)) {
-          return 'ERROR: 战斗回合不能使用 thread wait/wake/continue；战斗结束请用 round close 写清原因。';
-        }
-        if (!['split', 'move', 'merge', 'close'].includes(threadAction)) {
-          return `ERROR: 战斗回合只允许 thread split/move/merge/close 调整参战者；不能使用 thread ${threadAction}。`;
-        }
+        if (['wait', 'wake', 'continue'].includes(threadAction)) return 'ERROR: 战斗回合不能使用 thread wait/wake/continue；战斗结束请用 round close 写清原因。';
+        if (!['split', 'move', 'merge', 'close'].includes(threadAction)) return `ERROR: 战斗回合只允许 thread split/move/merge/close 调整参战者；不能使用 thread ${threadAction}。`;
+        if (threadAction === 'move' && String(args?.thread_id || '') === battleThreadId) return 'ERROR: 活动战斗轮中不能从别处把角色 move 进当前战斗线；先 round resolve，到 boundary 再汇合。召唤物请用 npc/character + round join。';
+        if (threadAction === 'merge' && String(args?.into_thread_id || args?.thread_id || '') === battleThreadId) return 'ERROR: 活动战斗轮中不能把其他线 merge 进当前战斗线；先 round resolve，到 boundary 再汇合。';
         if (battleRound?.battle?.turnPhase === 'resolving') {
           return 'ERROR: 当前行动者正在结算，不能改分线拓扑；先用 round next 结束这一回合。';
         }
