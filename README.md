@@ -573,7 +573,7 @@ node tools/import-original.mjs ..\DnD\saves --out saves\imports\orlane.json
 
 ## 从原版同步内容
 
-本项目的 `content/source/` 保存运行时规则、冒险、表格和玩家规则，`content/seed/` 保存示例 seed；它们来自上游 `DnD/` 的逐字镜像。同步脚本只读上游，不写上游：
+本项目的 `content/source/` 保存运行时规则、DM 屏风、表格和玩家规则；它们来自上游 `DnD/` 的逐字镜像。示例 seed 默认不再嵌入，需要时用 `--seed` 显式同步。同步脚本只读上游，不写上游：
 
 ```powershell
 cd DnD-Open
@@ -584,14 +584,14 @@ node tools/sync.mjs --from ..\DnD
 
 ```powershell
 node tools/sync.mjs --from ..\DnD --check   # 只检查漂移，不写入
-node tools/sync.mjs --from ..\DnD --no-seed # 不更新示例存档
+node tools/sync.mjs --from ..\DnD --seed    # 可选：同步示例 seed 到 content/seed
 node tools/sync.mjs --from ..\DnD --no-build
 ```
 
 会同步：
 
-- `rules/**`、`dm/**`、`tables/**`、`players/**`（排除 `players/README.md` 与 `players/scene.md`）
-- `saves/campaign.json`、`saves/characters/*.json`、`saves/rolls.jsonl`、`sessions/*.md`（示例 seed）
+- `rules/**`、`dm/screen.md`、`tables/**`、`players/**`（排除 `players/README.md`、`players/scene.md` 和示例记忆 `memory/aelira.md`、`memory/maro.md`）
+- 传入 `--seed` 时：`saves/campaign.json`、`saves/characters/*.json`、`saves/rolls.jsonl`、`sessions/*.md`
 
 不会同步：`AGENTS.md`、`README.md`、`players/README.md`、`players/scene.md`、`tools/*.mjs`（这些是上游 coding-agent / CLI 参考，移植时直接读 `../DnD/`）；`saves/archive/`、`saves/backups/`、`tmp/`、浏览器里的实际存档。
 
@@ -606,9 +606,8 @@ node tools/sync.mjs --from ..\DnD --no-build
 ```text
 DnD-Open/
 ├─ content/
-│  ├─ source/           # 运行时规则、冒险、玩家规则（由 sync 生成）
-│  ├─ seed/             # 示例战役存档（由 sync 生成）
-│  └─ manifest.json     # 同步时间 + 文件哈希
+│  ├─ source/           # 运行时规则、DM 屏风、玩家规则（由 sync 生成）
+│  └─ manifest.json     # 同步时间 + 文件哈希；--seed 时另有 seed/
 ├─ web/
 │  ├─ index.html        # 模板（build 时内联）
 │  ├─ css/app.css

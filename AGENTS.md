@@ -6,7 +6,7 @@
 ## 0. 硬性边界
 
 1. **绝不修改 `../DnD/` 原版目录。** 它是只读上游；所有改动写在本仓库。
-2. **不要手改生成物**：`content/source/`、`content/seed/`、`content/manifest.json` 由 `tools/sync.mjs` 生成；`dist/index.html` 由 `build.mjs` 生成。
+2. **不要手改生成物**：`content/source/`、`content/manifest.json` 由 `tools/sync.mjs` 生成；`content/seed/` 只在显式 `--seed` 时生成；`dist/index.html` 由 `build.mjs` 生成。
 3. **不要引入运行时依赖 / CDN / 分析脚本 / 远程字体。** 目标是单文件、离线、零依赖。
 4. **不要提交 API Key、个人存档、`.env` 或真实玩家数据。** 示例 seed 来自上游，发布前确认授权。
 5. **不要把模型输出直接塞进 `innerHTML`。** 必须经过 `DnD.renderMarkdown`（先 escape）或 `escapeHtml`。

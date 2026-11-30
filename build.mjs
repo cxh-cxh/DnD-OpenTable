@@ -7,7 +7,7 @@
  * Output: dist/index.html (no external files, no CDN, works from file://)
  * The bundle embeds:
  *   - content/source/**  (rules, dm, tables, players runtime content)
- *   - content/seed/**    (example campaign state, characters, rolls, sessions)
+ *   - content/seed/**    (optional example campaign state, characters, rolls, sessions)
  *   - web/index.html, web/css/app.css, web/js/*.js, web/js/app/*.js
  */
 
@@ -68,7 +68,17 @@ async function readContent() {
   return files;
 }
 
-async function readSeed() {
+async function readManifest() {
+  const manifestFile = path.join(CONTENT, 'manifest.json');
+  if (!fs.existsSync(manifestFile)) return null;
+  try {
+    return JSON.parse(await fsp.readFile(manifestFile, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+async function readSeed(manifest) {
   const campaignFile = path.join(SEED, 'campaign.json');
   if (!fs.existsSync(campaignFile)) {
     return null;
@@ -131,16 +141,6 @@ async function readSeed() {
   }
   sessions.sort((a, b) => a.number - b.number);
 
-  const manifestFile = path.join(CONTENT, 'manifest.json');
-  let manifest = null;
-  if (fs.existsSync(manifestFile)) {
-    try {
-      manifest = JSON.parse(await fsp.readFile(manifestFile, 'utf8'));
-    } catch {
-      manifest = null;
-    }
-  }
-
   return {
     campaign,
     characters,
@@ -157,7 +157,8 @@ async function main() {
   if (Object.keys(files).length === 0) {
     fail('content/source is empty — run: node tools/sync.mjs --from ../DnD');
   }
-  const seed = await readSeed();
+  const manifest = await readManifest();
+  const seed = await readSeed(manifest);
 
   const content = {
     format: 'dnd-open-content',
@@ -166,7 +167,7 @@ async function main() {
     appVersion: JSON.parse(await fsp.readFile(path.join(ROOT, 'package.json'), 'utf8')).version,
     files,
     seed,
-    manifest: seed?.manifest || null
+    manifest
   };
 
   const htmlTemplate = await fsp.readFile(path.join(WEB, 'index.html'), 'utf8');

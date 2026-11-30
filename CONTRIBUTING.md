@@ -49,7 +49,8 @@ node tools/mock-server.mjs 8899
 | `saves/` | **用户数据（gitignored）**。server 模式下的战役存档 JSON；不是生成物，不被静态服务；不要提交个人存档。 |
 | `build.mjs` | 把 `web/` + `content/` 打包成 `dist/index.html`。 |
 | `dist/index.html` | **生成物**。不要手改；提交前重新 build。 |
-| `content/source/`、`content/seed/` | **生成物**。由 `tools/sync.mjs` 从上游镜像，不要手改。 |
+| `content/source/` | **生成物**。由 `tools/sync.mjs` 从上游镜像，不要手改。 |
+| `content/seed/` | **可选生成物**。仅在 `tools/sync.mjs --seed` 时从上游镜像示例存档。 |
 | `content/manifest.json` | 同步哈希。由 sync 生成。 |
 | `server.mjs` | 本地静态服务 + `/api/config`、`/api/chat`、`/api/models`、`/api/search`、`/api/fetch`、CORS 代理、`/api/library` 和 `/api/saves`。 |
 | `config/` | `providers.json` 是本地密钥文件（gitignored）；示例和说明可提交。 |

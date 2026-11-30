@@ -2,8 +2,8 @@
 /**
  * tools/sync.mjs — mirror table content from an upstream DnD project.
  *
- * The web edition keeps runtime table content (rules, adventure, handouts,
- * tables, player rules) in content/source/ and a playable seed save in
+ * The web edition keeps runtime table content (rules, DM screen, tables,
+ * player rules) in content/source/ and optionally a playable seed save in
  * content/seed/. This script copies those files verbatim. Upstream
  * coding-agent docs and CLI tools are read directly from the upstream project
  * when porting engine changes; they are not mirrored into content/source/.
@@ -13,7 +13,7 @@
  * Usage:
  *   node tools/sync.mjs --from ../DnD
  *   node tools/sync.mjs --from ../DnD --check
- *   node tools/sync.mjs --from ../DnD --no-seed --no-build
+ *   node tools/sync.mjs --from ../DnD --seed --no-build
  *
  * Exit codes:
  *   0  synced (or no drift with --check)
@@ -56,7 +56,7 @@ const upstream = path.resolve(
   value('--from', path.join(ROOT, '..', 'DnD'))
 );
 const checkOnly = has('--check');
-const withSeed = !has('--no-seed');
+const withSeed = has('--seed');
 const withBuild = !has('--no-build') && !checkOnly;
 const quiet = has('--quiet');
 
@@ -72,10 +72,13 @@ if (path.resolve(upstream) === ROOT || upstream.startsWith(ROOT + path.sep)) {
 
 const specs = [
   { dir: 'rules', to: 'source/rules' },
-  { dir: 'dm', to: 'source/dm' },
+  // Only the generic DM screen is shipped; scenario-specific dm/ files live
+  // in library/scenarios/<id>/.
+  { from: 'dm/screen.md', to: 'source/dm/screen.md' },
   { dir: 'tables', to: 'source/tables' },
-  // README.md and scene.md are coding-agent/UI notes, not game content.
-  { dir: 'players', to: 'source/players', exclude: ['README.md', 'scene.md'] }
+  // README.md, scene.md and the sample memories are sample-specific notes,
+  // not shared game content.
+  { dir: 'players', to: 'source/players', exclude: ['README.md', 'scene.md', 'memory/aelira.md', 'memory/maro.md'] }
 ];
 
 if (withSeed) {
@@ -189,7 +192,7 @@ if (checkOnly) {
 }
 
 await fsp.mkdir(SOURCE, { recursive: true });
-await fsp.mkdir(SEED, { recursive: true });
+if (withSeed) await fsp.mkdir(SEED, { recursive: true });
 
 for (const { dest, buf } of writes) {
   await fsp.mkdir(path.dirname(dest), { recursive: true });

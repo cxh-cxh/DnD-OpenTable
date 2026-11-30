@@ -18,13 +18,11 @@ node tools/sync.mjs --from ..\DnD
 | 上游 | 本仓库 | 说明 |
 |---|---|---|
 | `rules/**` | `content/source/rules/**` | 全文；DM 可按需 `read_content` |
-| `dm/**` | `content/source/dm/**` | 冒险、秘密、地城、手札、DM 屏风 |
+| `dm/screen.md` | `content/source/dm/screen.md` | 通用 DM 屏风；冒险/秘密/地城/手札由剧本库提供 |
 | `tables/**` | `content/source/tables/**` | 随机表 |
-| `players/**` | `content/source/players/**` | 玩家规则、记忆；排除 `README.md` 与 `scene.md` |
-| `saves/campaign.json` | `content/seed/campaign.json` | 示例战役 seed |
-| `saves/characters/*.json` | `content/seed/characters/` | 示例角色 |
-| `saves/rolls.jsonl` | `content/seed/rolls.jsonl` | 示例骰子审计 |
-| `sessions/*.md` | `content/seed/sessions/` | 示例 session 日志 |
+| `players/**` | `content/source/players/**` | 玩家规则、通用记忆说明；排除 `README.md`、`scene.md`、`memory/aelira.md`、`memory/maro.md` |
+
+默认不嵌入示例 seed；需要时加 `--seed`，会额外同步 `saves/campaign.json`、`saves/characters/*.json`、`saves/rolls.jsonl`、`sessions/*.md` 到 `content/seed/`。
 
 排除：`AGENTS.md`、`README.md`、`players/README.md`、`players/scene.md`、`tools/*.mjs`（上游 coding-agent / CLI 参考，移植时直接读 `../DnD/`）；`saves/archive/`、`saves/backups/`、`tmp/`、`.lock`。浏览器里的实际战役存档不受影响。
 
@@ -39,7 +37,8 @@ node tools/sync.mjs --from ..\DnD --check
 ### 只同步内容、不重建
 
 ```powershell
-node tools/sync.mjs --from ..\DnD --no-seed --no-build
+node tools/sync.mjs --from ..\DnD --no-build
+node tools/sync.mjs --from ..\DnD --seed --no-build   # 同时同步示例 seed
 ```
 
 ### 同步后
@@ -107,12 +106,12 @@ node tools/mock-server.mjs 8899   # 可选
 
 ## 三、同步的边界与冲突
 
-- **不要手改 `content/source/` 或 `content/seed/`**；下次 sync 会覆盖。
+- **不要手改 `content/source/` 或 `content/seed/`**；下次 sync 会覆盖（seed 只在 `--seed` 时处理）。
 - **`library/` 不是上游内容。** 它是 server 模式的用户角色/剧本数据，`tools/sync.mjs` 不读取、不写入、不删除它；同步上游不会覆盖或“复活”本地库文件。不要把 `library/` 加进同步表。
 - 如果你需要 web 专属内容（例如新的提示词、额外的示例），放在 `web/` 或 `content/web/`（需要改 build 收录），不要放到 `content/source/`。
-- 同步脚本会删除 `content/source/` 与 `content/seed/` 中上游已不存在的文件（`--no-seed` 时不动 seed）。这是为了保持镜像干净。
+- 同步脚本会删除 `content/source/` 中上游已不存在的文件；`--seed` 时同样清理 `content/seed/`。这是为了保持镜像干净。
 - `content/manifest.json` 存的是文件 SHA-256、同步时间和上游目录名（只存 basename，不存绝对路径）。
-- 浏览器里的实际存档与 `content/seed/` 完全分离：同步示例不会覆盖玩家的游戏。
+- 浏览器里的实际存档与可选的 `content/seed/` 完全分离：同步示例不会覆盖玩家的游戏。
 
 ---
 
