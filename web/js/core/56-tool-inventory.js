@@ -303,9 +303,8 @@
         } else if (/^\d+$/.test(item.heal)) {
           amount = Number(item.heal);
         } else {
-          const record = rollDice(item.heal, { reason: `${ch.name} 使用「${item.name}」恢复生命值` });
-          pushRoll(game, record, { threadId: thread?.id });
-          amount = record.results.reduce((sum, result) => sum + intOr(result.total, 0), 0);
+          // Dice are DM-owned: the system must not roll item effects on its own.
+          throw new Error(`this healing item uses dice (${item.heal}); call roll_dice first, then consume with the rolled heal amount`);
         }
         healResult = { amount };
       } else if (action === 'consume' && args.heal !== undefined) {

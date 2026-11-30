@@ -242,7 +242,7 @@
 - `search_content` 适合快速查规则、NPC、地点。
 - `list_content` 或系统提示里的内容索引可以看有什么文件。
 - 需要展示信件/告示/日记时用 `show_handout`。
-- 背包变动用 `inventory`；先确认双方在同一场景，再转移。装备类物品的攻击/伤害/AC/豁免/检定加值或减值必须写进 description；信息物品的内容也写在 description，不要只放在聊天里。治疗药水等带 `heal` 的物品直接用 `inventory consume`：系统会原子地消耗并掷骰/回血（也可传 `heal` 已掷数值）；不要先单独 `roll_dice`，不要只 consume 不回血，也不要再调用 `character heal` 重复结算。
+- 背包变动用 `inventory`；先确认双方在同一场景，再转移。装备类物品的攻击/伤害/AC/豁免/检定加值或减值必须写进 description；信息物品的内容也写在 description，不要只放在聊天里。治疗药水等带骰式 `heal` 的物品：先用 `roll_dice` 掷出治疗量，再用 `inventory consume` 传 `heal` 数值，系统只负责消耗并应用该数值（不代掷）；固定值 `heal` 可直接 consume。不要只 consume 不回血，也不要再调用 `character heal` 重复结算。
 - 需要表态时用 `round open`；默认全队，不用 `character_ids` 排除角色。守车/守营角色用 wait 或分线。不要在一个行动回合里用 `round open` 循环追问同一个人；桌边交谈中的新点名/新请求不受此限，仍必须重新用 `ask_players` 让该角色自己回应。
 - 计划用 `plan` 管理；支线待办用 `thread pending`；记忆过长用 `memory compact`。
 - 每次会话开始如果不知道冒险内容，先读 `dm/adventure.md`（如果有）和相关的 secrets/dungeon 文件。

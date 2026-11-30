@@ -65,7 +65,7 @@ test('inventory: consuming a healing item applies its heal effect', () => {
   assert.match(res.result, /9\/12/);
 });
 
-test('inventory: a dice-healing item rolls once, caps at max and logs the roll', () => {
+test('inventory: dice-healing items require a DM roll and never roll on their own', () => {
   const game = threadGame();
   const kael = game.characters.kael;
   kael.combat.hp.current = 5;
@@ -87,12 +87,28 @@ test('inventory: a dice-healing item rolls once, caps at max and logs the roll',
     character_id: 'kael',
     item_id: potion.id
   }, { content: CONTENT });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /roll_dice/);
+  assert.equal(kael.combat.hp.current, 5);
+  assert.equal(game.rolls.length, rollsBefore);
+
+  res = DnD.executeTool(game, 'roll_dice', {
+    expression: '2d4+2',
+    reason: 'Kael 喝下治疗药水'
+  }, { threadId: 'main', content: CONTENT });
   assert.equal(res.ok, true);
-  assert.ok(kael.combat.hp.current >= 9 && kael.combat.hp.current <= 12);
+  const rolled = res.roll.results[0].total;
   assert.equal(game.rolls.length, rollsBefore + 1);
-  const record = game.rolls[game.rolls.length - 1];
-  assert.match(record.reason, /Potion of Healing/);
-  assert.ok(game.chat.some((message) => message.role === 'roll' && message.record?.id === record.id));
+
+  res = DnD.executeTool(game, 'inventory', {
+    action: 'consume',
+    character_id: 'kael',
+    item_id: potion.id,
+    heal: rolled
+  }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(kael.combat.hp.current, Math.min(12, 5 + rolled));
+  assert.equal(game.rolls.length, rollsBefore + 1);
   const notice = game.chat.filter((message) => message.role === 'inventory').pop();
   assert.match(notice.text, /恢复 \d+ HP/);
 });
@@ -215,6 +231,7 @@ test('inventory: migrates equipment, writes items and transfers between characte
     action: 'consume',
     character_id: 'mira',
     item_name: 'Potion of Healing',
+    heal: 4,
     reason: '喝下药水'
   }, { content: CONTENT });
   assert.equal(res.ok, true);

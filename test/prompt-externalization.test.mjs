@@ -72,10 +72,11 @@ test('prompts: AI reactions in DM narration are not established continuity', () 
   assert.match(DnD.DM_PROTOCOL, /不构成事实/);
 });
 
-test('prompts: healing items are settled atomically by inventory consume', () => {
+test('prompts: healing items use the DM roll and inventory consume applies it', () => {
   const { DnD } = loadCore();
-  assert.match(DnD.DM_PROTOCOL, /带 `heal` 的物品直接用 `inventory consume`/);
-  assert.match(DnD.DM_PROTOCOL, /不要先单独 `roll_dice`/);
+  assert.match(DnD.DM_PROTOCOL, /先用 `roll_dice` 掷出治疗量/);
+  assert.match(DnD.DM_PROTOCOL, /系统只负责消耗并应用该数值（不代掷）/);
+  assert.match(DnD.DM_PROTOCOL, /固定值 `heal` 可直接 consume/);
   assert.match(DnD.DM_PROTOCOL, /不要只 consume 不回血/);
   assert.match(DnD.DM_PROTOCOL, /不要再调用 `character heal` 重复结算/);
 });
