@@ -50,6 +50,7 @@ round = {
   side: 'party' | 'enemy' | 'neutral',
   initiative,            // 只用于显示/记录，系统不排序
   status: 'pending' | 'active' | 'declared' | 'resolved' | 'skipped' | 'joined' | 'left',
+  standDown: false,      // 停手/收起武器；仍可被攻击，下一回合仍可行动
   action, note
 }
 ```
@@ -142,6 +143,13 @@ round join { action: 'join', kind: 'character', id: 'mira', side: 'party', initi
 - 旅行 `start/stop/resume/cancel` 仍按现有 round 边界锁定；除 split/move/merge 和 NPC 的 `in_scene` / `status` / `damage` / `heal` 外，其他改线操作在活动 battle round 中保持锁定。
 - `turnPhase === 'resolving'` 时锁定分线拓扑：`thread split/move/merge/close`、NPC `in_scene` 变化等拒绝，避免结算到一半改变参战者；NPC 的 `damage` / `heal` / `status` 仍可用于结算当前行动的结果，但这些变化不会推进战斗回合。
 
+### 8.3 停手 / 收起武器
+
+- 角色或敌人可以把“收起武器”作为行动；结算时 `round next` 传 `stand_down:true`，actor 保留在 order 和本轮 participants 中，**仍可被攻击**，下一回合仍能行动/攻击。
+- 如果该 actor 下一回合选择攻击、施法或准备战斗，用 `round next` 传 `stand_down:false` 清除；被攻击不会自动清除停手，是否继续停手由 DM 按行动裁决。
+- `standDown` 随 order 复用保留到下一轮；新遭遇、重新加入或 `round open` 新建 order 时为 `false`。
+- 当所有可行动 actor（排除 `skipped` / `left` / HP 0 / 失能 condition 等）都处于 `standDown` 时，`battleEndHint.ceasefire` 为 `true`，`battleRoundSummary` 给出停手提示；是否结束战斗仍由 DM 用 `round close(reason)` 决定，系统不自动结束（最后一名角色离开战斗线除外）。
+
 ## 9. 战斗结束
 
 DM 可以在任意**非 `resolving`** 的 turn 边界结束战斗：
@@ -156,7 +164,8 @@ round close { action: 'close', reason: 'The goblin flees into the sewers.' }
 - 系统只在 round/status 摘要里给出 `battleEndHint`，**不自动结束战斗**：
   - 统计 `party` / `enemy` 两侧 order 条目的 `total` 和 `usable`。
   - `left` / `skipped` 条目不计为可用；NPC HP ≤ 0、约定的不可用 `npc.status`（`dead` / `fled` / `surrendered` / `missing` 或中文 `死亡` / `逃跑` / `逃离` / `投降` / `失踪`）、失能 condition、离开场景或不属于当前线的 NPC 都不可用；角色不可用按 `roundCanAct` 判断（HP 0、失能类 condition、等待等）。
-  - party 或 enemy 至少一侧有 order 条目、且该侧 `usable` 为 0 时给出提示（`no usable enemy actors` / `no usable party actors`）；两侧 `total` 都是 0（例如纯 neutral 切磋）时不给结束提示。
+  - party 或 enemy 至少一侧有 order 条目、且该侧 `usable` 为 0 时给出提示（`no usable enemy actors` / `no usable party actors`）；两侧 `total` 都是 0 且没有停手提示时不给结束提示。
+  - 所有 `usable` actor（包括 neutral）都 `standDown` 时给出 `all usable actors stand down` / `ceasefire:true` 提示；`skipped` / `left` / 昏迷 / 濒死 / 失能等不可用者不计入。
   - 自由文本状态（如 `knocked out`、`dying`）不会触发提示；DM 可以直接按叙事判断结束。目标完成、谈判成功、撤退成功也可以结束，不受提示限制。
 - 战斗结束后先发布结束叙述并结束本回合；系统调度到该线后，再在 boundary / 下一轮开场回合开 explore / travel / battle 下一轮。
 
@@ -177,8 +186,8 @@ battle mode **不**做完整战斗引擎：
 |---|---|
 | `round open(mode:"battle", order)` | 在无 active round 的边界开战斗轮；第二次起可省略 order 复用顺序 |
 | `round status` | 返回 order、当前行动者、各 actor 状态、`battleEndHint` |
-| `round next(actor, note)` | 结束当前行动者；NPC/DM 必须带 note；玩家必须已宣言 |
-| `round join(kind, id, side, initiative?)` | 中途加入；活动轮立即优先行动并进入本轮 participants；resolved 边界则下一轮最前面 |
+| `round next(actor, note, stand_down?)` | 结束当前行动者；NPC/DM 必须带 note；玩家必须已宣言。`stand_down:true` 设置停手，`false` 清除 |
+| `round join(kind, id, side, initiative?, position?)` | 中途加入；活动轮按 `position` 行动并进入本轮 participants；resolved 边界则下一轮最前面 |
 | `round resolve(duration_minutes:2)` | 只在 `round_end` 可用；推进 2 分钟并结束本轮 |
 | `round close(reason)` | 非 resolving 时结束战斗；记录原因，不推进时间 |
 | `round reference/conflict/reject/warn` | battle 中拒绝（不进入 review） |

@@ -126,6 +126,7 @@
 - **战斗中途加入由 DM 决定顺序**：活动轮中用 `round join` 并传 `position`：`first` 立即成为当前行动者（原当前行动者改为待行动），调用后本回合结束；`next` 排在当前行动者之后（默认），`last` 排在所有未行动者之后，这两种不切换当前行动者，继续结算当前行动者并用 `round next` 推进；召唤物等由你决定。`resolving` 时先 `round next`。`resolved` 边界的 join 只能进入下一轮并排在最前面。
 - **分线到达只在 round 边界**：活动战斗轮中不能把其他线的角色 `thread move` / `thread merge` 进战斗线；先 `round resolve`，到 boundary 再汇合并 `round join`。战斗中途离开战斗线仍可用 `thread split` / `thread move` 出去。
 - **最后一个角色离开战斗线会自动结束战斗**：系统记录 `endReason` 并结束战斗轮，不推进时间；工具结果会显示“战斗自动结束”。按撤退/战斗结束叙述，不要重开同一场战斗。空线按 split/move 规则关闭或等待 merge。
+- **停手 / 收起武器**：角色或敌人可以把“收起武器”作为行动。结算时用 `round next(..., stand_down:true)`；该 actor 仍留在 order 中，仍可被攻击，下一回合仍能行动/攻击。若其下一回合选择攻击、施法或准备战斗，用 `round next(..., stand_down:false)` 清除；被攻击不会自动清除停手。所有可行动者（不含 skipped/left/昏迷/濒死等）都停手时，`battleEndHint` 会给出 `ceasefire` 提示，由你决定是否 `round close`。
 - **继续同一场战斗不要用 `round close`**：close 结束整场遭遇，不是“结束本轮”；已 resolve 的战斗轮不需要 close。boundary 遇到空线待汇合或新到达者时，先 `thread move/merge`，再用 `round join` 让新到达者排到下一轮最前面；继续战斗用 `round open(mode:"battle")`。
 - **桌边交谈只是建议**：battle 中玩家在桌边说的话是对话/建议，不是当前行动者的行动；不要因此跳过 `round next` 或替角色执行。
 - **桌边交谈不受轮次限制**：战斗轮里，玩家和 AI 可以通过桌边交谈交流，不需要等到自己的行动回合；需要某个 AI 回应时仍然可以用 `ask_players`。但只有当前行动者能执行行动；没有轮到行动的角色不能行动，只能说话/表态，不能移动、攻击、施法或改变本轮状态。桌边交谈不消耗 turn，也不能代替 `round next`。

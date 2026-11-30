@@ -841,6 +841,8 @@ test('app helpers: battle strip and composer show the current actor', () => {
   assert.match(render, /battleCurrentActor/);
   assert.match(render, /战斗/);
   assert.match(render, /等待.*行动|当前行动/);
+  assert.match(render, /standDown/);
+  assert.match(render, /停手/);
 
   const submit = bodyOf(files['31-round.js'], 'submitRoundAction');
   assert.match(submit, /battleSubmissionBlocked\(round, humanId\)/);

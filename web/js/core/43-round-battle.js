@@ -89,7 +89,8 @@
         controller,
         side: entry.side,
         initiative: entry.initiative,
-        status: 'pending'
+        status: 'pending',
+        standDown: raw?.standDown === true
       });
       if (!actor) {
         if (!explicit) continue;
@@ -263,6 +264,7 @@
       if (opts.initiative !== undefined) existing.initiative = intOr(opts.initiative, existing.initiative);
       existing.action = '';
       existing.note = '';
+      existing.standDown = false;
       existing.updatedAt = nowIso();
       actor = existing;
     } else {

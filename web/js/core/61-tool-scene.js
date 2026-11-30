@@ -185,7 +185,7 @@
     if (action === 'next') {
       const actor = oneLine(a.actor, 80);
       if (!actor) throw new Error('round next requires actor: the current actor key');
-      const round = roundNext(game, threadId, { actor, note: a.note });
+      const round = roundNext(game, threadId, { actor, note: a.note, stand_down: a.stand_down });
       const next = battleCurrentActor(round);
       return toolResult(true, next
         ? `battle turn → ${next.name}（${next.key}）`

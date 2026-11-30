@@ -985,6 +985,106 @@ test('battle: full handoff loop resolves two minutes and reuses the order', () =
   assert.equal(next.battle.turnPhase, 'declaring');
 });
 
+test('battle: round next sets and clears the 停手 stance', () => {
+  const game = threadGame();
+  addNpc(game, 'goblin', 'main');
+  openBattle(game, [
+    { kind: 'character', id: 'kael', side: 'party' },
+    { kind: 'npc', id: 'goblin', side: 'enemy' }
+  ]);
+  DnD.roundDeclare(game, 'main', 'kael', { action: '收起武器。' });
+  let res = DnD.executeTool(game, 'round', {
+    action: 'next', actor: 'character:kael', stand_down: true
+  }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, true);
+  let round = DnD.roundForThread(game, 'main');
+  assert.equal(DnD.battleActorByKey(round, 'character:kael').standDown, true);
+  assert.match(DnD.roundSummary(game, 'main'), /停手/);
+
+  res = DnD.executeTool(game, 'round', {
+    action: 'next', actor: 'npc:goblin', note: '地精也收起武器。', stand_down: true
+  }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, true);
+  round = DnD.roundForThread(game, 'main');
+  assert.equal(DnD.battleActorByKey(round, 'npc:goblin').standDown, true);
+  let hint = DnD.battleEndHint(game, 'main');
+  assert.equal(hint.ceasefire, true);
+  assert.equal(hint.canEnd, true);
+  assert.match(hint.reasons.join(' '), /stand down|停手/i);
+
+  res = DnD.executeTool(game, 'round', {
+    action: 'resolve', duration_minutes: 2
+  }, { threadId: 'main', settings: {}, content: { files: {} } });
+  assert.equal(res.ok, true);
+  res = openBattle(game, undefined);
+  assert.equal(res.ok, true);
+  round = DnD.roundForThread(game, 'main');
+  assert.equal(DnD.battleActorByKey(round, 'character:kael').standDown, true);
+
+  DnD.roundDeclare(game, 'main', 'kael', { action: '拔剑攻击。' });
+  res = DnD.executeTool(game, 'round', {
+    action: 'next', actor: 'character:kael', stand_down: false
+  }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, true);
+  round = DnD.roundForThread(game, 'main');
+  assert.equal(DnD.battleActorByKey(round, 'character:kael').standDown, false);
+  hint = DnD.battleEndHint(game, 'main');
+  assert.equal(hint.ceasefire, false);
+});
+
+test('battle: ceasefire hint ignores actors who cannot act', () => {
+  const game = threadGame();
+  addNpc(game, 'goblin', 'main');
+  addNpc(game, 'dying-one', 'main');
+  openBattle(game, [
+    { kind: 'character', id: 'kael', side: 'party' },
+    { kind: 'npc', id: 'goblin', side: 'enemy' },
+    { kind: 'npc', id: 'dying-one', side: 'enemy' }
+  ]);
+  DnD.roundDeclare(game, 'main', 'kael', { action: '收起武器。' });
+  let res = DnD.executeTool(game, 'round', {
+    action: 'next', actor: 'character:kael', stand_down: true
+  }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, true);
+  res = DnD.executeTool(game, 'npc', {
+    action: 'set', id: 'dying-one', conditions: ['濒死']
+  }, { threadId: 'main' });
+  assert.equal(res.ok, true);
+  res = DnD.executeTool(game, 'npc', {
+    action: 'damage', id: 'goblin', amount: 999
+  }, { threadId: 'main' });
+  assert.equal(res.ok, true);
+  const round = DnD.roundForThread(game, 'main');
+  assert.equal(DnD.battleActorByKey(round, 'npc:goblin').status, 'skipped');
+  assert.equal(DnD.battleActorByKey(round, 'npc:dying-one').status, 'skipped');
+  const hint = DnD.battleEndHint(game, 'main');
+  assert.equal(hint.ceasefire, true);
+  assert.match(hint.reasons.join(' '), /stand down|停手/i);
+});
+
+test('battle: a non-stand-down actor prevents the ceasefire hint', () => {
+  const game = threadGame();
+  addNpc(game, 'goblin', 'main');
+  addNpc(game, 'goblin-2', 'main');
+  openBattle(game, [
+    { kind: 'character', id: 'kael', side: 'party' },
+    { kind: 'npc', id: 'goblin', side: 'enemy' },
+    { kind: 'npc', id: 'goblin-2', side: 'enemy' }
+  ]);
+  DnD.roundDeclare(game, 'main', 'kael', { action: '收起武器。' });
+  let res = DnD.executeTool(game, 'round', {
+    action: 'next', actor: 'character:kael', stand_down: true
+  }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, true);
+  res = DnD.executeTool(game, 'round', {
+    action: 'next', actor: 'npc:goblin', note: '地精收起武器。', stand_down: true
+  }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, true);
+  const hint = DnD.battleEndHint(game, 'main');
+  assert.equal(hint.ceasefire, false);
+  assert.doesNotMatch(hint.reasons.join(' '), /stand down|停手/i);
+});
+
 test('battle: end hint recognizes the Chinese fled status 逃离', () => {
   const game = threadGame();
   addNpc(game, 'goblin', 'main');

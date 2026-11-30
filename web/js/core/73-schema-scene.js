@@ -102,6 +102,7 @@
             note: { type: 'string', description: 'resolve：结算备注/耗时理由；next：DM/NPC 行动者本轮的行动摘要（必填）' },
             reason: { type: 'string', description: 'close（battle）：结束战斗的原因；系统只记录，不推进时间。' },
             actor: { type: 'string', description: 'next：当前行动者的 key，例如 character:kael 或 npc:goblin；过期 key 会被拒绝' },
+            stand_down: { type: 'boolean', description: 'next：当前行动者收起武器进入停手状态；true 设置，false 清除（攻击/施法/准备战斗时清除）。被攻击不会自动清除。' },
             xp_awards: { type: 'array', description: 'resolve：本轮结算时发放的 XP。每个对象只能指定 event_id/kind/quest_id 之一（xp 可覆盖该值），或只给 xp。事件与即兴奖励发给本轮参与者（不含 excluded）；任务按 scope 发放（party=全队，participants=本轮参与者，ids=显式名单）。', items: { type: 'object', properties: {
               event_id: { type: 'string', description: '当前 session 计划中的关键事件 id（每个 session 只能领一次）' },
               kind: { type: 'string', description: 'fallback.xp 中的即兴事件类别，例如 combat_minor' },

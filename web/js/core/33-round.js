@@ -130,6 +130,7 @@
       side: BATTLE_SIDES.includes(raw.side) ? raw.side : 'neutral',
       initiative: intOr(raw.initiative, 0),
       status: BATTLE_ACTOR_STATUSES.includes(raw.status) ? raw.status : 'pending',
+      standDown: raw.standDown === true,
       action: truncate(String(raw.action || ''), ROUND_MAX_ACTION),
       note: truncate(String(raw.note || ''), BATTLE_MAX_NOTE),
       updatedAt: oneLine(raw.updatedAt, 40) || nowIso()
@@ -186,22 +187,27 @@
       party: { total: 0, usable: 0 },
       enemy: { total: 0, usable: 0 }
     };
-    if (!battle) return { canEnd: false, reasons: [], sides };
+    if (!battle) return { canEnd: false, reasons: [], sides, ceasefire: false };
+    let usableCount = 0;
+    let allStandDown = true;
     for (const actor of battle.order || []) {
       const side = actor.side === 'party' ? 'party' : actor.side === 'enemy' ? 'enemy' : null;
-      if (!side) continue;
-      sides[side].total += 1;
+      if (side) sides[side].total += 1;
       if (['left', 'skipped'].includes(actor.status)) continue;
       if (!battleActorUsable(game, thread, actor)) continue;
-      sides[side].usable += 1;
+      usableCount += 1;
+      if (!actor.standDown) allStandDown = false;
+      if (side) sides[side].usable += 1;
     }
-    // A neutral-only order (or one with no party/enemy entries at all) gives no
-    // meaningful "side is empty" signal; do not claim the battle can end.
-    if (!sides.party.total && !sides.enemy.total) return { canEnd: false, reasons: [], sides };
+    const hasSides = sides.party.total > 0 || sides.enemy.total > 0;
     const reasons = [];
-    if (!sides.enemy.usable) reasons.push('no usable enemy actors');
-    if (!sides.party.usable) reasons.push('no usable party actors');
-    return { canEnd: reasons.length > 0, reasons, sides };
+    if (hasSides) {
+      if (!sides.enemy.usable) reasons.push('no usable enemy actors');
+      if (!sides.party.usable) reasons.push('no usable party actors');
+    }
+    const ceasefire = usableCount > 0 && allStandDown;
+    if (ceasefire) reasons.push('all usable actors stand down');
+    return { canEnd: reasons.length > 0, reasons, sides, ceasefire };
   }
 
   function roundForThread(game, threadId) {
@@ -235,7 +241,7 @@
     const hp = ch.combat?.hp;
     if (hp && intOr(hp.current, 1) <= 0) return false;
     const conditions = (ch.combat?.conditions || []).map((value) => String(value).toLowerCase());
-    if (conditions.some((value) => /unconscious|dead|incapacitated|resting|asleep|stunned|paralyzed|petrified|昏迷|死亡|休息|麻痹|石化/.test(value))) return false;
+    if (conditions.some((value) => /unconscious|dying|dead|incapacitated|resting|asleep|stunned|paralyzed|petrified|昏迷|濒死|死亡|休息|麻痹|石化/.test(value))) return false;
     return true;
   }
 
@@ -265,7 +271,7 @@
     const status = String(npc.status || '').toLowerCase();
     if (/(dead|unconscious|fled|surrendered|missing|死亡|昏迷|逃跑|逃离|投降|失踪)/.test(status)) return false;
     const conditions = (Array.isArray(npc.conditions) ? npc.conditions : []).map((value) => String(value).toLowerCase());
-    if (conditions.some((value) => /unconscious|dead|incapacitated|resting|asleep|stunned|paralyzed|petrified|昏迷|死亡|休息|麻痹|石化/.test(value))) return false;
+    if (conditions.some((value) => /unconscious|dying|dead|incapacitated|resting|asleep|stunned|paralyzed|petrified|昏迷|濒死|死亡|休息|麻痹|石化/.test(value))) return false;
     return true;
   }
 
@@ -476,6 +482,7 @@
       if (!note) throw new Error(`round next requires a note for ${current.key}`);
       current.note = note;
     }
+    if (opts.stand_down !== undefined) current.standDown = opts.stand_down === true;
     // Participants only hold characters; an NPC sharing a PC id must not mark
     // that PC's turn resolved.
     const participant = current.kind === 'character'
@@ -813,6 +820,7 @@
       const intent = actor.controller === 'ai' ? (participant?.intent || '') : '';
       let line = `${index + 1}. ${actor.name}（${actor.kind}/${actor.controller}/${actor.side}）— ${actor.status}`;
       if (current && actor.key === current.key) line += ' ← 当前';
+      if (actor.standDown) line += ' · 停手';
       if (action) line += ` · 行动：${action}`;
       if (actor.note) line += ` · 备注：${actor.note}`;
       if (intent) line += ` · INTENT: ${intent}`;
@@ -825,6 +833,7 @@
     } else {
       lines.push(`结束提示：双方仍有可行动单位（party ${hint.sides.party.usable}/${hint.sides.party.total} · enemy ${hint.sides.enemy.usable}/${hint.sides.enemy.total}）。`);
     }
+    if (hint.ceasefire) lines.push('停手提示：所有可行动者都已收起武器；由你决定是否结束战斗（round close(reason)）。');
     return lines.join('\n');
   }
 

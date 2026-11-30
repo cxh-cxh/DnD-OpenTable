@@ -316,7 +316,8 @@
       ? order.map((actor) => {
         const active = !!current && actor.key === current.key;
         const side = battleSideLabel(actor.side);
-        return `<span class="round-chip ${esc(actor.status)}${active ? ' current' : ''}"><span class="round-dot"></span>${esc(actor.name || actor.id)}${side ? ` · ${esc(side)}` : ''} · ${esc(roundStatusLabel(actor))}</span>`;
+        const stance = actor.standDown ? ' · 停手' : '';
+        return `<span class="round-chip ${esc(actor.status)}${active ? ' current' : ''}${actor.standDown ? ' standdown' : ''}"><span class="round-dot"></span>${esc(actor.name || actor.id)}${side ? ` · ${esc(side)}` : ''} · ${esc(roundStatusLabel(actor))}${stance}</span>`;
       }).join('')
       : round.participants.map((entry) => {
         const name = game.characters?.[entry.id]?.name || entry.id;
