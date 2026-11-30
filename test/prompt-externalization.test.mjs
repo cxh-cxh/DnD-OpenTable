@@ -84,6 +84,15 @@ test('prompts: battle settlement ends before the next round opening', () => {
   assert.match(DnD.DM_PROTOCOL, /先 `roll_dice` 掷先攻/);
 });
 
+test('prompts: pre-battle ambush reuses the explore round', () => {
+  const { DnD } = loadCore();
+  assert.match(DnD.DM_PROTOCOL, /开战前的伏击/);
+  assert.match(DnD.DM_PROTOCOL, /round open\(mode:"explore"\)/);
+  assert.match(DnD.DM_PROTOCOL, /敌人不在本轮 participants 中/);
+  assert.match(DnD.DM_PROTOCOL, /不再额外跳过敌人首轮/);
+  assert.match(DnD.DM_PROTOCOL, /不是新的轮类型/);
+});
+
 test('prompts: spell slots are consumed with character set', () => {
   const { DnD } = loadCore();
   assert.match(DnD.DM_PROTOCOL, /施放有环法术时同步扣法术位/);

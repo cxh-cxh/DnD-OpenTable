@@ -59,6 +59,15 @@ round = {
 - `key` 防止角色和 NPC 的 id 冲突；同一 order 中不能出现重复 key。
 - `round.participants` 只包含本轮可行动/已行动的 **character** order 条目，用于装备核对、XP 和 round 摘要；NPC、`joined`（仅 resolved 边界加入）、`skipped`、`left` 和旁观者都不进入本轮 participants；活动轮中加入者会立即成为 `active` 并进入 participants。
 
+### 3.1 开战前的伏击轮（普通 explore 轮）
+
+伏击不是新的 round 类型，也不需要给 battle 增加 `surprised` / `skipped` 字段；它复用现有 explore 轮和 resolve → boundary 流程：
+
+1. 敌人尚未察觉、潜行/突袭成立时，先 `round open(mode:"explore")`（或使用当前已打开的 explore 轮），让全队一起宣言攻击。敌人不在本轮 participants 中，所以本轮不能行动。
+2. DM 在审查回合统一结算全队攻击，然后 `round resolve(duration_minutes:1)` 结束这轮免费突袭；不要在同一回合开 battle 轮。
+3. 到 boundary 后再按正常流程 `roll_dice` 掷先攻，并用 `round open(mode:"battle", order)` 开战斗轮。免费突袭轮就是先机；第一战斗轮按正常先攻，不额外跳过敌人。
+4. 如果潜行/突袭失败、敌人提前察觉或队伍暴露，跳过免费 explore 轮，直接掷先攻并开 battle 轮。
+
 ## 4. 开启战斗
 
 ```js
