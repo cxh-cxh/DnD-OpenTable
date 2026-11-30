@@ -84,6 +84,14 @@ test('prompts: battle settlement ends before the next round opening', () => {
   assert.match(DnD.DM_PROTOCOL, /先 `roll_dice` 掷先攻/);
 });
 
+test('prompts: spell slots are consumed with character set', () => {
+  const { DnD } = loadCore();
+  assert.match(DnD.DM_PROTOCOL, /施放有环法术时同步扣法术位/);
+  assert.match(DnD.DM_PROTOCOL, /spells\.slots\.N/);
+  assert.match(DnD.DM_PROTOCOL, /0 位不能施放/);
+  assert.match(DnD.DM_PROTOCOL, /长休恢复时也要用 `character set`/);
+});
+
 test('prompts: healing items use the DM roll and inventory consume applies it', () => {
   const { DnD } = loadCore();
   assert.match(DnD.DM_PROTOCOL, /先用 `roll_dice` 掷出治疗量/);

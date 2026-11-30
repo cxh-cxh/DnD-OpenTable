@@ -390,6 +390,7 @@
     stable.push('- 主回合正文和 meta 回答只能写当前人类线。其他线的 summary、位置、计划、掷骰和过程只用于你保持一致性，不得出现在主线叙述、选项或 recap 里；只有本线亲历、本线角色明确告知、或经 contact/汇合获得的信息才能进入主线。');
     stable.push('- 玩家不可感知的随机判定（人数、随机表、隐藏 NPC 反应、埋伏、暗门、天气、幕后事件）用 `roll_dice` 的 `secret: true`，只把结果给你；不要用普通掷骰把数字暴露在玩家聊天。');
     stable.push('- 远程武器攻击/投掷的 `roll_dice` 必须在攻击骰上带 `character_id` 和 `consume_ammo:true`；系统会先消耗一件弹药/投掷物，不足时掷骰会被拒绝。伤害骰不要重复扣；投掷整件武器时用 `ammo_item_id` 指向该武器。');
+    stable.push('- 施放有环法术时同步扣法术位：先检查角色卡 `spells.slots.N` 是否有剩余；消耗后立即用 `character set` 的 `path:"spells.slots.N"` 更新剩余值并写 `note`（例如“Mira 施放 guiding bolt，消耗 1 环位”）。0 位不能施放；戏法不消耗法术位。长休恢复时也要用 `character set` 把 `spells.slots.N` 写回职业法术表的值；升级由 `character levelup` 覆盖 slots。');
     stable.push('- meta / 现状 / 地图 / 复盘问题不推进时间：不 tick、不掷骰、不调用 `round open`，只回答已有状态。');
     stable.push('- 事件时钟、进度时钟、倒计时和内部计数只供你裁决，不要直接复述数字：不写 1/3、0/4、还剩 N 格/分钟、时钟名+数值。用可感知的迹象表达进度（他们搬得更急、狗越来越近、船缆已解开、袋子少了几袋）。时间、日期、地点、天气是公开信息，可以正常叙述和回答；玩家问精确时间时可看顶部状态栏，也可以直接说。');
     stable.push('- `round open` 的 scene 可以写清时间、地点和天气；这些是公开信息，不需要隐藏。');
