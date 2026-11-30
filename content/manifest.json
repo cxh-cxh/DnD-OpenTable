@@ -15,7 +15,6 @@
     "seed/rolls.jsonl": "dbf21edfa5e2686fcdb82dba3c2cd89dae2370bd23def0a798f637d8e90d4935",
     "seed/sessions/000-campaign-notes.md": "20514097a9fdd172132763e5500b617635d3da5130853ad28ec5c49ac8d431ae",
     "seed/sessions/001-cold-mist-at-the-south-gate.md": "01832d61853e2c98e8a65030176c6021624e966c9a64e107b7e6d21e7f5cc4e0",
-    "source/AGENTS.md": "7a2870857747840055dcbf264630b54da9dba956e1ccddbba28c24727e66179f",
     "source/dm/adventure.md": "d0afbd5cc474ea278ccf4ec6b4f5db16c91168ee1756846d495c03404d6722d7",
     "source/dm/handouts/letter-from-elsbeth.md": "7fd0d0f11d1562704742964495b8a6ebb932e2faf7846d47ec9b4e638a994b27",
     "source/dm/orlane-dungeon.md": "7cb23ee6de9bd267ea9420f67d1b3c2ce6bb601fb8c174f70111e1293bca5119",
@@ -28,9 +27,6 @@
     "source/players/memory/maro.md": "ee21c08d6154e5b8068899ee5ade8eddcd4ae946cc87a4ee37d4ce8f12ba1279",
     "source/players/memory/README.md": "5ec8c4076d576bd2d3794c108fd34d000495a8212cd3577a4bd085881c855bd0",
     "source/players/PLAYER-RULES.md": "22b3b7b59a5de3b9fcec144ed6d051602464561aea41f111db2bc84f4d9c1dab",
-    "source/players/README.md": "3486ae2e85688b3b76a306028050d3c8ba4d69b6069befc81087ed5d9fc20fbc",
-    "source/players/scene.md": "16824d78095ca7f4be91283fe93924deadf2f517e1ffc699e3c830233aff1a1e",
-    "source/README.md": "c3ccfd5a55b99def8ef1a1834b44c02d19995a77a9558483b5e91d5baab60ae2",
     "source/rules/01-core.md": "6776b53c9f8a7cb85c39ac626021c45536ddc193c14765d918aa5eb8ba57ea16",
     "source/rules/02-combat.md": "7b51a1b1cd1c53bf809d8f717d71d312ca117659db07af9045c3cd110e19d76d",
     "source/rules/03-skills.md": "62ea422631b80acf27590f6a8b2061464d9615b9c42c697feaaeba5be9c6b00d",
@@ -39,9 +35,6 @@
     "source/rules/06-bestiary.md": "a9abb4771f89ef5dc3a27d70e11f06df44bbc8b24cd41a90f6b1e8444195cd59",
     "source/rules/07-character-creation.md": "3fa548cf0755bac7e3fc732abe80a7dffa3b6c00571bb4f2398d02a1e7ec5382",
     "source/rules/08-conditions.md": "4c70d403745d793078c176889dee240f2b050d324a1cd8157c9ad945c9df193e",
-    "source/tables/random.md": "c9d0ebbd192a674efad4778f2f52690b8f7d696f38777024048ca918309a900b",
-    "source/tools/dice.mjs": "50c7086487de3ccecbc2c6cf1bd54fbaaf782376b29aea0d34fe834322c47f60",
-    "source/tools/player-packet.mjs": "7d242f44bde7d15c0c136e43fac56c535bae5858f60326932e2fd7e8b829e8ef",
-    "source/tools/save.mjs": "120d9ef12e6039c82a688384b3c73c26b60f3e8d07cef92660c5a67b5efd14bd"
+    "source/tables/random.md": "c9d0ebbd192a674efad4778f2f52690b8f7d696f38777024048ca918309a900b"
   }
 }

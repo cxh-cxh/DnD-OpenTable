@@ -573,7 +573,7 @@ node tools/import-original.mjs ..\DnD\saves --out saves\imports\orlane.json
 
 ## 从原版同步内容
 
-本项目的 `content/source/` 和 `content/seed/` 是上游 `DnD/` 的**逐字镜像**。同步脚本只读上游，不写上游：
+本项目的 `content/source/` 保存运行时规则、冒险、表格和玩家规则，`content/seed/` 保存示例 seed；它们来自上游 `DnD/` 的逐字镜像。同步脚本只读上游，不写上游：
 
 ```powershell
 cd DnD-Open
@@ -590,12 +590,10 @@ node tools/sync.mjs --from ..\DnD --no-build
 
 会同步：
 
-- `AGENTS.md`、`README.md`（作为 `content/source/` 参考）
-- `rules/**`、`dm/**`、`tables/**`、`players/**`
-- `tools/*.mjs`（原版 CLI 快照，供对照/移植）
+- `rules/**`、`dm/**`、`tables/**`、`players/**`（排除 `players/README.md` 与 `players/scene.md`）
 - `saves/campaign.json`、`saves/characters/*.json`、`saves/rolls.jsonl`、`sessions/*.md`（示例 seed）
 
-不会同步：`saves/archive/`、`saves/backups/`、`tmp/`、浏览器里的实际存档。
+不会同步：`AGENTS.md`、`README.md`、`players/README.md`、`players/scene.md`、`tools/*.mjs`（这些是上游 coding-agent / CLI 参考，移植时直接读 `../DnD/`）；`saves/archive/`、`saves/backups/`、`tmp/`、浏览器里的实际存档。
 
 详细信息与「哪些 feature 能自动同步、哪些要手动移植」见 **[SYNCING.md](SYNCING.md)**。
 
@@ -608,7 +606,7 @@ node tools/sync.mjs --from ..\DnD --no-build
 ```text
 DnD-Open/
 ├─ content/
-│  ├─ source/           # 上游规则、冒险、玩家规则、CLI 快照（由 sync 生成）
+│  ├─ source/           # 运行时规则、冒险、玩家规则（由 sync 生成）
 │  ├─ seed/             # 示例战役存档（由 sync 生成）
 │  └─ manifest.json     # 同步时间 + 文件哈希
 ├─ web/
@@ -792,7 +790,7 @@ node tools/mock-server.mjs 8899   # 可选：端到端 mock API
 当前是单浏览器界面，可以把多个角色设为「人类玩家」并切换行动身份；真正的多浏览器同步不在 0.1 范围。
 
 **Q：原版更新了，我要怎么同步？**  
-内容用 `npm run sync -- --from ../DnD`。引擎/工具变更需要按 [SYNCING.md](SYNCING.md) 的清单移植；上游文件里的 `tools/*.mjs` 快照可用于对照。
+内容用 `npm run sync -- --from ../DnD`。引擎/工具变更需要按 [SYNCING.md](SYNCING.md) 的清单移植；直接对照 `../DnD/tools/*.mjs`。
 
 **Q：存档能回到原版吗？**  
 可以。导出「原版兼容存档」，用 `tools/convert-save.mjs` 还原成 `campaign.json / characters / rolls.jsonl / sessions`，再复制进原版 `saves/` 并 `validate`。

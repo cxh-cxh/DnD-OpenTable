@@ -2,10 +2,13 @@
 /**
  * tools/sync.mjs — mirror table content from an upstream DnD project.
  *
- * The web edition keeps all table content (rules, adventure, handouts, tables,
- * player rules) in content/source/ and a playable seed save in content/seed/.
- * This script copies those files verbatim. It NEVER writes to the upstream
- * project and NEVER touches web/ or the game data stored in the browser.
+ * The web edition keeps runtime table content (rules, adventure, handouts,
+ * tables, player rules) in content/source/ and a playable seed save in
+ * content/seed/. This script copies those files verbatim. Upstream
+ * coding-agent docs and CLI tools are read directly from the upstream project
+ * when porting engine changes; they are not mirrored into content/source/.
+ * This script NEVER writes to the upstream project and NEVER touches web/ or
+ * the game data stored in the browser.
  *
  * Usage:
  *   node tools/sync.mjs --from ../DnD
@@ -68,13 +71,11 @@ if (path.resolve(upstream) === ROOT || upstream.startsWith(ROOT + path.sep)) {
 }
 
 const specs = [
-  { from: 'AGENTS.md', to: 'source/AGENTS.md' },
-  { from: 'README.md', to: 'source/README.md' },
   { dir: 'rules', to: 'source/rules' },
   { dir: 'dm', to: 'source/dm' },
   { dir: 'tables', to: 'source/tables' },
-  { dir: 'players', to: 'source/players' },
-  { dir: 'tools', to: 'source/tools', match: (name) => name.endsWith('.mjs') }
+  // README.md and scene.md are coding-agent/UI notes, not game content.
+  { dir: 'players', to: 'source/players', exclude: ['README.md', 'scene.md'] }
 ];
 
 if (withSeed) {
@@ -116,8 +117,9 @@ for (const spec of specs) {
     continue;
   }
   for (const file of await walk(srcDir)) {
-    if (spec.match && !spec.match(path.basename(file))) continue;
     const suffix = path.relative(srcDir, file).split(path.sep).join('/');
+    if (spec.exclude && spec.exclude.includes(suffix)) continue;
+    if (spec.match && !spec.match(path.basename(file))) continue;
     wanted.set(`${spec.to}/${suffix}`, file);
   }
 }
@@ -183,13 +185,6 @@ if (checkOnly) {
   for (const f of changes.added) console.error(`  + ${f}`);
   for (const f of changes.updated) console.error(`  ~ ${f}`);
   for (const f of changes.removed) console.error(`  - ${f}`);
-  const engineChanges = [...changes.added, ...changes.updated].filter((f) =>
-    f.startsWith('source/tools/') || f === 'source/AGENTS.md' || f === 'source/players/README.md'
-  );
-  if (engineChanges.length) {
-    console.error('');
-    console.error('! Upstream protocol/tooling changed; review SYNCING.md and port the engine changes.');
-  }
   process.exit(1);
 }
 
@@ -213,10 +208,6 @@ const manifest = {
 };
 await fsp.writeFile(MANIFEST, JSON.stringify(manifest, null, 2) + '\n', 'utf8');
 
-const engineChanges = [...changes.added, ...changes.updated].filter((f) =>
-  f.startsWith('source/tools/') || f === 'source/AGENTS.md' || f === 'source/players/README.md'
-);
-
 if (!quiet) {
   console.log(`sync: ${path.basename(upstream)} -> content/`);
   console.log(`  added ${changes.added.length}, updated ${changes.updated.length}, removed ${changes.removed.length}, unchanged ${changes.unchanged}`);
@@ -227,12 +218,6 @@ if (!quiet) {
     console.log('  ... (truncated)');
   }
   console.log(`  manifest: ${rel(MANIFEST)} (${Object.keys(currentFiles).length} files)`);
-  if (engineChanges.length) {
-    console.log('');
-    console.log('! Upstream protocol/tooling changed; content synced, but engine code needs review:');
-    for (const f of engineChanges.slice(0, 12)) console.log(`  ! ${f}`);
-    console.log('  See SYNCING.md → “什么需要手动移植”. Run npm test after porting.');
-  }
 }
 
 if (withBuild) {

@@ -17,19 +17,16 @@ node tools/sync.mjs --from ..\DnD
 
 | 上游 | 本仓库 | 说明 |
 |---|---|---|
-| `AGENTS.md` | `content/source/AGENTS.md` | 参考文本；web DM 协议是单独改写的 |
-| `README.md` | `content/source/README.md` | 参考 |
 | `rules/**` | `content/source/rules/**` | 全文；DM 可按需 `read_content` |
 | `dm/**` | `content/source/dm/**` | 冒险、秘密、地城、手札、DM 屏风 |
 | `tables/**` | `content/source/tables/**` | 随机表 |
-| `players/**` | `content/source/players/**` | 玩家规则、记忆、scene |
-| `tools/*.mjs` | `content/source/tools/*.mjs` | 原版 CLI 快照，供对照/移植 |
+| `players/**` | `content/source/players/**` | 玩家规则、记忆；排除 `README.md` 与 `scene.md` |
 | `saves/campaign.json` | `content/seed/campaign.json` | 示例战役 seed |
 | `saves/characters/*.json` | `content/seed/characters/` | 示例角色 |
 | `saves/rolls.jsonl` | `content/seed/rolls.jsonl` | 示例骰子审计 |
 | `sessions/*.md` | `content/seed/sessions/` | 示例 session 日志 |
 
-排除：`saves/archive/`、`saves/backups/`、`tmp/`、`.lock`。浏览器里的实际战役存档不受影响。
+排除：`AGENTS.md`、`README.md`、`players/README.md`、`players/scene.md`、`tools/*.mjs`（上游 coding-agent / CLI 参考，移植时直接读 `../DnD/`）；`saves/archive/`、`saves/backups/`、`tmp/`、`.lock`。浏览器里的实际战役存档不受影响。
 
 ### 检查漂移
 
@@ -65,9 +62,9 @@ node build.mjs
 
 ### 2. 玩家指令 / 主持协议
 
-`AGENTS.md` 与 `players/README.md` 是**面向 coding agent** 的协议，web 版的 DM 协议是 `web/js/core/80-protocols.js` 里的 `DM_PROTOCOL`（因为工具名、回合编排、UI 不同）。上游改了协议时：
+`AGENTS.md` 与 `players/README.md` 是**面向 coding agent** 的协议，web 版的 DM 协议是 `web/js/core/80-protocols.js` 里的 `DM_PROTOCOL`（因为工具名、回合编排、UI 不同）。这些文件不再镜像到 `content/source/`；上游改了协议时：
 
-1. 看 `content/source/AGENTS.md` 的新增/修改条款。
+1. 直接看 `../DnD/AGENTS.md` 和 `../DnD/players/README.md` 的新增/修改条款。
 2. 判断是否适用于 web（例如新增安全规则、判定原则、叙事节奏 → 适用；CLI 命令示例 → 不适用）。
 3. 把适用条款移植到 `DM_PROTOCOL` 或 `buildDMSystemPrompt`。
 4. 如果涉及玩家信息隔离，同步检查 `buildPlayerSystemPrompt` / `buildPlayerUserMessage`。
@@ -77,7 +74,7 @@ node build.mjs
 
 ### 3. 工具 / 引擎行为
 
-上游改了 `tools/dice.mjs` 或 `tools/save.mjs` 时，需要对照移植：
+上游的 `tools/*.mjs` 不再镜像；上游改了 `../DnD/tools/dice.mjs` 或 `../DnD/tools/save.mjs` 时，直接对照移植：
 
 | 上游位置 | web 对应 | 检查 |
 |---|---|---|
@@ -100,7 +97,7 @@ node tools/mock-server.mjs 8899   # 可选
 
 端到端手动检查：
 
-1. 载入示例战役。
+1. 用「开始新战役」创建一场，或导入一个已有存档。
 2. 让 DM 开场：应触发 `roll_dice`（mock）或正常叙述。
 3. 发送 `PLAYERTEST`（mock）：DM 应 `round open`，AI 玩家消息出现，DM 在审查回合继续结算。
 4. 手动掷骰、打开角色卡、导出存档、导入存档。

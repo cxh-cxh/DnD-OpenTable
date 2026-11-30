@@ -6,7 +6,7 @@
  *
  * Output: dist/index.html (no external files, no CDN, works from file://)
  * The bundle embeds:
- *   - content/source/**  (rules, dm, tables, players, upstream tools for reference)
+ *   - content/source/**  (rules, dm, tables, players runtime content)
  *   - content/seed/**    (example campaign state, characters, rolls, sessions)
  *   - web/index.html, web/css/app.css, web/js/*.js, web/js/app/*.js
  */
@@ -54,10 +54,6 @@ async function readContent() {
   for (const file of (await walk(SOURCE)).sort()) {
     if (!isTextFile(file)) continue;
     const key = path.relative(SOURCE, file).split(path.sep).join('/');
-    // Keep the upstream CLI snapshot and coding-agent docs in the repo for
-    // reference, but do not feed them to the game DM: its web toolset is
-    // different, and duplicate protocols cause conflicting instructions.
-    if (key === 'AGENTS.md' || key === 'README.md' || key === 'players/README.md' || key === 'players/scene.md' || key.startsWith('tools/')) continue;
     files[key] = await fsp.readFile(file, 'utf8');
   }
   // Small meta files so the About dialog can show licenses without a network.
@@ -72,7 +68,7 @@ async function readContent() {
   return files;
 }
 
-async function readSeed(files) {
+async function readSeed() {
   const campaignFile = path.join(SEED, 'campaign.json');
   if (!fs.existsSync(campaignFile)) {
     return null;
@@ -151,7 +147,6 @@ async function readSeed(files) {
     rolls,
     sessions,
     campaignNotes,
-    scene: files['players/scene.md'] || '',
     manifest,
     source: 'upstream'
   };
@@ -162,7 +157,7 @@ async function main() {
   if (Object.keys(files).length === 0) {
     fail('content/source is empty — run: node tools/sync.mjs --from ../DnD');
   }
-  const seed = await readSeed(files);
+  const seed = await readSeed();
 
   const content = {
     format: 'dnd-open-content',
