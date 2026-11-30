@@ -47,6 +47,20 @@ test('prompts: core bundle has no unresolved placeholders', () => {
   assert.doesNotMatch(readCore(), /__PROMPT_[A-Z0-9_]+__/);
 });
 
+test('prompts: table talk designation is DM-decided, not name-matched', () => {
+  const { DnD } = loadCore();
+  const { sampleGame } = createFixtures(DnD);
+  const prompt = DnD.buildDMSystemPrompt({
+    game: sampleGame(),
+    content: CONTENT,
+    settings: { contextMode: 'standard', contentInjection: 'retrieval' },
+    tableTalk: true
+  });
+  assert.match(prompt, /桌边交谈指定角色/);
+  assert.match(prompt, /不要依赖系统的名字匹配/);
+  assert.match(prompt, /ask_players/);
+});
+
 test('prompts: stable prefix hash stays fixed', () => {
   const { DnD } = loadCore();
   const { sampleGame } = createFixtures(DnD);
