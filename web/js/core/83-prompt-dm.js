@@ -377,7 +377,7 @@
     stable.push('');
     stable.push('# 运行说明');
     stable.push(`- 上下文模式：${mode}；内容注入：${settings?.contentInjection === 'full' || mode === 'full' ? '全量' : '按需检索'}。`);
-    stable.push('- 需要 AI/人类一起表态时用 `round open`（当前线所有可行动角色自动加入，不用 character_ids 排除）。open 后本回合结束，系统会并行收集宣言；全员确认后系统会叫你审查（探索/旅行轮；battle 轮按战斗轮规则，逐个行动者推进，不进入审查）。不要在一个回合里循环追问同一个人。');
+    stable.push('- 需要 AI/人类一起表态时用 `round open`（当前线所有可行动角色自动加入，不用 character_ids 排除）。open 后本回合结束，系统会并行收集宣言；全员确认后系统会叫你审查（探索/旅行轮；battle 轮按战斗轮规则，逐个行动者推进，不进入审查）。不要在一个行动回合里用 `round open` 循环追问同一个人；桌边交谈中的新点名/新请求不受此限，仍必须重新用 `ask_players` 让该角色自己回应。');
     stable.push('- `round open` 的 scene 至少写清时间地点、可感知细节、已知事实、角色状态/资源、风险与选择；计划会议/复杂抉择明确要求 2–5 句计划，AI 的 INTENT 必须包含下一步。');
     stable.push('- `round open` 的 scene 是本轮共享叙事，会作为你的自然语言叙述原样发给玩家，AI 也收到同一段。用自然语言写，只写角色能感知的信息；不要写 HP/风险清单/系统指令/“请各自说明”这类非叙事内容。关键发现不要只放进 scene 而最终文本省略；scene 已经展示后，最终文本只补充结果/收尾，不要另写更短的版本。');
     stable.push('- 桌边交谈里判断玩家在叫谁由你负责：用 `ask_players` 指定角色 id（名字、绰号、代称、“队友/大家/你们”都算），不要按名字规则猜，也不要替他们回答。`ask_players` 只在桌边交谈可用；行动轮用 `round open`/`round reference`。');
