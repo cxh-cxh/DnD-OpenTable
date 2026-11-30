@@ -917,6 +917,7 @@
       headlessThreadId: APP.headless || '',
       waitHeartbeat: !!APP.waitHeartbeat
     });
+    maybeShowBattleIntroOnOpen(name, args, res); // battle intro before DM text
     const roundAction = name === 'round' ? String(args?.action || '') : '';
     if (res.ok && roundAction && roundAction === 'close') {
       resetBattleIntroForLine(APP.headless || APP.game.state.activeThreadId);

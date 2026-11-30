@@ -156,7 +156,7 @@
     const thread = DnD.threadById(game, threadId) || DnD.activeThread(game);
     const order = Array.isArray(round.battle?.order) ? round.battle.order : [];
     const location = battleIntroLocation(round, thread);
-    DnD.pushChat(game, {
+    const card = DnD.pushChat(game, {
       role: 'battle-start',
       threadId,
       text: `战斗开始 · ${location}`,
@@ -173,6 +173,16 @@
         }))
       }
     });
+    // The round scene is pushed inside `round open`; put the battle-start card
+    // before it so the player sees the encounter header before the DM's scene.
+    const sceneIndex = (game.chat || []).findIndex((message) => (
+      message.meta?.roundScene && message.meta?.roundId === round.id
+    ));
+    const cardIndex = (game.chat || []).indexOf(card);
+    if (sceneIndex >= 0 && cardIndex > sceneIndex) {
+      game.chat.splice(cardIndex, 1);
+      game.chat.splice(sceneIndex, 0, card);
+    }
     scheduleSave();
   }
 
@@ -193,6 +203,15 @@
     // Persist the marker even when the chat card already existed.
     scheduleSave();
     return true;
+  }
+
+  function maybeShowBattleIntroOnOpen(name, args, res) {
+    if (!res?.ok || name !== 'round' || res.deferred?.type !== 'round'
+      || res.deferred.action !== 'open' || String(args?.mode || '') !== 'battle') return false;
+    const threadId = res.deferred.payload?.threadId || APP.game.state.activeThreadId;
+    const round = DnD.roundForThread(APP.game, threadId);
+    if (!round || round.mode !== 'battle') return false;
+    return maybeShowBattleIntro(round, threadId);
   }
 
   async function beginBattleRound(payload, round, threadId) {

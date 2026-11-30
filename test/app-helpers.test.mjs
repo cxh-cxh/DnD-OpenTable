@@ -643,10 +643,20 @@ test('app helpers: battle start overlay gates the player but not the battle flow
   assert.match(start, /beginBattleRound\(payload, round, threadId\)/);
   assert.match(start, /resetBattleIntroForLine\(threadId\)/);
 
+  const record = bodyOf(battle, 'recordBattleStart');
+  assert.match(record, /roundScene/);
+  assert.match(record, /splice\(sceneIndex, 0, card\)/);
+
   const turn = files['30-turn.js'];
   assert.match(turn, /resetBattleIntroForLine\(turnThreadId\)/);
-  assert.match(bodyOf(turn, 'runToolCall'), /resetBattleIntroForLine/);
-  assert.match(bodyOf(turn, 'runToolCall'), /roundAction === 'close'/);
+  const runTool = bodyOf(turn, 'runToolCall');
+  assert.match(runTool, /maybeShowBattleIntroOnOpen\(name, args, res\)/);
+  const early = bodyOf(battle, 'maybeShowBattleIntroOnOpen');
+  assert.match(early, /res\.deferred\.action !== 'open'/);
+  assert.match(early, /String\(args\?\.mode \|\| ''\) !== 'battle'/);
+  assert.match(early, /maybeShowBattleIntro\(round, threadId\)/);
+  assert.match(runTool, /resetBattleIntroForLine/);
+  assert.match(runTool, /roundAction === 'close'/);
 
   const battleAfter = bodyOf(battle, 'battleAfterDmTurn');
   assert.match(battleAfter, /beginBattleRound\(pending, opened, threadId\)/);

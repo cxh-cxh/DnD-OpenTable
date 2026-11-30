@@ -12,7 +12,7 @@
 - 一个 battle round 是**所有参战者各行动一次**。
 - 同一时刻只有一个当前行动者（current actor）可以行动；其他角色只能桌边交谈。
 - app 只启用当前行动者的行动卡、只调用当前 AI actor；其他人类与 AI 只能桌边交谈。
-- 每场战斗第一次开轮时，app 显示“战斗开始”全屏提示，列出地点、敌方和先攻顺序。提示只挡住玩家的 UI 点击/输入，AI/DM 仍照常结算；玩家点“确定”或等 10 秒后恢复操作。同一场战斗的后续轮次不重复显示：去重标记持久化在 `round.battle.introShown`，后续 battle 轮从上一轮继承；刷新页面不会重新出现，`round close` 后的新遭遇才会重新显示。
+- 每场战斗第一次开轮时，app 显示“战斗开始”全屏提示，列出地点、敌方和先攻顺序。提示在 DM 调用 `round open(mode:"battle")` 时立即触发，不等到 DM 回合结束；聊天里的“战斗开始”卡片排在 round scene 之前，先于 DM 的开场叙述。提示只挡住玩家的 UI 点击/输入，AI/DM 仍照常结算；玩家点“确定”或等 10 秒后恢复操作。同一场战斗的后续轮次不重复显示：去重标记持久化在 `round.battle.introShown`，后续 battle 轮从上一轮继承；刷新页面不会重新出现，`round close` 后的新遭遇才会重新显示。
 - 一个完整 battle round 固定推进 **1 分钟**。
 - battle 轮不进入 `review`，`roundCanAutoResolve` 对 battle 永远返回 `false`；`round reference` / `conflict` / `reject` / `warn` 在 battle 中被拒绝。
 
