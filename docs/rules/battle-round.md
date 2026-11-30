@@ -3,6 +3,7 @@
 > **何时读我**：修改 battle 轮、先攻顺序、当前行动者、`round next` / `round join` / `round resolve` / `round close`、战斗结束提示，或战斗相关 prompt/UI 时。
 > **关联源码切片**：`web/js/core/33-round.js`、`web/js/core/61-tool-scene.js`、`web/js/core/54-tool-thread.js`、`web/js/core/55-tool-character.js`、`web/js/core/53-tool-npc.js`、`web/js/core/73-schema-scene.js`、`web/js/core/83-prompt-dm.js`、`web/js/core/84-prompt-player.js`、`web/js/app/36-battle-round.js`、`web/js/app/10-render.js`。
 > 设计稿：`docs/superpowers/specs/2026-11-27-battle-round-design.md`
+> 战斗开始提示设计：`docs/superpowers/specs/2026-11-30-battle-start-overlay-design.md`
 
 ## 1. 定位
 
@@ -11,6 +12,7 @@
 - 一个 battle round 是**所有参战者各行动一次**。
 - 同一时刻只有一个当前行动者（current actor）可以行动；其他角色只能桌边交谈。
 - app 只启用当前行动者的行动卡、只调用当前 AI actor；其他人类与 AI 只能桌边交谈。
+- 每场战斗第一次开轮时，app 显示“战斗开始”全屏提示，列出地点、敌方和先攻顺序。提示只挡住玩家的 UI 点击/输入，AI/DM 仍照常结算；玩家点“确定”或等 10 秒后恢复操作。同一场战斗的后续轮次不重复显示。
 - 一个完整 battle round 固定推进 **1 分钟**。
 - battle 轮不进入 `review`，`roundCanAutoResolve` 对 battle 永远返回 `false`；`round reference` / `conflict` / `reject` / `warn` 在 battle 中被拒绝。
 
