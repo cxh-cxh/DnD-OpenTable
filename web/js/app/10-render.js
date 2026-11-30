@@ -178,7 +178,7 @@
         <div class="side-body">
           <button class="btn btn-sm btn-ghost" data-action="open-scenario">📜 剧本库</button>
           <button class="btn btn-sm btn-ghost" data-action="open-character">👤 角色库</button>
-          <button class="btn btn-sm btn-ghost" data-action="open-adapt">🧭 开局适配</button>
+          <button class="btn btn-sm btn-ghost" data-action="open-adapt">🧭 开始新战役</button>
           <button class="btn btn-sm btn-ghost" data-action="open-content">📚 内容库</button>
           <button class="btn btn-sm btn-ghost" data-action="open-world">🌍 世界资料</button>
           <button class="btn btn-sm btn-ghost" data-action="open-api">🔌 API 配置</button>
@@ -923,9 +923,6 @@
     const saveStorage = saveStorageLabel(saveInfo);
     const currentSavePath = APP.game?.meta?.savePath || '';
     const currentKey = APP.game ? saveKeyFor(APP.game) : '';
-    const seed = APP.content.seed;
-    const seedName = seed?.campaign?.campaign?.name || '示例战役';
-    const seedWorld = seed?.campaign?.world ? DnD.worldLine(seed.campaign) : '';
     $('#app').classList.add('hidden');
     const screen = $('#startScreen');
     screen.classList.remove('hidden');
@@ -945,7 +942,7 @@
               <button class="icon-btn" data-action="delete-game" data-path="${attr(key)}" data-id="${attr(g.id)}" title="删除存档" aria-label="删除存档">✕</button>
             </div>`;
         }).join('')
-      : '<div class="empty">还没有保存的战役。载入示例或新建一个。</div>';
+      : '<div class="empty">还没有保存的战役。用「开始新战役」创建第一场。</div>';
 
     const apiReady = dmReady();
     const apiInfo = DnD.ApiConfig.info();
@@ -956,11 +953,11 @@
       ? `DM 使用：${esc(assignmentLabel(APP.settings.assignments.dm))} · ${esc(modeLabel)} · 已配置 ${apiInfo.count} 个供应商${apiInfo.error ? ` · 配置错误：${esc(apiInfo.error)}` : ''}`
       : `尚未配置 DM 模型。先添加供应商并选择模型（当前：${esc(modeLabel)}，${apiInfo.count} 个供应商）${apiInfo.error ? ` · 配置错误：${esc(apiInfo.error)}` : ''}。`;
     const scenarioLine = scenarioInfo.count
-      ? `剧本库：${scenarioInfo.count} 个剧本`
-      : '剧本库还是空的：可以让剧本专家 agent 创作一个。';
+      ? `剧本库：${scenarioInfo.count} 个剧本；「开始新战役」从这里选择剧本。`
+      : '剧本库还是空的：先让剧本专家创作或导入一个剧本，才能开始新战役。';
     const characterLine = characterInfo.count
-      ? `角色库：${characterInfo.count} 张独立角色卡，可用于任何剧本。`
-      : '角色库还是空的：可以手填、让角色专家互动创建，或从 JSON 导入。';
+      ? `角色库：${characterInfo.count} 张独立角色卡；组队时从这里添加。`
+      : '角色库还是空的：开始新战役前，先创建或导入至少一张角色卡。';
 
     screen.innerHTML = `
       <div class="start-inner">
@@ -971,14 +968,12 @@
             <p>剧本、角色、骰子、存档和 AI 队友都在浏览器里。剧本专家、角色专家、DM 和每个 subagent 玩家可以接不同的供应商与模型；没有 coding harness，本地服务是可选的。</p>
             <div class="hero-actions">
               ${games.length ? `<button class="btn btn-primary" data-action="open-game" data-path="${attr(saveKeyFor(games[0]))}" data-id="${attr(games[0].id)}">继续《${esc(games[0].title)}》</button>` : ''}
+              <button class="btn ${games.length ? '' : 'btn-primary'}" data-action="open-adapt">🧭 开始新战役</button>
               <button class="btn" data-action="open-scenario">📜 剧本库 <span class="faint">${scenarioInfo.count}</span></button>
               <button class="btn" data-action="open-character">👤 角色库 <span class="faint">${characterInfo.count}</span></button>
-              <button class="btn ${games.length ? '' : 'btn-primary'}" data-action="open-adapt">🧭 开局适配</button>
-              ${seed ? `<button class="btn" data-action="start-seed">载入示例战役</button>` : ''}
-              <button class="btn" data-action="start-new">新建战役</button>
               <button class="btn" data-action="import-save">导入存档</button>
             </div>
-            <div class="hero-note">三层开局：剧本库 → 角色库 → 开局适配。选剧本、组队伍、指定唯一主控角色，再让 DM 开场；存档位置：${esc(saveStorage)}。</div>
+            <div class="hero-note">开局只有一条路径：开始新战役 → 选剧本、组队、指定唯一主控角色，再让 DM 开场；存档位置：${esc(saveStorage)}。</div>
           </div>
           <div class="hero-scroll">
             <h3>这套系统能做什么</h3>
@@ -988,7 +983,7 @@
               <li><b>独立 API 配置</b>：多供应商、主流模板、DM / 玩家 / 剧本专家 / 角色专家自由换模型。</li>
               <li><b>剧本与角色解耦</b>：剧本不预设角色；角色卡独立保存在本地，可用于任何剧本。</li>
               <li><b>互动角色创建</b>：角色专家给出选项，玩家可选择、自由回答或让其随机决定。</li>
-              <li><b>开局适配</b>：选择剧本、组队、指定唯一主控角色；适配专家检查时代、等级和职业搭配。</li>
+              <li><b>开始新战役</b>：选择剧本、组队、指定唯一主控角色；适配专家检查时代、等级和职业搭配。</li>
             </ul>
           </div>
         </div>
@@ -999,7 +994,7 @@
             <div class="notice mt-12 tiny">存档位置：<strong>${esc(saveStorage)}</strong>${currentSavePath ? ` · 当前文件 <span class="mono">${esc(saveFileLabel(currentSavePath))}</span>` : ''}</div>
             ${saveInfo.warning ? `<div class="notice bad mt-12 tiny">${esc(saveInfo.warning)}</div>` : ''}
             <div class="form-actions">
-              ${games.length ? '<button class="btn btn-sm" data-action="start-new">＋ 新建战役</button><button class="btn btn-sm btn-ghost" data-action="import-save">导入存档</button>' : ''}
+              ${games.length ? '<button class="btn btn-sm btn-ghost" data-action="import-save">导入存档</button>' : ''}
               ${saveInfo.fileMode ? '<button class="btn btn-sm btn-ghost" data-action="save-refresh">⟳ 刷新本地存档</button>' : ''}
             </div>
           </section>
@@ -1009,15 +1004,13 @@
             <div class="notice mt-12">${esc(scenarioLine)}</div>
             <div class="notice mt-12">${esc(characterLine)}</div>
             <div class="form-actions">
-              <button class="btn btn-primary" data-action="open-adapt">开局适配</button>
+              <button class="btn btn-primary" data-action="open-adapt">🧭 开始新战役</button>
               <button class="btn" data-action="open-scenario">剧本库</button>
               <button class="btn" data-action="open-character">角色库</button>
               <button class="btn" data-action="open-api">API 配置</button>
               <button class="btn btn-ghost" data-action="open-content">浏览内容</button>
               <button class="btn btn-ghost" data-action="open-world">世界资料</button>
-              ${seed ? `<button class="btn btn-ghost" data-action="start-seed">载入《${esc(seedName)}》</button>` : ''}
             </div>
-            ${seed && seedWorld ? `<div class="mt-12 small muted">示例：${esc(seedWorld)}</div>` : ''}
             <div class="divider"></div>
             <div class="start-feature"><div class="start-feature-icon">🎲</div><div><b>可审计的骰子</b><span>每次掷骰都记录表达式、逐颗骰子、总数和用途。</span></div></div>
             <div class="start-feature"><div class="start-feature-icon">🛡</div><div><b>状态不是聊天记忆</b><span>HP、任务、NPC、时钟、flags 都写进存档，DM 每回合看到的是工具写入后的状态。</span></div></div>

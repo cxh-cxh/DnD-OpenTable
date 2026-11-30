@@ -2,7 +2,7 @@
   /* Character action handlers (library + form + wizard)               */
   /* ------------------------------------------------------------------ */
 
-  const CHARACTER_ACTIONS = new Set(['open-character', 'character-back', 'character-select', 'character-free', 'character-story', 'character-story-pick', 'character-manual', 'character-import', 'character-export-all', 'character-export', 'character-duplicate', 'character-delete', 'character-use', 'character-join-current', 'character-join-game', 'character-join-new', 'character-add-library', 'character-add-expert', 'character-add-manual', 'character-pick', 'character-edit', 'character-save-form', 'character-review-form', 'character-review', 'character-apply-review', 'character-cancel-review', 'character-refine', 'character-start', 'character-start-random', 'character-option', 'character-random', 'character-finalize', 'character-send', 'character-suggest', 'character-undo', 'character-cancel-job', 'character-save-draft', 'character-resume-draft', 'character-discard-draft', 'character-open-api', 'character-refresh', 'sheet-to-library']);
+  const CHARACTER_ACTIONS = new Set(['open-character', 'character-back', 'character-select', 'character-free', 'character-story', 'character-story-pick', 'character-manual', 'character-import', 'character-export-all', 'character-export', 'character-duplicate', 'character-delete', 'character-use', 'character-join-current', 'character-join-game', 'character-add-library', 'character-add-expert', 'character-add-manual', 'character-pick', 'character-edit', 'character-save-form', 'character-review-form', 'character-review', 'character-apply-review', 'character-cancel-review', 'character-refine', 'character-start', 'character-start-random', 'character-option', 'character-random', 'character-finalize', 'character-send', 'character-suggest', 'character-undo', 'character-cancel-job', 'character-save-draft', 'character-resume-draft', 'character-discard-draft', 'character-open-api', 'character-refresh', 'sheet-to-library']);
 
   async function handleCharacterAction(action, el, event) {
     switch (action) {
@@ -57,9 +57,6 @@
         return;
       case 'character-join-game':
         await joinCharacterToOtherGame(el.dataset.id || APP.characterSelectedId, el.dataset.gameId || '');
-        return;
-      case 'character-join-new':
-        await joinCharacterToNewGame(el.dataset.id || APP.characterSelectedId);
         return;
       case 'character-add-library':
         if (rosterLocked()) return toast('角色与控制器在开局时确定，不能在局内加入新角色', 'bad');

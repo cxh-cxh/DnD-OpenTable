@@ -572,6 +572,8 @@
     if (!card) return;
     const currentKey = APP.game ? saveKeyFor(APP.game) : '';
     const games = APP.games.filter((g) => saveKeyFor(g) !== currentKey).slice(0, 6);
+    const canJoinCurrent = !!APP.game && !rosterLocked();
+    const hasTargets = canJoinCurrent || games.length > 0;
     const gameRows = games.map((g) => `
       <button class="character-pick-row" type="button" data-action="character-join-game" data-id="${attr(card.id)}" data-game-id="${attr(saveKeyFor(g))}">
         <span class="avatar">${esc(initials(g.title))}</span>
@@ -591,12 +593,11 @@
             <option value="dm">DM 同伴</option>
           </select>
         </div>
-        ${APP.game && !rosterLocked() ? `<button class="character-choice" type="button" data-action="character-join-current" data-id="${attr(card.id)}"><b>加入当前战役《${esc(APP.game.title)}》</b><span>${esc(APP.game.state.world.currentLocation)} · ${APP.game.state.party.length} 名角色</span></button>` : ''}
-        <div class="section-title mt-16">新建战役</div>
-        <button class="character-choice" type="button" data-action="character-join-new" data-id="${attr(card.id)}"><b>＋ 新建通用战役并加入</b><span>不加载剧本，从“The Crossroads”开始；之后仍可换用任何剧本内容。</span></button>
+        ${canJoinCurrent ? `<button class="character-choice" type="button" data-action="character-join-current" data-id="${attr(card.id)}"><b>加入当前战役《${esc(APP.game.title)}》</b><span>${esc(APP.game.state.world.currentLocation)} · ${APP.game.state.party.length} 名角色</span></button>` : ''}
         ${gameRows ? `<div class="section-title mt-16">其他存档</div>${gameRows}` : ''}
+        ${hasTargets ? '' : '<div class="empty">还没有可加入的战役。先用「开始新战役」创建一场。</div>'}
       `,
-      footer: `<button class="btn btn-ghost" type="button" data-action="modal-close">取消</button>`
+      footer: `<button class="btn" type="button" data-action="open-adapt">🧭 开始新战役</button><span class="spacer"></span><button class="btn btn-ghost" type="button" data-action="modal-close">取消</button>`
     });
   }
 
@@ -621,42 +622,6 @@
     const ok = await loadGameByKey(gameKey);
     if (!ok) return;
     await addCardToCurrentCampaign(card, controller);
-  }
-
-  async function joinCharacterToNewGame(cardId) {
-    const controller = $('#characterJoinController')?.value || 'human';
-    const card = await DnD.Character.get(cardId);
-    if (!card) return toast('找不到这张角色卡', 'bad');
-    const problem = DnD.Adapt.progressionProblem(card);
-    if (problem) return toast(problem, 'bad');
-    if (APP.game) {
-      try {
-        await saveGameNow();
-      } catch (e) {
-        return toast(`当前战役保存失败：${e.message}`, 'bad');
-      }
-    }
-    const state = DnD.createCampaign({
-      name: 'A New Adventure',
-      tone: 'Heroic fantasy, real stakes, no fudged dice.',
-      currentLocation: 'The Crossroads'
-    });
-    const game = DnD.createGame({ state, characters: [], players: {}, meta: { source: 'character' } });
-    DnD.pushChat(game, {
-      role: 'system',
-      text: `角色卡《${card.name}》已加入。你还没有选择剧本；可以随时从剧本库创建或导入剧本。`,
-      meta: { includeInHistory: false }
-    });
-    const character = DnD.Character.attachToGame(game, card, { controller });
-    DnD.ensureThreads(game);
-    APP.game = game;
-    APP.activeId = game.id;
-    await saveGameNow();
-    await refreshGames();
-    closeAllModals();
-    renderAll();
-    toast(`已创建战役并加入《${character.name}》`);
-    openSheet(character.id);
   }
 
   async function saveCampaignCharacterToLibrary(id) {

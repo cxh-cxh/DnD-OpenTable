@@ -41,14 +41,14 @@ Architecture overview and “change X → read Y” live in
 | `52-character-form.js` | Character form parsing and save |
 | `54-character-wizard.js` | Character workshop, review and adaptation handoff |
 | `55-character-actions.js` | Character action set and handlers (library + form + wizard) |
-| `60-adapt.js` | Opening adaptation / party builder |
+| `60-adapt.js` | Start new campaign (opening adaptation) / party builder |
 | `70-api.js` | API configuration screen |
 | `80-settings.js` | Settings modal |
 | `82-sheet.js` | Character sheet and inventory modal |
 | `83-item-icons.js` | Visual-only inventory icon agent and lazy icon queue |
 | `84-levelup.js` | XP bars, level-up cards and the AI upgrade workshop |
 | `85-add-character.js` | Add-character flow |
-| `86-new-game-import.js` | New game, save import |
+| `86-new-game-import.js` | Save import |
 | `88-content.js` | Content browser, logs, notes |
 | `99-boot.js` | Boot, debug hook, IIFE close |
 

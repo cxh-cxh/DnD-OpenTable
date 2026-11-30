@@ -75,7 +75,7 @@
         <div class="divider"></div>
         <div class="section-title">切换战役</div>
         <div class="backup-list">${switchHtml}</div>
-        <div class="form-actions"><button class="btn" type="button" data-action="start-new">＋ 新建战役</button><button class="btn btn-danger" type="button" data-action="delete-current-game">删除当前战役</button></div>
+        <div class="form-actions"><button class="btn" type="button" data-action="open-adapt">🧭 开始新战役</button><button class="btn btn-danger" type="button" data-action="delete-current-game">删除当前战役</button></div>
       `,
       footer: `<span class="tiny faint">自动保存已开启；导出文件不包含 API Key。</span><span class="spacer"></span><button class="btn btn-ghost" type="button" data-action="show-start">所有战役</button><button class="btn btn-ghost" type="button" data-action="modal-close">关闭</button>`
     });
@@ -272,7 +272,7 @@
   }
 
 
-  const SAVE_ACTIONS = new Set(['open-save', 'open-about', 'start-seed', 'start-new', 'create-game', 'open-game', 'show-start', 'delete-game', 'import-save', 'save-now', 'save-refresh', 'reload-scenario-files', 'backup', 'restore-backup', 'delete-backup', 'export-save', 'export-cli', 'export-md', 'export-rolls', 'delete-current-game', 'export-diagnostics']);
+  const SAVE_ACTIONS = new Set(['open-save', 'open-about', 'open-game', 'show-start', 'delete-game', 'import-save', 'save-now', 'save-refresh', 'reload-scenario-files', 'backup', 'restore-backup', 'delete-backup', 'export-save', 'export-cli', 'export-md', 'export-rolls', 'delete-current-game', 'export-diagnostics']);
 
   async function handleSaveAction(action, el, event) {
     switch (action) {
@@ -281,16 +281,6 @@
         return;
       case 'open-about':
         openAboutModal();
-        return;
-      case 'start-seed':
-        await startSeedGame();
-        return;
-      case 'start-new':
-        closeAllModals();
-        openNewGameModal();
-        return;
-      case 'create-game':
-        await createGameFromForm();
         return;
       case 'open-game':
         await loadGameByKey(el.dataset.path || el.dataset.id);

@@ -315,8 +315,8 @@
           <div class="api-brand">
             <div class="brand-mark">🧭</div>
             <div>
-              <h1>开局适配</h1>
-              <div class="api-sub">第三级：选择剧本、组建队伍、指定控制者，再让 DM 开局</div>
+              <h1>开始新战役</h1>
+              <div class="api-sub">选择剧本、组建队伍、指定唯一主控角色，再让 DM 开局</div>
             </div>
           </div>
           <span class="spacer"></span>

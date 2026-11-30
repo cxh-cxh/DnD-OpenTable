@@ -449,18 +449,14 @@ test('app helpers: level-up UI is wired to core apply/cancel', () => {
 });
 
 test('app helpers: new campaigns gate plans and character progression before creation', () => {
-  const useScenario = bodyOf(files['40-scenario.js'], 'useScenario');
-  assert.match(useScenario, /DnD\.Adapt\.readiness\(scenario, \[\]\)/);
-  assert.ok(useScenario.indexOf('DnD.Adapt.readiness') < useScenario.indexOf('DnD.Scenario.toGame'));
+  const startAdapted = bodyOf(files['60-adapt.js'], 'startAdaptedGame');
+  assert.match(startAdapted, /DnD\.Adapt\.readiness\(scenario, APP\.adaptTeam\)/);
+  assert.ok(startAdapted.indexOf('DnD.Adapt.readiness') < startAdapted.indexOf('DnD.Adapt.toGame'));
 
   const addCard = bodyOf(files['50-character-library.js'], 'addCardToCurrentCampaign');
   assert.match(addCard, /DnD\.Adapt\.progressionProblem\(card\)/);
   assert.ok(addCard.indexOf('rosterLocked') < addCard.indexOf('progressionProblem'));
   assert.ok(addCard.indexOf('progressionProblem') < addCard.indexOf('attachToGame'));
-
-  const joinNew = bodyOf(files['50-character-library.js'], 'joinCharacterToNewGame');
-  assert.match(joinNew, /DnD\.Adapt\.progressionProblem\(card\)/);
-  assert.ok(joinNew.indexOf('progressionProblem') < joinNew.indexOf('attachToGame'));
 
   const importCards = bodyOf(files['85-add-character.js'], 'triggerCharacterImport');
   assert.match(importCards, /DnD\.Adapt\.progressionProblem\(card\)/);
@@ -471,24 +467,22 @@ test('app helpers: new campaigns gate plans and character progression before cre
   assert.ok(createForm.indexOf('progressionProblem') < createForm.indexOf('APP.game.characters[id] = ch'));
 });
 
-test('app helpers: new-game quick and library paths require a progression route', () => {
-  const createGame = bodyOf(files['86-new-game-import.js'], 'createGameFromForm');
-  assert.match(createGame, /DnD\.Adapt\.progressionProblem\(ch\)/);
-  assert.match(createGame, /DnD\.Adapt\.progressionProblem\(libraryCard\)/);
-  const gameStart = createGame.indexOf('DnD.createGame(');
-  assert.ok(createGame.indexOf('progressionProblem(ch)') < gameStart);
-  assert.ok(createGame.indexOf('progressionProblem(libraryCard)') < gameStart);
+test('app helpers: adaptation is the only new-campaign entry', () => {
+  const render = files['10-render.js'];
+  assert.doesNotMatch(render, /data-action="(?:start-new|start-seed)"/);
+  assert.doesNotMatch(files['40-scenario.js'], /data-action="scenario-use"/);
+  assert.doesNotMatch(files['50-character-library.js'], /data-action="character-join-new"/);
+  assert.doesNotMatch(files['35-save.js'], /'start-new'|'start-seed'|'create-game'/);
+  assert.match(render, /data-action="open-adapt"[^>]*>🧭 开始新战役/);
+  assert.match(files['60-adapt.js'], /<h1>开始新战役<\/h1>/);
 });
 
-test('app helpers: hand-filled and quick characters start with a basic route', () => {
+test('app helpers: hand-filled characters start with a basic route', () => {
   const createForm = bodyOf(files['85-add-character.js'], 'createCharacterFromForm');
   assert.match(createForm, /progression: DnD\.basicProgression\(20\)/);
-  const createGame = bodyOf(files['86-new-game-import.js'], 'createGameFromForm');
-  assert.match(createGame, /progression: DnD\.basicProgression\(20\)/);
   const readForm = bodyOf(files['52-character-form.js'], 'readCharacterForm');
   assert.match(readForm, /DnD\.basicProgression\(20\)/);
   assert.match(readForm, /original\?\.progression/);
-  assert.match(files['86-new-game-import.js'], /基础升级路线（HP\/熟练）/);
 });
 
 test('app helpers: AI level-up falls back to defaults and session advance guards hold', () => {

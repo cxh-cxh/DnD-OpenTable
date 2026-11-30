@@ -140,8 +140,7 @@
           <div class="scenario-tags">${(scenario.tags || []).map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div>
         </div>
         <div class="scenario-actions">
-          <button class="btn btn-primary" type="button" data-action="scenario-adapt" data-id="${attr(scenario.id)}">用它组建队伍</button>
-          <button class="btn" type="button" data-action="scenario-use" data-id="${attr(scenario.id)}">创建空战役</button>
+          <button class="btn btn-primary" type="button" data-action="scenario-adapt" data-id="${attr(scenario.id)}">🧭 开始新战役</button>
           <button class="btn" type="button" data-action="scenario-export" data-id="${attr(scenario.id)}">导出 JSON</button>
           <button class="btn" type="button" data-action="scenario-workflow-continue" data-id="${attr(scenario.id)}">继续完善</button>
           <button class="btn" type="button" data-action="scenario-duplicate" data-id="${attr(scenario.id)}">复制</button>
@@ -167,7 +166,7 @@
         <summary>开场镜头</summary>
         <div class="scenario-opening">${DnD.renderMarkdown(scenario.start.opening || '')}</div>
       </details>
-      <div class="scenario-use-note">“用它组建队伍”会进入第三级<strong>开局适配</strong>：选择角色、指定主控/AI/DM 控制者，并让适配专家检查世界观、等级和队伍搭配。“创建空战役”仍然可用，适合稍后再从角色库添加。</div>`;
+      <div class="scenario-use-note">「开始新战役」会进入组队与适配页：选择角色、指定主控/AI/DM 控制者，并让适配专家检查世界观、等级和队伍搭配。所有新战役都必须经过这里。</div>`;
   }
 
   function agentCardHtml(options) {
@@ -276,39 +275,6 @@
     APP.scenarioSelectedId = list.some((s) => s.id === wanted) ? wanted : (list[0]?.id || '');
     APP.scenarioCurrent = APP.scenarioSelectedId ? await DnD.Scenario.get(APP.scenarioSelectedId) : null;
     renderScenarioScreen();
-  }
-
-  async function useScenario(id) {
-    if (APP.busy) return toast('先等当前回合结束，再创建新战役', 'bad');
-    const scenario = await DnD.Scenario.get(id);
-    if (!scenario) return toast('找不到这个剧本', 'bad');
-    const readiness = DnD.Adapt.readiness(scenario, []);
-    if (!readiness.ok) return toast(readiness.problems.join(' '), 'bad');
-    if (APP.games.length && !confirm(`用《${scenario.title}》创建一个新战役？已有存档不会被覆盖。`)) return;
-    if (APP.game) {
-      try {
-        await saveGameNow();
-      } catch (e) {
-        return toast(`当前战役保存失败，先不要切换：${e.message}`, 'bad');
-      }
-    }
-    const game = DnD.Scenario.toGame(scenario);
-    DnD.pushChat(game, {
-      role: 'system',
-      text: `剧本《${scenario.title}》已就绪。这个战役还没有角色；先在侧栏添加角色，再让 DM 开场。`,
-      meta: { includeInHistory: false }
-    });
-    APP.game = game;
-    APP.activeId = game.id;
-    await saveGameNow();
-    await refreshGames();
-    closeAllModals();
-    APP.scenarioScreenOpen = false;
-    $('#scenarioScreen')?.classList.add('hidden');
-    APP.scenarioCurrent = null;
-    renderAll();
-    toast(`已创建《${scenario.title}》· 下一步：创建角色`);
-    if (!dmReady()) setTimeout(() => openApiScreen(), 250);
   }
 
   async function exportScenarioFile(id) {
@@ -934,7 +900,7 @@
   }
 
 
-  const SCENARIO_ACTIONS = new Set(['open-scenario', 'scenario-back', 'scenario-select', 'scenario-adapt', 'scenario-use', 'scenario-export', 'scenario-duplicate', 'scenario-delete', 'scenario-import', 'scenario-refresh', 'scenario-agent-create', 'scenario-agent-file', 'scenario-agent-research', 'scenario-generate', 'scenario-cancel-job', 'scenario-save-draft', 'scenario-resume-draft', 'scenario-revise', 'scenario-suggest', 'scenario-undo', 'scenario-discard-draft', 'scenario-open-api', 'scenario-workflow-create', 'scenario-workflow-brief', 'scenario-quick-create', 'scenario-workflow-start', 'scenario-workflow-next', 'scenario-workflow-back', 'scenario-workflow-revise', 'scenario-workflow-undo', 'scenario-workflow-stop', 'scenario-workflow-save', 'scenario-workflow-discard', 'scenario-workflow-resume', 'scenario-workflow-continue', 'scenario-workflow-close', 'scenario-workflow-auto-run', 'scenario-workflow-summary-player', 'scenario-workflow-summary-dm', 'scenario-workflow-copy-summary', 'scenario-workflow-export']);
+  const SCENARIO_ACTIONS = new Set(['open-scenario', 'scenario-back', 'scenario-select', 'scenario-adapt', 'scenario-export', 'scenario-duplicate', 'scenario-delete', 'scenario-import', 'scenario-refresh', 'scenario-agent-create', 'scenario-agent-file', 'scenario-agent-research', 'scenario-generate', 'scenario-cancel-job', 'scenario-save-draft', 'scenario-resume-draft', 'scenario-revise', 'scenario-suggest', 'scenario-undo', 'scenario-discard-draft', 'scenario-open-api', 'scenario-workflow-create', 'scenario-workflow-brief', 'scenario-quick-create', 'scenario-workflow-start', 'scenario-workflow-next', 'scenario-workflow-back', 'scenario-workflow-revise', 'scenario-workflow-undo', 'scenario-workflow-stop', 'scenario-workflow-save', 'scenario-workflow-discard', 'scenario-workflow-resume', 'scenario-workflow-continue', 'scenario-workflow-close', 'scenario-workflow-auto-run', 'scenario-workflow-summary-player', 'scenario-workflow-summary-dm', 'scenario-workflow-copy-summary', 'scenario-workflow-export']);
 
   async function handleScenarioAction(action, el, event) {
     switch (action) {
@@ -950,9 +916,6 @@
         return;
       case 'scenario-adapt':
         await openAdaptationScreen({ scenarioId: el.dataset.id || APP.scenarioSelectedId });
-        return;
-      case 'scenario-use':
-        await useScenario(el.dataset.id || APP.scenarioSelectedId);
         return;
       case 'scenario-export':
         await exportScenarioFile(el.dataset.id || APP.scenarioSelectedId);

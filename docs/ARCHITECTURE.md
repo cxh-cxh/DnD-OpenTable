@@ -14,7 +14,7 @@
 核心原则：**系统保证规则一致，DM 保证世界灵活，玩家只负责想做什么。**
 UI 只展示和预填，不是状态入口；所有持久变更必须经过 DM 工具调用。
 
-三级开局：剧本（`web/js/scenario.js`）→ 角色（`web/js/character.js`）→ 开局适配（`web/js/adapt.js`）。
+三级开局：剧本（`web/js/scenario.js`）→ 角色（`web/js/character.js`）→ 开始新战役 / 适配（`web/js/adapt.js`）。新战役只有这一条入口。
 API 供应商/密钥/绑定在 `web/js/config.js`，请求适配器在 `web/js/api.js`。
 
 ### 角色/剧本库的存储模式
@@ -135,7 +135,7 @@ DnD-Open/
 │     ├─ scenario.js             # 剧本包 schema、剧本库、剧本专家；server 模式走文件
 │     ├─ scenario/
 │     │  └─ workflow.js          # 分阶段草稿、阶段校验/合并、摘要与 agent 工具
-│     └─ adapt.js                # 开局适配专家
+│     └─ adapt.js                # 开始新战役 / 适配专家
 ├─ prompts/                      # 构建期注入 core 的协议 prompt 文本
 ├─ test/
 │  ├─ core/                      # 14 个按域拆分的 core 测试
@@ -212,7 +212,7 @@ DnD-Open/
 | 角色库/角色表单/角色工坊 | `web/js/app/50-character-library.js`、`52-character-form.js`、`54-character-wizard.js`、`55-character-actions.js`、`web/js/character.js` | `test/character.test.mjs` |
 | 文件库、迁移标记、只读回退、`/api/library` | `web/js/core/09-library-engine.js`、`web/js/library-files.js`、`web/js/scenario.js`、`web/js/character.js`、`tools/library-store.mjs`、`tools/library-http.mjs`、`server.mjs` | `test/core/library-engine.test.mjs`、`test/library-store.test.mjs`、`test/library-http.test.mjs`、`test/library-files.test.mjs` |
 | 本地存档文件、path 身份、迁移、回退恢复、自动保存接口 | `web/js/save-store.js`、`web/js/save-files.js`、`tools/save-store.mjs`、`tools/save-http.mjs`、`web/js/app/00-base.js`、`web/js/app/35-save.js`、`web/js/core/41-save.js` | `test/save-store.test.mjs`、`test/save-http.test.mjs`、`test/save-files.test.mjs`、`test/save-store-client.test.mjs`、`test/core/save-files.test.mjs` |
-| 开局适配 | `web/js/app/60-adapt.js`、`web/js/adapt.js` | `test/adapt.test.mjs` |
+| 开始新战役（开局适配） | `web/js/app/60-adapt.js`、`web/js/adapt.js` | `test/adapt.test.mjs` |
 | API 配置与绑定 | `web/js/app/70-api.js`、`web/js/config.js`、`web/js/api.js` | `test/api.test.mjs`、`test/config.test.mjs` |
 | 角色卡/背包界面 | `web/js/app/82-sheet.js`、`83-item-icons.js` | 手动冒烟 |
 | 存档/备份/导出界面 | `web/js/app/35-save.js`、`86-new-game-import.js`、`web/js/core/41-save.js` | `test/core/markdown-export.test.mjs` |
