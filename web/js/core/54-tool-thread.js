@@ -467,7 +467,11 @@
       }
       // Splitting/creating removes characters from their old lines; any battle
       // order on those lines must drop them and hand the turn to the next actor.
-      for (const source of sourceThreads) reconcileBattleOrder(game, source.id);
+      const closedBattles = [];
+      for (const source of sourceThreads) {
+        reconcileBattleOrder(game, source.id);
+        if (closeBattleOnEmptyLine(game, source)) closedBattles.push(source.name);
+      }
       const main = reconcile();
       appendWorldLog(game, {
         kind: 'world',
@@ -479,7 +483,8 @@
       });
       touchGame(game);
       settleThreadSurvival(game, thread, thread.clock);
-      return toolResult(true, `${action === 'split' ? 'split' : 'created'} [${thread.kind}] ${thread.id} — ${thread.name} @ ${thread.location}; 在场：${threadPresentNames(game, thread)}; 主线：${main.name} (${main.id})\n新线在场状态：\n${threadPresenceStatus(game, thread)}${questNotes.length ? `\n${questNotes.join('\n')}` : ''}`);
+      const battleNote = closedBattles.length ? `\n战斗自动结束：${closedBattles.join('、')}（所有角色离开战斗线）` : '';
+      return toolResult(true, `${action === 'split' ? 'split' : 'created'} [${thread.kind}] ${thread.id} — ${thread.name} @ ${thread.location}; 在场：${threadPresentNames(game, thread)}; 主线：${main.name} (${main.id})\n新线在场状态：\n${threadPresenceStatus(game, thread)}${questNotes.length ? `\n${questNotes.join('\n')}` : ''}${battleNote}`);
     }
 
     if (action === 'move') {
@@ -532,11 +537,13 @@
         meta: { includeInHistory: true, threadArrival: true, characterIds: ids.slice() }
       });
       for (const line of [target, ...sources]) reconcileBattleOrder(game, line.id);
+      const closedBattles = sources.filter((source) => closeBattleOnEmptyLine(game, source)).map((source) => source.name);
       const main = reconcile();
       touchGame(game);
       settleThreadSurvival(game, target, target.clock);
       const pendingSources = sources.filter((source) => source.pendingMergeInto === target.id).map((source) => source.name);
-      return toolResult(true, `moved ${ids.join(', ')} to ${target.name} (${target.id}); 主线：${main.name} (${main.id})\n汇合到达：${movedNames.join('、')}${pendingSources.length ? `\n待汇合：${pendingSources.join('、')} 已空；下一次 round open 前先 thread merge。` : ''}\n汇合后在场状态：\n${threadPresenceStatus(game, target)}${questNotes.length ? `\n${questNotes.join('\n')}` : ''}`);
+      const battleNote = closedBattles.length ? `\n战斗自动结束：${closedBattles.join('、')}（所有角色离开战斗线）` : '';
+      return toolResult(true, `moved ${ids.join(', ')} to ${target.name} (${target.id}); 主线：${main.name} (${main.id})\n汇合到达：${movedNames.join('、')}${pendingSources.length ? `\n待汇合：${pendingSources.join('、')} 已空；下一次 round open 前先 thread merge。` : ''}\n汇合后在场状态：\n${threadPresenceStatus(game, target)}${questNotes.length ? `\n${questNotes.join('\n')}` : ''}${battleNote}`);
     }
 
     if (action === 'merge') {
@@ -638,6 +645,7 @@
       // The merged line loses all of its actors; the destination line only gains
       // them through an explicit round join.
       reconcileBattleOrder(game, from.id);
+      const battleClosed = closeBattleOnEmptyLine(game, from);
       reconcileBattleOrder(game, into.id);
       pushChat(game, {
         role: 'system',
@@ -664,7 +672,8 @@
         return `任务同步：${report.target.title}（${report.target.id}）${report.conflicts.length ? `；${report.conflicts.length} 处剧情冲突待 DM 裁决（${conflictText}）。用 quest update 处理` : '；分支已合并'}`;
       }).join('\n');
       settleThreadSurvival(game, into, into.clock);
-      return toolResult(true, `merged ${from.name} (${from.id}) into ${into.name} (${into.id}); 主线：${main.name} (${main.id})\n汇合到达：${arrivalNames.join('、') || '（无）'}\n汇合后在场状态：\n${threadPresenceStatus(game, into)}${wakeNotes.length ? `\n等待打断：${wakeNotes.join('；')}` : ''}${questNotes ? `\n${questNotes}` : ''}`);
+      const battleNote = battleClosed ? `\n战斗自动结束：${from.name}（所有角色离开战斗线）` : '';
+      return toolResult(true, `merged ${from.name} (${from.id}) into ${into.name} (${into.id}); 主线：${main.name} (${main.id})\n汇合到达：${arrivalNames.join('、') || '（无）'}\n汇合后在场状态：\n${threadPresenceStatus(game, into)}${wakeNotes.length ? `\n等待打断：${wakeNotes.join('；')}` : ''}${questNotes ? `\n${questNotes}` : ''}${battleNote}`);
     }
 
     if (action === 'close') {
@@ -735,6 +744,7 @@
       target.status = 'closed';
       target.updatedAt = nowIso();
       reconcileBattleOrder(game, target.id);
+      const battleClosed = closeBattleOnEmptyLine(game, target);
       if (current) reconcileBattleOrder(game, current.id);
       const main = reconcile();
       if (current) settleThreadSurvival(game, current, current.clock);
@@ -747,7 +757,8 @@
         tags: ['thread', 'close']
       });
       touchGame(game);
-      return toolResult(true, `closed ${target.name} (${target.id}); 主线：${main.name} (${main.id})${closeWake ? `\n等待打断：${closeWake.activity}` : ''}${questNotes.length ? `\n${questNotes.join('\n')}` : ''}`);
+      const battleNote = battleClosed ? `\n战斗自动结束：${target.name}（所有角色离开战斗线）` : '';
+      return toolResult(true, `closed ${target.name} (${target.id}); 主线：${main.name} (${main.id})${closeWake ? `\n等待打断：${closeWake.activity}` : ''}${questNotes.length ? `\n${questNotes.join('\n')}` : ''}${battleNote}`);
     }
 
     throw new Error(`unknown thread action: ${action}`);

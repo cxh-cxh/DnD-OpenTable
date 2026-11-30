@@ -924,6 +924,7 @@
       const battleAction = String(args?.action || 'open');
       if ((battleAction === 'join' && res.joinedThisRound) || ['next', 'resolve', 'close'].includes(battleAction)) limits.battleAdvances++;
     }
+    if (limits.battleTurn && name === 'thread' && res.ok && ['split', 'move', 'merge', 'close'].includes(String(args?.action || ''))) limits.battleAdvances++;
     if (res.deferred?.type === 'tableTalk') {
       limits.tableTalkQueue.push(res.deferred.payload);
       return `${res.result} 本回合结束后系统会逐个调用他们。`;

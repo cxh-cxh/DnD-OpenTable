@@ -469,14 +469,66 @@ test('battle: leaving the current line removes the actor and advances the turn',
     { kind: 'character', id: 'mira', side: 'party' },
     { kind: 'character', id: 'kael', side: 'party' }
   ]);
-  DnD.executeTool(game, 'thread', {
+  const res = DnD.executeTool(game, 'thread', {
     action: 'split', name: 'North Alley', character_ids: ['mira'], location: 'North Alley'
   }, { content: { files: {} } });
+  assert.equal(res.ok, true);
+  assert.doesNotMatch(res.result, /战斗自动结束/);
   const round = DnD.roundForThread(game, 'main');
+  assert.equal(round.phase, 'declare');
   const actor = round.battle.order.find((entry) => entry.id === 'mira');
   assert.equal(actor.status, 'left');
   assert.equal(round.battle.order[round.battle.turnIndex].id, 'kael');
   assert.equal(round.participants.some((entry) => entry.id === 'mira'), false);
+});
+
+test('battle: splitting the last character out auto-closes the battle', () => {
+  const game = threadGame();
+  let res = DnD.executeTool(game, 'thread', {
+    action: 'split', name: 'Camp', character_ids: ['mira'], location: 'Camp'
+  }, { content: { files: {} } });
+  assert.equal(res.ok, true);
+  openBattle(game, [{ kind: 'character', id: 'kael', side: 'party' }]);
+  const main = DnD.threadById(game, 'main');
+  const before = { day: main.clock.day, minute: main.clock.minute };
+
+  res = DnD.executeTool(game, 'thread', {
+    action: 'split', name: 'Retreat', character_ids: ['kael'], location: 'Retreat'
+  }, { content: { files: {} } });
+  assert.equal(res.ok, true);
+  assert.match(res.result, /战斗自动结束/);
+  const round = DnD.roundForThread(game, 'main');
+  assert.equal(round.phase, 'closed');
+  assert.equal(round.battle.turnPhase, 'ended');
+  assert.match(round.battle.endReason, /所有角色离开战斗线/);
+  assert.equal(main.present.length, 0);
+  assert.equal(main.status, 'closed');
+  assert.deepEqual({ day: main.clock.day, minute: main.clock.minute }, before);
+});
+
+test('battle: moving the last character out auto-closes the battle and keeps the empty line for merge', () => {
+  const game = threadGame();
+  let res = DnD.executeTool(game, 'thread', {
+    action: 'split', name: 'Camp', character_ids: ['mira'], location: 'Camp'
+  }, { content: { files: {} } });
+  assert.equal(res.ok, true);
+  const camp = game.state.threads.find((thread) => thread.name === 'Camp');
+  openBattle(game, [{ kind: 'character', id: 'kael', side: 'party' }]);
+  const main = DnD.threadById(game, 'main');
+  const before = { day: main.clock.day, minute: main.clock.minute };
+
+  res = DnD.executeTool(game, 'thread', {
+    action: 'move', thread_id: camp.id, character_ids: ['kael']
+  }, { content: { files: {} } });
+  assert.equal(res.ok, true);
+  assert.match(res.result, /战斗自动结束/);
+  const round = DnD.roundForThread(game, 'main');
+  assert.equal(round.phase, 'closed');
+  assert.equal(round.battle.turnPhase, 'ended');
+  assert.match(round.battle.endReason, /所有角色离开战斗线/);
+  assert.equal(main.present.length, 0);
+  assert.equal(main.pendingMergeInto, camp.id);
+  assert.deepEqual({ day: main.clock.day, minute: main.clock.minute }, before);
 });
 
 test('battle: waits are rejected and topology changes lock during resolution', () => {

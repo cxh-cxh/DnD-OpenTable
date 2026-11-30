@@ -136,6 +136,7 @@ round join { action: 'join', kind: 'character', id: 'mira', side: 'party', initi
 - `skipped`：仍在场但暂时无法行动的角色（HP 0、失能类 condition、等待等）。只让出当前轮，order 条目保留；下一轮恢复可用时在 `round open` 中重置为 `pending`。
 - 已经 `resolved` 的 actor 不会被 reconcile 改写成 `skipped` / `left`，也保留本轮 participant、action 和 XP。
 - 角色离场后不保留本场 action/intent；记忆只记录其亲历内容。
+- 最后一名角色离开活动战斗线时，系统自动结束战斗：`battle.endReason` 记录“所有角色离开战斗线”，`phase = 'closed'`，`battle.turnPhase = 'ended'`，**不推进时间**；空线按 split/move 规则关闭或等待 merge。
 - 当前 actor 在 `declaring` 阶段变得不可用时，自动跳到下一位；在 `resolving` 阶段则先完成当前结算，由 `round next` 推进。
 - battle 期间（活动中的 battle round）拒绝 `thread wait` / `wake` / `continue`；活动轮中不能把其他线 `thread move` / `thread merge` 进来，从别处到达只能等 `resolved` 边界再汇合 + `round join`。离开战斗线仍可用 `thread split` / `thread move`。战斗 resolve 后的边界可以正常做等待/分线。
 - 旅行 `start/stop/resume/cancel` 仍按现有 round 边界锁定；除 split/move/merge 和 NPC 的 `in_scene` / `status` / `damage` / `heal` 外，其他改线操作在活动 battle round 中保持锁定。

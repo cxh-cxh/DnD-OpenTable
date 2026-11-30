@@ -215,6 +215,7 @@ test('app helpers: battle boundary can merge late arrivals and join them', () =>
   assert.match(battle, /position/);
   assert.match(battle, /round resolve\(2\)/);
   assert.match(turn, /battleAction === 'join' && res\.joinedThisRound/);
+  assert.match(turn, /name === 'thread'.*battleAdvances\+\+/);
 });
 
 test('app helpers: side-line progress and stuck review recovery are visible', () => {

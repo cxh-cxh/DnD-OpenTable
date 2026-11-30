@@ -8,6 +8,29 @@
     throw new Error(`cannot bring characters into ${thread.name} during an active battle round; resolve the round first`);
   }
 
+  // The last character leaving an active battle line ends the encounter. The
+  // line may still be kept open for a pending boundary merge; only the round
+  // is closed here, and no time is advanced.
+  function closeBattleOnEmptyLine(game, thread) {
+    const round = thread?.round;
+    if (!round || round.mode !== 'battle' || !round.battle) return false;
+    if (!['declare', 'review'].includes(round.phase)) return false;
+    if ((thread.present || []).length) return false;
+    const reason = '所有角色离开战斗线';
+    round.battle.endReason = reason;
+    round.battle.turnPhase = 'ended';
+    roundClose(game, thread.id);
+    appendWorldLog(game, {
+      kind: 'combat',
+      summary: `战斗结束：${thread.name} 已无角色，自动结束战斗（${reason}）`,
+      threadId: thread.id,
+      at: thread.clock,
+      location: thread.location,
+      tags: ['battle', 'thread']
+    });
+    return true;
+  }
+
   // 构建战斗先攻顺序与参与者列表。rawOrder 为显式顺序时逐项校验并拒绝非法项；
   // rawOrder 缺省时仅在上一轮为已结算的战斗轮且未结束的情况下复用并丢弃失效项。
   function buildBattleOrder(game, thread, rawOrder, previousRound) {
