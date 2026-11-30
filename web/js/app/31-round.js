@@ -269,11 +269,10 @@
     // Battle rounds are actor-by-actor, not a parallel declaration round. They
     // own their own runtime flags and hand control to exactly one actor.
     if (round.mode === 'battle') {
-      maybeShowBattleIntro(round, threadId);
-      await startBattleRound(payload);
+      await beginBattleRound(payload, round, threadId);
       return;
     }
-    runtime.battleIntroShown = false; clearBattleIntro();
+    resetBattleIntroForLine(threadId);
     runtime.active = true;
     runtime.running = true;
     runtime.runningSince = Date.now();

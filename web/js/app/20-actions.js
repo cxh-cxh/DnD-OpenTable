@@ -43,6 +43,7 @@
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (APP.battleIntro) { dismissBattleIntro(); return; }
       if (APP.busy) {
         stopGeneration();
       } else if (APP.modals.length) {

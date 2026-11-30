@@ -574,24 +574,52 @@ test('app helpers: battle start overlay gates the player but not the battle flow
   assert.ok(battle, '36-battle-round.js is missing');
   assert.match(battle, /const BATTLE_INTRO_MS = 10000/);
   assert.match(battle, /function maybeShowBattleIntro\(/);
+  assert.match(battle, /function beginBattleRound\(/);
+  assert.match(battle, /function resetBattleIntroForLine\(/);
   assert.match(battle, /function showBattleIntro\(/);
   assert.match(battle, /function dismissBattleIntro\(/);
   assert.match(battle, /function clearBattleIntro\(/);
   assert.match(battle, /battleIntroShown/);
   assert.match(battle, /\.inert\s*=\s*true/);
   assert.match(battle, /data-battle-intro-confirm/);
+  assert.match(battle, /runtime\.battleIntroShown/);
+  assert.match(battle, /threadId !== playerViewThreadId\(APP\.game\)/);
+  assert.match(battle, /APP\.headless/);
+  assert.match(battle, /if \(!state \|\| state\.leaving\) return/);
 
-  const start = bodyOf(files['31-round.js'], 'startRound');
-  assert.match(start, /maybeShowBattleIntro\(round, threadId\)/);
-  assert.doesNotMatch(start, /await maybeShowBattleIntro/);
+  const begin = bodyOf(battle, 'beginBattleRound');
+  assert.match(begin, /maybeShowBattleIntro\(round, threadId\)/);
+  assert.doesNotMatch(begin, /await maybeShowBattleIntro/);
   assert.ok(
-    start.indexOf('maybeShowBattleIntro(round, threadId)') < start.indexOf('startBattleRound(payload)'),
+    begin.indexOf('maybeShowBattleIntro(round, threadId)') < begin.indexOf('startBattleRound(payload)'),
     'the overlay must be triggered before the first battle actor is routed'
   );
+
+  const reset = bodyOf(battle, 'resetBattleIntroForLine');
+  assert.match(reset, /battleIntroShown = false/);
+  assert.match(reset, /clearBattleIntro\(\)/);
+
+  const start = bodyOf(files['31-round.js'], 'startRound');
+  assert.match(start, /beginBattleRound\(payload, round, threadId\)/);
+  assert.match(start, /resetBattleIntroForLine\(threadId\)/);
+
+  const turn = files['30-turn.js'];
+  assert.match(turn, /resetBattleIntroForLine\(turnThreadId\)/);
+  assert.match(bodyOf(turn, 'runToolCall'), /resetBattleIntroForLine/);
+  assert.match(bodyOf(turn, 'runToolCall'), /roundAction === 'close'/);
+
+  const battleAfter = bodyOf(battle, 'battleAfterDmTurn');
+  assert.match(battleAfter, /beginBattleRound\(pending, opened, threadId\)/);
+  const boundary = bodyOf(battle, 'startBattleBoundaryTurn');
+  assert.match(boundary, /beginBattleRound\(pending, live, id\)/);
+
+  const actions = files['20-actions.js'];
+  assert.match(actions, /if \(APP\.battleIntro\) \{ dismissBattleIntro\(\); return; \}/);
 
   const css = fs.readFileSync(path.join(ROOT, 'web', 'css', 'app.css'), 'utf8');
   assert.match(css, /\.battle-intro\s*\{[^}]*pointer-events:\s*auto/s);
   assert.match(css, /\.battle-intro\s*\{[^}]*z-index:\s*80/s);
+  assert.match(css, /\.battle-intro\s*\{[^}]*--ink:\s*#f2e6cc/s);
   assert.match(css, /@keyframes battle-intro/);
 });
 

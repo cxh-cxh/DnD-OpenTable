@@ -55,6 +55,13 @@
     APP.battleIntro = null;
   }
 
+  function resetBattleIntroForLine(threadId) {
+    const viewId = playerViewThreadId(APP.game);
+    const id = threadId || viewId;
+    roundRuntime(id).battleIntroShown = false;
+    if (id === viewId) clearBattleIntro();
+  }
+
   function dismissBattleIntro() {
     const state = APP.battleIntro;
     if (!state || state.leaving) return;
@@ -130,12 +137,18 @@
 
   function maybeShowBattleIntro(round, threadId) {
     if (!round || round.mode !== 'battle') return false;
+    if (APP.headless || threadId !== playerViewThreadId(APP.game)) return false;
     const order = Array.isArray(round.battle?.order) ? round.battle.order : [];
     if (!order.length) return false;
     const runtime = roundRuntime(threadId);
     if (runtime.battleIntroShown) return false;
     runtime.battleIntroShown = true;
     return showBattleIntro(round, threadId);
+  }
+
+  async function beginBattleRound(payload, round, threadId) {
+    maybeShowBattleIntro(round, threadId);
+    return startBattleRound(payload);
   }
 
   // Battle routing: one actor at a time. The round runtime stays "running"
@@ -719,7 +732,7 @@ ${talk}
     const live = DnD.roundForThread(game, id);
     if (pending && live && live.id === pending.roundId) {
       resetBattleRetry(runtime);
-      if (live.mode === 'battle') await startBattleRound(pending);
+      if (live.mode === 'battle') await beginBattleRound(pending, live, id);
       else await startRound(pending);
       return true;
     }
@@ -760,7 +773,7 @@ ${talk}
         resetBattleRetry(runtime);
         runtime.running = false;
         runtime.runningSince = 0;
-        if (opened.mode === 'battle') await startBattleRound(pending);
+        if (opened.mode === 'battle') await beginBattleRound(pending, opened, threadId);
         else await startRound(pending);
         return;
       }

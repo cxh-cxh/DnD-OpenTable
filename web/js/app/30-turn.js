@@ -374,9 +374,8 @@
 
       const liveRound = DnD.roundForThread(APP.game, turnThreadId);
       if (liveRound && (liveRound.mode !== 'battle' || liveRound.phase === 'closed')) {
-        roundRuntime(turnThreadId).battleIntroShown = false;
+        resetBattleIntroForLine(turnThreadId);
       }
-      if (liveRound?.mode === 'battle' && liveRound.phase === 'closed') clearBattleIntro();
       if (liveRound?.phase === 'resolved') {
         clearRoundResolveNotice(APP.game, liveRound.id);
       }
@@ -915,6 +914,10 @@
       headlessThreadId: APP.headless || '',
       waitHeartbeat: !!APP.waitHeartbeat
     });
+    const roundAction = name === 'round' ? String(args?.action || '') : '';
+    if (res.ok && roundAction && roundAction === 'close') {
+      resetBattleIntroForLine(APP.headless || APP.game.state.activeThreadId);
+    }
     if (limits.battleTurn && name === 'round' && res.ok) {
       const battleAction = String(args?.action || 'open');
       if (['next', 'resolve', 'close'].includes(battleAction)) limits.battleAdvances++;
