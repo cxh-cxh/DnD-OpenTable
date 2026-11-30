@@ -58,8 +58,216 @@
         ]
       }
     ],
-    "npcs": [],
-    "books": [],
+    "npcs": [
+      {
+        "id": "oren-vask",
+        "name": "Oren Vask",
+        "attitude": "neutral",
+        "location": "copper-anvil",
+        "notes": "四十多岁的公会代理人，衣领浆硬，说话爱用‘流程’代替‘我’。想调去银炉城分会，最怕这单在交接、时辰或蜡印上出岔子；对匣子本身并不好奇，只反复确认回执和封口。被催急时语速更快，但不会当场翻脸。"
+      },
+      {
+        "id": "nella-fenn",
+        "name": "Nella Fenn",
+        "attitude": "neutral",
+        "location": "grey-sail-post",
+        "notes": "灰桅驿站的掌柜，左手缺两根手指，围裙上总有马料味。把驿站和客人的安全放在生意前面；对公会客气但不亲近，对肯修渡链、守夜或照料伤者的人会多给一碗汤。她记得每个空手离开的客人，也记得谁欠了马料钱。"
+      },
+      {
+        "id": "maera-voss",
+        "name": "Maera Voss",
+        "attitude": "neutral",
+        "location": "silverforge",
+        "notes": "Rook 的文书，袖口有墨，眼下发青。做事精确，想被当成能拿主意的人，而不是‘会长的笔’；对措辞、封印和日程格外敏感。她不会在公开场合驳 Rook，但会留意谁手里有能改变局面的文件。"
+      }
+    ],
+    "books": [
+      {
+        "id": "pass-road-chronicle",
+        "title": "山口驿路旧志",
+        "subtitle": "铜砧—银炉山道与旧矿排水札记",
+        "author": "驿路学舍 辑",
+        "language": "中文",
+        "minutes": 90,
+        "description": "驿路学舍刊行的旧路志，记驿站、渡口、矿工神龛和银炉城地下水道的来历。读起来像旅行见闻，也像一份被删改过的工程旁证。",
+        "possible_effects": "读完可获得驿路与旧矿道的历史背景；在判断石拱、井口和神龛木牌时有据可引。",
+        "tags": [
+          "history",
+          "road",
+          "public",
+          "reading"
+        ],
+        "check": {
+          "ability": "int",
+          "skill": "history",
+          "dc": 12,
+          "timing": "completion",
+          "scope": "group",
+          "fail": {
+            "waste_minutes": 20,
+            "progress_minutes": 60,
+            "result": "只记住驿站的旧闻，没理清矿道与驿路的关系。"
+          }
+        },
+        "on_complete": {
+          "xp": 15,
+          "tags": [
+            "读毕：驿路旧志"
+          ],
+          "notes": "可在与驿站老人、矿工遗属交谈时引用路志中的旧称。"
+        },
+        "discoveries": [
+          {
+            "id": "seven-cisterns-old-mine",
+            "label": "七池原是旧矿排水",
+            "kind": "confirmed",
+            "prompt": "路志说七座蓄水池里有三座是旧矿道改的；这与你在别处见过的旧矿号能否对上？",
+            "text": "银炉城的七座蓄水池至少有三座由旧矿道改建；路志特意提醒，与深脉同号的石拱在旱年也不该断流。"
+          },
+          {
+            "id": "shrine-name-boards",
+            "label": "神龛木牌是矿工名",
+            "kind": "confirmed",
+            "prompt": "神龛里没有神像，木牌上的名字为什么有的被刮掉？",
+            "text": "山口神龛供奉的不是神，而是把名字留在路上的矿工。被刮掉的名字通常与公会封矿或迁籍有关。"
+          },
+          {
+            "id": "road-avoids-old-shafts",
+            "label": "驿路绕开旧井口",
+            "kind": "inferred",
+            "prompt": "路志说驿路借旧矿车轨修成，为什么每代翻修都绕开同一段路？",
+            "text": "驿路的几次翻修都避开同一段旧矿道，像是路工知道下面还有不能碰的井口；这条线索可与旧引水渠的石拱互相印证。"
+          }
+        ],
+        "repeatable": false,
+        "locations": [
+          "copper-anvil",
+          "grey-sail-post",
+          "broken-tooth-pass",
+          "silverforge"
+        ],
+        "origin": "scenario",
+        "scenarioId": "five-days-post-road"
+      },
+      {
+        "id": "lamp-ward-water-ledger",
+        "title": "灯务与水位抄录",
+        "subtitle": "分会工程房内部抄录",
+        "author": "分会工程房 编",
+        "language": "中文",
+        "minutes": 120,
+        "description": "一本没有封面题签的工程抄录，夹着水位、封蜡和旧矿排水口的记录。字迹工整，几处签名被墨涂掉。",
+        "possible_effects": "读完可核对纪念日灯务与第七池水位的关系；对工程、水权和旧矿号有据可查。",
+        "tags": [
+          "guild",
+          "ledger",
+          "engineering",
+          "restricted"
+        ],
+        "check": {
+          "ability": "int",
+          "skill": "investigation",
+          "dc": 13,
+          "timing": "start",
+          "scope": "group",
+          "fail": {
+            "waste_minutes": 30,
+            "progress_minutes": 0,
+            "result": "头几页的工艺术语太多，只弄清这是一本灯务记录。"
+          }
+        },
+        "on_complete": {
+          "xp": 20,
+          "tags": [
+            "读毕：灯务抄录"
+          ],
+          "notes": "可作为向 Maera 或 Ysolde 追问的书面引子。"
+        },
+        "discoveries": [
+          {
+            "id": "lamp-is-a-housing",
+            "label": "灯座是容器",
+            "kind": "confirmed",
+            "prompt": "抄录反复说‘安置灯座’，为什么从不提灯芯或火种？",
+            "text": "所谓奠基之灯更像一套灯座与容器；仪式要求把它沉入第七池并保持水位，而不是点燃。"
+          },
+          {
+            "id": "maera-received-annex",
+            "label": "被撕掉的工程单",
+            "kind": "confirmed",
+            "prompt": "工程单的收货人只剩‘M. Voss’，这与货单残片上的名字是否一致？",
+            "text": "工程房曾把一份与灯务有关的工程单交给 M. Voss；这与泡水货单上的收货人一致。"
+          },
+          {
+            "id": "cracks-deferred",
+            "label": "石阶被列为仪式后处理",
+            "kind": "inferred",
+            "prompt": "为什么旧城区三处石阶要等到仪式后再处理？",
+            "text": "今年的预备记录把旧城区石阶沉降列为‘仪式后处理’，说明公会早知裂缝，却把处置排在点灯之后。"
+          }
+        ],
+        "repeatable": false,
+        "locations": [
+          "silverforge"
+        ],
+        "origin": "scenario",
+        "scenarioId": "five-days-post-road"
+      },
+      {
+        "id": "carters-road-journal",
+        "title": "赶车人的路簿",
+        "subtitle": "铜砧—银炉驿路手记",
+        "author": "Hessa Rill",
+        "language": "中文",
+        "minutes": 75,
+        "description": "一本边角磨圆的赶车人路簿，夹着渡口价目和几张没写完的名字牌。字迹粗，句子短，最后一页有涂改。",
+        "possible_effects": "读完可获得沿途车夫的实用经验，并注意到旧引水渠边一条关于灯与遗忘的警告。",
+        "tags": [
+          "travel",
+          "journal",
+          "road"
+        ],
+        "on_complete": {
+          "xp": 10,
+          "tags": [
+            "读毕：赶车人路簿"
+          ],
+          "notes": "在渡口、神龛或旧引水渠可引用车夫经验；不替代现场检定。"
+        },
+        "discoveries": [
+          {
+            "id": "shrine-name-custom",
+            "label": "神龛木牌是名字牌",
+            "kind": "confirmed",
+            "prompt": "车夫为什么在神龛摸自己的名字牌？",
+            "text": "山口神龛的木牌是赶车人和矿工的名字牌，不是神位；被刮掉的名字往往出了事。"
+          },
+          {
+            "id": "lamp-warms-at-culvert",
+            "label": "灯在石拱下变暖",
+            "kind": "rumor",
+            "prompt": "路簿最后说灯会自己变暖，还让人忘事——这是醉话还是经验？",
+            "text": "老车夫记下：夜里别把灯放在旧引水渠的石拱下；灯会变暖，同行人的名字可能第二天就忘了。"
+          },
+          {
+            "id": "goat-path-danger",
+            "label": "山羊道不能省",
+            "kind": "confirmed",
+            "prompt": "路簿说别为省半个时辰走山羊道，为什么？",
+            "text": "山羊道近，却经过塌陷的旧矿坑；夜里走会连人带车掉下去。"
+          }
+        ],
+        "repeatable": false,
+        "locations": [
+          "copper-anvil",
+          "grey-sail-post",
+          "broken-tooth-pass",
+          "silverforge"
+        ],
+        "origin": "scenario",
+        "scenarioId": "five-days-post-road"
+      }
+    ],
     "clocks": {
       "suspicion": {
         "label": "公会的注意",
@@ -68,6 +276,11 @@
       },
       "unrest": {
         "label": "城市的异常",
+        "value": 0,
+        "max": 6
+      },
+      "ritual": {
+        "label": "点灯仪式的推进",
         "value": 0,
         "max": 6
       }
@@ -81,9 +294,11 @@
       "investigationStarted": false,
       "truthClue": false,
       "finalChoice": "",
-      "deadlineMissed": false
+      "deadlineMissed": false,
+      "roadLoreRead": false,
+      "ritualWatch": "quiet"
     },
-    "dmNotes": "旅行测试 + 交付后调查。标准节奏：第 1 天 06:00 从铜砧镇出发，600 分钟到灰桅驿站；第 2 天到断牙隘口；第 3 天到银炉城；第 5 天 18:00 截止。用 travel 工具和预置路线，不要 tick 赶路。路线 1 在 360 分钟同时触发 checkin+waypoint；路线 2 在 360 checkin、480 waypoint；路线 3 在 480 合并。断牙众始终敌对，不洗白、不结盟。完整真相只在 dm/secrets.md；沿途只给暗示。不要预设队伍人数或身份。"
+    "dmNotes": "旅行测试 + 交付后调查。标准节奏：第 1 天 06:00 从铜砧镇出发，600 分钟到灰桅驿站；第 2 天到断牙隘口；第 3 天到银炉城；第 5 天 18:00 截止。用 travel 工具和预置路线，不要 tick 赶路。路线 1 在 360 分钟同时触发 checkin+waypoint；路线 2 在 360 checkin、480 waypoint；路线 3 在 480 合并。断牙众始终敌对，不洗白、不结盟。完整真相只在 dm/secrets.md；沿途只给暗示。不要预设队伍人数或身份。\n\n【补充资料索引】新增世界书三本：`pass-road-chronicle`（公开路志，驿站与旧矿背景）、`lamp-ward-water-ledger`（DM 受限工程抄录，含灯务/水位/旧矿号）、`carters-road-journal`（赶车人路簿，沿途经验与灯下遗忘的传闻）。新增玩家手札：`pass-toll-notice`（隘口路费与验货规矩）、`grey-sail-house-rules`（驿站住宿/寄件与酒窖规矩）。新增公开 lore `pass-road-customs` 与 DM lore `guild-three-ledgers`。新时钟 `ritual`（0/6）：点灯仪式的外部推进，交付后按调查拖延或公会准备 tick；它只表示仪式临近与戒备，不替代 3 成功/3 失败的仪式挑战。新 flags：`roadLoreRead`（读完公开路志或任一新告示后置真）、`ritualWatch`（字符串，初始 quiet；随 `ritual` 推进改为 noticed/pressed）。以上只补冗余线索、阅读价值和操作提示，不改主线、既有场景与 20 个关键事件。"
   },
   "worldSeed": {
     "locations": [
@@ -498,6 +713,32 @@
         "visibility": "dm",
         "secret": true,
         "body": "# 被抹掉的名字\n\n【完整真相只在 dm/secrets.md；这条 lore 是 DM 索引，不要向玩家朗读。】\n\n两百年前，深脉矿的矿工 氏族 与公会签过一份共管矿脉的契约。公会会长 Aurel Vane 在契约宴上封死侧洞，放水淹了矿道，随后用从矿脉里挖出的记忆晶体抹掉了幸存者和档案里的记忆。晶体被装进铁灯，成为“奠基之灯”。\n\n两百年来，公会每隔二十年在建城纪念日“点灯”，用晶体吸走旧城区老人最痛的那段记忆，维持建城神话。\n\n二十年前，公会试图重开深脉矿最深处，触发第二次塌方；Kara Flint 的父亲和一批矿工死在下面。公会再次封矿，并在当年的纪念日仪式上抹掉了这场事故的记忆。铜砧镇的水井变深、旧城区石阶开裂，都与这次记忆抽取和地下水改动有关。\n\nHalden Rook 知道真相。他打算在今年的点灯仪式上用晶体抹掉理事会关于旧城区裂缝和取水工程的记忆。买家 Cassian Vell 想抢走晶体，用来勒索 Rook 和夺取水权。断牙众只是他雇来的刀。"
+      },
+      {
+        "id": "pass-road-customs",
+        "title": "山口行路礼",
+        "summary": "铜砧到银炉的赶车人、矿工和驿站的旧规矩；名字、木牌与过路钱。",
+        "body": "# 山口行路礼\n\n山口的路不是公会的路，也不是断牙众的路。赶车人出发前在车辕上刻一道浅痕，过白蜡溪时先看上游；到矿工神龛要摸一下自己的名字牌，回来再摸一次。木牌上的名字若被刮掉，老车夫会绕道，不说为什么。\n\n灰桅驿站把热汤、马料和空房算作‘路礼’，价钱写在柜台后；替驿站修一次渡链，往往比多付几枚银币更受敬重。断牙众收的是另一种礼：过路钱。交钱能过，货对眼就抢；山口的人不把他们当义军，也不指望公会替自己出头。",
+        "tags": [
+          "custom",
+          "road",
+          "public"
+        ],
+        "visibility": "players",
+        "secret": false
+      },
+      {
+        "id": "guild-three-ledgers",
+        "title": "公会的三本账（DM）",
+        "summary": "承运公会的货运账、工程账与灯务账如何分开保管；谁知道哪一本。",
+        "body": "# 公会的三本账\n\n公会对外只有一本货运总账，内部却分三摊：老账房管税册与矿契，工程派管水渠、蓄水池和沉降，Rook 的亲信管‘灯务’。三本账从不放在同一间屋；抄件通常经 Maera 的手，正本在旧档案室或分会地下。\n\n老账房知道矿契被改过，但不愿丢职位；工程派知道裂缝和取水工程的风险，却把签字推给会长；灯务账只有 Rook、Maera 和少数护卫能碰。Ysolde 保留的是税册与户籍的原始页，不是灯务账；她能把名字对上，却拿不到仪式预算。",
+        "tags": [
+          "guild",
+          "ledger",
+          "dm"
+        ],
+        "visibility": "dm",
+        "secret": true
       }
     ],
     "handouts": [
@@ -533,6 +774,99 @@
         ],
         "visibility": "players",
         "body": "# 建城纪念日：点灯仪式\n\n银炉城市民：\n\n建城纪念日将于丰获月 7 日黄昏在纪念广场举行。公会会长 Halden Rook 将亲手点亮奠基之灯，为城市的下一个百年祈福。\n\n- 黄昏前入场；\n- 旧城区部分街道因蓄水池检修封闭；\n- 请勿携带未经登记的灯具进入广场；\n- 仪式结束后有麦酒和面包。\n\n——银炉承运公会 · 市政厅"
+      },
+      {
+        "id": "pass-toll-notice",
+        "title": "断牙隘口：通行与验货告示",
+        "summary": "钉在隘口木柱上的过路告示：路费、验货与夜间禁行。",
+        "body": "# 断牙隘口：通行与验货告示\n\n凡过隘口者，按下列规矩办：\n\n- 货车每辆 10 gp，行人每位 5 gp；\n- 所有货物须在正门开箱验看，不得以封蜡、公会印或急件为由拒绝；\n- 日落后不开放正门；山羊道不在保护之列；\n- 无人认领的货物扣留三日，逾期充作路费。\n\n——断牙堡 管事处",
+        "tags": [
+          "notice",
+          "pass",
+          "toll"
+        ],
+        "visibility": "players"
+      },
+      {
+        "id": "grey-sail-house-rules",
+        "title": "灰桅驿站：住宿与寄件须知",
+        "summary": "灰桅驿站柜台后的住宿、寄件与仓房规矩。",
+        "body": "# 灰桅驿站：住宿与寄件须知\n\n- 通铺 5 sp/人，单间 2 gp/晚；热汤 2 cp，马料 4 cp；\n- 渡链由驿站看管，水大时须等渡工；私自拉链者押金不退；\n- 寄件按件收费，贵重货物请当面点清；无人领取的信件保留七日；\n- 酒窖潮湿，不对外开放；请勿在仓房与马厩点明火。\n\n——灰桅驿站 掌柜",
+        "tags": [
+          "notice",
+          "waystation",
+          "inn"
+        ],
+        "visibility": "players"
+      }
+    ],
+    "books": [
+      {
+        "id": "pass-road-chronicle",
+        "title": "山口驿路旧志",
+        "summary": "一本由驿路学舍刊行的旧路志，记铜砧—银炉山道的驿站、矿道与行路礼。",
+        "aliases": [
+          "驿路旧志",
+          "路志"
+        ],
+        "body": "# 山口驿路旧志\n\n铜砧至银炉的驿路并非一任修成。最早的路基压在旧矿车轨上，矿工把排水沟、石拱和井口一并借作路标；后来公会铺碎石、立驿站，才成了今日商队走的三段。路志提醒旅人：见石拱先看水痕，见井口先数刻痕，不要只信路牌。\n\n灰桅驿站的旧桅来自白蜡溪的渡船；水大时驿站兼管渡链，账上不只记货，也记空手离开的人。山口的神龛没有神像，木牌上刻的多是矿工名字；旧俗说，走远路的人把自己的名字留在山上，回来时才不会迷路。\n\n银炉城下的七座蓄水池常被写成‘公会的水利’，其实其中三座是旧矿道改的。路志没有说明是哪三座，只留下一句批注：‘凡与深脉同号的石拱，旱年也不宜断流。’",
+        "tags": [
+          "history",
+          "road",
+          "public"
+        ],
+        "visibility": "players",
+        "secret": false,
+        "meta": {
+          "bookId": "pass-road-chronicle",
+          "language": "中文",
+          "author": "驿路学舍 辑"
+        }
+      },
+      {
+        "id": "lamp-ward-water-ledger",
+        "title": "灯务与水位抄录",
+        "summary": "公会工程房的内部抄录：纪念日灯务、第七池水位与旧矿排水口的维护记录。",
+        "aliases": [
+          "灯务抄录",
+          "水位簿"
+        ],
+        "body": "# 灯务与水位抄录\n\n灯务不是点灯，是‘安置灯座’。每年纪念日前，工程房按四步办事：验印、封蜡、下池、静置。第七池的水位须保持在旧矿号刻线上方两指；水位过低，灯座会回响；过高，盐霜会上浮。\n\n二十年前的页边有一行不同笔迹：‘深脉复采申请未批，塌方后封井，档案转旧库。’同页夹着一张被撕去抬头的工程单，收货人栏只剩‘M. Voss’。再往后，水位记录改称‘市政检修’，数值却仍按二十年一轮起伏。\n\n今年的预备页写着：点灯与第七池水位调节同步；旧城区三处石阶列为‘仪式后处理’。签名处被墨涂过，只剩半个银印边。",
+        "tags": [
+          "guild",
+          "ledger",
+          "water",
+          "secret"
+        ],
+        "visibility": "dm",
+        "secret": true,
+        "meta": {
+          "bookId": "lamp-ward-water-ledger",
+          "language": "中文",
+          "author": "分会工程房 编"
+        }
+      },
+      {
+        "id": "carters-road-journal",
+        "title": "赶车人的路簿",
+        "summary": "一名老车夫留下的手写路簿：渡口、神龛、过路费和山里那些不该熄的灯。",
+        "aliases": [
+          "路簿",
+          "车夫手记"
+        ],
+        "body": "# 赶车人的路簿\n\n我叫 Hessa Rill，赶了三十年的车。铜砧到银炉这段路，好走的日子三天，坏起来能把人和骡子一起留下。浅滩涨水先看上游，灰桅的渡链要两个人拉；过了驿站，别为省半个时辰走山羊道。\n\n山口的石龛没有神。那些木牌上刻的是矿工的名字，赶车人路过会摸一下自己的名字牌，求个平安。公会的路工从不碰那面墙；他们说旧矿道里的水还没消停。\n\n最后记一句：夜里在旧引水渠边停车，不要把灯放在石拱下。灯会自己变暖，第二天你可能会忘了同行人的名字。我记下这件事，是因为我已经忘了一个。",
+        "tags": [
+          "travel",
+          "journal",
+          "public"
+        ],
+        "visibility": "players",
+        "secret": false,
+        "meta": {
+          "bookId": "carters-road-journal",
+          "language": "中文",
+          "author": "Hessa Rill"
+        }
       }
     ]
   },
@@ -1823,6 +2157,8 @@
     "dm/travel.md",
     "players/contract.md",
     "players/guild-notice.md",
-    "players/route-map.md"
+    "players/route-map.md",
+    "players/pass-toll-notice.md",
+    "players/grey-sail-house-rules.md"
   ]
 }
