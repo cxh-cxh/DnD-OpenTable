@@ -891,6 +891,13 @@ test('app helpers: retry-dm resumes a battle recovery instead of a generic turn'
   );
 });
 
+test('app helpers: start screen offers the most recently saved game first', () => {
+  const body = bodyOf(files['10-render.js'], 'renderStartScreen');
+  assert.match(body, /\[\.\.\.APP\.games\]\.sort\(/);
+  assert.match(body, /b\.updatedAt/);
+  assert.match(body, /games\[0\]/);
+});
+
 test('app helpers: scenario context window replaces the legacy budget field', () => {
   assert.match(files['70-api.js'], /setting-scenario-context-window/);
   assert.match(files['70-api.js'], /contextWindow/);

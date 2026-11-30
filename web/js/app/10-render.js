@@ -916,7 +916,9 @@
 
   function renderStartScreen() {
     closeSidebar();
-    const games = APP.games;
+    // Saving updates `updatedAt` in place, so APP.games keeps its old order.
+    // The start screen must always offer the most recently saved game first.
+    const games = [...APP.games].sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
     const saveInfo = Store.info();
     const saveStorage = saveStorageLabel(saveInfo);
     const currentSavePath = APP.game?.meta?.savePath || '';
