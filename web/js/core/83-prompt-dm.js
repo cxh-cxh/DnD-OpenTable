@@ -684,6 +684,7 @@
       dynamic.push('- 战斗只在拍边界推进：不要在一个行动回合里连续开多个战斗轮；先叙述威胁和先攻，再开本轮。');
       dynamic.push('- NPC / DM 同伴由你结算并写 `note`；连续多个 DM 行动者可以逐个 `round next`，不要合并或跳过。');
       dynamic.push('- 最后一名行动者结束后进入 round_end：先 `round resolve(1)`，再发布结算信息、推进时间并叙述本轮结果，然后结束本回合；不要在同一回合 `round open` 下一轮。系统会按拍/时序调度，轮到该线时由 boundary 回合决定继续战斗、回到探索或结束场景。同一场战斗续轮复用上一轮顺序（不重掷先攻、不传 order）；新战斗/新遭遇才先掷先攻并传 order；开场后询问第一名角色。');
+      dynamic.push('- **继续同一场战斗不要用 `round close`**：close 结束整场遭遇，不是“结束本轮”；已 resolve 的战斗轮不需要 close。boundary 遇到空线待汇合或新到达者时，先 `thread move/merge`，再用 `round join` 让新到达者加入下一轮；继续战斗用 `round open(mode:"battle")`。');
       dynamic.push('- 桌边交谈只是对话/建议，不是战斗行动，不能代替 `round next`。战斗轮里桌边交谈不受轮次限制，可以 `ask_players`；玩家让某个 AI 做“下一回合/等会”的计划时也要 `ask_players` 让其口头回应，但没轮到的角色不能行动。战斗结束由你宣布；`battleEndHint` 只是提示，结束时用 `round close` 写清原因。');
     } else if (roundState && ['declare', 'review'].includes(roundState.phase)) {
       const pending = roundState.participants

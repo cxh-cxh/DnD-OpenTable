@@ -383,7 +383,7 @@
         clearRoundResolveNotice(APP.game, liveRound.id);
       }
       pruneStaleRoundResolveNotices(APP.game);
-      if (!metaHint && !tableTalk && !battleMode) DnD.clearThreadArrivals(APP.game, turnThreadId, arrivalIdsAtStart);
+      if (!metaHint && !tableTalk) DnD.clearThreadArrivals(APP.game, turnThreadId, arrivalIdsAtStart);
 
       if (!roundRuntime(turnThreadId).reviewing && !opts.battleTurn && !opts.battleBoundary && roundRuntime(turnThreadId).pendingOpen) {
         const roundJob = roundRuntime(turnThreadId);
@@ -871,14 +871,15 @@
     }
     if (limits.battleBoundary) {
       if (name === 'round') {
-        const action = ['open', 'status', 'join', 'next', 'reference', 'conflict', 'reject', 'warn', 'close', 'resolve'].includes(args?.action)
-          ? args.action
-          : 'open';
-        if (!['open', 'close', 'status'].includes(action)) {
-          return 'ERROR: 战斗结束回合只能选择 round open（下一轮战斗或探索）/close/status。';
+        const action = ['open', 'status', 'join', 'next', 'reference', 'conflict', 'reject', 'warn', 'close', 'resolve'].includes(args?.action) ? args.action : 'open';
+        if (!['open', 'close', 'status', 'join'].includes(action)) {
+          return 'ERROR: 战斗结束回合只能选择 round open（下一轮战斗或探索）/join（新到达者加入下一轮）/close/status。';
         }
+      } else if (name === 'thread') {
+        const threadAction = String(args?.action || 'list');
+        if (!['move', 'merge'].includes(threadAction)) return `ERROR: 战斗结束回合只允许 thread move/merge 处理新到达者和待汇合空线；不能使用 thread ${threadAction}。`;
       } else if (!['narrate', 'roll_dice'].includes(name)) {
-        return `ERROR: 战斗结束回合不允许 ${name}；只选择下一轮（round open）、掷先攻（roll_dice）、结束场景（round close）或简短叙述（narrate）。`;
+        return `ERROR: 战斗结束回合不允许 ${name}；只选择下一轮（round open）、处理汇合（thread move/merge + round join）、掷先攻（roll_dice）、结束场景（round close）或简短叙述（narrate）。`;
       }
     }
     if (limits.meta) {

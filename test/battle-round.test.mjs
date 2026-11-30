@@ -469,6 +469,55 @@ test('battle: a left character can rejoin the next round through round join', ()
   assert.equal(DnD.battleCurrentActor(round).key, 'character:kael');
 });
 
+test('battle: a late arrival can merge and join at the resolved boundary', () => {
+  const game = threadGame();
+  addNpc(game, 'goblin', 'main', { hp: { current: 8, max: 8 } });
+  let res = DnD.executeTool(game, 'thread', {
+    action: 'split', name: 'B Road', character_ids: ['mira'], location: 'B'
+  }, { content: { files: {} } });
+  assert.equal(res.ok, true);
+  const side = game.state.threads.find((thread) => thread.name === 'B Road');
+  res = openBattle(game, [
+    { kind: 'character', id: 'kael', side: 'party' },
+    { kind: 'npc', id: 'goblin', side: 'enemy' }
+  ]);
+  assert.equal(res.ok, true);
+  DnD.roundDeclare(game, 'main', 'kael', { action: 'Attack the goblin.' });
+  res = DnD.executeTool(game, 'round', {
+    action: 'next', actor: 'character:kael'
+  }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, true);
+  res = DnD.executeTool(game, 'round', {
+    action: 'next', actor: 'npc:goblin', note: 'The goblin claws at Kael.'
+  }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, true);
+  res = DnD.executeTool(game, 'round', {
+    action: 'resolve', duration_minutes: 1
+  }, { threadId: 'main', settings: {}, content: { files: {} } });
+  assert.equal(res.ok, true);
+
+  // The boundary turn can clear the empty source line and register the arrival
+  // before opening the next round of the same encounter.
+  res = DnD.executeTool(game, 'thread', {
+    action: 'merge', from_thread_id: side.id, into_thread_id: 'main'
+  }, { content: { files: {} } });
+  assert.equal(res.ok, true);
+  res = DnD.executeTool(game, 'round', {
+    action: 'join', kind: 'character', id: 'mira', side: 'party', initiative: 12
+  }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, true);
+  res = DnD.executeTool(game, 'round', {
+    action: 'open', mode: 'battle', scene: 'Round two.'
+  }, { threadId: 'main', settings: {}, content: { files: {} } });
+  assert.equal(res.ok, true);
+
+  const round = DnD.roundForThread(game, 'main');
+  const mira = DnD.battleActorByKey(round, 'character:mira');
+  assert.equal(mira.status, 'pending');
+  assert.ok(round.participants.some((entry) => entry.id === 'mira'));
+  assert.equal(round.battle.introShown, true);
+});
+
 test('battle: reconciliation during resolution leaves the current actor to round next', () => {
   const game = threadGame();
   openBattle(game, [

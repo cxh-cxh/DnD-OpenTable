@@ -199,7 +199,17 @@ test('app helpers: earlier side rounds run before the main next round', () => {
 
 test('app helpers: arrival hints are consumed after a DM turn', () => {
   assert.match(files['30-turn.js'], /arrivalIdsAtStart/);
-  assert.match(files['30-turn.js'], /DnD\.clearThreadArrivals\(APP\.game, turnThreadId, arrivalIdsAtStart\)/);
+  assert.match(files['30-turn.js'], /if \(!metaHint && !tableTalk\) DnD\.clearThreadArrivals\(APP\.game, turnThreadId, arrivalIdsAtStart\)/);
+});
+
+test('app helpers: battle boundary can merge late arrivals and join them', () => {
+  const turn = files['30-turn.js'];
+  assert.match(turn, /\[\'open\', \'close\', \'status\', \'join\'\]/);
+  assert.match(turn, /thread move\/merge/);
+  assert.match(turn, /战斗结束回合只允许 thread move\/merge/);
+  const battle = files['36-battle-round.js'];
+  assert.match(battle, /thread move\/merge 处理/);
+  assert.match(battle, /round close 只用于结束整场遭遇/);
 });
 
 test('app helpers: side-line progress and stuck review recovery are visible', () => {

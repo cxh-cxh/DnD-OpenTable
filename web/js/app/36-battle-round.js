@@ -781,7 +781,7 @@ ${talk}
           battleBoundary: true,
           cycle: false,
           keepBusy: headless,
-          extraUserMessage: '战斗轮已结算。现在只决定下一拍：继续同一场战斗时复用上一轮顺序，round open(mode:"battle")（不重掷先攻、不传 order）；如果是新遭遇，先 roll_dice 掷先攻并传 order；回到探索用 round open(mode:"explore")；结束场景用 round close(reason:"…")。开场后按 mode 询问：战斗轮询问第一名角色，探索轮询问所有在场角色；不要替他们行动。'
+          extraUserMessage: '战斗轮已结算。现在只决定下一拍：继续同一场战斗时复用上一轮顺序，round open(mode:"battle")（不重掷先攻、不传 order）；如果有新到达者或空线待汇合，先用 thread move/merge 处理，再用 round join 把他加入下一轮；round close 只用于结束整场遭遇，不要用它代替“本轮结束”。如果是新遭遇，先 roll_dice 掷先攻并传 order；回到探索用 round open(mode:"explore")；结束场景用 round close(reason:"…")。开场后按 mode 询问：战斗轮询问第一名角色，探索轮询问所有在场角色；不要替他们行动。'
         });
       } catch (err) {
         console.error('startBattleBoundaryTurn failed', err);

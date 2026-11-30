@@ -20,7 +20,7 @@
 
 - 只能在该线**没有 active round** 时开启：上一轮已经 `resolved` / `closed`，或这是该线的第一轮；这就是 resolved/closed 边界。`round open` 还必须通过现有调度检查（另一条线有未结算 round 时拒绝）。
 - battle 不能插进另一个已经打开的 round；当前 turn 处于 `resolving` 时也不能开新一轮。
-- `round resolve` 之后进入 `resolved` 边界。DM 只发布结算信息、推进时间并叙述本轮结果，然后结束本回合；**不能在同一回合 `round open` 下一轮**。系统按拍/时序调度；轮到该线时，app 进入 **battle boundary 回合**，只允许 `round open` / `round close` / `round status` / `roll_dice`（新遭遇先攻） / `narrate`，由 DM 决定继续战斗、回到探索或结束场景。同一场战斗续轮复用上一轮顺序（不重掷先攻、不传 order）；新战斗/新遭遇才先掷先攻，再 `round open`。
+- `round resolve` 之后进入 `resolved` 边界。DM 只发布结算信息、推进时间并叙述本轮结果，然后结束本回合；**不能在同一回合 `round open` 下一轮**。系统按拍/时序调度；轮到该线时，app 进入 **battle boundary 回合**，允许 `round open` / `round join` / `round close` / `round status` / `roll_dice`（新遭遇先攻） / `narrate`，以及 `thread move` / `thread merge`（处理新到达者或空线待汇合），由 DM 决定继续战斗、回到探索或结束场景。同一场战斗续轮复用上一轮顺序（不重掷先攻、不传 order）；新战斗/新遭遇才先掷先攻，再 `round open`。**`round close` 结束整场遭遇，不是结束本轮；还要继续同一场战斗时必须用 `round open(mode:"battle")`。**
 - app **不会**在战斗结算后自动切 explore，也不会自动重开 battle。
 
 ## 3. 数据
@@ -120,7 +120,7 @@ round join { action: 'join', kind: 'character', id: 'mira', side: 'party', initi
 ```
 
 - battle 专用；角色必须在当前线且可行动，NPC 必须在当前线 `inScene`。
-- 战斗已经开启时，加入者一律标记 `joined`，**本轮不行动，下一轮才行动**；本轮不进入 participants，不拿本轮战斗 XP，也不进入本轮装备核对。
+- 战斗已经开启时，加入者一律标记 `joined`，**本轮不行动，下一轮才行动**；本轮不进入 participants，不拿本轮战斗 XP，也不进入本轮装备核对。`resolved` 边界（未 close）也可以先 `thread move/merge` 再 `round join`，让刚到达的角色参加紧接着的下一轮；如果源线已空，必须先 `thread merge` 清掉待汇合，否则下一次 `round open` 会被拒绝。
 - 新加入者追加到 order 末尾；`left` 过的角色重新加入时保留原 key 位置，状态重置为 `joined`。重复加入（仍在 order 中且非 `left`）会被拒绝；character 条目达到 24 个后不能再通过 join 增加角色。
 - 下一轮 `round open` 省略 order 复用顺序时，`joined` 变为 `pending`，按 order 位置行动；显式传 order 时以新名单为准。
 - 开战前就要参战的人直接写进 `round open` 的 `order`，不要先开轮再 `round join` 期待本轮行动。
@@ -147,7 +147,7 @@ DM 可以在任意**非 `resolving`** 的 turn 边界结束战斗：
 round close { action: 'close', reason: 'The goblin flees into the sewers.' }
 ```
 
-- `reason` 必填；`round close` 记录 `battle.endReason`，`battle.turnPhase = 'ended'`，`phase = 'closed'`，**不推进时间**。
+- `reason` 必填；`round close` 记录 `battle.endReason`，`battle.turnPhase = 'ended'`，`phase = 'closed'`，**不推进时间**。`round close` 结束的是**整场遭遇**，不是“结束本轮”；还要继续同一场战斗时不要 close，否则下一轮会被当成新遭遇（重新显示战斗开始提示，且上一轮 `joined` 条目不再复用）。
 - 如果想把当前 round 的 1 分钟计入，先在 `round_end` 调用 `round resolve(1)`。`resolved` 的战斗轮已经结束，不需要再 close；只有还想补记结束原因时才带非空 `reason` 调用 close（仍不推进时间），不带 `reason` 会报错。
 - `resolving` 时拒绝 close；必须先 `round next` 完成当前行动者。
 - 系统只在 round/status 摘要里给出 `battleEndHint`，**不自动结束战斗**：
