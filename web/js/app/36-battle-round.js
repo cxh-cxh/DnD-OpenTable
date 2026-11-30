@@ -151,6 +151,32 @@
     return true;
   }
 
+  function recordBattleStart(game, round, threadId) {
+    if (!game || !round) return;
+    if ((game.chat || []).some((m) => m.role === 'battle-start' && m.meta?.roundId === round.id)) return;
+    const thread = DnD.threadById(game, threadId) || DnD.activeThread(game);
+    const order = Array.isArray(round.battle?.order) ? round.battle.order : [];
+    const location = battleIntroLocation(round, thread);
+    DnD.pushChat(game, {
+      role: 'battle-start',
+      threadId,
+      text: `战斗开始 · ${location}`,
+      meta: {
+        includeInHistory: false,
+        roundId: round.id,
+        location,
+        enemies: battleIntroEnemyLabel(order),
+        order: order.map((actor) => ({
+          name: actor.name,
+          initiative: actor.initiative,
+          side: actor.side,
+          status: actor.status
+        }))
+      }
+    });
+    scheduleSave();
+  }
+
   function maybeShowBattleIntro(round, threadId) {
     if (!round || round.mode !== 'battle') return false;
     if (APP.headless || threadId !== playerViewThreadId(APP.game)) return false;
@@ -159,7 +185,9 @@
     const runtime = roundRuntime(threadId);
     if (runtime.battleIntroShown) return false;
     runtime.battleIntroShown = true;
-    return showBattleIntro(round, threadId);
+    const shown = showBattleIntro(round, threadId);
+    if (shown) recordBattleStart(APP.game, round, threadId);
+    return shown;
   }
 
   async function beginBattleRound(payload, round, threadId) {

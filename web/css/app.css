@@ -726,6 +726,47 @@ body.battle-intro-open { overflow: hidden; }
 .msg:hover .msg-actions { opacity: 1; }
 .msg-player .msg-actions { justify-content: flex-end; }
 
+.msg-battle-start { justify-content: center; }
+.battle-start-card {
+  width: min(760px, 100%);
+  padding: 11px 16px 12px;
+  border: 1px solid rgba(201, 162, 39, 0.38);
+  border-radius: 11px;
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  box-shadow: var(--shadow-soft);
+  text-align: center;
+}
+.battle-start-kicker {
+  color: var(--blood);
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+.battle-start-location {
+  margin-top: 2px;
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 16px;
+  letter-spacing: 0.04em;
+}
+.battle-start-enemies {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.battle-start-order {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 8px;
+}
+.battle-start-card .battle-intro-actor { animation: none; font-size: 11px; padding: 3px 8px; }
+.battle-start-card .battle-intro-actor.enemy { color: var(--blood); background: rgba(177, 74, 63, 0.08); }
+.battle-start-card .battle-intro-actor-init { color: var(--faint); }
+
 .msg-system { justify-content: center; }
 .msg-system .sys {
   font-size: 11px; color: var(--faint); text-align: center; padding: 2px 12px;

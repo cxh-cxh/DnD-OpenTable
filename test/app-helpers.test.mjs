@@ -127,6 +127,18 @@ test('app helpers: all table talk goes to the DM as a table-talk turn', () => {
   assert.doesNotMatch(actionBody, /maybeAutoResolveRound/);
 });
 
+test('app helpers: battle start leaves a persistent chat card', () => {
+  const battle = files['36-battle-round.js'];
+  assert.match(battle, /function recordBattleStart/);
+  assert.match(battle, /role: 'battle-start'/);
+  assert.match(battle, /recordBattleStart\(game, round, threadId\)/);
+  const render = files['10-render.js'];
+  assert.match(render, /battle-start/);
+  assert.match(render, /battleStartMessageHtml/);
+  const css = fs.readFileSync(path.join(ROOT, 'web', 'css', 'app.css'), 'utf8');
+  assert.match(css, /\.battle-start-card/);
+});
+
 test('app helpers: table-talk AI actions apply silently and only DM targets get a reply', () => {
   const party = files['33-party-turn.js'];
   const actionBody = bodyOf(party, 'applyTableTalkAction');

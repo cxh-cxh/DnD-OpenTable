@@ -519,7 +519,7 @@
     if (!hasPlayable) {
       let empty = emptyChatHtml();
       for (const m of messages) {
-        if (m.role === 'system' || m.role === 'error' || m.role === 'quest' || m.role === 'dispatch' || m.role === 'inventory' || m.role === 'reading') empty += messageHtml(game, m);
+        if (m.role === 'system' || m.role === 'error' || m.role === 'quest' || m.role === 'dispatch' || m.role === 'inventory' || m.role === 'reading' || m.role === 'battle-start') empty += messageHtml(game, m);
       }
       if (APP.busy) {
         empty += `<div class="msg msg-dm"><div class="msg-avatar">DM</div><div class="msg-main"><div class="typing"><span class="typing-text">${esc(APP.busyLabel || 'DM 正在思考…')}</span> <span class="loading-dots"><span></span><span></span><span></span></span></div></div></div>`;
@@ -581,7 +581,23 @@
       </div>`;
   }
 
+  function battleStartMessageHtml(m) {
+    const meta = m.meta || {};
+    const order = Array.isArray(meta.order) ? meta.order : [];
+    const chips = order.length ? battleIntroActorChips(order) : '';
+    return `
+      <div class="msg msg-battle-start" data-msg-id="${attr(m.id)}">
+        <div class="battle-start-card">
+          <div class="battle-start-kicker">⚔ 战斗开始</div>
+          <div class="battle-start-location">${esc(meta.location || m.text || '战斗开始')}</div>
+          ${meta.enemies ? `<div class="battle-start-enemies">敌方 · ${esc(meta.enemies)}</div>` : ''}
+          ${chips ? `<div class="battle-start-order">${chips}</div>` : ''}
+        </div>
+      </div>`;
+  }
+
   function messageHtml(game, m) {
+    if (m.role === 'battle-start') return battleStartMessageHtml(m);
     if (m.role === 'system') {
       const waitAction = m.meta?.waitInterrupted
         ? `<div class="msg-actions"><button class="btn btn-xs btn-ghost" data-action="continue-wait" data-character-id="${attr(m.meta.characterId || '')}">继续等待</button></div>`
