@@ -373,6 +373,10 @@
       }
 
       const liveRound = DnD.roundForThread(APP.game, turnThreadId);
+      if (liveRound && (liveRound.mode !== 'battle' || liveRound.phase === 'closed')) {
+        roundRuntime(turnThreadId).battleIntroShown = false;
+      }
+      if (liveRound?.mode === 'battle' && liveRound.phase === 'closed') clearBattleIntro();
       if (liveRound?.phase === 'resolved') {
         clearRoundResolveNotice(APP.game, liveRound.id);
       }

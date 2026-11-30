@@ -32,7 +32,8 @@
         reviewFailures: 0,
         resolveFailures: 0,
         retryTimer: null,
-        aiWatchdog: null
+        aiWatchdog: null,
+        battleIntroShown: false
       };
     }
     return APP.roundJobs[key];
@@ -268,9 +269,11 @@
     // Battle rounds are actor-by-actor, not a parallel declaration round. They
     // own their own runtime flags and hand control to exactly one actor.
     if (round.mode === 'battle') {
+      maybeShowBattleIntro(round, threadId);
       await startBattleRound(payload);
       return;
     }
+    runtime.battleIntroShown = false; clearBattleIntro();
     runtime.active = true;
     runtime.running = true;
     runtime.runningSince = Date.now();

@@ -74,7 +74,8 @@
       runWorldTurn: (opts) => runWorldTurn(opts || {}),
       runDMTurn: (opts) => runDMTurn(opts || {}),
       runTableTalkRequests: (threadId, requests, signal) => runTableTalkRequests(threadId || playerViewThreadId(APP.game), requests, signal),
-      startRound: (payload) => startRound(payload)
+      startRound: (payload) => startRound(payload),
+      showBattleIntro: (round, threadId) => showBattleIntro(round, threadId || playerViewThreadId(APP.game))
     };
   }
 

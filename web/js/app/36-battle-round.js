@@ -1,5 +1,143 @@
 // Slice: app battle round routing. Part of the concatenated app IIFE; shared scope with 30-turn.js and 31-round.js. Rules: docs/rules/players.md
 
+  const BATTLE_INTRO_MS = 10000;
+  const BATTLE_INTRO_FADE_MS = 220;
+
+  function battleIntroLocation(round, thread) {
+    const location = String(thread?.location || '').trim()
+      || String(round?.scene || '').split('\n').map((line) => line.trim()).find(Boolean)
+      || '未知地点';
+    return location.length > 90 ? `${location.slice(0, 89)}…` : location;
+  }
+
+  function battleIntroEnemyLabel(order) {
+    const enemies = (Array.isArray(order) ? order : [])
+      .filter((actor) => actor?.side === 'enemy' && actor.status !== 'left');
+    if (!enemies.length) return '未标明敌人';
+    const names = enemies.map((actor) => String(actor.name || actor.id || '').trim()).filter(Boolean);
+    if (!names.length) return `${enemies.length} 名敌人`;
+    const shown = names.slice(0, 4);
+    return `${shown.join('、')}${names.length > shown.length ? ` 等 ${names.length} 名` : ''}`;
+  }
+
+  function battleIntroActorChips(order) {
+    return (Array.isArray(order) ? order : [])
+      .filter((actor) => actor?.status !== 'left')
+      .map((actor, index) => {
+        const side = ['party', 'enemy', 'neutral'].includes(actor.side) ? actor.side : 'neutral';
+        const initiative = Number.isFinite(Number(actor.initiative)) ? String(actor.initiative) : '';
+        return `<span class="battle-intro-actor ${side}${actor.status === 'active' ? ' active' : ''}" style="--i:${index}">
+          <span class="battle-intro-actor-name">${esc(actor.name || actor.id)}</span>${initiative ? `<span class="battle-intro-actor-init">${esc(initiative)}</span>` : ''}
+        </span>`;
+      }).join('');
+  }
+
+  function restoreBattleIntroState(state) {
+    if (!state) return;
+    state.inertTargets.forEach((el, index) => {
+      el.inert = !!state.previousInert[index];
+    });
+    document.body.classList.remove('battle-intro-open');
+    document.body.style.overflow = state.previousOverflow || '';
+    const focus = state.previousFocus;
+    if (focus && document.contains(focus) && !focus.closest('[inert]')) {
+      try { focus.focus({ preventScroll: true }); } catch { /* focus is best-effort */ }
+    }
+  }
+
+  function clearBattleIntro() {
+    const state = APP.battleIntro;
+    if (!state) return;
+    if (state.timer) clearTimeout(state.timer);
+    if (state.removeTimer) clearTimeout(state.removeTimer);
+    state.overlay?.remove();
+    restoreBattleIntroState(state);
+    APP.battleIntro = null;
+  }
+
+  function dismissBattleIntro() {
+    const state = APP.battleIntro;
+    if (!state || state.leaving) return;
+    state.leaving = true;
+    if (state.timer) {
+      clearTimeout(state.timer);
+      state.timer = null;
+    }
+    state.overlay.classList.add('is-leaving');
+    state.removeTimer = setTimeout(() => {
+      if (APP.battleIntro !== state) return;
+      state.overlay.remove();
+      restoreBattleIntroState(state);
+      APP.battleIntro = null;
+    }, BATTLE_INTRO_FADE_MS);
+  }
+
+  function showBattleIntro(round, threadId) {
+    const game = APP.game;
+    const order = Array.isArray(round?.battle?.order) ? round.battle.order : [];
+    if (!game || !order.length) return false;
+    clearBattleIntro();
+    const thread = DnD.threadById(game, threadId) || DnD.activeThread(game);
+    const overlay = document.createElement('div');
+    overlay.className = 'battle-intro';
+    overlay.id = 'battleIntro';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-labelledby', 'battleIntroTitle');
+    overlay.setAttribute('aria-describedby', 'battleIntroDesc');
+    overlay.innerHTML = `
+      <div class="battle-intro-card">
+        <div class="battle-intro-glow" aria-hidden="true"></div>
+        <div class="battle-intro-sigil" aria-hidden="true">⚔</div>
+        <div class="battle-intro-kicker">遭遇</div>
+        <h2 class="battle-intro-title" id="battleIntroTitle">战斗开始</h2>
+        <div class="battle-intro-location">${esc(battleIntroLocation(round, thread))}</div>
+        <div class="battle-intro-enemies">敌方 · ${esc(battleIntroEnemyLabel(order))}</div>
+        <div class="battle-intro-order" id="battleIntroDesc">${battleIntroActorChips(order)}</div>
+        <div class="battle-intro-hint">先攻已定</div>
+        <button type="button" class="btn btn-primary battle-intro-confirm" data-battle-intro-confirm>确定</button>
+      </div>`;
+    document.body.appendChild(overlay);
+
+    const inertTargets = ['#app', '#startScreen', '#scenarioScreen', '#characterScreen', '#adaptScreen', '#apiScreen', '#modalRoot']
+      .map((selector) => document.querySelector(selector))
+      .filter(Boolean);
+    const state = {
+      overlay,
+      inertTargets,
+      previousInert: inertTargets.map((el) => el.inert),
+      previousFocus: document.activeElement,
+      previousOverflow: document.body.style.overflow,
+      timer: null,
+      removeTimer: null,
+      leaving: false
+    };
+    inertTargets.forEach((el) => { el.inert = true; });
+    document.body.classList.add('battle-intro-open');
+    document.body.style.overflow = 'hidden';
+    APP.battleIntro = state;
+    overlay.querySelector('[data-battle-intro-confirm]')?.addEventListener('click', dismissBattleIntro);
+    const focusConfirm = () => {
+      try {
+        overlay.querySelector('[data-battle-intro-confirm]')?.focus({ preventScroll: true });
+      } catch { /* focus is best-effort */ }
+    };
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(focusConfirm);
+    else setTimeout(focusConfirm, 0);
+    state.timer = setTimeout(dismissBattleIntro, BATTLE_INTRO_MS);
+    return true;
+  }
+
+  function maybeShowBattleIntro(round, threadId) {
+    if (!round || round.mode !== 'battle') return false;
+    const order = Array.isArray(round.battle?.order) ? round.battle.order : [];
+    if (!order.length) return false;
+    const runtime = roundRuntime(threadId);
+    if (runtime.battleIntroShown) return false;
+    runtime.battleIntroShown = true;
+    return showBattleIntro(round, threadId);
+  }
+
   // Battle routing: one actor at a time. The round runtime stays "running"
   // while the current actor's declaration/resolution chain is in flight so the
   // watchdog and reconciler cannot start a second actor in parallel.

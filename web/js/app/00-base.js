@@ -35,6 +35,7 @@
     composerMode: 'talk',
     roundJobs: null,
     roundJobsGameId: '',
+    battleIntro: null,
     saveTimer: null,
     savedAt: null,
     saveStorage: '',
@@ -592,6 +593,7 @@
     APP.saveError = null;
     APP.saveStorage = info.storage;
     resetRoundRuntimeForGame();
+    clearBattleIntro();
     ensureActiveCharacter();
     closeAllModals();
     closeSidebar();
