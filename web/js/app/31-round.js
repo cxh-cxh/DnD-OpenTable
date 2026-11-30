@@ -50,6 +50,7 @@
     }
     APP.roundJobs = null;
     APP.roundJobsGameId = '';
+    APP.tableTalkFollowUps = [];
     APP.resumedRounds = new Set();
     APP.playerCallLocks = new Set();
   }

@@ -127,6 +127,24 @@ test('app helpers: all table talk goes to the DM as a table-talk turn', () => {
   assert.doesNotMatch(actionBody, /maybeAutoResolveRound/);
 });
 
+test('app helpers: table-talk AI actions apply silently and only DM targets get a reply', () => {
+  const party = files['33-party-turn.js'];
+  const actionBody = bodyOf(party, 'applyTableTalkAction');
+  assert.match(actionBody, /reply\?\.do|reply\.do|String\(reply/);
+  assert.match(actionBody, /status: 'declared'/);
+  assert.match(actionBody, /revision/);
+  assert.doesNotMatch(actionBody, /pushChat|narrate/);
+
+  const run = bodyOf(party, 'runTableTalkRequests');
+  assert.match(run, /applyTableTalkAction\(threadId, id, result\?\.reply\)/);
+  assert.match(run, /reply\?\.target/);
+  assert.match(run, /controller === 'dm'/);
+  assert.match(run, /tableTalkFollowUps/);
+  assert.match(party, /function flushTableTalkFollowUps/);
+  assert.match(files['20-actions.js'], /flushTableTalkFollowUps\(\)/);
+  assert.match(files['30-turn.js'], /tableTalkReply/);
+});
+
 test('app helpers: review puts resolve first and clears stale resolve notices', () => {
   const round = files['31-round.js'];
   const turn = files['30-turn.js'];

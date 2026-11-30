@@ -168,19 +168,22 @@
     };
   }
 
-  function applyTableTalkAction(threadId, characterId, rawReply) {
+  function applyTableTalkAction(threadId, characterId, reply) {
     const game = APP.game;
     const round = DnD.roundForThread(game, threadId);
     if (!round || round.phase !== 'declare') return false;
     const entry = round.participants.find((value) => value.id === characterId && value.controller === 'ai');
-    if (!entry || entry.status !== 'declared') return false;
-    const match = String(rawReply || '').match(/(?:^|\n)\s*ACTION\s*[:：]\s*([\s\S]*?)(?=\n\s*(?:SAY|DO|INTENT|TARGET|PLAN|MOVE|BONUS|ACTION)\s*[:：]|$)/i);
+    if (!entry || !['pending', 'thinking', 'declared'].includes(entry.status)) return false;
+    const raw = typeof reply === 'string'
+      ? reply
+      : String(reply?.do || reply?.action || reply?.text || reply?.say || '');
+    const match = raw.match(/(?:^|\n)\s*ACTION\s*[:：]\s*([\s\S]*?)(?=\n\s*(?:SAY|DO|INTENT|TARGET|PLAN|MOVE|BONUS|ACTION)\s*[:：]|$)/i);
     const action = match ? match[1].trim() : '';
     if (!action || action === entry.action) return false;
     DnD.roundDeclare(game, threadId, characterId, {
       status: 'declared',
       action,
-      revision: true
+      revision: entry.status === 'declared' || !!entry.action
     });
     scheduleSave();
     renderLive({ forceScroll: true });
@@ -292,6 +295,7 @@
     const manageBusy = !APP.busy;
     if (manageBusy) setBusy(true, `${valid.map((hit) => game.characters[hit.id]?.name || hit.id).join('、')} 正在回应…`);
     const replied = [];
+    const dmTargets = [];
     try {
       for (const { id, text } of valid) {
         if (signal?.aborted) break;
@@ -304,7 +308,14 @@
             sceneLabel: `${humanName} 对你们说；其中“我”指 ${humanName}，“你们”指你和队友`,
             signal
           });
-          applyTableTalkAction(threadId, id, result?.reply?.dm || '');
+          applyTableTalkAction(threadId, id, result?.reply);
+          const target = String(result?.reply?.target || '').trim();
+          if (target && game.players?.[target]?.controller === 'dm' && game.characters?.[target]) {
+            dmTargets.push({
+              name: game.characters[target].name || target,
+              text: String(result?.reply?.say || '').trim() || text
+            });
+          }
           replied.push(id);
         } catch (err) {
           console.warn('table-talk AI reply failed', id, err);
@@ -313,8 +324,38 @@
     } finally {
       if (manageBusy) setBusy(false);
     }
+    if (dmTargets.length) {
+      const names = [...new Set(dmTargets.map((hit) => hit.name))].join('、');
+      APP.tableTalkFollowUps.push({
+        threadId,
+        message: [
+          '[桌边定向回应]',
+          ...dmTargets.map((hit) => `${hit.name}：${hit.text}`),
+          `只以 ${names} 的身份回应上面这句；不要重述对方原话，不要替其他 AI 玩家写反应，不要推进时间、掷骰、结算或改状态。只输出必要的台词和动作；没有必要时只写一句简短收束。`
+        ].join('\n')
+      });
+    }
     if (replied.length) maybeAutoResolveRound(threadId);
     return replied;
+  }
+
+  async function flushTableTalkFollowUps() {
+    const game = APP.game;
+    if (!game || !APP.tableTalkFollowUps?.length) return;
+    const queue = APP.tableTalkFollowUps.splice(0);
+    for (const item of queue) {
+      try {
+        await runDMTurn({
+          threadId: item.threadId,
+          tableTalk: true,
+          tableTalkReply: true,
+          cycle: false,
+          extraUserMessage: item.message
+        });
+      } catch (err) {
+        console.warn('table-talk DM follow-up failed', item.threadId, err);
+      }
+    }
   }
 
 

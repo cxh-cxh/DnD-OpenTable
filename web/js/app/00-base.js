@@ -36,6 +36,7 @@
     roundJobs: null,
     roundJobsGameId: '',
     battleIntro: null,
+    tableTalkFollowUps: [],
     saveTimer: null,
     savedAt: null,
     saveStorage: '',

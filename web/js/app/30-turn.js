@@ -67,7 +67,8 @@
       : { metaLock: false, metaHint: '' };
     const metaLock = hintState.metaLock;
     const metaHint = hintState.metaHint;
-    const tableTalk = !!opts.tableTalk;
+    const tableTalkReply = !!opts.tableTalkReply;
+    const tableTalk = !!opts.tableTalk || tableTalkReply;
     // Battle turns are system-scheduled settlements, not replies to the latest
     // player message; they also must not deliver new dispatches mid-fight.
     const battleMode = !!(opts.battleTurn || opts.battleBoundary);
@@ -89,7 +90,7 @@
       toast('DM 绑定的供应商不存在，请重新选择', 'bad');
       return { ok: false, reason: 'no-profile' };
     }
-    let mode = profile.toolMode === 'text' ? 'text' : 'native';
+    let mode = tableTalkReply || profile.toolMode === 'text' ? 'text' : 'native';
     const limits = {
       worldTurns: 0,
       timeSkips: 0,
@@ -106,7 +107,9 @@
     const controller = new AbortController();
     APP.abort = controller;
     APP.waitHeartbeat = !!opts.waitHeartbeat;
-    const busyLabel = opts.battleBoundary
+    const busyLabel = tableTalkReply
+      ? 'DM 正在回应桌边…'
+      : opts.battleBoundary
       ? 'DM 正在选择下一轮…'
       : opts.battleTurn
         ? 'DM 正在结算战斗…'
