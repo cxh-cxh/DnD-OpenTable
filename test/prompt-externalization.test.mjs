@@ -59,6 +59,8 @@ test('prompts: table talk designation is DM-decided, not name-matched', () => {
   assert.match(prompt, /桌边交谈指定角色/);
   assert.match(prompt, /不要依赖系统的名字匹配/);
   assert.match(prompt, /ask_players/);
+  assert.match(prompt, /新的点名\/请求要重新/);
+  assert.match(prompt, /不能用旧回应替代新的同意/);
 });
 
 test('prompts: AI reactions in DM narration are not established continuity', () => {
