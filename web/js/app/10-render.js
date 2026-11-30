@@ -965,7 +965,7 @@
           <div>
             <div class="hero-kicker">Open source · browser D&D 5e · bring your own API</div>
             <h1>把跑团桌<br>装进一个 <em>HTML</em></h1>
-            <p>剧本、角色、骰子、存档和 AI 队友都在浏览器里。剧本专家、角色专家、DM 和每个 subagent 玩家可以接不同的供应商与模型；没有 coding harness，本地服务是可选的。</p>
+            <p>剧本、角色、骰子、存档和 AI 队友都在浏览器里。剧本专家、角色专家、DM 和每个 subagent 玩家可以接不同的供应商与模型。</p>
             <div class="hero-actions">
               ${games.length ? `<button class="btn btn-primary" data-action="open-game" data-path="${attr(saveKeyFor(games[0]))}" data-id="${attr(games[0].id)}">继续《${esc(games[0].title)}》</button>` : ''}
               <button class="btn ${games.length ? '' : 'btn-primary'}" data-action="open-adapt">🧭 开始新战役</button>
