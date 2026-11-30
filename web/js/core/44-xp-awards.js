@@ -248,12 +248,25 @@
       game.xpAwards.splice(0, game.xpAwards.length - MAX_XP_AWARDS);
     }
 
+    const summary = xpAwardSummary(game, totals);
     const logEntry = appendWorldLog(game, {
       kind: 'other',
-      summary: xpAwardSummary(game, totals),
+      summary,
       threadId,
       tags: ['xp']
     });
+    if (Object.keys(totals || {}).length) {
+      pushChat(game, {
+        role: 'system',
+        threadId: threadId || game.state.activeThreadId || 'main',
+        text: summary,
+        meta: {
+          includeInHistory: false,
+          xp: true,
+          totals: deepClone(totals)
+        }
+      });
+    }
     touchGame(game);
     return { logEntry, totals };
   }

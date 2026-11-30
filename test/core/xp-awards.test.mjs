@@ -49,6 +49,11 @@ test('xp: event XP goes to participants; party quest XP includes an absent chara
   assert.deepEqual(JSON.parse(JSON.stringify(game.state.session.xpAwarded)), { kael: 175, mira: 175, maro: 150 });
   assert.equal(game.xpAwards.length, 1);
   assert.deepEqual(JSON.parse(JSON.stringify(game.xpAwards[0].totals)), { kael: 175, mira: 175, maro: 150 });
+  const notice = game.chat.find((message) => message.meta?.xp);
+  assert.ok(notice, 'XP award should leave a visible system notice');
+  assert.equal(notice.role, 'system');
+  assert.match(notice.text, /Kael \+175/);
+  assert.deepEqual(JSON.parse(JSON.stringify(notice.meta.totals)), { kael: 175, mira: 175, maro: 150 });
 });
 
 test('xp: an invalid award rejects the whole resolve before the clock moves', () => {
