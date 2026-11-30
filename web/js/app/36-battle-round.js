@@ -70,7 +70,6 @@
   function resetBattleIntroForLine(threadId) {
     const viewId = playerViewThreadId(APP.game);
     const id = threadId || viewId;
-    roundRuntime(id).battleIntroShown = false;
     if (id === viewId) clearBattleIntro();
   }
 
@@ -182,12 +181,18 @@
     if (APP.headless || threadId !== playerViewThreadId(APP.game)) return false;
     const order = Array.isArray(round.battle?.order) ? round.battle.order : [];
     if (!order.length) return false;
-    const runtime = roundRuntime(threadId);
-    if (runtime.battleIntroShown) return false;
-    runtime.battleIntroShown = true;
+    // Continuation rounds copy this marker from the previous battle round, so
+    // the intro only appears on the first round of an encounter and survives
+    // a page reload. Runtime-only flags used to re-fire after every reload.
+    if (round.battle?.introShown) return false;
     const shown = showBattleIntro(round, threadId);
-    if (shown) recordBattleStart(APP.game, round, threadId);
-    return shown;
+    if (!shown) return false;
+    round.battle.introShown = true;
+    DnD.touchGame(APP.game);
+    recordBattleStart(APP.game, round, threadId);
+    // Persist the marker even when the chat card already existed.
+    scheduleSave();
+    return true;
   }
 
   async function beginBattleRound(payload, round, threadId) {

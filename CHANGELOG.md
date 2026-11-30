@@ -12,6 +12,10 @@ All notable changes to DnD Open Table.
 - **Player-safe summary and final save gates.** Stage 5 defaults to the player-safe summary; the DM summary needs confirmation and carries 含剧透; copy always copies the player version. Save and export are blocked by hard validation problems or player-summary secret problems, and secret problems also block copy. A continued scenario is saved as a copy by default (`副本`, `origin.kind: duplicate`); overwriting the original asks first.
 - **Stage-aware scenario agent budgets and tools.** The scenario expert sizes per-stage output budgets and tool-result caps from the model context window (API config, 0 = auto), and each stage has its own tool allowlist; Stage 5 adds full-draft write and delete tools. Auto-run confirms and chains stages 1–4, then stops at 汇总与修订.
 
+### Fixed
+
+- **Battle start prompt no longer repeats across rounds.** The “already shown” marker now lives on the battle round (`battle.introShown`) instead of only in app memory, so a page reload or runtime reset cannot re-show the overlay on a later round of the same encounter. Consecutive battle rounds inherit the marker; a new encounter after `round close` starts with a fresh prompt.
+
 ### Changed
 
 - **Battle table talk can ask AI players.** The battle prompt now states that table talk is not limited by initiative and `ask_players` remains available; only the current actor can execute an action.

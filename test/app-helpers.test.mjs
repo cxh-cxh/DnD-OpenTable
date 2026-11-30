@@ -613,10 +613,11 @@ test('app helpers: battle start overlay gates the player but not the battle flow
   assert.match(battle, /function showBattleIntro\(/);
   assert.match(battle, /function dismissBattleIntro\(/);
   assert.match(battle, /function clearBattleIntro\(/);
-  assert.match(battle, /battleIntroShown/);
+  assert.match(battle, /round\.battle\?\.introShown/);
+  assert.match(battle, /round\.battle\.introShown = true/);
+  assert.doesNotMatch(battle, /runtime\.battleIntroShown/);
   assert.match(battle, /\.inert\s*=\s*true/);
   assert.match(battle, /data-battle-intro-confirm/);
-  assert.match(battle, /runtime\.battleIntroShown/);
   assert.match(battle, /threadId !== playerViewThreadId\(APP\.game\)/);
   assert.match(battle, /APP\.headless/);
   assert.match(battle, /if \(!state \|\| state\.leaving\) return/);
@@ -629,8 +630,13 @@ test('app helpers: battle start overlay gates the player but not the battle flow
     'the overlay must be triggered before the first battle actor is routed'
   );
 
+  const maybe = bodyOf(battle, 'maybeShowBattleIntro');
+  assert.match(maybe, /if \(round\.battle\?\.introShown\) return false/);
+  assert.match(maybe, /round\.battle\.introShown = true/);
+  assert.match(maybe, /recordBattleStart/);
+
   const reset = bodyOf(battle, 'resetBattleIntroForLine');
-  assert.match(reset, /battleIntroShown = false/);
+  assert.doesNotMatch(reset, /battleIntroShown/);
   assert.match(reset, /clearBattleIntro\(\)/);
 
   const start = bodyOf(files['31-round.js'], 'startRound');

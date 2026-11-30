@@ -32,8 +32,7 @@
         reviewFailures: 0,
         resolveFailures: 0,
         retryTimer: null,
-        aiWatchdog: null,
-        battleIntroShown: false
+        aiWatchdog: null
       };
     }
     return APP.roundJobs[key];

@@ -154,7 +154,10 @@
       order,
       turnIndex: clamp(intOr(raw.turnIndex, 0), 0, maxTurnIndex),
       turnPhase,
-      endReason: truncate(String(raw.endReason || ''), BATTLE_MAX_NOTE)
+      endReason: truncate(String(raw.endReason || ''), BATTLE_MAX_NOTE),
+      // Persisted per round so a page reload cannot re-show the battle intro.
+      // Consecutive battle rounds copy this marker; a closed encounter starts false.
+      introShown: raw.introShown === true
     };
   }
 
@@ -411,6 +414,12 @@
     const opts = isPlainObject(options) ? options : {};
     const number = Math.max(1, intOr(thread.round?.number, 0) + 1);
     if (opts.mode === 'battle') {
+      // A battle round opened before the previous battle round is closed is a
+      // continuation. Only the first round of an encounter may show the
+      // battle-intro overlay; `round close` starts a fresh encounter.
+      const continuesEncounter = !!thread.round
+        && thread.round.mode === 'battle'
+        && thread.round.phase !== 'closed';
       const built = buildBattleOrder(game, thread, opts.order, thread.round);
       const round = normalizeRound({
         id: uid('round'),
@@ -424,7 +433,13 @@
         maxRevisions: opts.maxRevisions,
         openedAt: nowIso(),
         participants: built.participants,
-        battle: { order: built.order, turnIndex: 0, turnPhase: 'declaring', endReason: '' }
+        battle: {
+          order: built.order,
+          turnIndex: 0,
+          turnPhase: 'declaring',
+          endReason: '',
+          introShown: continuesEncounter
+        }
       });
       thread.round = round;
       thread.updatedAt = nowIso();

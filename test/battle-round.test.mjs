@@ -140,6 +140,49 @@ test('battle: reusing an order drops actors whose status is left', () => {
   assert.equal(reopened.battle.order[1].status, 'pending');
 });
 
+test('battle: consecutive round openings keep the encounter intro marker', () => {
+  let game = threadGame();
+  addNpc(game, 'goblin', 'main');
+  const order = [
+    { kind: 'character', id: 'kael', side: 'party' },
+    { kind: 'npc', id: 'goblin', side: 'enemy' }
+  ];
+  openBattle(game, order);
+  const first = DnD.roundForThread(game, 'main');
+  assert.equal(first.battle.introShown, false);
+  // The app flips this when the overlay actually renders.
+  first.battle.introShown = true;
+
+  first.phase = 'resolved';
+  first.battle.turnPhase = 'ended';
+  const continued = openBattle(game, order);
+  assert.equal(continued.ok, true);
+  const second = DnD.roundForThread(game, 'main');
+  assert.equal(second.battle.introShown, true);
+
+  // The marker must survive a save/load cycle, not just the live runtime.
+  const reloaded = DnD.ensureGame(JSON.parse(JSON.stringify(game)));
+  const reloadedRound = DnD.roundForThread(reloaded, 'main');
+  assert.equal(reloadedRound.battle.introShown, true);
+  game = reloaded;
+
+  // Closing the encounter ends the sequence; the next battle gets a fresh intro.
+  reloadedRound.phase = 'closed';
+  const fresh = openBattle(game, order);
+  assert.equal(fresh.ok, true);
+  const third = DnD.roundForThread(game, 'main');
+  assert.equal(third.battle.introShown, false);
+});
+
+test('battle: normalizeBattle preserves the intro marker', () => {
+  const battle = DnD.normalizeBattle({
+    introShown: true,
+    order: [{ kind: 'character', id: 'kael', side: 'party' }]
+  });
+  assert.equal(battle.introShown, true);
+  assert.equal(DnD.normalizeBattle({ order: [] }).introShown, false);
+});
+
 test('battle: open rejects NPCs with an incapacitating condition', () => {
   const game = threadGame();
   addNpc(game, 'goblin', 'main', { conditions: ['unconscious'] });
