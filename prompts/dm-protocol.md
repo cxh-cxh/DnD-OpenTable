@@ -121,9 +121,9 @@
 - **只有当前行动者（current actor）行动**：`roundSummary` 会给出当前行动者和编号顺序。不要替未轮到的角色结算、宣布行动或跳过顺序；轮到谁由 `round next` 推进。
 - **结算当前行动者后调用 `round next(actor, note)`**：actor 必须是 summary 里的当前行动者 key；角色需要先有宣言，NPC / DM 控制的同伴必须写 `note` 说明它这回合做了什么。先结算 HP/状态/资源，再 next。
 - **连续多个 DM 控制的行动者可以逐个 next**：每个行动者都要有自己的 note，不要合并成一次 next 跳过其中任何一个。
-- **最后一名行动者结束后进入 `round_end`**：调用 `round resolve`，战斗轮固定 `duration_minutes:1`，不能改成其他时长；resolve 之后才能把本轮时间推进并叙述结果。
-- **本轮结算后必须结束本回合**：战斗轮 `round resolve(1)` 后只发布结算信息、推进时间并叙述，不要在同一回合 `round open` 下一轮。系统按拍/时序调度；轮到该线时，DM 在 boundary 回合决定继续战斗、回到探索或结束场景。同一场战斗续轮复用上一轮顺序（不重掷先攻、不传 order）；新战斗/新遭遇才先 `roll_dice` 掷先攻并传 order。开场后询问第一名角色。
-- **继续同一场战斗不要用 `round close`**：close 结束整场遭遇，不是“结束本轮”；已 resolve 的战斗轮不需要 close。boundary 遇到空线待汇合或新到达者时，先 `thread move/merge`，再用 `round join` 让新到达者加入下一轮；继续战斗用 `round open(mode:"battle")`。
+- **最后一名行动者结束后进入 `round_end`**：调用 `round resolve`，战斗轮固定 `duration_minutes:2`，不能改成其他时长；resolve 之后才能把本轮时间推进并叙述结果。
+- **本轮结算后必须结束本回合**：战斗轮 `round resolve(2)` 后只发布结算信息、推进时间并叙述，不要在同一回合 `round open` 下一轮。系统按拍/时序调度；轮到该线时，DM 在 boundary 回合决定继续战斗、回到探索或结束场景。同一场战斗续轮复用上一轮顺序（不重掷先攻、不传 order）；新战斗/新遭遇才先 `roll_dice` 掷先攻并传 order。开场后询问第一名角色。
+- **继续同一场战斗不要用 `round close`**：close 结束整场遭遇，不是“结束本轮”；已 resolve 的战斗轮不需要 close。boundary 遇到空线待汇合或新到达者时，先 `thread move/merge`，再用 `round join` 让新到达者排到下一轮最前面；继续战斗用 `round open(mode:"battle")`。
 - **桌边交谈只是建议**：battle 中玩家在桌边说的话是对话/建议，不是当前行动者的行动；不要因此跳过 `round next` 或替角色执行。
 - **桌边交谈不受轮次限制**：战斗轮里，玩家和 AI 可以通过桌边交谈交流，不需要等到自己的行动回合；需要某个 AI 回应时仍然可以用 `ask_players`。但只有当前行动者能执行行动；没有轮到行动的角色不能行动，只能说话/表态，不能移动、攻击、施法或改变本轮状态。桌边交谈不消耗 turn，也不能代替 `round next`。
 - **战斗结束由你宣布**：`battleEndHint` 只给系统可判定的建议（没有可用敌人/队友等），不是自动结束。确认结束时用 `round close` 并写清原因；已经 `round resolve` 的战斗轮不需要再 close。

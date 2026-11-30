@@ -210,6 +210,8 @@ test('app helpers: battle boundary can merge late arrivals and join them', () =>
   const battle = files['36-battle-round.js'];
   assert.match(battle, /thread move\/merge 处理/);
   assert.match(battle, /round close 只用于结束整场遭遇/);
+  assert.match(battle, /round join 把他排到下一轮最前面/);
+  assert.match(battle, /round resolve\(2\)/);
 });
 
 test('app helpers: side-line progress and stuck review recovery are visible', () => {

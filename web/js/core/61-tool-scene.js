@@ -220,8 +220,8 @@
         if (round.battle?.turnPhase !== 'round_end') {
           throw new Error('battle round resolve requires round_end; call round next until every actor has acted');
         }
-        if (a.duration_minutes !== undefined && intOr(a.duration_minutes, 0) !== 1) {
-          throw new Error('battle rounds resolve in exactly 1 minute');
+        if (a.duration_minutes !== undefined && intOr(a.duration_minutes, 0) !== BATTLE_ROUND_MINUTES) {
+          throw new Error(`battle rounds resolve in exactly ${BATTLE_ROUND_MINUTES} minutes`);
         }
       } else if (round.phase !== 'review') {
         throw new Error('round resolve is only available during review');
@@ -229,7 +229,7 @@
       if (round.reference || round.conflict || (round.rejections && round.rejections.length) || (round.warnings && round.warnings.length)) {
         throw new Error('round resolve requires clearing the open reference/conflict/rejection/warning first');
       }
-      const minutes = battle ? 1 : clamp(intOr(a.duration_minutes, 1), 1, 1440);
+      const minutes = battle ? BATTLE_ROUND_MINUTES : clamp(intOr(a.duration_minutes, 1), 1, 1440);
       const summary = oneLine(`第 ${round.number} 轮结算（耗时 ${minutes} 分钟）${a.note ? `：${a.note}` : ''}`, 500);
       const xpResolved = validateXpAwards(game, { threadId, round, awards: a.xp_awards });
       let tickResult;

@@ -17,6 +17,7 @@
   const BATTLE_SIDES = ['party', 'enemy', 'neutral'];
   const BATTLE_MAX_ORDER = 48;
   const BATTLE_MAX_NOTE = 500;
+  const BATTLE_ROUND_MINUTES = 2;
 
   function normalizeRound(raw, fallbackClock) {
     if (!isPlainObject(raw)) return null;
@@ -326,6 +327,7 @@
     const order = [];
     const participants = [];
     const seen = new Set();
+    const prioritizedJoins = new Set();
     for (const raw of source) {
       // 复用旧顺序时丢弃已离开战斗的条目（大多仍存活、仍在场）。
       if (!explicit && raw?.status === 'left') continue;
@@ -367,6 +369,9 @@
       }
       seen.add(actor.key);
       order.push(actor);
+      // Reused orders put actors who joined during the previous round at the
+      // front of the next round, so a late arrival gets an immediate action.
+      if (!explicit && raw?.status === 'joined') prioritizedJoins.add(actor.key);
       if (order.length > BATTLE_MAX_ORDER) {
         throw new Error(`battle order supports at most ${BATTLE_MAX_ORDER} entries`);
       }
@@ -389,6 +394,17 @@
       }
     }
     if (!order.length) throw new Error('battle open requires an order');
+    if (prioritizedJoins.size) {
+      const front = order.filter((actor) => prioritizedJoins.has(actor.key));
+      const rest = order.filter((actor) => !prioritizedJoins.has(actor.key));
+      order.splice(0, order.length, ...front, ...rest);
+      const participantById = new Map(participants.map((entry) => [entry.id, entry]));
+      const orderedParticipants = order
+        .filter((actor) => actor.kind === 'character')
+        .map((actor) => participantById.get(actor.id))
+        .filter(Boolean);
+      participants.splice(0, participants.length, ...orderedParticipants);
+    }
     order[0].status = 'active';
     for (let i = 1; i < order.length; i += 1) order[i].status = 'pending';
     // Only the current actor is actually preparing a declaration. Marking every
@@ -686,7 +702,7 @@
   }
 
   // 战斗进行中加入行动者：本轮只标记 joined，不进入当前顺序或 participants；
-  // 下一次 round open 复用顺序时才按 pending 排入。left 过的角色可再次加入。
+  // 下一次 round open 复用顺序时排到最前面并按 pending 优先行动。left 过的角色可再次加入。
   function roundJoin(game, threadId, options) {
     const thread = threadById(game, threadId);
     if (!thread) throw new Error('round join needs an active thread');
@@ -1113,9 +1129,9 @@
       throw new Error('battle round resolve requires round_end');
     }
     round.phase = 'resolved';
-    // A battle round lasts one minute by definition; any other duration would
-    // let the table stretch a single exchange into a long rest.
-    round.durationMinutes = battle ? 1 : clamp(intOr(opts.durationMinutes, 1), 1, 1440);
+    // A battle round lasts BATTLE_ROUND_MINUTES by definition; any other
+    // duration would let the table stretch a single exchange into a long rest.
+    round.durationMinutes = battle ? BATTLE_ROUND_MINUTES : clamp(intOr(opts.durationMinutes, 1), 1, 1440);
     round.resolveNote = truncate(String(opts.note || ''), 500);
     round.resolvedAt = nowIso();
     round.rejections = [];

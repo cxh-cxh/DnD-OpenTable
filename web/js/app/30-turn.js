@@ -363,7 +363,7 @@
           meta: {
             includeInHistory: false,
             retry: true,
-            detail: '战斗结算回合必须用 round next 结束当前行动者；所有行动者结束后用 round resolve(1) 结算本轮。本轮保持未结算，系统会自动重试。'
+            detail: '战斗结算回合必须用 round next 结束当前行动者；所有行动者结束后用 round resolve(2) 结算本轮。本轮保持未结算，系统会自动重试。'
           }
         });
       }
@@ -864,7 +864,7 @@
           return 'ERROR: 当前行动者正在结算，不能改分线拓扑；先用 round next 结束这一回合。';
         }
       } else if (name === 'tick' || name === 'request_time_skip') {
-        return 'ERROR: 战斗回合不推进时间；所有耗时由 round resolve(1) 结算。';
+        return 'ERROR: 战斗回合不推进时间；所有耗时由 round resolve(2) 结算。';
       } else if (!['narrate', 'roll_dice', 'character', 'npc', 'inventory', 'log_event'].includes(name)) {
         return `ERROR: 战斗结算回合不允许 ${name}；只结算当前行动者（round next/resolve/close），必要时用 narrate/roll_dice/character/npc/inventory/log_event。`;
       }

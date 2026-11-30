@@ -318,7 +318,7 @@ test('battle: DM actors require a note and batch to the next DM actor', () => {
   assert.equal(DnD.roundForThread(game, 'main').battle.turnPhase, 'declaring');
 });
 
-test('battle: the last next enters round_end and resolve advances one minute', () => {
+test('battle: the last next enters round_end and resolve advances two minutes', () => {
   const game = threadGame();
   openBattle(game, [
     { kind: 'character', id: 'kael', side: 'party' },
@@ -329,10 +329,12 @@ test('battle: the last next enters round_end and resolve advances one minute', (
   DnD.roundDeclare(game, 'main', 'mira', { action: 'Cast a spell.' });
   DnD.executeTool(game, 'round', { action: 'next', actor: 'character:mira' }, { threadId: 'main', settings: {} });
   assert.equal(DnD.roundForThread(game, 'main').battle.turnPhase, 'round_end');
-  let res = DnD.executeTool(game, 'round', { action: 'resolve', duration_minutes: 2 }, { threadId: 'main', settings: {} });
+  let res = DnD.executeTool(game, 'round', { action: 'resolve', duration_minutes: 1 }, { threadId: 'main', settings: {} });
   assert.equal(res.ok, false);
-  res = DnD.executeTool(game, 'round', { action: 'resolve', duration_minutes: 1 }, { threadId: 'main', settings: {} });
+  assert.match(res.result, /exactly 2 minutes/i);
+  res = DnD.executeTool(game, 'round', { action: 'resolve', duration_minutes: 2 }, { threadId: 'main', settings: {} });
   assert.equal(res.ok, true);
+  assert.equal(DnD.roundForThread(game, 'main').durationMinutes, 2);
   assert.equal(DnD.roundForThread(game, 'main').phase, 'resolved');
   assert.equal(DnD.roundCanAutoResolve(game, 'main'), false);
 });
@@ -375,6 +377,8 @@ test('battle: join waits for the next round after combat has started', () => {
   const joined = round.battle.order.find((actor) => actor.id === 'mira');
   assert.equal(joined.status, 'joined');
   assert.equal(round.participants.some((entry) => entry.id === 'mira'), false);
+  assert.equal(round.battle.order[round.battle.turnIndex].id, 'kael');
+  assert.equal(round.battle.order[round.battle.order.length - 1].id, 'mira');
 });
 
 test('battle: join rejects duplicates and cross-line actors', () => {
@@ -492,7 +496,7 @@ test('battle: a late arrival can merge and join at the resolved boundary', () =>
   }, { threadId: 'main', settings: {} });
   assert.equal(res.ok, true);
   res = DnD.executeTool(game, 'round', {
-    action: 'resolve', duration_minutes: 1
+    action: 'resolve', duration_minutes: 2
   }, { threadId: 'main', settings: {}, content: { files: {} } });
   assert.equal(res.ok, true);
 
@@ -513,9 +517,49 @@ test('battle: a late arrival can merge and join at the resolved boundary', () =>
 
   const round = DnD.roundForThread(game, 'main');
   const mira = DnD.battleActorByKey(round, 'character:mira');
-  assert.equal(mira.status, 'pending');
+  assert.equal(mira.status, 'active');
+  assert.equal(round.battle.order[0].key, 'character:mira');
+  assert.equal(round.battle.turnIndex, 0);
   assert.ok(round.participants.some((entry) => entry.id === 'mira'));
   assert.equal(round.battle.introShown, true);
+});
+
+test('battle: joined party and enemy actors both open the next round', () => {
+  const game = threadGame();
+  addNpc(game, 'goblin', 'main');
+  addNpc(game, 'goblin-2', 'main');
+  openBattle(game, [
+    { kind: 'character', id: 'kael', side: 'party' },
+    { kind: 'npc', id: 'goblin', side: 'enemy' }
+  ]);
+  let res = DnD.executeTool(game, 'round', {
+    action: 'join', kind: 'npc', id: 'goblin-2', side: 'enemy', initiative: 18
+  }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, true);
+  res = DnD.executeTool(game, 'round', {
+    action: 'join', kind: 'character', id: 'mira', side: 'party', initiative: 12
+  }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, true);
+  DnD.roundDeclare(game, 'main', 'kael', { action: 'Attack.' });
+  DnD.executeTool(game, 'round', { action: 'next', actor: 'character:kael' }, { threadId: 'main', settings: {} });
+  DnD.executeTool(game, 'round', { action: 'next', actor: 'npc:goblin', note: 'Goblin attacks.' }, { threadId: 'main', settings: {} });
+  res = DnD.executeTool(game, 'round', {
+    action: 'resolve', duration_minutes: 2
+  }, { threadId: 'main', settings: {}, content: { files: {} } });
+  assert.equal(res.ok, true);
+  res = DnD.executeTool(game, 'round', {
+    action: 'open', mode: 'battle', scene: 'Round two.'
+  }, { threadId: 'main', settings: {}, content: { files: {} } });
+  assert.equal(res.ok, true);
+
+  const round = DnD.roundForThread(game, 'main');
+  assert.deepEqual(
+    Array.from(round.battle.order.slice(0, 2), (actor) => actor.key),
+    ['npc:goblin-2', 'character:mira']
+  );
+  assert.equal(round.battle.order[0].status, 'active');
+  assert.equal(round.battle.turnIndex, 0);
+  assert.equal(round.participants[0].id, 'mira');
 });
 
 test('battle: reconciliation during resolution leaves the current actor to round next', () => {
@@ -672,7 +716,7 @@ test('battle: damage does not rewrite an actor already marked left', () => {
   assert.equal(round.participants.some((entry) => entry.id === 'mira'), false);
 });
 
-test('battle: resolve advances one minute and the next battle round reuses the order', () => {
+test('battle: resolve advances two minutes and the next battle round reuses the order', () => {
   const game = threadGame();
   const main = game.state.threads.find((thread) => thread.id === 'main');
   addNpc(game, 'goblin', 'main');
@@ -684,9 +728,9 @@ test('battle: resolve advances one minute and the next battle round reuses the o
   DnD.executeTool(game, 'round', { action: 'next', actor: 'character:kael' }, { threadId: 'main', settings: {} });
   DnD.executeTool(game, 'round', { action: 'next', actor: 'npc:goblin', note: 'Goblin attacks.' }, { threadId: 'main', settings: {} });
   const before = { day: main.clock.day, minute: main.clock.minute };
-  const res = DnD.executeTool(game, 'round', { action: 'resolve', duration_minutes: 1 }, { threadId: 'main', settings: {} });
+  const res = DnD.executeTool(game, 'round', { action: 'resolve', duration_minutes: 2 }, { threadId: 'main', settings: {} });
   assert.equal(res.ok, true);
-  assert.equal(main.clock.minute, before.minute + 1);
+  assert.equal(main.clock.minute, before.minute + 2);
   assert.equal(DnD.roundForThread(game, 'main').phase, 'resolved');
   assert.equal(DnD.roundForThread(game, 'main').battle.turnPhase, 'ended');
 
@@ -728,7 +772,7 @@ test('battle: close records a reason, does not move time and refuses while resol
   assert.deepEqual({ day: main.clock.day, minute: main.clock.minute }, before);
 });
 
-test('battle: full handoff loop resolves one minute and reuses the order', () => {
+test('battle: full handoff loop resolves two minutes and reuses the order', () => {
   const game = threadGame();
   addNpc(game, 'goblin', 'main');
   openBattle(game, [
@@ -742,9 +786,9 @@ test('battle: full handoff loop resolves one minute and reuses the order', () =>
   DnD.executeTool(game, 'round', { action: 'next', actor: 'character:mira' }, { threadId: 'main', settings: {} });
   DnD.executeTool(game, 'round', { action: 'next', actor: 'npc:goblin', note: 'Goblin attacks Kael.' }, { threadId: 'main', settings: {} });
   const before = game.state.threads.find((thread) => thread.id === 'main').clock.minute;
-  const res = DnD.executeTool(game, 'round', { action: 'resolve', duration_minutes: 1 }, { threadId: 'main', settings: {} });
+  const res = DnD.executeTool(game, 'round', { action: 'resolve', duration_minutes: 2 }, { threadId: 'main', settings: {} });
   assert.equal(res.ok, true);
-  assert.equal(game.state.threads.find((thread) => thread.id === 'main').clock.minute, before + 1);
+  assert.equal(game.state.threads.find((thread) => thread.id === 'main').clock.minute, before + 2);
   assert.equal(DnD.roundForThread(game, 'main').battle.turnPhase, 'ended');
 
   // The next battle round reopens with an omitted order and reuses the same
