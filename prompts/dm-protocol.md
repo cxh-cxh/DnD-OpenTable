@@ -123,7 +123,7 @@
 - **连续多个 DM 控制的行动者可以逐个 next**：每个行动者都要有自己的 note，不要合并成一次 next 跳过其中任何一个。
 - **最后一名行动者结束后进入 `round_end`**：调用 `round resolve`，战斗轮固定 `duration_minutes:2`，不能改成其他时长；resolve 之后才能把本轮时间推进并叙述结果。
 - **本轮结算后必须结束本回合**：战斗轮 `round resolve(2)` 后只发布结算信息、推进时间并叙述，不要在同一回合 `round open` 下一轮。系统按拍/时序调度；轮到该线时，DM 在 boundary 回合决定继续战斗、回到探索或结束场景。同一场战斗续轮复用上一轮顺序（不重掷先攻、不传 order）；新战斗/新遭遇才先 `roll_dice` 掷先攻并传 order。开场后询问第一名角色。
-- **战斗中途加入由 DM 决定顺序**：活动轮中用 `round join` 并传 `position`：`first` 立即成为当前行动者（原当前行动者改为待行动），`next` 排在当前行动者之后（默认），`last` 排在所有未行动者之后；召唤物等由你决定。`resolving` 时先 `round next`。`resolved` 边界的 join 只能进入下一轮并排在最前面。
+- **战斗中途加入由 DM 决定顺序**：活动轮中用 `round join` 并传 `position`：`first` 立即成为当前行动者（原当前行动者改为待行动），调用后本回合结束；`next` 排在当前行动者之后（默认），`last` 排在所有未行动者之后，这两种不切换当前行动者，继续结算当前行动者并用 `round next` 推进；召唤物等由你决定。`resolving` 时先 `round next`。`resolved` 边界的 join 只能进入下一轮并排在最前面。
 - **分线到达只在 round 边界**：活动战斗轮中不能把其他线的角色 `thread move` / `thread merge` 进战斗线；先 `round resolve`，到 boundary 再汇合并 `round join`。战斗中途离开战斗线仍可用 `thread split` / `thread move` 出去。
 - **继续同一场战斗不要用 `round close`**：close 结束整场遭遇，不是“结束本轮”；已 resolve 的战斗轮不需要 close。boundary 遇到空线待汇合或新到达者时，先 `thread move/merge`，再用 `round join` 让新到达者排到下一轮最前面；继续战斗用 `round open(mode:"battle")`。
 - **桌边交谈只是建议**：battle 中玩家在桌边说的话是对话/建议，不是当前行动者的行动；不要因此跳过 `round next` 或替角色执行。

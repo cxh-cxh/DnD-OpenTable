@@ -120,7 +120,7 @@ round join { action: 'join', kind: 'character', id: 'mira', side: 'party', initi
 ```
 
 - battle 专用；角色必须在当前线且可行动，NPC 必须在当前线 `inScene`。
-- 战斗进行中加入者会在**当前轮行动**，顺序由 `position` 决定：`first` 放到 order 第一位并设为 `active`，原当前行动者改为 `pending`；`next`（默认）插到当前行动者之后，当前行动者不变；`last` 插到所有未行动者之后。加入者进入本轮 participants，拿本轮战斗 XP，也进入本轮装备核对。`turnPhase === 'round_end'` 时加入者获得一个额外行动回合。
+- 战斗进行中加入者会在**当前轮行动**，顺序由 `position` 决定：`first` 放到 order 第一位并设为 `active`，原当前行动者改为 `pending`，调用后本回合结束；`next`（默认）插到当前行动者之后，当前行动者不变，继续结算当前行动者后用 `round next` 推进；`last` 插到所有未行动者之后，同理。加入者进入本轮 participants，拿本轮战斗 XP，也进入本轮装备核对。`turnPhase === 'round_end'` 时加入者直接获得一个额外行动回合。
 - `resolved` 边界（未 close）加入时本轮已经结束，加入者标记 `joined`，不进入已结算的 participants；下一轮 `round open` 复用顺序时才排到最前面行动。如果源线已空，必须先 `thread merge` 清掉待汇合，否则下一次 `round open` 会被拒绝。
 - `left` 过的角色重新加入时复用原 key（不新增条目）；在活动轮中按 `position` 插入并行动。重复加入（仍在 order 中且非 `left`）会被拒绝；character 条目达到 24 个后不能再通过 join 增加角色。
 - `resolved` 边界留下的 `joined` 条目在下一轮 `round open` 省略 order 时移到最前面并变为 `pending`，按加入后的相对顺序优先行动。显式传 order 时以新名单为准，系统不自动重排。
