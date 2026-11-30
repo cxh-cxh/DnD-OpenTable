@@ -66,6 +66,8 @@ test('prompts: table talk designation guidance is DM-decided; direct-address fal
   assert.match(prompt, /计划\/命令也要让 AI 表态/);
   assert.match(prompt, /下一回合\/等会\/待会你去做 X/);
   assert.match(prompt, /不要用“还没轮到你”代替回答/);
+  assert.match(prompt, /另一名人类\/那个精灵\/队友/);
+  assert.match(prompt, /不要把它和“人类玩家”混用/);
 });
 
 test('prompts: AI reactions in DM narration are not established continuity', () => {

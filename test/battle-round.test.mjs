@@ -183,6 +183,27 @@ test('battle: normalizeBattle preserves the intro marker', () => {
   assert.equal(DnD.normalizeBattle({ order: [] }).introShown, false);
 });
 
+test('battle: ask_players can reach a non-current AI for table talk', () => {
+  const game = threadGame();
+  const opened = openBattle(game, [
+    { kind: 'character', id: 'kael', side: 'party' },
+    { kind: 'character', id: 'mira', side: 'party' }
+  ]);
+  assert.equal(opened.ok, true);
+  const round = DnD.roundForThread(game, 'main');
+  const mira = round.participants.find((entry) => entry.id === 'mira');
+  assert.equal(mira.status, 'thinking');
+  assert.equal(DnD.battleCurrentActor(round).id, 'kael');
+
+  const res = DnD.executeTool(game, 'ask_players', {
+    targets: ['mira'],
+    text: '下一回合你想做什么？'
+  }, { threadId: 'main', settings: {}, content: { files: {} } });
+  assert.equal(res.ok, true);
+  assert.equal(res.deferred?.type, 'tableTalk');
+  assert.deepEqual(Array.from(res.deferred.payload.targets), ['mira']);
+});
+
 test('battle: open rejects NPCs with an incapacitating condition', () => {
   const game = threadGame();
   addNpc(game, 'goblin', 'main', { conditions: ['unconscious'] });

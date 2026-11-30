@@ -141,7 +141,12 @@
         continue;
       }
       const entry = round?.participants?.find((value) => value.id === id);
-      if (entry?.status === 'thinking') {
+      const battleCurrent = round?.mode === 'battle' ? battleCurrentActor(round) : null;
+      const isCurrentBattleActor = battleCurrent?.kind === 'character' && battleCurrent.id === id;
+      // Battle participants start as `thinking` even when they are not the
+      // current actor. Only the current actor is actually submitting, so other
+      // battle participants must remain available for table talk.
+      if (entry?.status === 'thinking' && (round?.mode !== 'battle' || isCurrentBattleActor)) {
         skipped.push(`${id}：正在提交本轮行动`);
         continue;
       }
