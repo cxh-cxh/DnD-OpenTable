@@ -172,6 +172,10 @@
     const game = APP.game;
     const round = DnD.roundForThread(game, threadId);
     if (!round || round.phase !== 'declare') return false;
+    if (round.mode === 'battle') {
+      const current = DnD.battleCurrentActor(round);
+      if (!current || current.kind !== 'character' || current.id !== characterId) return false;
+    }
     const entry = round.participants.find((value) => value.id === characterId && value.controller === 'ai');
     if (!entry || !['pending', 'thinking', 'declared'].includes(entry.status)) return false;
     const raw = typeof reply === 'string'
@@ -283,12 +287,14 @@
       }
     }
     if (!targets.size) return [];
-    const fallback = String(DnD.lastPlayerMessage(game, threadId)?.text || '').trim();
+    const lastPlayer = DnD.lastPlayerMessage(game, threadId);
+    const fallback = String(lastPlayer?.text || '').trim();
     const humanId = game.activeCharacterId || activeHumanId();
     const humanName = game.characters[humanId]?.name || '人类玩家';
     const valid = [];
     for (const [id, text] of targets) {
       if (!DnD.roundCanAct(game, id)) continue;
+      if (lastPlayer && tableTalkAiRepliedSince(game, threadId, lastPlayer.id, id)) continue;
       valid.push({ id, text: text || fallback });
     }
     if (!valid.length) return [];
@@ -356,6 +362,50 @@
         console.warn('table-talk DM follow-up failed', item.threadId, err);
       }
     }
+  }
+
+  function directTableTalkTarget(game, threadId) {
+    const message = DnD.lastPlayerMessage(game, threadId);
+    if (!message || message.meta?.mode !== 'talk' || message.meta?.ooc) return '';
+    const text = String(message.text || '').trim().replace(/^[@“"'「『]+/, '');
+    if (!text) return '';
+    const present = new Set(DnD.threadById(game, threadId)?.present || []);
+    let best = null;
+    for (const [id, ch] of Object.entries(game.characters || {})) {
+      if (!present.has(id)) continue;
+      const player = game.players?.[id];
+      if (player?.controller !== 'ai' || !player.enabled) continue;
+      const name = String(ch.name || '').trim();
+      if (!name || text.length < name.length) continue;
+      if (text.slice(0, name.length).toLowerCase() !== name.toLowerCase()) continue;
+      const next = text.slice(name.length, name.length + 1);
+      if (next && !/[\s，,。.!?！？:：]/.test(next)) continue;
+      if (!best || name.length > best.name.length) best = { id, name };
+    }
+    return best?.id || '';
+  }
+
+  function tableTalkAiRepliedSince(game, threadId, messageId, targetId) {
+    const index = (game.chat || []).findIndex((message) => message.id === messageId);
+    if (index < 0) return false;
+    return game.chat.slice(index + 1).some((message) => (
+      message.role === 'ai-player'
+      && message.characterId === targetId
+      && (message.threadId || 'main') === threadId
+      && message.meta?.askMode === 'talk'
+    ));
+  }
+
+  async function ensureDirectTableTalkReply(threadId) {
+    const game = APP.game;
+    if (!game || APP.busy) return false;
+    if (DnD.roundForThread(game, threadId)?.phase === 'review') return false;
+    const message = DnD.lastPlayerMessage(game, threadId);
+    if (!message) return false;
+    const target = directTableTalkTarget(game, threadId);
+    if (!target || tableTalkAiRepliedSince(game, threadId, message.id, target)) return false;
+    const replied = await runTableTalkRequests(threadId, [{ targets: [target], text: String(message.text || '') }]);
+    return replied.length > 0;
   }
 
 

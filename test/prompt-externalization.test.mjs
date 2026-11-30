@@ -47,7 +47,7 @@ test('prompts: core bundle has no unresolved placeholders', () => {
   assert.doesNotMatch(readCore(), /__PROMPT_[A-Z0-9_]+__/);
 });
 
-test('prompts: table talk designation is DM-decided, not name-matched', () => {
+test('prompts: table talk designation guidance is DM-decided; direct-address fallback is app-side', () => {
   const { DnD } = loadCore();
   const { sampleGame } = createFixtures(DnD);
   const prompt = DnD.buildDMSystemPrompt({
@@ -63,6 +63,9 @@ test('prompts: table talk designation is DM-decided, not name-matched', () => {
   assert.match(prompt, /不能用旧回应替代新的同意/);
   assert.match(prompt, /不要在一个行动回合里用 `round open` 循环追问/);
   assert.match(prompt, /桌边交谈中的新点名\/新请求不受此限/);
+  assert.match(prompt, /计划\/命令也要让 AI 表态/);
+  assert.match(prompt, /下一回合\/等会\/待会你去做 X/);
+  assert.match(prompt, /不要用“还没轮到你”代替回答/);
 });
 
 test('prompts: AI reactions in DM narration are not established continuity', () => {

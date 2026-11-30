@@ -466,7 +466,8 @@
       $('#oocToggle').checked = false;
       renderLive({ forceScroll: true });
       if (talkTurn) {
-        await runDMTurn({ tableTalk: true });
+        const directAsked = await ensureDirectTableTalkReply(lineId);
+        if (!directAsked) await runDMTurn({ tableTalk: true });
         await flushTableTalkFollowUps();
         await startPendingOpen(lineId);
       }
@@ -488,7 +489,8 @@
     renderLive({ forceScroll: true });
     await saveGameNow().catch((e) => toast(`保存失败：${e.message}`, 'bad'));
     if (tableTalk) {
-      await runDMTurn({ tableTalk: true });
+      const directAsked = await ensureDirectTableTalkReply(lineId);
+      if (!directAsked) await runDMTurn({ tableTalk: true });
       await flushTableTalkFollowUps();
       await startPendingOpen(lineId);
     } else {

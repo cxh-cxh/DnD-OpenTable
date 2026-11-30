@@ -82,7 +82,7 @@
         offerHumanId: activeHumanId(),
         metaHint
       })
-      : '';
+      : (tableTalk && !metaLock ? '[系统] 桌边交谈：如果玩家在向某个 AI 提出请求、计划或命令（包括“下一回合/等会”），必须调用 ask_players 让该 AI 口头回应；不要用“还没轮到你”代替回答，也不要替它答应或拒绝。它不会因此在本轮行动。' : '');
     APP.lastTurnAborted = false;
     const profile = DnD.ApiConfig.resolve(APP.settings.assignments.dm);
     if (!profile) {

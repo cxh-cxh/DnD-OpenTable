@@ -137,7 +137,7 @@
       type: 'function',
       function: {
         name: 'ask_players',
-        description: '桌边交谈中由你判断玩家在叫谁，并让这些 AI 玩家各自回应。targets 用角色 id；可附一句你要问他们的话。系统只校验在场/可回应，并在本回合结束后逐个调用；不会推进时间、掷骰或结算。',
+        description: '桌边交谈中由你判断玩家在叫谁，并让这些 AI 玩家各自回应。targets 用角色 id；可附一句你要问他们的话。系统只校验在场/可回应，并在本回合结束后逐个调用；不会推进时间、掷骰或结算。玩家让某个 AI 做“下一回合/等会”的计划或命令时也必须用它让该 AI 口头回应；不能以“还没轮到你”代替回答。',
         parameters: {
           type: 'object',
           properties: {

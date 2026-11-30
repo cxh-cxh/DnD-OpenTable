@@ -94,11 +94,13 @@ test('app helpers: round manager owns async declarations and auto resolve', () =
   assert.match(index, /data-composer-mode="action"/);
 });
 
-test('app helpers: all table talk goes to the DM as a table-talk turn', () => {
+test('app helpers: table talk goes to the DM unless a direct AI address uses the fallback', () => {
   const actions = files['20-actions.js'];
   assert.match(actions, /talkTurn = true/);
   assert.doesNotMatch(actions, /replyAddressedAi\(lineId\)/);
   assert.match(actions, /runDMTurn\(\{ tableTalk: true \}\)/);
+  assert.match(actions, /const directAsked = await ensureDirectTableTalkReply\(lineId\)/);
+  assert.match(actions, /if \(!directAsked\) await runDMTurn\(\{ tableTalk: true \}\)/);
   assert.match(actions, /else \{\s*await runDMTurn\(\);/s);
   assert.match(actions, /startPendingOpen\(lineId\)/);
   assert.match(files['31-round.js'], /active\.id === pending\.roundId/);
@@ -110,9 +112,20 @@ test('app helpers: all table talk goes to the DM as a table-talk turn', () => {
   assert.match(turn, /tableTalkQueue/);
   assert.match(turn, /deferred\?\.type === 'tableTalk'/);
   assert.match(turn, /runTableTalkRequests\(/);
+  assert.match(turn, /如果玩家在向某个 AI 提出请求、计划或命令/);
+  assert.match(actions, /ensureDirectTableTalkReply\(lineId\)/);
 
   const party = files['33-party-turn.js'];
   assert.match(party, /function runTableTalkRequests/);
+  assert.match(party, /function directTableTalkTarget/);
+  assert.match(party, /function tableTalkAiRepliedSince/);
+  assert.match(party, /function ensureDirectTableTalkReply/);
+  assert.match(party, /message\.meta\?\.mode !== 'talk'/);
+  assert.match(party, /message\.characterId === targetId/);
+  assert.match(party, /const replied = await runTableTalkRequests/);
+  assert.match(party, /return replied\.length > 0/);
+  assert.match(party, /if \(round\.mode === 'battle'\) \{/);
+  assert.match(party, /battleCurrentActor\(round\)/);
   assert.match(party, /mode: 'talk'/);
   assert.match(party, /sceneLabel/);
   assert.match(files['31-round.js'], /sceneLabel: `DM 对/);
