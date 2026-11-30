@@ -32,8 +32,20 @@
       }).join('');
   }
 
+  function positionBattleIntro(overlay) {
+    const main = document.querySelector('main.main');
+    if (!main) return;
+    const rect = main.getBoundingClientRect();
+    overlay.style.inset = 'auto';
+    overlay.style.left = `${Math.max(0, rect.left)}px`;
+    overlay.style.top = `${Math.max(0, rect.top)}px`;
+    overlay.style.width = `${Math.max(0, rect.width)}px`;
+    overlay.style.height = `${Math.max(0, rect.height)}px`;
+  }
+
   function restoreBattleIntroState(state) {
     if (!state) return;
+    if (state.onResize) window.removeEventListener('resize', state.onResize);
     state.inertTargets.forEach((el, index) => {
       el.inert = !!state.previousInert[index];
     });
@@ -105,12 +117,16 @@
         <button type="button" class="btn btn-primary battle-intro-confirm" data-battle-intro-confirm>确定</button>
       </div>`;
     document.body.appendChild(overlay);
+    positionBattleIntro(overlay);
+    const onResize = () => positionBattleIntro(overlay);
+    window.addEventListener('resize', onResize);
 
     const inertTargets = ['#app', '#startScreen', '#scenarioScreen', '#characterScreen', '#adaptScreen', '#apiScreen', '#modalRoot']
       .map((selector) => document.querySelector(selector))
       .filter(Boolean);
     const state = {
       overlay,
+      onResize,
       inertTargets,
       previousInert: inertTargets.map((el) => el.inert),
       previousFocus: document.activeElement,

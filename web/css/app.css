@@ -461,15 +461,15 @@ body.battle-intro-open { overflow: hidden; }
   --blood: #cf6a58;
   --line-2: #5a452c;
   position: fixed;
-  inset: 0;
+  inset: 64px 0 0 0;
   z-index: 80;
   display: grid;
   place-items: center;
   padding: 24px;
   background:
-    radial-gradient(ellipse at 50% 42%, rgba(177, 74, 63, 0.24), transparent 48%),
-    radial-gradient(ellipse at 50% 50%, rgba(201, 162, 39, 0.09), transparent 62%),
-    rgba(5, 4, 3, 0.88);
+    radial-gradient(ellipse at 50% 42%, rgba(177, 74, 63, 0.18), transparent 48%),
+    radial-gradient(ellipse at 50% 50%, rgba(201, 162, 39, 0.06), transparent 62%),
+    rgba(5, 4, 3, 0.58);
   pointer-events: auto;
   animation: battle-intro-fade 0.18s ease-out;
 }
@@ -484,7 +484,7 @@ body.battle-intro-open { overflow: hidden; }
 .battle-intro-card {
   position: relative;
   width: min(720px, 100%);
-  max-height: calc(100vh - 48px);
+  max-height: calc(100% - 48px);
   overflow-y: auto;
   padding: clamp(30px, 6vw, 64px) clamp(20px, 5vw, 54px) clamp(22px, 4vw, 36px);
   text-align: center;

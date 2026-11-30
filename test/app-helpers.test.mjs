@@ -575,6 +575,10 @@ test('app helpers: battle start overlay gates the player but not the battle flow
   assert.match(battle, /const BATTLE_INTRO_MS = 10000/);
   assert.match(battle, /function maybeShowBattleIntro\(/);
   assert.match(battle, /function beginBattleRound\(/);
+  assert.match(battle, /function positionBattleIntro\(/);
+  assert.match(battle, /querySelector\('main\.main'\)/);
+  assert.match(battle, /main\.getBoundingClientRect\(\)/);
+  assert.match(battle, /addEventListener\('resize'/);
   assert.match(battle, /function resetBattleIntroForLine\(/);
   assert.match(battle, /function showBattleIntro\(/);
   assert.match(battle, /function dismissBattleIntro\(/);
@@ -619,7 +623,9 @@ test('app helpers: battle start overlay gates the player but not the battle flow
   const css = fs.readFileSync(path.join(ROOT, 'web', 'css', 'app.css'), 'utf8');
   assert.match(css, /\.battle-intro\s*\{[^}]*pointer-events:\s*auto/s);
   assert.match(css, /\.battle-intro\s*\{[^}]*z-index:\s*80/s);
+  assert.match(css, /\.battle-intro\s*\{[^}]*inset:\s*64px 0 0 0/s);
   assert.match(css, /\.battle-intro\s*\{[^}]*--ink:\s*#f2e6cc/s);
+  assert.match(css, /\.battle-intro\s*\{[^}]*rgba\(5, 4, 3, 0\.58\)/s);
   assert.match(css, /@keyframes battle-intro/);
 });
 
