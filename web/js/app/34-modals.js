@@ -70,11 +70,11 @@
       openModal({ title: '历史记录', body: '<p class="muted">还没有可查看的记录。</p>', footer: '<button class="btn btn-ghost" type="button" data-action="modal-close">关闭</button>' });
       return;
     }
-    const defaultIndex = groups.length > 5 ? groups.length - 6 : groups.length - 1;
+    const defaultIndex = groups.length > CHAT_RECENT_ROUNDS ? groups.length - CHAT_RECENT_ROUNDS - 1 : groups.length - 1;
     const options = groups.map((group, index) => `<option value="${index}"${index === defaultIndex ? ' selected' : ''}>${esc(group.label)}</option>`).join('');
     openModal({
       title: '历史记录',
-      subtitle: '聊天区显示最近 5 轮；这里可以查看全部轮次。',
+      subtitle: `聊天区显示最近 ${CHAT_RECENT_ROUNDS} 轮；这里可以查看全部轮次。`,
       size: 'modal-lg',
       flush: true,
       body: `<div class="history-shell"><div class="history-toolbar"><label for="historyRoundSelect">跳转到 <select id="historyRoundSelect" class="input">${options}</select></label><span class="tiny faint">共 ${groups.length} 段记录</span></div><div class="history-messages" id="historyMessages"></div></div>`,

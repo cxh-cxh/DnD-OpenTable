@@ -926,9 +926,10 @@ test('app helpers: review and split boundaries suppress out-of-order turn text',
   assert.match(files['30-turn.js'], /ERROR: 分线已完成/);
 });
 
-test('app helpers: the chat keeps five rounds and history can jump to a round', () => {
+test('app helpers: the chat keeps three rounds and history can jump to a round', () => {
   const renderChat = bodyOf(files['10-render.js'], 'renderChat');
-  assert.match(renderChat, /recentChatRounds\(allMessages, 5\)/);
+  assert.match(renderChat, /recentChatRounds\(allMessages, CHAT_RECENT_ROUNDS\)/);
+  assert.match(files['10-render.js'], /const CHAT_RECENT_ROUNDS = 3/);
   assert.match(files['10-render.js'], /function groupChatRounds/);
   assert.match(files['10-render.js'], /data-action="open-history"/);
   assert.match(files['34-modals.js'], /function openHistoryModal/);

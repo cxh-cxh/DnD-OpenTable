@@ -2,6 +2,8 @@
   /* Rendering — top bar, sidebar, composer                             */
   /* ------------------------------------------------------------------ */
 
+  const CHAT_RECENT_ROUNDS = 3;
+
   function renderTopbar() {
     const game = APP.game;
     if (!game) return;
@@ -564,7 +566,7 @@
 
   function recentChatRounds(messages, limit) {
     const groups = groupChatRounds(messages);
-    const count = Math.max(1, Number(limit) || 5);
+    const count = Math.max(1, Number(limit) || CHAT_RECENT_ROUNDS);
     const visible = groups.length > count ? groups.slice(-count) : groups;
     return { groups, visible, hidden: groups.length - visible.length };
   }
@@ -586,7 +588,7 @@
     APP.chatViewKey = viewKey;
 
     const allMessages = DnD.visibleChatMessages(game, game.activeCharacterId, playerViewThreadId(game));
-    const rounds = recentChatRounds(allMessages, 5);
+    const rounds = recentChatRounds(allMessages, CHAT_RECENT_ROUNDS);
     const messages = rounds.visible.flatMap((group) => group.messages);
     const historyHint = rounds.hidden > 0 ? chatHistoryHintHtml(rounds.hidden) : '';
     const hasPlayable = messages.some((m) => ['dm', 'player', 'ai-player'].includes(m.role));
