@@ -299,6 +299,7 @@
       '<character_json>',
       JSON.stringify({
         name: ch?.name || '',
+        race: ch?.race || '',
         class: ch?.class || '',
         subclass: ch?.subclass || '',
         level: DnD.intOr(ch?.level, 1),
