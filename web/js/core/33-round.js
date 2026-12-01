@@ -403,6 +403,27 @@
     return round;
   }
 
+  function roundOpeningText(round, ...extra) {
+    const parts = [round?.scene, round?.handoff, ...extra]
+      .map((value) => String(value || '').trim())
+      .filter(Boolean);
+    const seen = new Set();
+    const unique = [];
+    for (const part of parts) {
+      if (seen.has(part)) continue;
+      seen.add(part);
+      unique.push(part);
+    }
+    return unique.join('\n\n');
+  }
+
+  function roundOpeningArgsError(args) {
+    const a = isPlainObject(args) ? args : {};
+    if (!String(a.scene || '').trim()) return 'ERROR: opening round requires scene';
+    if (!String(a.handoff || '').trim()) return 'ERROR: opening round requires handoff';
+    return '';
+  }
+
   function roundDeclare(game, threadId, characterId, payload) {
     const round = roundForThread(game, threadId);
     if (!round) throw new Error('no round is open');

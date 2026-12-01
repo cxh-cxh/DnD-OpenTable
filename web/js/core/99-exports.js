@@ -280,6 +280,8 @@
     roundParticipantIds,
     roundCanAct,
     roundOpen,
+    roundOpeningText,
+    roundOpeningArgsError,
     roundDeclare,
     roundNext,
     roundJoin,

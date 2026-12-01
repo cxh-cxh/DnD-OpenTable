@@ -77,6 +77,21 @@ test('round: handoff requires scene', () => {
   assert.match(res.result, /scene/);
 });
 
+test('round: opening text combines scene, handoff and extra exactly once', () => {
+  const game = threadGame();
+  const round = DnD.roundOpen(game, 'main', { scene: 'SCENE', handoff: 'HANDOFF' });
+  assert.equal(DnD.roundOpeningText(round), 'SCENE\n\nHANDOFF');
+  assert.equal(DnD.roundOpeningText(round, 'HANDOFF'), 'SCENE\n\nHANDOFF');
+  assert.equal(DnD.roundOpeningText(round, 'EXTRA'), 'SCENE\n\nHANDOFF\n\nEXTRA');
+  assert.equal(DnD.roundOpeningText(null, 'ONLY'), 'ONLY');
+});
+
+test('round: opening args require scene and handoff', () => {
+  assert.match(DnD.roundOpeningArgsError({ scene: '', handoff: 'H' }), /scene/);
+  assert.match(DnD.roundOpeningArgsError({ scene: 'S', handoff: '' }), /handoff/);
+  assert.equal(DnD.roundOpeningArgsError({ scene: 'S', handoff: 'H' }), '');
+});
+
 test('round: equipment summary gives the DM each participant attacks and inventory', () => {
   const game = threadGame();
   const aelira = addAi(game, 'aelira', 'Aelira Duskmere', 'Wizard');

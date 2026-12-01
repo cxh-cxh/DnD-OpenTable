@@ -393,6 +393,8 @@
   "rollOutcome",
   "rollResultText",
   "rollSummary",
+  "roundOpeningArgsError",
+  "roundOpeningText",
   "safeParseJson",
   "sanitizePlayerApiOverride",
   "sanitizePlayersMap",
