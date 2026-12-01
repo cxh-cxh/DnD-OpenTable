@@ -54,19 +54,9 @@
         <div class="sheet-section"><h3>背包</h3><ul class="sheet-list inventory-sheet-list">${inventoryHtml}</ul></div>
         <div class="sheet-section"><h3>性格</h3><div class="sheet-notes">${personality.length ? personality.map(esc).join('<br>') : '—'}</div></div>
         ${ch.notes ? `<div class="sheet-section"><h3>笔记</h3><div class="sheet-notes">${esc(ch.notes)}</div></div>` : ''}
-        <div class="sheet-section">
-          <h3>快速 HP 调整</h3>
-          <div class="hp-adjust">
-            <input class="input" id="hpAmount" type="number" min="0" value="1" aria-label="HP 数值">
-            <button class="btn btn-sm" type="button" data-action="sheet-hp" data-id="${attr(id)}" data-mode="damage">受伤</button>
-            <button class="btn btn-sm" type="button" data-action="sheet-hp" data-id="${attr(id)}" data-mode="heal">治疗</button>
-            <span class="tiny faint">也可以让 DM 用 character 工具结算。</span>
-          </div>
-        </div>
         ${hp.current === 0 ? `<div class="notice bad">0 HP：昏迷。玩家回合开始掷死亡豁免；3 成功稳定，3 失败死亡。</div>` : ''}
       `,
       footer: `
-        <button class="btn" type="button" data-action="sheet-edit" data-id="${attr(id)}">编辑 JSON</button>
         <button class="btn" type="button" data-action="sheet-to-library" data-id="${attr(id)}">存入角色库</button>
         <button class="btn" type="button" data-action="sheet-export" data-id="${attr(id)}">导出角色</button>
         <span class="spacer"></span>

@@ -438,6 +438,15 @@ test('app helpers: survival bars are gated and shared', () => {
   assert.match(css, /\.survival-fill\.danger/);
 });
 
+test('app helpers: the sheet hides quick HP and the JSON editor', () => {
+  const sheet = bodyOf(files['82-sheet.js'], 'openSheet');
+  assert.doesNotMatch(sheet, /快速 HP 调整/);
+  assert.doesNotMatch(sheet, /data-action="sheet-hp"/);
+  assert.doesNotMatch(sheet, /编辑 JSON/);
+  assert.doesNotMatch(sheet, /data-action="sheet-edit"/);
+  assert.match(sheet, /data-action="sheet-to-library"/);
+});
+
 test('app helpers: level-up UI is wired to core apply/cancel', () => {
   assert.ok(files['84-levelup.js'], '84-levelup.js is missing');
   assert.match(files['84-levelup.js'], /openLevelUpModal/);
