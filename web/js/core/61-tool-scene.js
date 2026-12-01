@@ -18,6 +18,10 @@
 
   function toolSetScene(game, args) {
     const thread = activeThread(game);
+    const round = thread ? roundForThread(game, thread.id) : null;
+    if (round?.phase === 'review') {
+      throw new Error('set_scene is locked during round review; resolve the round first, then split/move and set the new line scene');
+    }
     if (thread) {
       const beforeLocation = thread.location;
       if (args.location !== undefined && args.location !== null && args.location !== '') thread.location = String(args.location);

@@ -484,6 +484,22 @@ test('round tool: resolve advances the clock once and stores the duration', () =
   assert.match(res.result, /note 也只写本线和离场/);
 });
 
+test('round tool: set_scene is locked during review until resolve', () => {
+  const game = threadGame();
+  const main = mainThread(game);
+  DnD.executeTool(game, 'round', { action: 'open', scene: 'A door.' }, { threadId: 'main' });
+  DnD.roundMarkReview(game, 'main');
+  const blocked = DnD.executeTool(game, 'set_scene', { location: 'Stable' }, { threadId: 'main' });
+  assert.equal(blocked.ok, false);
+  assert.match(blocked.result, /round review/);
+  assert.notEqual(main.location, 'Stable');
+
+  DnD.executeTool(game, 'round', { action: 'resolve', duration_minutes: 1 }, { threadId: 'main' });
+  const after = DnD.executeTool(game, 'set_scene', { location: 'Stable' }, { threadId: 'main' });
+  assert.equal(after.ok, true);
+  assert.equal(main.location, 'Stable');
+});
+
 test('round tool: resolve can advance an AI-only round while the human waits', () => {
   const game = threadGame();
   const main = mainThread(game);
