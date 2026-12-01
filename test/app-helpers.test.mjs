@@ -908,6 +908,14 @@ test('app helpers: scenario context window replaces the legacy budget field', ()
   assert.doesNotMatch(files['40-scenario.js'], /scenarioContextBudgetTokens,\s*96000/);
 });
 
+test('app helpers: round-opening turns keep the thread isolation hint', () => {
+  const body = bodyOf(files['30-turn.js'], 'runDMTurn');
+  assert.match(body, /const fullTurnHints/);
+  assert.match(body, /opts\.openNextRound/);
+  assert.match(body, /DnD\.threadIsolationHint/);
+  assert.match(body, /filter\(Boolean\)\.join/);
+});
+
 test('app helpers: new messages keep the reader position and offer a jump button', () => {
   const renderChat = bodyOf(files['10-render.js'], 'renderChat');
   assert.match(files['10-render.js'], /function updateChatJump/);

@@ -76,13 +76,13 @@
     // Table talk is also free: it is not an action and must not advance the world.
     const delivered = (metaHint || tableTalk || battleMode) ? [] : DnD.deliverDueDispatches(APP.game, { threadId: turnThreadId });
     if (delivered.length && !opts.headless) renderChat({ forceScroll: true });
-    const turnHints = (!opts.headless && !opts.kickoff && !opts.openNextRound && !tableTalk && !battleMode)
-      ? DnD.buildTurnHints(APP.game, turnThreadId, {
-        humanId: APP.game.activeCharacterId || activeHumanId(),
-        offerHumanId: activeHumanId(),
-        metaHint
-      })
-      : (tableTalk && !metaLock ? '[系统] 桌边交谈：如果玩家在向某个 AI 提出请求、计划或命令（包括“下一回合/等会”），必须调用 ask_players 让该 AI 口头回应；不要用“还没轮到你”代替回答，也不要替它答应或拒绝。它不会因此在本轮行动。' : '');
+    const fullTurnHints = !opts.headless && !opts.kickoff && !opts.openNextRound && !tableTalk && !battleMode;
+    const turnHints = fullTurnHints
+      ? DnD.buildTurnHints(APP.game, turnThreadId, { humanId: APP.game.activeCharacterId || activeHumanId(), offerHumanId: activeHumanId(), metaHint })
+      : [
+        tableTalk && !metaLock ? '[系统] 桌边交谈：如果玩家在向某个 AI 提出请求、计划或命令（包括“下一回合/等会”），必须调用 ask_players 让该 AI 口头回应；不要用“还没轮到你”代替回答，也不要替它答应或拒绝。它不会因此在本轮行动。' : '',
+        !opts.headless && !opts.kickoff && !metaLock ? DnD.threadIsolationHint(APP.game, turnThreadId) : ''
+      ].filter(Boolean).join('\n\n');
     APP.lastTurnAborted = false;
     const profile = DnD.ApiConfig.resolve(APP.settings.assignments.dm);
     if (!profile) {

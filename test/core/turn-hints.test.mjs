@@ -163,6 +163,9 @@ test('turn-hints: threadIsolationHint names the current line and hides other sum
   const hint = DnD.threadIsolationHint(game, main.id);
   assert.match(hint, new RegExp(main.name));
   assert.match(hint, /不得出现在本回合的主线叙述/);
+  assert.match(hint, /在场：Kael、Mira/);
+  assert.match(hint, /只写当前线在场角色/);
+  assert.match(hint, /跨线汇总/);
   assert.doesNotMatch(hint, /SECRET_SIDE_SUMMARY/);
 });
 

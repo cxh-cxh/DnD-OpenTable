@@ -116,7 +116,10 @@
     const others = (game.state.threads || []).filter((thread) => thread.id !== current.id && thread.status !== 'closed');
     if (!others.length) return '';
     const list = others.map((thread) => `${thread.name}（${thread.id}）`).join('、');
-    return `[系统提示] 当前人类线是「${current.name}」（${current.id}）。其他线（${list}）的聊天、摘要、位置、计划、掷骰和过程只供你保持世界一致性，不得出现在本回合的主线叙述、meta 回答、选项或任务卡里。玩家只知道本线亲历、本线角色明确告知、或经 contact/汇合获得的信息；不要用“你知道的人”汇总其他线。`;
+    const present = (current.present || [])
+      .map((id) => game.characters?.[id]?.name || id)
+      .join('、') || '（无）';
+    return `[系统提示] 当前人类线是「${current.name}」（${current.id}），在场：${present}。其他线（${list}）的聊天、摘要、位置、计划、掷骰和过程只供你保持世界一致性，不得出现在本回合的主线叙述、meta 回答、选项或任务卡里。本回合只写当前线在场角色的地点、行动和感知；不要写其他线的场景、对话或行动，也不要用“X 个人在 X 处”这类跨线汇总。玩家只知道本线亲历、本线角色明确告知、或经 contact/汇合获得的信息；不要用“你知道的人”汇总其他线。`;
   }
 
   function sceneTransitionHint(game, threadId) {
