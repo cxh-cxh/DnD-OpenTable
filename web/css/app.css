@@ -649,7 +649,18 @@ body.battle-intro-open { overflow: hidden; }
 .round-notice-title { color: var(--gold-2); font-weight: 600; margin-bottom: 2px; }
 .badge-action { color: var(--gold-2); border-color: rgba(201, 162, 39, 0.35); background: var(--gold-dim); }
 .msg-player-action .msg-body { border-color: rgba(201, 162, 39, 0.42); background: linear-gradient(180deg, rgba(201, 162, 39, 0.12), transparent), var(--panel-2); }
+.chat-wrap { position: relative; flex: 1 1 auto; min-height: 0; display: flex; }
 .chat-scroll { flex: 1 1 auto; overflow-y: auto; scroll-behavior: smooth; }
+.chat-jump {
+  position: absolute; right: 24px; bottom: 18px; z-index: 6;
+  min-height: 34px; padding: 7px 14px; border-radius: 999px;
+  border-color: rgba(201, 162, 39, 0.5);
+  background: linear-gradient(180deg, rgba(42, 36, 25, 0.97), rgba(21, 18, 14, 0.97));
+  color: var(--gold-2);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(6px);
+}
+.chat-jump:hover { border-color: rgba(240, 214, 126, 0.8); filter: brightness(1.08); }
 .chat { width: min(940px, 100%); margin: 0 auto; padding: 28px 28px 34px; display: flex; flex-direction: column; gap: 16px; }
 .chat-empty { min-height: 60vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; padding: 30px; }
 .chat-empty h2 { font-family: var(--serif); font-size: 25px; margin: 0; font-weight: 600; }
@@ -1513,6 +1524,7 @@ details[open] > summary { margin-bottom: 9px; }
   .sidebar.open { transform: none; }
   .sidebar-scrim { position: fixed; inset: 56px 0 0; background: rgba(0, 0, 0, 0.5); z-index: 34; }
   .chat { padding: 18px 13px 22px; gap: 12px; }
+  .chat-jump { right: 12px; bottom: 10px; }
   .composer-wrap { padding: 0 9px 10px; }
   .round-strip { width: calc(100% - 18px); margin: 8px auto 0; padding: 8px 10px; }
   .round-strip-title { font-size: 15px; }

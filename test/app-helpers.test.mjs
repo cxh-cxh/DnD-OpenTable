@@ -907,3 +907,20 @@ test('app helpers: scenario context window replaces the legacy budget field', ()
   assert.match(files['40-scenario.js'], /resolveContextWindow/);
   assert.doesNotMatch(files['40-scenario.js'], /scenarioContextBudgetTokens,\s*96000/);
 });
+
+test('app helpers: new messages keep the reader position and offer a jump button', () => {
+  const renderChat = bodyOf(files['10-render.js'], 'renderChat');
+  assert.match(files['10-render.js'], /function updateChatJump/);
+  assert.match(files['10-render.js'], /function scrollChatToLatest/);
+  assert.match(files['10-render.js'], /scrollChatToLatest\(false\)/);
+  assert.doesNotMatch(renderChat, /forceScroll/);
+  assert.doesNotMatch(renderChat, /isNearBottom\(scroller, 180\)/);
+
+  const index = fs.readFileSync(path.join(ROOT, 'web', 'index.html'), 'utf8');
+  assert.match(index, /id="btnJumpLatest"/);
+  assert.match(index, /class="chat-wrap"/);
+  assert.match(files['20-actions.js'], /btnJumpLatest/);
+  assert.match(files['20-actions.js'], /chatScroll.*addEventListener\('scroll'/s);
+  assert.match(files['20-actions.js'], /window\.addEventListener\('resize', updateChatJump/);
+  assert.match(fs.readFileSync(path.join(ROOT, 'web', 'css', 'app.css'), 'utf8'), /\.chat-jump\s*\{/);
+});

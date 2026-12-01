@@ -506,14 +506,43 @@
     }
   }
 
+  function chatViewKey(game) {
+    return `${game?.id || ''}|${playerViewThreadId(game) || ''}`;
+  }
+
+  function scrollChatToLatest(smooth) {
+    const scroller = $('#chatScroll');
+    if (!scroller) return;
+    if (smooth) {
+      scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' });
+      return;
+    }
+    // The scroller uses CSS smooth scrolling; suppress it for navigation jumps.
+    const previous = scroller.style.scrollBehavior;
+    scroller.style.scrollBehavior = 'auto';
+    scroller.scrollTop = scroller.scrollHeight;
+    scroller.style.scrollBehavior = previous;
+  }
+
+  function updateChatJump() {
+    const scroller = $('#chatScroll');
+    const button = $('#btnJumpLatest');
+    if (!scroller || !button) return;
+    const hasOverflow = scroller.scrollHeight - scroller.clientHeight > 8;
+    button.classList.toggle('hidden', !hasOverflow || isNearBottom(scroller, 80));
+  }
+
   function renderChat(options) {
     const game = APP.game;
     if (!game) return;
     renderRoundUi();
     const scroller = $('#chatScroll');
-    const atBottom = isNearBottom(scroller, 180);
+    if (!scroller) return;
     const oldTop = scroller.scrollTop;
     const chat = $('#chat');
+    const viewKey = chatViewKey(game);
+    const viewChanged = APP.chatViewKey !== viewKey;
+    APP.chatViewKey = viewKey;
 
     const messages = DnD.visibleChatMessages(game, game.activeCharacterId, playerViewThreadId(game));
     const hasPlayable = messages.some((m) => ['dm', 'player', 'ai-player'].includes(m.role));
@@ -526,7 +555,9 @@
         empty += `<div class="msg msg-dm"><div class="msg-avatar">DM</div><div class="msg-main"><div class="typing"><span class="typing-text">${esc(APP.busyLabel || 'DM 正在思考…')}</span> <span class="loading-dots"><span></span><span></span><span></span></span></div></div></div>`;
       }
       chat.innerHTML = empty;
-      if (options?.forceScroll) scroller.scrollTop = scroller.scrollHeight;
+      if (viewChanged || options?.jumpToLatest) scrollChatToLatest(false);
+      else scroller.scrollTop = oldTop;
+      updateChatJump();
       return;
     }
 
@@ -536,8 +567,9 @@
       html += `<div class="msg msg-dm"><div class="msg-avatar">DM</div><div class="msg-main"><div class="typing"><span class="typing-text">${esc(APP.busyLabel || 'DM 正在思考…')}</span> <span class="loading-dots"><span></span><span></span><span></span></span></div></div></div>`;
     }
     chat.innerHTML = html;
-    if (atBottom || options?.forceScroll) scroller.scrollTop = scroller.scrollHeight;
+    if (viewChanged || options?.jumpToLatest) scrollChatToLatest(false);
     else scroller.scrollTop = oldTop;
+    updateChatJump();
   }
 
   function emptyChatHtml() {
@@ -897,7 +929,7 @@
     $('#startScreen').classList.add('hidden');
     renderTopbar();
     renderSidebar();
-    renderChat({ forceScroll: options?.forceScroll });
+    renderChat({ jumpToLatest: options?.jumpToLatest });
     renderComposer();
   }
 

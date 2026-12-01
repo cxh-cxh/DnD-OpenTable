@@ -129,7 +129,7 @@
       DnD.restoreBackup(APP.game, id);
       DnD.pushChat(APP.game, { role: 'system', text: '已从备份恢复。' });
       await saveGameNow();
-      renderAll({ forceScroll: true });
+      renderAll({ jumpToLatest: true });
       openSaveModal();
       toast('已恢复备份');
     } catch (e) {

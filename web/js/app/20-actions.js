@@ -210,6 +210,12 @@
     $('#btnBag')?.addEventListener('click', () => openInventoryModal(activeHumanId()));
     $('#btnSend').addEventListener('click', sendHumanMessage);
     $('#btnStop').addEventListener('click', stopGeneration);
+    $('#btnJumpLatest')?.addEventListener('click', () => {
+      scrollChatToLatest(true);
+      updateChatJump();
+    });
+    $('#chatScroll')?.addEventListener('scroll', updateChatJump, { passive: true });
+    window.addEventListener('resize', updateChatJump, { passive: true });
     $('#menuBtn').addEventListener('click', () => {
       $('#sidebar').classList.add('open');
       $('#sidebarScrim').classList.remove('hidden');
