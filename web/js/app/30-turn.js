@@ -102,7 +102,9 @@
       openNextRound: !!opts.openNextRound,
       battleTurn: !!opts.battleTurn,
       battleAdvances: 0,
-      battleBoundary: !!opts.battleBoundary
+      battleBoundary: !!opts.battleBoundary,
+      roundResolved: false,
+      splitTurn: false
     };
     const controller = new AbortController();
     APP.abort = controller;
@@ -329,27 +331,7 @@
           // Keep the hard stop below; a failed closing call must not mask the turn.
         }
       }
-      if (finalText != null && String(finalText).trim()) {
-        DnD.pushChat(APP.game, {
-          role: 'dm',
-          author: 'DM',
-          threadId: turnThreadId,
-          text: String(finalText).trim(),
-          meta: { model: profile.model, heartbeat: !!opts.headless, closing: true }
-        });
-      } else {
-        turnFailed = true;
-        DnD.pushChat(APP.game, {
-          role: 'error',
-          threadId: turnThreadId,
-          text: '工具调用循环达到上限，已停止本回合。',
-          meta: {
-            includeInHistory: false,
-            retry: true,
-            detail: 'DM 用完了工具轮次，最后的无工具收尾也没有返回可用叙述。可以直接重试，或到设置 → 游戏提高“工具循环上限”。'
-          }
-        });
-      }
+      turnFailed = pushDmTurnResult({ profile, finalText, turnFailed, threadId: turnThreadId, headless: !!opts.headless, limits });
 
       // A battle settlement turn that never advances the battle cursor and
       // never resolves/closes the round is a failed turn; the app retries from
@@ -819,6 +801,8 @@
     const parsedArgs = parseToolArguments(call);
     if (parsedArgs.error) return `ERROR: ${name} 的参数不是合法 JSON：${parsedArgs.error.message}`;
     const args = parsedArgs.args;
+    if (limits.splitTurn && (name === 'narrate' || name === 'set_scene')) return 'ERROR: 分线已完成；本回合必须结束，不要再叙述或改场景。';
+    if (limits.splitTurn && name === 'round' && String(args?.action || '') === 'open') return 'ERROR: 分线后本回合必须结束；不要开下一轮。';
     if (limits.openNextRound) {
       if (name === 'tick' || name === 'request_time_skip') {
         return 'ERROR: 本轮只写下一轮开场，不推进时间。直接调用 round open。';
@@ -917,6 +901,8 @@
     });
     maybeShowBattleIntroOnOpen(name, args, res); // battle intro before DM text
     const roundAction = name === 'round' ? String(args?.action || '') : '';
+    if (res.ok && roundAction === 'resolve') limits.roundResolved = true;
+    if (res.ok && name === 'thread' && String(args?.action || '') === 'split') limits.splitTurn = true;
     if (res.ok && roundAction && roundAction === 'close') {
       resetBattleIntroForLine(APP.headless || APP.game.state.activeThreadId);
     }

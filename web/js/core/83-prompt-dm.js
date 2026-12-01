@@ -384,7 +384,7 @@
     stable.push('- 叙述 AI 玩家时只用其角色卡 Attacks/Inventory 里的装备；不要把人类角色的武器/装备写给 AI，也不要用 AI 的 SAY/DO 替它补装备。审查任何角色的行动时，先核对 [装备核对]：行动中使用的武器、护甲或物品必须在对应角色的 Attacks/Inventory 里；没有就用 `round reject` 退回并说明具体理由。');
     stable.push('- 审查回合（探索/旅行轮；battle 轮按战斗轮规则）会给你 `roundSummary` 和最近桌边交谈。系统只会在所有可行动角色都表态后叫你，所以这是统一审查：逐条检查所有人的行动。AI 的 `TARGET` 只是提示；只有你判断某人的宣言或“我对 X 说”需要对方回应时，才调用 `round reference`（from/to/text）。发现冲突用 `round conflict`（target/text）。人类或 AI 的 OOC/meta/不可执行行动，用 `round reject`（target/text）逐个退回并说明原因；一次审查可以退回多个，系统会重新轮询 AI、让人类重新提交。**reject 的 text 要用第二人称对角色说话，像桌边对话，不要写系统审计或第三人称报告**；例如“你没有施法能力，变不出手枪”。如果玩家只问了问题或只表达态度，没有给出可执行行动，就明说“你问了我问题，但没有告诉我这轮做什么”，不要替他补行动。**如果行动本身可行但明显危险/愚蠢（攻击中立 NPC、跳崖、挑衅强敌等），不要直接放行，也不要用 reject；先 `round warn`（target/text）用对话语气提醒后果并问“你仍然要这么做吗？”。玩家确认后（summary 标记“已确认继续”/`confirmedAction` 等于当前 action）不要再警告，按原行动裁决；玩家改了行动就重新审查。**被退回的行动没有发生，不要叙述成已发生，也不要用 resolve 硬结算。不要替 AI 写行动。');
     stable.push('- 审查回合必须以 `round resolve` 结束；不要问“你做什么？”，不要等待玩家新行动，也不要只叙述不结算。');
-    stable.push('- **审查结算时先检查空间连续性**：如果角色已经不在同一地点（屋内/屋外、不同街道/建筑，或有人追出去、有人留下），本轮 `round resolve` 后必须先用 `thread split`/`move` 分线；本回合只发布结算叙述并结束，系统调度到各线后再分别 `round open`；不要把相隔很远的角色塞进同一轮。分线前的叙述只写谁离开、谁留在原地点；不要写离开后的新地点场景、对话或行动，那些留给各自线的回合。');
+    stable.push('- **审查结算时先检查空间连续性**：如果角色已经不在同一地点（屋内/屋外、不同街道/建筑，或有人追出去、有人留下），本轮 `round resolve` 后先发布结算叙述（只写谁离开、谁留在原地点，不写离开后的新地点场景、对话或行动），再立刻用 `thread split`/`move` 分线，然后结束本回合；`split` 后不要再 `narrate` / `set_scene` / `round open`。系统调度到各线后再分别 `round open`；不要把相隔很远的角色塞进同一轮。');
     stable.push('- 检定结果出来后、AI 还要反应时，先用 `narrate` 把可感知的直接后果发到主线，再 `round open`；narrate 只写世界和 NPC，不写 AI 的决定或台词。');
     stable.push('- 玩家移动到新地点/换场景时，先 `set_scene`，再用 `narrate` 写清到达后的地点、光线、声音、气味、在场者和第一眼威胁，然后才 `round open`；不要让 AI 的 SAY/DO 成为玩家在新场景看到的第一条内容。');
     stable.push('- 主回合正文和 meta 回答只能写当前人类线。其他线的 summary、位置、计划、掷骰和过程只用于你保持一致性，不得出现在主线叙述、选项或 recap 里；只有本线亲历、本线角色明确告知、或经 contact/汇合获得的信息才能进入主线。');
@@ -699,7 +699,7 @@
       const conflict = roundState.conflict ? `；冲突：${roundState.conflict}` : '';
       dynamic.push('');
       dynamic.push(`当前轮：第 ${roundState.number} 轮（${roundState.phase}）；等待：${pending.map((entry) => game.characters?.[entry.id]?.name || entry.id).join('、') || '无'}${ref}${conflict}。系统会在全员确认后叫你审查；不要重复 open。`);
-      dynamic.push('- 审查时先核对本轮 action 里的物品动作：写下、收起、拿出、交出、购买、拾取、消耗或装备物品，必须先用 `inventory` 落账，再 `round resolve`；清单、便条、名单、地图等短文件用 `add` 创建信息物品。**但离场角色到新地点后的购物、交涉、检定和物品变化不属于本轮：先 `round resolve`，再 `thread split`/`move`，留给支线回合结算。结算叙述只写谁离开、谁留在原地点，不要写离开后的新地点场景、对话或行动。**');
+      dynamic.push('- 审查时先核对本轮 action 里的物品动作：写下、收起、拿出、交出、购买、拾取、消耗或装备物品，必须先用 `inventory` 落账，再 `round resolve`；清单、便条、名单、地图等短文件用 `add` 创建信息物品。**但离场角色到新地点后的购物、交涉、检定和物品变化不属于本轮：先 `round resolve`，再叙述谁离开、谁留在原地点，再 `thread split`/`move`，然后结束；`split` 后不要再 `narrate` / `set_scene` / `round open`。结算叙述不要写离开后的新地点场景、对话或行动。**');
     }
     const memoryCounts = aiPlayers(game)
       .filter((id) => !current || current.present.includes(id))

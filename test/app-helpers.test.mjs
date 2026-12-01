@@ -916,6 +916,16 @@ test('app helpers: round-opening turns keep the thread isolation hint', () => {
   assert.match(body, /filter\(Boolean\)\.join/);
 });
 
+test('app helpers: review and split boundaries suppress out-of-order turn text', () => {
+  assert.match(files['20-actions.js'], /function pushDmTurnResult/);
+  assert.match(files['20-actions.js'], /round\?\.phase === 'review'/);
+  assert.match(files['20-actions.js'], /limits\.splitTurn/);
+  assert.match(files['30-turn.js'], /pushDmTurnResult/);
+  assert.match(files['30-turn.js'], /roundResolved = true/);
+  assert.match(files['30-turn.js'], /splitTurn = true/);
+  assert.match(files['30-turn.js'], /ERROR: 分线已完成/);
+});
+
 test('app helpers: new messages keep the reader position and offer a jump button', () => {
   const renderChat = bodyOf(files['10-render.js'], 'renderChat');
   assert.match(files['10-render.js'], /function updateChatJump/);

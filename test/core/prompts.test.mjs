@@ -77,8 +77,8 @@ test('prompts: review turns remind the DM to settle item actions first', () => {
   assert.match(prompt, /inventory/);
   assert.match(prompt, /round resolve/);
   assert.match(prompt, /离场角色到新地点后的购物/);
-  assert.match(prompt, /结算叙述只写谁离开/);
-  assert.match(prompt, /不要写离开后的新地点场景/);
+  assert.match(prompt, /先叙述谁离开、谁留在原地点/);
+  assert.match(prompt, /结算叙述不要写离开后的新地点场景/);
 });
 
 test('prompts: a departing character settles shopping in the side line', () => {
@@ -86,7 +86,7 @@ test('prompts: a departing character settles shopping in the side line', () => {
   assert.match(DnD.DM_PROTOCOL, /购物、交涉、发现、检定和 `inventory` 变化/);
   assert.match(DnD.DM_PROTOCOL, /分线前不要替他结算/);
   assert.match(DnD.DM_PROTOCOL, /离场后的检定、战斗、购物、场景和 `inventory` 变化都属于支线回合/);
-  assert.match(DnD.DM_PROTOCOL, /叙述也只写谁离开、谁留在原地点/);
+  assert.match(DnD.DM_PROTOCOL, /先叙述谁离开、谁留在原地点/);
   assert.match(DnD.DM_PROTOCOL, /不要写离开后的新地点场景/);
 });
 

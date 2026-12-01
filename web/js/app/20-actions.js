@@ -525,3 +525,34 @@
     toast('正在停止…');
   }
 
+  // End-of-turn result handling moved out of 30-turn.js to keep that slice under
+  // its line budget. It also enforces the two hard boundaries: a non-battle
+  // review must resolve, and a split must end the turn.
+  function pushDmTurnResult({ profile, finalText, turnFailed, threadId, headless, limits }) {
+    const round = DnD.roundForThread(APP.game, threadId);
+    if (!turnFailed && !APP.lastTurnAborted && round?.mode !== 'battle' && round?.phase === 'review' && !limits.roundResolved) {
+      DnD.pushChat(APP.game, {
+        role: 'error',
+        threadId,
+        text: '审查回合没有结算',
+        meta: { includeInHistory: false, retry: true, detail: '审查回合必须调用 round resolve(duration_minutes) 结束；本轮保持未结算，系统会自动重试。' }
+      });
+      return true;
+    }
+    if (!turnFailed && !APP.lastTurnAborted && limits.splitTurn) {
+      DnD.pushChat(APP.game, { role: 'system', threadId, text: '分线完成；本回合结束，系统将按调度分别推进各线。', meta: { includeInHistory: false } });
+      return false;
+    }
+    if (finalText != null && String(finalText).trim()) {
+      DnD.pushChat(APP.game, { role: 'dm', author: 'DM', threadId, text: String(finalText).trim(), meta: { model: profile.model, heartbeat: !!headless, closing: true } });
+      return false;
+    }
+    DnD.pushChat(APP.game, {
+      role: 'error',
+      threadId,
+      text: '工具调用循环达到上限，已停止本回合。',
+      meta: { includeInHistory: false, retry: true, detail: 'DM 用完了工具轮次，最后的无工具收尾也没有返回可用叙述。可以直接重试，或到设置 → 游戏提高“工具循环上限”。' }
+    });
+    return true;
+  }
+
