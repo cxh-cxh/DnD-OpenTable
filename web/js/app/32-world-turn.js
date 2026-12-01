@@ -58,9 +58,10 @@
     let iterations = 0;
     let briefed = false;
     let fallbackNotified = false;
+    const maxIterations = DnD.clamp(DnD.intOr(settings.maxWorldToolIterations, 12), 1, 20);
 
     try {
-      while (iterations < settings.maxWorldToolIterations) {
+      while (iterations < maxIterations) {
         if (signal?.aborted) {
           const err = new Error('aborted');
           err.kind = 'aborted';
@@ -149,8 +150,35 @@
         // world_brief is the terminal action. If the model spent its last tool
         // round on it, use the brief as the turn summary instead of failing and
         // replaying the whole world turn.
-        if (working.worldBrief?.text) finalText = working.worldBrief.text;
-        else throw new Error('世界回合达到工具循环上限');
+        if (working.worldBrief?.text) {
+          finalText = working.worldBrief.text;
+        } else {
+          // The model used its whole tool budget without a brief. Ask once more
+          // without tools so the already-applied world changes can still commit;
+          // discarding the turn here would replay every mutation next time.
+          setBusyLabel('世界引擎正在收尾…');
+          const closing = await DnD.API.chat(profile, [
+            ...apiMessages,
+            {
+              role: 'user',
+              content: opts.timeSkip
+                ? '[系统] 工具轮次已经用完。请不要再调用任何工具。用 2–5 句写出这次时间跳跃的最终结果；如果无法结算，明确说明原因。'
+                : '[系统] 工具轮次已经用完。请不要再调用任何工具。用 2–5 句写出本轮世界简报，只写已经通过工具确认的变化，不要编造未写入的世界状态。'
+            }
+          ], { tools: null, signal, maxTokens: profile.maxTokens || 2200 });
+          DnD.addApiUsage(APP.game, 'worldDm', closing.usage);
+          finalText = DnD.stripReasoningText(closing.content || '')
+            .replace(/```(?:dnd-tool|tool)\s*\n[\s\S]*?```/gi, '')
+            .replace(/<dnd-tool>[\s\S]*?<\/dnd-tool>/gi, '')
+            .trim();
+          if (!finalText) throw new Error('世界回合达到工具循环上限');
+          DnD.executeWorldTool(working, 'world_brief', { text: finalText }, {
+            content: contentForGame(working),
+            settings,
+            worldTurn: true,
+            timeSkip: !!opts.timeSkip
+          });
+        }
       }
 
       if (opts.timeSkip) {

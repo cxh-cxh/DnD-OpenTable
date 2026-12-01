@@ -57,6 +57,27 @@ test('prompts: short notes are not books', () => {
   assert.match(bookTool.function.description, /短内容/);
 });
 
+test('prompts: review turns remind the DM to settle item actions first', () => {
+  const game = sampleGame();
+  const main = game.state.threads.find((thread) => thread.kind === 'main');
+  main.round = {
+    id: 'round_review',
+    threadId: 'main',
+    mode: 'explore',
+    phase: 'review',
+    number: 1,
+    participants: []
+  };
+  const prompt = DnD.buildDMSystemPrompt({
+    game,
+    content: CONTENT,
+    settings: { contextMode: 'standard', contentInjection: 'retrieval' }
+  });
+  assert.match(prompt, /审查时先核对本轮 action/);
+  assert.match(prompt, /inventory/);
+  assert.match(prompt, /round resolve/);
+});
+
 test('prompts: rule 7 delegates details to canonical sections', () => {
   const protocol = DnD.DM_PROTOCOL;
   const rule7 = protocol.match(/7\. \*\*不替 AI 玩家说话或行动\*\*[^\n]*/)?.[0] || '';
@@ -77,6 +98,9 @@ test('prompts: rule 7 delegates details to canonical sections', () => {
   assert.match(threads, /空间连续/);
   const inventory = between('# 背包与物品', '# 书籍与阅读');
   assert.match(inventory, /\[装备核对\]/);
+  assert.match(inventory, /短文件就是信息物品/);
+  assert.match(inventory, /inventory add/);
+  assert.match(inventory, /round resolve.*inventory|inventory.*round resolve/);
 });
 
 test('player bindings reference providers and models, never keys', () => {

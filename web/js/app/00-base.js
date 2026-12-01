@@ -112,7 +112,7 @@
     historyLimit: 40,
     historyBudgetChars: 30000,
     maxToolIterations: 14,
-    maxWorldToolIterations: 8,
+    maxWorldToolIterations: 12,
     worldTurnEveryBeats: 4,
     sideLineCycles: true,
     sideLineMaxLead: 60,
@@ -187,7 +187,10 @@
     s.historyLimit = DnD.clamp(DnD.intOr(s.historyLimit, 40), 4, 200);
     s.historyBudgetChars = DnD.clamp(DnD.intOr(s.historyBudgetChars, 30000), 4000, 200000);
     s.maxToolIterations = DnD.clamp(DnD.intOr(s.maxToolIterations, 14), 2, 40);
-    s.maxWorldToolIterations = DnD.clamp(DnD.intOr(s.maxWorldToolIterations, 8), 1, 20);
+    s.maxWorldToolIterations = DnD.clamp(DnD.intOr(s.maxWorldToolIterations, 12), 1, 20);
+    // The old default (8) is below what a normal world turn needs (9–10 tool
+    // rounds); it was never exposed in settings, so migrate it once.
+    if (DnD.intOr(raw?.maxWorldToolIterations, 0) === 8) s.maxWorldToolIterations = 12;
     s.worldTurnEveryBeats = DnD.clamp(DnD.intOr(s.worldTurnEveryBeats, 4), 1, 20);
     s.sideLineCycles = s.sideLineCycles !== false;
     s.sideLineMaxLead = DnD.clamp(DnD.intOr(s.sideLineMaxLead, 60), 0, 1440);
