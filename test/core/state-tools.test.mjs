@@ -192,6 +192,24 @@ test('tools: narrate sends a visible mid-turn DM message to the active thread', 
   assert.equal(DnD.DM_TOOLS.some((tool) => ['call_player', 'ask_party'].includes(tool.function?.name)), false);
 });
 
+test('tools: narrate is locked during a non-battle round review', () => {
+  const game = threadGame();
+  const main = game.state.threads.find((thread) => thread.kind === 'main');
+  DnD.executeTool(game, 'round', { action: 'open', scene: 'A door.' }, { threadId: main.id });
+  DnD.roundMarkReview(game, main.id);
+  const blocked = DnD.executeTool(game, 'narrate', {
+    text: 'The stable is quiet.'
+  }, { content: CONTENT, threadId: main.id });
+  assert.equal(blocked.ok, false);
+  assert.match(blocked.result, /round review/);
+
+  DnD.executeTool(game, 'round', { action: 'resolve', duration_minutes: 1 }, { threadId: main.id });
+  const after = DnD.executeTool(game, 'narrate', {
+    text: 'The stable is quiet.'
+  }, { content: CONTENT, threadId: main.id });
+  assert.equal(after.ok, true);
+});
+
 test('tools: round open is deferred for the app to collect', () => {
   const game = sampleGame();
   game.players.kael = { controller: 'ai', enabled: true, api: null };

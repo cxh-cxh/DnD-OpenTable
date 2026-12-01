@@ -93,6 +93,10 @@
     if (!text) throw new Error('narrate requires text');
     const thread = activeThread(game);
     const threadId = ctx?.threadId || thread?.id || game.state.activeThreadId || 'main';
+    const round = roundForThread(game, threadId);
+    if (round?.phase === 'review' && round.mode !== 'battle') {
+      throw new Error('narrate is locked during round review; call round resolve first, then split/move and narrate the new line');
+    }
     const message = pushChat(game, {
       role: 'dm',
       author: 'DM',
