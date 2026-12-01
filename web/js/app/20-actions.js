@@ -79,7 +79,7 @@
     console.warn('Unknown action', action);
   }
 
-  const GENERIC_ACTIONS = new Set(['modal-close', 'open-settings', 'reveal-spoiler', 'tab', 'copy-message', 'retry-dm', 'round-confirm', 'round-adjust', 'round-retry-ai', 'kickoff', 'continue-wait', 'travel-fill']);
+  const GENERIC_ACTIONS = new Set(['modal-close', 'open-settings', 'open-history', 'reveal-spoiler', 'tab', 'copy-message', 'retry-dm', 'round-confirm', 'round-adjust', 'round-retry-ai', 'kickoff', 'continue-wait', 'travel-fill']);
 
   async function handleGenericAction(action, el, event) {
     switch (action) {
@@ -90,6 +90,9 @@
       case 'open-settings':
         if (el.dataset.tab === 'api') openApiScreen();
         else openSettingsModal(el.dataset.tab || 'players');
+        return;
+      case 'open-history':
+        openHistoryModal();
         return;
       case 'reveal-spoiler': {
         const preview = $('#contentPreview');

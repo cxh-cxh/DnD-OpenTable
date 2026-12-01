@@ -532,6 +532,47 @@
     button.classList.toggle('hidden', !hasOverflow || isNearBottom(scroller, 80));
   }
 
+  function groupChatRounds(messages) {
+    const groups = [];
+    let current = null;
+    for (const message of messages || []) {
+      const roundId = String(message?.meta?.roundId || '');
+      if (message?.meta?.roundScene || (roundId && current?.roundId && roundId !== current.roundId)) {
+        current = { roundId, scene: message?.meta?.roundScene ? message : null, messages: [] };
+        groups.push(current);
+      }
+      if (!current) {
+        current = { roundId: '', scene: null, messages: [] };
+        groups.push(current);
+      }
+      if (roundId && !current.roundId) current.roundId = roundId;
+      current.messages.push(message);
+    }
+    let roundNumber = 0;
+    for (const group of groups) {
+      if (group.scene) {
+        roundNumber += 1;
+        group.number = roundNumber;
+        group.label = `第 ${roundNumber} 轮`;
+      } else {
+        group.number = 0;
+        group.label = '开场';
+      }
+    }
+    return groups;
+  }
+
+  function recentChatRounds(messages, limit) {
+    const groups = groupChatRounds(messages);
+    const count = Math.max(1, Number(limit) || 5);
+    const visible = groups.length > count ? groups.slice(-count) : groups;
+    return { groups, visible, hidden: groups.length - visible.length };
+  }
+
+  function chatHistoryHintHtml(hidden) {
+    return `<div class="chat-history-hint"><span>更早的 ${hidden} 段记录已收进历史</span><button class="btn btn-xs btn-ghost" type="button" data-action="open-history">查看历史</button></div>`;
+  }
+
   function renderChat(options) {
     const game = APP.game;
     if (!game) return;
@@ -544,10 +585,13 @@
     const viewChanged = APP.chatViewKey !== viewKey;
     APP.chatViewKey = viewKey;
 
-    const messages = DnD.visibleChatMessages(game, game.activeCharacterId, playerViewThreadId(game));
+    const allMessages = DnD.visibleChatMessages(game, game.activeCharacterId, playerViewThreadId(game));
+    const rounds = recentChatRounds(allMessages, 5);
+    const messages = rounds.visible.flatMap((group) => group.messages);
+    const historyHint = rounds.hidden > 0 ? chatHistoryHintHtml(rounds.hidden) : '';
     const hasPlayable = messages.some((m) => ['dm', 'player', 'ai-player'].includes(m.role));
     if (!hasPlayable) {
-      let empty = emptyChatHtml();
+      let empty = historyHint + emptyChatHtml();
       for (const m of messages) {
         if (m.role === 'system' || m.role === 'error' || m.role === 'quest' || m.role === 'dispatch' || m.role === 'inventory' || m.role === 'reading' || m.role === 'battle-start') empty += messageHtml(game, m);
       }
@@ -561,7 +605,7 @@
       return;
     }
 
-    let html = '';
+    let html = historyHint;
     for (const m of messages) html += messageHtml(game, m);
     if (APP.busy) {
       html += `<div class="msg msg-dm"><div class="msg-avatar">DM</div><div class="msg-main"><div class="typing"><span class="typing-text">${esc(APP.busyLabel || 'DM 正在思考…')}</span> <span class="loading-dots"><span></span><span></span><span></span></span></div></div></div>`;

@@ -117,6 +117,7 @@ export const ACTION_OWNERS = Object.freeze({
   'open-save': 'save',
   'open-scenario': 'scenario',
   'open-session': 'content',
+  'open-history': 'generic',
   'open-settings': 'generic',
   'open-sheet': 'sheet',
   'open-world': 'content',

@@ -50,6 +50,49 @@
     closeModal(true);
   }
 
+  function historyRoundDetail(group) {
+    const line = String(group.scene?.text || '').split('\n').find((part) => part.trim()) || '';
+    const clean = line.replace(/\*\*/g, '').trim().replace(/[。；;]+$/, '');
+    return clean.length > 28 ? `${clean.slice(0, 28)}…` : clean;
+  }
+
+  function historyRoundHtml(group) {
+    const detail = historyRoundDetail(group);
+    const head = `<div class="history-round-title">${esc(group.label)}${detail ? `<span class="tiny faint"> · ${esc(detail)}</span>` : ''}</div>`;
+    return `${head}${group.messages.map((message) => messageHtml(APP.game, message)).join('')}`;
+  }
+
+  function openHistoryModal() {
+    const game = APP.game;
+    if (!game) return;
+    const groups = groupChatRounds(DnD.visibleChatMessages(game, game.activeCharacterId, playerViewThreadId(game)));
+    if (!groups.length) {
+      openModal({ title: '历史记录', body: '<p class="muted">还没有可查看的记录。</p>', footer: '<button class="btn btn-ghost" type="button" data-action="modal-close">关闭</button>' });
+      return;
+    }
+    const defaultIndex = groups.length > 5 ? groups.length - 6 : groups.length - 1;
+    const options = groups.map((group, index) => `<option value="${index}"${index === defaultIndex ? ' selected' : ''}>${esc(group.label)}</option>`).join('');
+    openModal({
+      title: '历史记录',
+      subtitle: '聊天区显示最近 5 轮；这里可以查看全部轮次。',
+      size: 'modal-lg',
+      flush: true,
+      body: `<div class="history-shell"><div class="history-toolbar"><label for="historyRoundSelect">跳转到 <select id="historyRoundSelect" class="input">${options}</select></label><span class="tiny faint">共 ${groups.length} 段记录</span></div><div class="history-messages" id="historyMessages"></div></div>`,
+      footer: '<button class="btn btn-ghost" type="button" data-action="modal-close">关闭</button>',
+      onMount: (modal) => {
+        const select = modal.querySelector('#historyRoundSelect');
+        const target = modal.querySelector('#historyMessages');
+        const render = (index) => {
+          const group = groups[Number(index)] || groups[0];
+          target.innerHTML = historyRoundHtml(group);
+          target.scrollTop = 0;
+        };
+        select?.addEventListener('change', () => render(select.value));
+        render(defaultIndex);
+      }
+    });
+  }
+
   function refreshScenarioAfterModalClose() {
     if (APP.modals.length) return;
     if (APP.scenarioScreenOpen) renderScenarioScreen();

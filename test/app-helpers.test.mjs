@@ -926,6 +926,19 @@ test('app helpers: review and split boundaries suppress out-of-order turn text',
   assert.match(files['30-turn.js'], /ERROR: 分线已完成/);
 });
 
+test('app helpers: the chat keeps five rounds and history can jump to a round', () => {
+  const renderChat = bodyOf(files['10-render.js'], 'renderChat');
+  assert.match(renderChat, /recentChatRounds\(allMessages, 5\)/);
+  assert.match(files['10-render.js'], /function groupChatRounds/);
+  assert.match(files['10-render.js'], /data-action="open-history"/);
+  assert.match(files['34-modals.js'], /function openHistoryModal/);
+  assert.match(files['34-modals.js'], /historyRoundSelect/);
+  assert.match(files['20-actions.js'], /open-history/);
+  const index = fs.readFileSync(path.join(ROOT, 'web', 'index.html'), 'utf8');
+  assert.match(index, /id="btnHistory"/);
+  assert.match(fs.readFileSync(path.join(ROOT, 'web', 'css', 'app.css'), 'utf8'), /\.history-shell\s*\{/);
+});
+
 test('app helpers: new messages keep the reader position and offer a jump button', () => {
   const renderChat = bodyOf(files['10-render.js'], 'renderChat');
   assert.match(files['10-render.js'], /function updateChatJump/);

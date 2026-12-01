@@ -661,6 +661,20 @@ body.battle-intro-open { overflow: hidden; }
   backdrop-filter: blur(6px);
 }
 .chat-jump:hover { border-color: rgba(240, 214, 126, 0.8); filter: brightness(1.08); }
+.chat-history-hint {
+  width: min(940px, 100%); margin: 0 auto 4px; padding: 7px 12px;
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  color: var(--faint); font-size: 12px; border: 1px dashed var(--line);
+  border-radius: 10px; background: rgba(0, 0, 0, 0.12);
+}
+.chat-history-hint .btn { color: var(--gold-2); }
+.history-shell { display: flex; flex-direction: column; min-height: 420px; max-height: 70vh; }
+.history-toolbar { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.history-toolbar label { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.history-toolbar select { width: auto; min-width: 150px; }
+.history-messages { flex: 1 1 auto; overflow-y: auto; padding: 14px 16px 24px; display: flex; flex-direction: column; gap: 14px; }
+.history-round-title { padding-top: 2px; font-family: var(--mono); font-size: 10px; letter-spacing: 1px; color: var(--gold-2); text-transform: uppercase; }
+.history-messages button { display: none !important; }
 .chat { width: min(940px, 100%); margin: 0 auto; padding: 28px 28px 34px; display: flex; flex-direction: column; gap: 16px; }
 .chat-empty { min-height: 60vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; padding: 30px; }
 .chat-empty h2 { font-family: var(--serif); font-size: 25px; margin: 0; font-weight: 600; }
@@ -1525,6 +1539,9 @@ details[open] > summary { margin-bottom: 9px; }
   .sidebar-scrim { position: fixed; inset: 56px 0 0; background: rgba(0, 0, 0, 0.5); z-index: 34; }
   .chat { padding: 18px 13px 22px; gap: 12px; }
   .chat-jump { right: 12px; bottom: 10px; }
+  .chat-history-hint { width: calc(100% - 26px); margin-bottom: 2px; justify-content: space-between; }
+  .history-shell { min-height: 360px; max-height: 72vh; }
+  .history-toolbar { align-items: flex-start; flex-direction: column; gap: 6px; }
   .composer-wrap { padding: 0 9px 10px; }
   .round-strip { width: calc(100% - 18px); margin: 8px auto 0; padding: 8px 10px; }
   .round-strip-title { font-size: 15px; }
