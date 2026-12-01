@@ -139,23 +139,41 @@
 
   function ensureRoundSceneNarration(game, threadId, round) {
     const scene = String(round?.scene || '').trim();
-    if (!scene) return false;
-    if ((game.chat || []).some((message) => (
+    const handoff = String(round?.handoff || '').trim();
+    let changed = false;
+    const messages = game.chat || [];
+    if (scene && !messages.some((message) => (
       message.meta?.roundScene && message.meta?.roundId === round.id
-    ))) return false;
-    const lastDm = [...(game.chat || [])].reverse()
-      .find((message) => message.role === 'dm'
-        && (message.threadId || 'main') === threadId
-        && !message.meta?.roundScene);
-    if (lastDm && String(lastDm.text || '').includes(scene)) return false;
-    DnD.pushChat(game, {
-      role: 'dm',
-      author: 'DM',
-      threadId,
-      text: scene,
-      meta: { roundId: round.id, roundScene: true }
-    });
-    return true;
+    ))) {
+      const lastDm = [...messages].reverse()
+        .find((message) => message.role === 'dm'
+          && (message.threadId || 'main') === threadId
+          && !message.meta?.roundScene
+          && !message.meta?.handoff);
+      if (!lastDm || !String(lastDm.text || '').includes(scene)) {
+        DnD.pushChat(game, {
+          role: 'dm',
+          author: 'DM',
+          threadId,
+          text: scene,
+          meta: { roundId: round.id, roundScene: true }
+        });
+        changed = true;
+      }
+    }
+    if (handoff && !messages.some((message) => (
+      message.meta?.handoff && message.meta?.roundId === round.id
+    ))) {
+      DnD.pushChat(game, {
+        role: 'dm',
+        author: 'DM',
+        threadId,
+        text: handoff,
+        meta: { roundId: round.id, handoff: true }
+      });
+      changed = true;
+    }
+    return changed;
   }
 
   function roundDeclarationPayload(reply) {

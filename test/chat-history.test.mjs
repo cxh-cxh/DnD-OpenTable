@@ -45,6 +45,17 @@ test('chat history: groups messages by round and labels the prelude', () => {
   assert.equal(groups[2].messages.length, 3);
 });
 
+test('chat history: a handoff stays in its round group', () => {
+  const { groupChatRounds } = loadRender();
+  const groups = groupChatRounds([
+    scene('r1', '2026-01-01T00:00:00Z'),
+    { id: 'handoff-r1', role: 'dm', ts: '2026-01-01T00:00:30Z', text: 'HANDOFF', meta: { roundId: 'r1', handoff: true } },
+    line('r1', 'ai-player', '2026-01-01T00:01:00Z')
+  ]);
+  assert.equal(groups[0].label, '第 1 轮');
+  assert.equal(groups[0].messages.length, 3);
+});
+
 test('chat history: recent view keeps the last three round groups', () => {
   const { recentChatRounds } = loadRender();
   const messages = [];

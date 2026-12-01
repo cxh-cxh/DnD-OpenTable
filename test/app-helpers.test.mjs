@@ -359,6 +359,13 @@ test('app helpers: AI declarations have a watchdog and stale-payload recovery', 
   assert.match(files['33-party-turn.js'], /callPlayerWithTimeout/);
 });
 
+test('app helpers: AI rounds receive scene plus handoff', () => {
+  assert.match(files['31-round.js'], /DnD\.roundOpeningText\(round/);
+  assert.match(files['36-battle-round.js'], /DnD\.roundOpeningText\(round/);
+  assert.match(files['33-party-turn.js'], /round\?\.handoff/);
+  assert.match(files['33-party-turn.js'], /meta: \{ roundId: round\.id, handoff: true \}/);
+});
+
 test('app helpers: stuck AI declarations can be retried manually', () => {
   const round = files['31-round.js'];
   assert.match(round, /function startRoundReconciler/);

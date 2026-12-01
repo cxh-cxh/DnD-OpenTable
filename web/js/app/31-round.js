@@ -294,10 +294,7 @@
     }
     const lastDm = [...game.chat].reverse()
       .find((m) => m.role === 'dm' && (m.threadId || 'main') === threadId);
-    const scene = [round.scene || payload.scene || '', lastDm?.text || '']
-      .filter(Boolean)
-      .filter((value, index, all) => all.indexOf(value) === index)
-      .join('\n\n');
+    const scene = DnD.roundOpeningText(round, payload.scene || '', lastDm?.text || '');
     ensureRoundSceneNarration(game, threadId, round);
     renderLive({ forceScroll: true });
     const aiEntries = round.participants.filter((entry) => entry.controller === 'ai' && entry.status === 'thinking');

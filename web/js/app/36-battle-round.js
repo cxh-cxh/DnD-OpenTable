@@ -323,10 +323,7 @@
     if (!current || current.key !== actor.key) return false;
     const lastDm = [...(game.chat || [])].reverse()
       .find((m) => m.role === 'dm' && (m.threadId || 'main') === threadId && !m.meta?.roundScene);
-    const scene = [round.scene || '', lastDm?.text || '']
-      .filter(Boolean)
-      .filter((value, index, all) => all.indexOf(value) === index)
-      .join('\n\n') || '战斗继续，轮到你行动。';
+    const scene = DnD.roundOpeningText(round, lastDm?.text || '') || '战斗继续，轮到你行动。';
     try {
       const parsed = await callPlayerWithTimeout(actor, scene, threadId, {
         mode: 'battle',
