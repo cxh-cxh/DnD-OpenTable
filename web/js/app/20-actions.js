@@ -543,6 +543,7 @@
       DnD.pushChat(APP.game, { role: 'system', threadId, text: '分线完成；本回合结束，系统将按调度分别推进各线。', meta: { includeInHistory: false } });
       return false;
     }
+    if (!turnFailed && !APP.lastTurnAborted && limits.roundOpenedScene) return false;
     if (finalText != null && String(finalText).trim()) {
       DnD.pushChat(APP.game, { role: 'dm', author: 'DM', threadId, text: String(finalText).trim(), meta: { model: profile.model, heartbeat: !!headless, closing: true } });
       return false;

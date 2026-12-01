@@ -104,6 +104,7 @@
       battleAdvances: 0,
       battleBoundary: !!opts.battleBoundary,
       roundResolved: false,
+      roundOpenedScene: false,
       splitTurn: false
     };
     const controller = new AbortController();
@@ -274,6 +275,7 @@
               const toolResult = await runToolCall(call, limits);
               apiMessages.push({ role: 'tool', tool_call_id: call.id, content: toolResult });
             }
+            if (limits.roundOpenedScene) { finalText = ''; break; }
             iterations++;
             continue;
           }
@@ -286,6 +288,7 @@
             for (const call of parsed.calls) {
               results.push(await runToolCall(call, limits));
             }
+            if (limits.roundOpenedScene) { finalText = ''; break; }
             apiMessages.push({
               role: 'user',
               content: `[工具结果]\n${results.join('\n\n')}\n\n继续。不要重复已经成功的工具调用；不需要工具时直接叙述。`
@@ -306,7 +309,7 @@
         throw new Error('模型返回了空内容');
       }
 
-      if (finalText == null || !String(finalText).trim()) {
+      if (!limits.roundOpenedScene && (finalText == null || !String(finalText).trim())) {
         // The model spent its entire tool budget without writing the final
         // narration. Give it one last no-tools call so the turn ends with a
         // scene instead of a dead error card.
@@ -892,6 +895,11 @@
       }
     }
 
+    const roundAction = name === 'round' ? (String(args?.action || '') || 'open') : '';
+    if (limits.openNextRound && roundAction === 'open') {
+      const openingError = DnD.roundOpeningArgsError(args);
+      if (openingError) return openingError;
+    }
     const res = DnD.executeTool(APP.game, name, args, {
       content: contentForGame(APP.game),
       settings: APP.settings,
@@ -900,7 +908,9 @@
       waitHeartbeat: !!APP.waitHeartbeat
     });
     maybeShowBattleIntroOnOpen(name, args, res); // battle intro before DM text
-    const roundAction = name === 'round' ? String(args?.action || '') : '';
+    if (res.ok && roundAction === 'open' && String(args?.scene || '').trim()) {
+      limits.roundOpenedScene = true;
+    }
     if (res.ok && roundAction === 'resolve') limits.roundResolved = true;
     if (res.ok && name === 'thread' && String(args?.action || '') === 'split') limits.splitTurn = true;
     if (res.ok && roundAction && roundAction === 'close') {

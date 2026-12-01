@@ -359,6 +359,15 @@ test('app helpers: AI declarations have a watchdog and stale-payload recovery', 
   assert.match(files['33-party-turn.js'], /callPlayerWithTimeout/);
 });
 
+test('app helpers: opening rounds stop before a second narration', () => {
+  const turn = files['30-turn.js'];
+  assert.match(turn, /DnD\.roundOpeningArgsError\(args\)/);
+  assert.match(turn, /roundOpenedScene = true/);
+  assert.match(turn, /if \(limits\.roundOpenedScene\)/);
+  const actions = files['20-actions.js'];
+  assert.match(actions, /limits\.roundOpenedScene/);
+});
+
 test('app helpers: AI rounds receive scene plus handoff', () => {
   assert.match(files['31-round.js'], /DnD\.roundOpeningText\(round/);
   assert.match(files['36-battle-round.js'], /DnD\.roundOpeningText\(round/);
