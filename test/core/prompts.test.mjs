@@ -685,4 +685,7 @@ test('prompts: experts know progression and sessionPlan', () => {
   assert.match(levelUpPrompt, /choices/);
   assert.match(levelUpPrompt, /entry\.features 已包含种族特性的升级描述/);
   assert.match(levelUpPrompt, /不要新增 entry 未列出的特性或法术/);
+  assert.match(levelUpPrompt, /属性提升 choice/);
+  assert.match(levelUpPrompt, /"str": 2/);
+  assert.match(levelUpPrompt, /子职 choice/);
 });
