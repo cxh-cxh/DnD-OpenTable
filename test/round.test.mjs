@@ -77,6 +77,55 @@ test('round: handoff requires scene', () => {
   assert.match(res.result, /scene/);
 });
 
+test('round: tool action normalizes case and unknown values to open', () => {
+  assert.equal(DnD.roundToolAction({ action: 'Open' }), 'open');
+  assert.equal(DnD.roundToolAction({ action: ' status ' }), 'status');
+  assert.equal(DnD.roundToolAction({ action: 'nonsense' }), 'open');
+  assert.equal(DnD.roundToolAction({}), 'open');
+});
+
+test('round: a handoff that only repeats scene is rejected when required', () => {
+  const game = threadGame();
+  const res = DnD.executeTool(game, 'round', {
+    action: 'open',
+    scene: '门开着。',
+    handoff: '门开着。'
+  }, { threadId: 'main', requireHandoff: true });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /handoff/);
+  assert.equal(DnD.roundForThread(game, 'main'), null);
+  assert.equal(game.chat.some((m) => m.meta?.roundScene), false);
+});
+
+test('round: short new handoff sentences survive scene dedupe', () => {
+  const game = threadGame();
+  DnD.executeTool(game, 'round', {
+    action: 'open',
+    scene: '走廊尽头有一扇门。',
+    handoff: '走。'
+  }, { threadId: 'main' });
+  assert.equal(game.chat.find((m) => m.meta?.handoff).text, '走。');
+
+  const mixed = threadGame();
+  DnD.executeTool(mixed, 'round', {
+    action: 'open',
+    scene: 'A door.',
+    handoff: 'He nods. 门开了。'
+  }, { threadId: 'main' });
+  assert.equal(mixed.chat.find((m) => m.meta?.handoff).text, 'He nods. 门开了。');
+});
+
+test('round: chat scene is capped with the stored round scene', () => {
+  const game = threadGame();
+  DnD.executeTool(game, 'round', {
+    action: 'open',
+    scene: 'x'.repeat(4001),
+    handoff: 'HANDOFF'
+  }, { threadId: 'main' });
+  assert.equal(game.chat.find((m) => m.meta?.roundScene).text.length, 4000);
+  assert.equal(DnD.roundForThread(game, 'main').scene.length, 4000);
+});
+
 test('round: opening text combines scene, handoff and extra exactly once', () => {
   const game = threadGame();
   const round = DnD.roundOpen(game, 'main', { scene: 'SCENE', handoff: 'HANDOFF' });

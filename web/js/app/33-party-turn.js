@@ -14,8 +14,11 @@
       });
       return;
     }
-    const lastDm = [...APP.game.chat].reverse().find((m) => m.role === 'dm' && (m.threadId || 'main') === APP.game.state.activeThreadId);
-    const scene = lastDm?.text || DnD.worldLine(APP.game.state);
+    const lineId = APP.game.state.activeThreadId || 'main';
+    const round = DnD.roundForThread(APP.game, lineId);
+    const lastDm = [...APP.game.chat].reverse()
+      .find((m) => m.role === 'dm' && (m.threadId || 'main') === lineId && !m.meta?.handoff);
+    const scene = (round ? DnD.roundOpeningText(round) : '') || lastDm?.text || DnD.worldLine(APP.game.state);
     const rows = ais.map((id) => {
       const ch = APP.game.characters[id];
       const p = APP.game.players[id] || {};
@@ -290,6 +293,10 @@
       extraUserMessage: message
     });
     if (result?.busy || result?.aborted) return false;
+    if (result?.openingFailed) {
+      toast('DM 没有写出有效的开场 handoff；本轮未开启', 'bad');
+      return false;
+    }
     const live = DnD.roundForThread(game, thread.id);
     if (live && live.phase !== 'resolved') return true;
     return maybeOpenNextRound(thread.id, resolvedRound);

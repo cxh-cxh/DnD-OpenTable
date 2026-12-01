@@ -361,11 +361,17 @@ test('app helpers: AI declarations have a watchdog and stale-payload recovery', 
 
 test('app helpers: opening rounds stop before a second narration', () => {
   const turn = files['30-turn.js'];
+  assert.match(turn, /DnD\.roundToolAction\(args\)/);
   assert.match(turn, /DnD\.roundOpeningArgsError\(args\)/);
+  assert.match(turn, /requireHandoff: !!limits\.openNextRound/);
   assert.match(turn, /roundOpenedScene = true/);
-  assert.match(turn, /if \(limits\.roundOpenedScene\)/);
+  assert.match(turn, /if \(limits\.roundOpenedScene\) break/);
+  assert.match(turn, /limits\.roundResolved && name === 'round'/);
+  assert.match(turn, /openingFailed/);
   const actions = files['20-actions.js'];
   assert.match(actions, /limits\.roundOpenedScene/);
+  assert.match(files['31-round.js'], /payload\.roundId === round\.id/);
+  assert.match(files['31-round.js'], /round\.handoff \? ''/);
 });
 
 test('app helpers: AI rounds receive scene plus handoff', () => {
@@ -373,6 +379,7 @@ test('app helpers: AI rounds receive scene plus handoff', () => {
   assert.match(files['36-battle-round.js'], /DnD\.roundOpeningText\(round/);
   assert.match(files['33-party-turn.js'], /round\?\.handoff/);
   assert.match(files['33-party-turn.js'], /meta: \{ roundId: round\.id, handoff: true \}/);
+  assert.match(files['33-party-turn.js'], /roundOpeningText\(round\)/);
   assert.match(files['33-party-turn.js'], /handoff/);
   assert.match(files['33-party-turn.js'], /不要复述 scene/);
 });

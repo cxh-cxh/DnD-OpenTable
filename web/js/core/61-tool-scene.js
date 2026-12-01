@@ -185,26 +185,46 @@
       .toLowerCase();
   }
 
+  function handoffSentences(text) {
+    return (String(text || '').match(/[^。！？!?\n]+[。！？!?]?/g) || [])
+      .map((part) => part.trim())
+      .filter(Boolean);
+  }
+
+  function joinHandoffSentences(parts) {
+    let out = '';
+    for (const part of parts) {
+      if (!out) {
+        out = part;
+        continue;
+      }
+      const prev = out.slice(-1);
+      const next = part.slice(0, 1);
+      const needsSpace = /[A-Za-z0-9.!?]$/.test(prev)
+        && (/[A-Za-z0-9]/.test(next) || /[\u3400-\u9fff]/.test(next));
+      out += `${needsSpace ? ' ' : ''}${part}`;
+    }
+    return out;
+  }
+
   function cleanRoundHandoff(scene, handoff) {
     const text = String(handoff || '').trim();
     if (!text) return '';
-    const sceneText = normalizeHandoffCompare(scene);
-    if (!sceneText) return truncate(text, ROUND_MAX_HANDOFF);
-    const sentences = text
-      .split(/(?<=[。！？!?])\s*|\n+/)
-      .map((part) => part.trim())
-      .filter(Boolean);
-    const kept = sentences.filter((sentence) => {
+    const sceneKey = normalizeHandoffCompare(scene);
+    if (!sceneKey) return truncate(text, ROUND_MAX_HANDOFF);
+    const sceneSentences = new Set(handoffSentences(scene)
+      .map((sentence) => normalizeHandoffCompare(sentence))
+      .filter(Boolean));
+    const kept = handoffSentences(text).filter((sentence) => {
       const key = normalizeHandoffCompare(sentence);
-      return !!key && !sceneText.includes(key);
+      return !!key && key !== sceneKey && !sceneSentences.has(key);
     });
-    const joined = kept.join(/[\u3400-\u9fff]/.test(kept.join('')) ? '' : ' ');
-    return truncate(joined, ROUND_MAX_HANDOFF);
+    return truncate(joinHandoffSentences(kept), ROUND_MAX_HANDOFF);
   }
 
   function toolRound(game, args, ctx) {
     const a = isPlainObject(args) ? args : {};
-    const action = ['open', 'status', 'join', 'next', 'reference', 'conflict', 'reject', 'warn', 'close', 'resolve'].includes(a.action) ? a.action : 'open';
+    const action = roundToolAction(a);
     const thread = activeThread(game);
     const threadId = ctx?.headlessThreadId || ctx?.threadId || thread?.id || game.state.activeThreadId || 'main';
     if (action === 'status') {
@@ -375,11 +395,14 @@
     if (pendingMerges.length) {
       throw new Error(`pending thread merge: ${pendingMerges.map((thread) => `${thread.name} (${thread.id})`).join('、')}; call thread merge before round open`);
     }
-    const scene = String(a.scene || '').trim();
+    const scene = truncate(String(a.scene || '').trim(), ROUND_MAX_SCENE);
     const handoff = cleanRoundHandoff(scene, a.handoff);
     const question = String(a.question || '').trim();
     if (!scene && !question) throw new Error('round open requires scene or question');
     if (handoff && !scene) throw new Error('round open handoff requires scene');
+    if (ctx?.requireHandoff && scene && !handoff) {
+      throw new Error('round open handoff must add new information; do not repeat scene');
+    }
     const options = uniqueStrings(a.options, 8, 200);
     const mode = a.mode === 'travel' ? 'travel' : a.mode === 'battle' ? 'battle' : 'explore';
     const round = roundOpen(game, threadId, {

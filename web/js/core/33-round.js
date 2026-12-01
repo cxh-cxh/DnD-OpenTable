@@ -1,5 +1,6 @@
 // Slice: round state for exploration/travel/battle. Part of the concatenated core bundle; shared IIFE scope. Rules: docs/rules/players.md
   const ROUND_MODES = ['explore', 'travel', 'battle'];
+  const ROUND_ACTIONS = ['open', 'status', 'join', 'next', 'reference', 'conflict', 'reject', 'warn', 'close', 'resolve'];
   const ROUND_PHASES = ['declare', 'review', 'resolved', 'closed'];
   const ROUND_STATUSES = ['pending', 'thinking', 'declared', 'submitted', 'referenced', 'timeout', 'excluded', 'resolved'];
   const ROUND_ACTED = ['declared', 'submitted', 'timeout'];
@@ -401,6 +402,11 @@
     thread.updatedAt = nowIso();
     touchGame(game);
     return round;
+  }
+
+  function roundToolAction(args) {
+    const value = String(isPlainObject(args) ? args.action || '' : '').trim().toLowerCase();
+    return ROUND_ACTIONS.includes(value) ? value : 'open';
   }
 
   function roundOpeningText(round, ...extra) {

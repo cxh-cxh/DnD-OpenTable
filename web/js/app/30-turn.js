@@ -105,6 +105,7 @@
       battleBoundary: !!opts.battleBoundary,
       roundResolved: false,
       roundOpenedScene: false,
+      openingError: false,
       splitTurn: false
     };
     const controller = new AbortController();
@@ -274,6 +275,7 @@
             apiMessages.push({ role: 'assistant', content: result.content || null, tool_calls: result.toolCalls });            for (const call of result.toolCalls) {
               const toolResult = await runToolCall(call, limits);
               apiMessages.push({ role: 'tool', tool_call_id: call.id, content: toolResult });
+              if (limits.roundOpenedScene) break;
             }
             if (limits.roundOpenedScene) { finalText = ''; break; }
             iterations++;
@@ -287,6 +289,7 @@
             const results = [];
             for (const call of parsed.calls) {
               results.push(await runToolCall(call, limits));
+              if (limits.roundOpenedScene) break;
             }
             if (limits.roundOpenedScene) { finalText = ''; break; }
             apiMessages.push({
@@ -455,7 +458,8 @@
     return {
       ok: !turnFailed && !APP.lastTurnAborted,
       aborted: !!APP.lastTurnAborted,
-      failed: turnFailed
+      failed: turnFailed,
+      openingFailed: !!limits.openingError && !limits.roundOpenedScene
     };
   }
 
@@ -729,7 +733,7 @@
         });
         const afterThread = DnD.threadById(APP.game, thread.id);
         if (afterThread && String(afterThread.summary || '') === beforeSummary) {
-          const lastDm = [...APP.game.chat].reverse().find((entry) => entry.role === 'dm' && (entry.threadId || '') === thread.id);
+          const lastDm = [...APP.game.chat].reverse().find((entry) => entry.role === 'dm' && (entry.threadId || '') === thread.id && !entry.meta?.handoff);
           if (lastDm?.text) {
             DnD.executeTool(APP.game, 'thread', {
               action: 'summarize',
@@ -894,23 +898,24 @@
         return 'ERROR: 时间只在 round 结算时推进；请用 round 的 resolve 动作（duration_minutes），不要直接 tick / request_time_skip。';
       }
     }
-
-    const roundAction = name === 'round' ? (String(args?.action || '') || 'open') : '';
+    const roundAction = name === 'round' ? DnD.roundToolAction(args) : '';
+    if (limits.roundOpenedScene && (name === 'narrate' || name === 'set_scene')) return 'ERROR: round open ended this turn; do not add more narration.';
+    if (limits.roundResolved && name === 'round' && roundAction === 'open') return 'ERROR: this round already resolved; end the turn and let the scheduler open the next round.';
     if (limits.openNextRound && roundAction === 'open') {
       const openingError = DnD.roundOpeningArgsError(args);
-      if (openingError) return openingError;
+      if (openingError) { limits.openingError = true; return openingError; }
     }
     const res = DnD.executeTool(APP.game, name, args, {
       content: contentForGame(APP.game),
       settings: APP.settings,
       threadId: APP.game.state.activeThreadId,
       headlessThreadId: APP.headless || '',
-      waitHeartbeat: !!APP.waitHeartbeat
+      waitHeartbeat: !!APP.waitHeartbeat,
+      requireHandoff: !!limits.openNextRound
     });
     maybeShowBattleIntroOnOpen(name, args, res); // battle intro before DM text
-    if (res.ok && roundAction === 'open' && String(args?.scene || '').trim()) {
-      limits.roundOpenedScene = true;
-    }
+    if (!res.ok && limits.openNextRound && roundAction === 'open') limits.openingError = true;
+    if (res.ok && roundAction === 'open' && String(args?.scene || '').trim()) limits.roundOpenedScene = true;
     if (res.ok && roundAction === 'resolve') limits.roundResolved = true;
     if (res.ok && name === 'thread' && String(args?.action || '') === 'split') limits.splitTurn = true;
     if (res.ok && roundAction && roundAction === 'close') {

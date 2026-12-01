@@ -292,9 +292,9 @@
       APP.composerMode = 'action';
       loadComposerDraft('action');
     }
-    const lastDm = [...game.chat].reverse()
-      .find((m) => m.role === 'dm' && (m.threadId || 'main') === threadId);
-    const scene = DnD.roundOpeningText(round, payload.scene || '', lastDm?.text || '');
+    const lastDm = [...game.chat].reverse().find((m) => m.role === 'dm'
+      && (m.threadId || 'main') === threadId && !m.meta?.roundScene && !m.meta?.handoff);
+    const scene = DnD.roundOpeningText(round, !round.scene && payload.roundId === round.id ? payload.scene || '' : '', round.handoff ? '' : (lastDm?.text || ''));
     ensureRoundSceneNarration(game, threadId, round);
     renderLive({ forceScroll: true });
     const aiEntries = round.participants.filter((entry) => entry.controller === 'ai' && entry.status === 'thinking');
@@ -391,6 +391,7 @@
       message.role === 'dm'
       && (message.threadId || 'main') === threadId
       && !message.meta?.midTurn
+      && !message.meta?.handoff
       && !message.meta?.roundRejectNotice
       && !message.meta?.roundWarnNotice
       && !message.meta?.roundReviewNotice

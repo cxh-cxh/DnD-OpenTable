@@ -322,8 +322,11 @@
     const current = DnD.battleCurrentActor(round);
     if (!current || current.key !== actor.key) return false;
     const lastDm = [...(game.chat || [])].reverse()
-      .find((m) => m.role === 'dm' && (m.threadId || 'main') === threadId && !m.meta?.roundScene);
-    const scene = DnD.roundOpeningText(round, lastDm?.text || '') || '战斗继续，轮到你行动。';
+      .find((m) => m.role === 'dm'
+        && (m.threadId || 'main') === threadId
+        && !m.meta?.roundScene
+        && !m.meta?.handoff);
+    const scene = DnD.roundOpeningText(round, round.handoff ? '' : (lastDm?.text || '')) || '战斗继续，轮到你行动。';
     try {
       const parsed = await callPlayerWithTimeout(actor, scene, threadId, {
         mode: 'battle',

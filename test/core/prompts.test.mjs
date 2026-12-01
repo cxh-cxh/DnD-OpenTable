@@ -344,6 +344,10 @@ test('prompts: round scene is complete and handoff only adds new information', (
   assert.match(DnD.DM_PROTOCOL, /handoff/);
   assert.match(DnD.DM_PROTOCOL, /不要复述 scene/);
   assert.match(DnD.DM_PROTOCOL, /所有.*信息.*scene/);
+  const prompt = DnD.buildDMSystemPrompt({ game: threadGame(), content: CONTENT, settings: {} });
+  assert.match(prompt, /handoff/);
+  assert.match(prompt, /scene \+ handoff 就是完整开场/);
+  assert.doesNotMatch(prompt, /最终文本只补充结果\/收尾/);
 });
 
 test('prompts: DM reviews actions against the equipment sheet', () => {
