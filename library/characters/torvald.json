@@ -120,7 +120,7 @@
   },
   "notes": "Human mercenary veteran. Practical, steady, and slow to trust; he takes contracts that keep his people fed and his word intact.",
   "createdAt": "2026-11-19T20:11:29.990Z",
-  "updatedAt": "2026-11-19T20:11:29.990Z",
+  "updatedAt": "2026-12-01T07:57:05.407Z",
   "senses": {
     "passivePerception": 13,
     "passiveInsight": 11,
@@ -302,5 +302,343 @@
     }
   },
   "format": "dnd-open-character",
-  "version": 1
+  "version": 1,
+  "progression": {
+    "2": {
+      "hp": 8,
+      "features": [
+        "Action Surge: once per short rest, take one additional action on your turn."
+      ],
+      "spells": {
+        "cantrips": [],
+        "known": [],
+        "slots": {}
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": []
+    },
+    "3": {
+      "hp": 8,
+      "features": [
+        "Martial Archetype: Champion — Improved Critical: your weapon attacks score a critical hit on 19–20."
+      ],
+      "spells": {
+        "cantrips": [],
+        "known": [],
+        "slots": {}
+      },
+      "asi": null,
+      "subclass": "Champion",
+      "choices": []
+    },
+    "4": {
+      "hp": 8,
+      "features": [],
+      "spells": {
+        "cantrips": [],
+        "known": [],
+        "slots": {}
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": [
+        {
+          "id": "asi",
+          "label": "属性提升（ASI）",
+          "options": [
+            "+2 STR",
+            "+1 STR / +1 CON",
+            "+2 CON",
+            "+1 STR / +1 DEX"
+          ],
+          "default": "+2 STR"
+        }
+      ]
+    },
+    "5": {
+      "hp": 8,
+      "features": [
+        "Extra Attack: attack twice when you take the Attack action."
+      ],
+      "spells": {
+        "cantrips": [],
+        "known": [],
+        "slots": {}
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": []
+    },
+    "6": {
+      "hp": 8,
+      "features": [],
+      "spells": {
+        "cantrips": [],
+        "known": [],
+        "slots": {}
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": [
+        {
+          "id": "asi",
+          "label": "属性提升（ASI）",
+          "options": [
+            "+2 STR",
+            "+1 STR / +1 CON",
+            "+2 CON",
+            "+1 STR / +1 DEX"
+          ],
+          "default": "+2 STR"
+        }
+      ]
+    },
+    "7": {
+      "hp": 8,
+      "features": [
+        "Remarkable Athlete: add half your proficiency bonus to STR/DEX/CON checks you aren't proficient in; running long jump increases by STR modifier."
+      ],
+      "spells": {
+        "cantrips": [],
+        "known": [],
+        "slots": {}
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": []
+    },
+    "8": {
+      "hp": 8,
+      "features": [],
+      "spells": {
+        "cantrips": [],
+        "known": [],
+        "slots": {}
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": [
+        {
+          "id": "asi",
+          "label": "属性提升（ASI）",
+          "options": [
+            "+2 STR",
+            "+1 STR / +1 CON",
+            "+2 CON",
+            "+1 STR / +1 DEX"
+          ],
+          "default": "+2 STR"
+        }
+      ]
+    },
+    "9": {
+      "hp": 8,
+      "features": [
+        "Indomitable: reroll a failed saving throw once per long rest."
+      ],
+      "spells": {
+        "cantrips": [],
+        "known": [],
+        "slots": {}
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": []
+    },
+    "10": {
+      "hp": 8,
+      "features": [
+        "Additional Fighting Style: Defense (+1 AC while wearing armor)."
+      ],
+      "spells": {
+        "cantrips": [],
+        "known": [],
+        "slots": {}
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": []
+    },
+    "11": {
+      "hp": 8,
+      "features": [
+        "Extra Attack (2): attack three times when you take the Attack action."
+      ],
+      "spells": {
+        "cantrips": [],
+        "known": [],
+        "slots": {}
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": []
+    },
+    "12": {
+      "hp": 8,
+      "features": [],
+      "spells": {
+        "cantrips": [],
+        "known": [],
+        "slots": {}
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": [
+        {
+          "id": "asi",
+          "label": "属性提升（ASI）",
+          "options": [
+            "+2 STR",
+            "+1 STR / +1 CON",
+            "+2 CON",
+            "+1 STR / +1 DEX"
+          ],
+          "default": "+2 STR"
+        }
+      ]
+    },
+    "13": {
+      "hp": 8,
+      "features": [
+        "Indomitable (2 uses): reroll a failed saving throw twice per long rest."
+      ],
+      "spells": {
+        "cantrips": [],
+        "known": [],
+        "slots": {}
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": []
+    },
+    "14": {
+      "hp": 8,
+      "features": [],
+      "spells": {
+        "cantrips": [],
+        "known": [],
+        "slots": {}
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": [
+        {
+          "id": "asi",
+          "label": "属性提升（ASI）",
+          "options": [
+            "+2 STR",
+            "+1 STR / +1 CON",
+            "+2 CON",
+            "+1 STR / +1 DEX"
+          ],
+          "default": "+2 STR"
+        }
+      ]
+    },
+    "15": {
+      "hp": 8,
+      "features": [
+        "Superior Critical: your weapon attacks score a critical hit on 18–20."
+      ],
+      "spells": {
+        "cantrips": [],
+        "known": [],
+        "slots": {}
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": []
+    },
+    "16": {
+      "hp": 8,
+      "features": [],
+      "spells": {
+        "cantrips": [],
+        "known": [],
+        "slots": {}
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": [
+        {
+          "id": "asi",
+          "label": "属性提升（ASI）",
+          "options": [
+            "+2 STR",
+            "+1 STR / +1 CON",
+            "+2 CON",
+            "+1 STR / +1 DEX"
+          ],
+          "default": "+2 STR"
+        }
+      ]
+    },
+    "17": {
+      "hp": 8,
+      "features": [
+        "Action Surge (2 uses) and Indomitable (3 uses)."
+      ],
+      "spells": {
+        "cantrips": [],
+        "known": [],
+        "slots": {}
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": []
+    },
+    "18": {
+      "hp": 8,
+      "features": [
+        "Survivor: at the start of each turn, regain 5 + fighter level HP if you have no more than half your HP and aren't dead; advantage on death saving throws."
+      ],
+      "spells": {
+        "cantrips": [],
+        "known": [],
+        "slots": {}
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": []
+    },
+    "19": {
+      "hp": 8,
+      "features": [],
+      "spells": {
+        "cantrips": [],
+        "known": [],
+        "slots": {}
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": [
+        {
+          "id": "asi",
+          "label": "属性提升（ASI）",
+          "options": [
+            "+2 STR",
+            "+1 STR / +1 CON",
+            "+2 CON",
+            "+1 STR / +1 DEX"
+          ],
+          "default": "+2 STR"
+        }
+      ]
+    },
+    "20": {
+      "hp": 8,
+      "features": [
+        "Extra Attack (3): attack four times when you take the Attack action."
+      ],
+      "spells": {
+        "cantrips": [],
+        "known": [],
+        "slots": {}
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": []
+    }
+  }
 }

@@ -293,6 +293,24 @@ test('character: validate warns about a missing next-level route without blockin
   assert.ok(!routed.warnings.some((warning) => /升级路线|progression/.test(warning)));
 });
 
+test('character: sample library cards carry a level 2–20 progression', (t) => {
+  const { DnD } = loadCharacter();
+  const ids = ['aelira', 'bram', 'maro', 'rilla', 'torvald'];
+  for (const id of ids) {
+    const file = path.join(ROOT, 'library', 'characters', `${id}.json`);
+    if (!fs.existsSync(file)) {
+      t.skip(`library/characters/${id}.json is not present`);
+      return;
+    }
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const check = DnD.Character.validate(raw);
+    assert.equal(check.ok, true, `${id} should validate`);
+    const levels = Object.keys(check.character.progression).map(Number).sort((a, b) => a - b);
+    assert.deepEqual(levels, Array.from({ length: 19 }, (_, index) => index + 2), `${id} progression levels`);
+    assert.ok(!check.warnings.some((warning) => /升级路线|progression/.test(warning)), `${id} progression warning`);
+  }
+});
+
 test('character: cards are independent and can join multiple campaigns', () => {
   const { DnD } = loadCharacter();
   const card = DnD.Character.normalize(sampleCard());

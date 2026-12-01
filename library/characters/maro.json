@@ -139,7 +139,7 @@
   },
   "notes": "Half-elf entertainer and bard. Quick with a song and a joke, allergic to sincerity; his cracked flute and borrowed songs are his trade.",
   "createdAt": "2026-11-19T20:11:29.990Z",
-  "updatedAt": "2026-11-19T20:11:29.990Z",
+  "updatedAt": "2026-12-01T07:57:05.407Z",
   "senses": {
     "passivePerception": 13,
     "passiveInsight": 13,
@@ -294,5 +294,506 @@
     }
   },
   "format": "dnd-open-character",
-  "version": 1
+  "version": 1,
+  "progression": {
+    "2": {
+      "hp": 7,
+      "features": [
+        "Jack of All Trades: add half your proficiency bonus to any ability check you aren't proficient in.",
+        "Song of Rest: allies who spend Hit Dice during a short rest regain an extra 1d6 HP."
+      ],
+      "spells": {
+        "cantrips": [],
+        "known": [
+          "charm person"
+        ],
+        "slots": {
+          "1": 3
+        }
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": []
+    },
+    "3": {
+      "hp": 7,
+      "features": [
+        "Bard College: College of Lore — Bonus Proficiencies (three skills) and Cutting Words (use Bardic Inspiration to reduce an enemy's attack, check, or damage roll).",
+        "Expertise: choose two skill proficiencies to double your proficiency bonus."
+      ],
+      "spells": {
+        "cantrips": [],
+        "known": [
+          "shatter",
+          "hold person"
+        ],
+        "slots": {
+          "1": 4,
+          "2": 2
+        }
+      },
+      "asi": null,
+      "subclass": "College of Lore",
+      "choices": []
+    },
+    "4": {
+      "hp": 7,
+      "features": [
+        "Cantrip: learn one additional bard cantrip."
+      ],
+      "spells": {
+        "cantrips": [
+          "prestidigitation"
+        ],
+        "known": [
+          "invisibility",
+          "heat metal"
+        ],
+        "slots": {
+          "1": 4,
+          "2": 3
+        }
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": [
+        {
+          "id": "asi",
+          "label": "属性提升（ASI）",
+          "options": [
+            "+2 CHA",
+            "+1 CHA / +1 CON",
+            "+2 CON",
+            "+1 CHA / +1 DEX"
+          ],
+          "default": "+2 CHA"
+        }
+      ]
+    },
+    "5": {
+      "hp": 7,
+      "features": [
+        "Font of Inspiration: regain Bardic Inspiration uses on a short rest."
+      ],
+      "spells": {
+        "cantrips": [],
+        "known": [
+          "hypnotic pattern",
+          "dispel magic"
+        ],
+        "slots": {
+          "1": 4,
+          "2": 3,
+          "3": 2
+        }
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": []
+    },
+    "6": {
+      "hp": 7,
+      "features": [
+        "Countercharm: use your action to give allies advantage on saves against being frightened or charmed.",
+        "College of Lore: Additional Magical Secrets — learn two spells from any class."
+      ],
+      "spells": {
+        "cantrips": [],
+        "known": [
+          "fear",
+          "counterspell",
+          "fireball"
+        ],
+        "slots": {
+          "1": 4,
+          "2": 3,
+          "3": 3
+        }
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": []
+    },
+    "7": {
+      "hp": 7,
+      "features": [],
+      "spells": {
+        "cantrips": [],
+        "known": [
+          "dimension door",
+          "greater invisibility"
+        ],
+        "slots": {
+          "1": 4,
+          "2": 3,
+          "3": 3,
+          "4": 1
+        }
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": []
+    },
+    "8": {
+      "hp": 7,
+      "features": [],
+      "spells": {
+        "cantrips": [],
+        "known": [
+          "polymorph"
+        ],
+        "slots": {
+          "1": 4,
+          "2": 3,
+          "3": 3,
+          "4": 2
+        }
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": [
+        {
+          "id": "asi",
+          "label": "属性提升（ASI）",
+          "options": [
+            "+2 CHA",
+            "+1 CHA / +1 CON",
+            "+2 CON",
+            "+1 CHA / +1 DEX"
+          ],
+          "default": "+2 CHA"
+        }
+      ]
+    },
+    "9": {
+      "hp": 7,
+      "features": [
+        "Song of Rest (d8)."
+      ],
+      "spells": {
+        "cantrips": [],
+        "known": [
+          "animate objects",
+          "mass cure wounds"
+        ],
+        "slots": {
+          "1": 4,
+          "2": 3,
+          "3": 3,
+          "4": 3,
+          "5": 1
+        }
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": []
+    },
+    "10": {
+      "hp": 7,
+      "features": [
+        "Expertise: choose two more skill proficiencies.",
+        "Magical Secrets: learn two spells from any class.",
+        "Cantrip: learn one additional bard cantrip."
+      ],
+      "spells": {
+        "cantrips": [
+          "mage hand"
+        ],
+        "known": [
+          "scrying",
+          "wall of force",
+          "greater restoration"
+        ],
+        "slots": {
+          "1": 4,
+          "2": 3,
+          "3": 3,
+          "4": 3,
+          "5": 2
+        }
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": []
+    },
+    "11": {
+      "hp": 7,
+      "features": [],
+      "spells": {
+        "cantrips": [],
+        "known": [
+          "mass suggestion"
+        ],
+        "slots": {
+          "1": 4,
+          "2": 3,
+          "3": 3,
+          "4": 3,
+          "5": 2,
+          "6": 1
+        }
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": []
+    },
+    "12": {
+      "hp": 7,
+      "features": [],
+      "spells": {
+        "cantrips": [],
+        "known": [
+          "Otto's irresistible dance"
+        ],
+        "slots": {
+          "1": 4,
+          "2": 3,
+          "3": 3,
+          "4": 3,
+          "5": 2,
+          "6": 1
+        }
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": [
+        {
+          "id": "asi",
+          "label": "属性提升（ASI）",
+          "options": [
+            "+2 CHA",
+            "+1 CHA / +1 CON",
+            "+2 CON",
+            "+1 CHA / +1 DEX"
+          ],
+          "default": "+2 CHA"
+        }
+      ]
+    },
+    "13": {
+      "hp": 7,
+      "features": [
+        "Song of Rest (d10)."
+      ],
+      "spells": {
+        "cantrips": [],
+        "known": [
+          "forcecage",
+          "plane shift"
+        ],
+        "slots": {
+          "1": 4,
+          "2": 3,
+          "3": 3,
+          "4": 3,
+          "5": 2,
+          "6": 1,
+          "7": 1
+        }
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": []
+    },
+    "14": {
+      "hp": 7,
+      "features": [
+        "Magical Secrets: learn two more spells from any class."
+      ],
+      "spells": {
+        "cantrips": [],
+        "known": [
+          "simulacrum",
+          "contingency"
+        ],
+        "slots": {
+          "1": 4,
+          "2": 3,
+          "3": 3,
+          "4": 3,
+          "5": 2,
+          "6": 1,
+          "7": 1
+        }
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": []
+    },
+    "15": {
+      "hp": 7,
+      "features": [],
+      "spells": {
+        "cantrips": [],
+        "known": [
+          "dominate monster",
+          "feeblemind"
+        ],
+        "slots": {
+          "1": 4,
+          "2": 3,
+          "3": 3,
+          "4": 3,
+          "5": 2,
+          "6": 1,
+          "7": 1,
+          "8": 1
+        }
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": []
+    },
+    "16": {
+      "hp": 7,
+      "features": [],
+      "spells": {
+        "cantrips": [],
+        "known": [
+          "glibness",
+          "power word stun"
+        ],
+        "slots": {
+          "1": 4,
+          "2": 3,
+          "3": 3,
+          "4": 3,
+          "5": 2,
+          "6": 1,
+          "7": 1,
+          "8": 1
+        }
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": [
+        {
+          "id": "asi",
+          "label": "属性提升（ASI）",
+          "options": [
+            "+2 CHA",
+            "+1 CHA / +1 CON",
+            "+2 CON",
+            "+1 CHA / +1 DEX"
+          ],
+          "default": "+2 CHA"
+        }
+      ]
+    },
+    "17": {
+      "hp": 7,
+      "features": [
+        "Song of Rest (d12)."
+      ],
+      "spells": {
+        "cantrips": [],
+        "known": [
+          "foresight",
+          "true polymorph"
+        ],
+        "slots": {
+          "1": 4,
+          "2": 3,
+          "3": 3,
+          "4": 3,
+          "5": 2,
+          "6": 1,
+          "7": 1,
+          "8": 1,
+          "9": 1
+        }
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": []
+    },
+    "18": {
+      "hp": 7,
+      "features": [
+        "Magical Secrets: learn two more spells from any class."
+      ],
+      "spells": {
+        "cantrips": [],
+        "known": [
+          "wish",
+          "time stop"
+        ],
+        "slots": {
+          "1": 4,
+          "2": 3,
+          "3": 3,
+          "4": 3,
+          "5": 3,
+          "6": 1,
+          "7": 1,
+          "8": 1,
+          "9": 1
+        }
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": []
+    },
+    "19": {
+      "hp": 7,
+      "features": [],
+      "spells": {
+        "cantrips": [],
+        "known": [
+          "power word heal",
+          "power word kill"
+        ],
+        "slots": {
+          "1": 4,
+          "2": 3,
+          "3": 3,
+          "4": 3,
+          "5": 3,
+          "6": 2,
+          "7": 1,
+          "8": 1,
+          "9": 1
+        }
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": [
+        {
+          "id": "asi",
+          "label": "属性提升（ASI）",
+          "options": [
+            "+2 CHA",
+            "+1 CHA / +1 CON",
+            "+2 CON",
+            "+1 CHA / +1 DEX"
+          ],
+          "default": "+2 CHA"
+        }
+      ]
+    },
+    "20": {
+      "hp": 7,
+      "features": [
+        "Superior Inspiration: when you roll initiative and have no Bardic Inspiration uses left, regain one."
+      ],
+      "spells": {
+        "cantrips": [],
+        "known": [],
+        "slots": {
+          "1": 4,
+          "2": 3,
+          "3": 3,
+          "4": 3,
+          "5": 3,
+          "6": 2,
+          "7": 2,
+          "8": 1,
+          "9": 1
+        }
+      },
+      "asi": null,
+      "subclass": "",
+      "choices": []
+    }
+  }
 }
