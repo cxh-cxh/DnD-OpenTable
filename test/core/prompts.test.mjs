@@ -340,6 +340,12 @@ test('prompts: DM keeps event clocks internal but time/location public', () => {
   assert.match(prompt, /顶部状态栏/);
 });
 
+test('prompts: round scene is complete and handoff only adds new information', () => {
+  assert.match(DnD.DM_PROTOCOL, /handoff/);
+  assert.match(DnD.DM_PROTOCOL, /不要复述 scene/);
+  assert.match(DnD.DM_PROTOCOL, /所有.*信息.*scene/);
+});
+
 test('prompts: DM reviews actions against the equipment sheet', () => {
   const game = threadGame();
   const prompt = DnD.buildDMSystemPrompt({ game, content: CONTENT, settings: {} });

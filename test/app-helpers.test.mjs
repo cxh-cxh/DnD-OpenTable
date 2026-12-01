@@ -373,6 +373,8 @@ test('app helpers: AI rounds receive scene plus handoff', () => {
   assert.match(files['36-battle-round.js'], /DnD\.roundOpeningText\(round/);
   assert.match(files['33-party-turn.js'], /round\?\.handoff/);
   assert.match(files['33-party-turn.js'], /meta: \{ roundId: round\.id, handoff: true \}/);
+  assert.match(files['33-party-turn.js'], /handoff/);
+  assert.match(files['33-party-turn.js'], /不要复述 scene/);
 });
 
 test('app helpers: stuck AI declarations can be retried manually', () => {

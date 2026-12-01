@@ -35,6 +35,7 @@ All notable changes to DnD Open Table.
 
 ### Changed
 
+- **Round openings use a full scene plus a short handoff.** `round open` now accepts a `handoff` after the scene: 1–3 sentences of new, decision-relevant information that must not restate the scene. The scene and handoff are posted as two DM messages, then the opening turn ends without a second final-text message. Every AI player receives the same `scene + handoff` text, including battle turns and side lines.
 - **Top bar is reduced to the campaign essentials.** The DM model pill and the 队友 / 剧本 / 角色 shortcuts are removed from the title bar; those screens remain reachable from the sidebar and start screen. The composer's 队友行动 button is unchanged.
 - **Character sheet hides quick HP adjustment and the JSON editor.** The sheet no longer shows the 快速 HP 调整 controls or the 编辑 JSON button; HP changes stay with the DM/`character` tool, and the raw sheet editor is not exposed from this screen.
 - **Sample library characters ship with full level 2–20 progression.** Aelira, Bram, Maro, Rilla and Torvald now carry a complete race/class-aware route through level 20, with subclass features, ASI choices, full spell-slot snapshots and spell additions. The level-up expert now converts an `asi` choice (such as “+2 STR”) into the matching ability increase instead of dropping the choice.
