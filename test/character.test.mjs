@@ -411,20 +411,39 @@ test('character: prompts carry scenario-safe context, draft and feedback', () =>
   assert.match(prompt, /因为她发现了钟楼里的秘密/);
   assert.doesNotMatch(prompt, /BELLKEEPER DID IT/);
   assert.match(prompt, /<character_turn>/);
+  assert.match(prompt, /progression/);
+  assert.match(prompt, /种族/);
+  assert.match(prompt, /职业/);
 
   const revision = DnD.Character.revisionPrompt(sampleCard(), '让背景更黑暗，并增加一个旧战友 NPC 钩子。');
   assert.match(revision, /<current_character>/);
   assert.match(revision, /旧战友/);
   assert.match(revision, /<character_json>/);
+  assert.match(revision, /progression/);
+  assert.match(revision, /同步重建 progression/);
 
   const review = DnD.Character.reviewPrompt(sampleCard({ background: '' }), ['缺少背景。']);
   assert.match(review, /<character_to_review>/);
   assert.match(review, /缺少背景/);
   assert.match(review, /<character_review>/);
+  assert.match(review, /progression/);
 
   const repair = DnD.Character.repairPrompt(['缺少背景。'], sampleCard());
   assert.match(repair, /<current_character>/);
   assert.match(repair, /Kael Thorn/);
+  assert.match(repair, /progression/);
+
+  const finalize = DnD.Character.interviewPrompt({
+    session: {
+      mode: 'free',
+      preferences: { race: 'Dragonborn', class: 'Fighter', level: 1 },
+      transcript: [],
+      draft: {}
+    },
+    finalize: true
+  });
+  assert.match(finalize, /progression/);
+  assert.match(finalize, /种族和职业/);
 });
 
 test('character: parses interview turns, final cards and review notes', () => {

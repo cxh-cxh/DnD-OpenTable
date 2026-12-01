@@ -656,6 +656,17 @@ test('prompts: old saves without a session plan say they cannot advance', () => 
 test('prompts: experts know progression and sessionPlan', () => {
   assert.match(DnD.Scenario.systemPrompt(), /sessionPlan/);
   assert.match(DnD.Scenario.systemPrompt(), /description/);
-  assert.match(DnD.Character.systemPrompt(), /progression/);
+  const characterPrompt = DnD.Character.systemPrompt();
+  assert.match(characterPrompt, /progression/);
+  assert.match(characterPrompt, /种族/);
+  assert.match(characterPrompt, /职业/);
+  assert.match(characterPrompt, /子职等级/);
+  assert.match(characterPrompt, /ASI/);
+  assert.match(characterPrompt, /法术位/);
+  assert.match(characterPrompt, /Pact Magic/);
+  assert.match(characterPrompt, /choices/);
+  assert.match(characterPrompt, /非施法者留空对象/);
+  assert.match(characterPrompt, /完整法术位快照/);
+  assert.match(characterPrompt, /没有升级特性的种族不要编/);
   assert.match(DnD.Character.levelUpPrompt({ characterId: 'kael', toLevel: 2, entry: { choices: [] } }), /choices/);
 });
