@@ -30,6 +30,28 @@
     return Array.isArray(record?.entry?.choices) ? record.entry.choices : [];
   }
 
+  function levelUpChoiceSummary(choice) {
+    const label = choice?.label || choice?.id || '选择';
+    const options = Array.isArray(choice?.options) ? choice.options.map(String).join(' / ') : '';
+    const fallback = choice?.default ? `，默认 ${choice.default}` : '';
+    return options ? `${label} — ${options}${fallback}` : label;
+  }
+
+  // The DM only receives the tool result string. Include the pending choices
+  // and who confirms them so the narration matches the upgrade card.
+  function levelUpDeferredMessage(summary, payload, controller) {
+    const controlled = controller || APP.game?.players?.[payload?.characterId]?.controller || '';
+    const choices = levelUpRecordChoices(payload || {});
+    const choiceText = choices.length
+      ? `需要选择：${choices.map(levelUpChoiceSummary).join('；')}`
+      : '无需选择';
+    const needsExpert = choices.some((choice) => choice?.id !== 'subclass');
+    const owner = controlled === 'human'
+      ? '等待玩家确认'
+      : (needsExpert ? '等待角色专家处理' : '等待系统处理');
+    return `${summary || '升级卡已创建'} 升级卡已排队（${choiceText}；${owner}）；本回合结束后系统会处理。`;
+  }
+
   // Only the subclass choice maps directly onto a top-level field. If the
   // expert omitted it, fall back to the entry/choice default so an AI upgrade
   // does not silently lose the subclass selected at this level.

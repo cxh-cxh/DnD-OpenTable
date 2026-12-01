@@ -129,6 +129,15 @@
       ? entry.hp
       : Math.max(1, Math.floor(die / 2) + 1 + conMod);
     const parts = [`HP +${hpGain}`, `熟练 +${proficiencyBonus(toLevel)}`];
+    const asi = isPlainObject(entry?.asi) ? entry.asi : {};
+    const asiParts = [];
+    for (const key of ABILITY_KEYS) {
+      const amount = intOr(asi[key], 0);
+      if (amount <= 0) continue;
+      const score = intOr(ch?.abilities?.[key], 0);
+      asiParts.push(`${ABILITY_LABELS[key] || key.toUpperCase()} +${amount}${score ? `（现 ${score}）` : ''}`);
+    }
+    if (asiParts.length) parts.push(`属性 ${asiParts.join('、')}`);
     const feats = entry && Array.isArray(entry.features) ? entry.features : [];
     if (feats.length) parts.push(`获得 ${feats.join('、')}`);
     return `${ch?.name || ch?.id || ''} 升到 ${toLevel} 级：${parts.join('，')}。`;

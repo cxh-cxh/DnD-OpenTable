@@ -82,3 +82,58 @@ test('level-up AI fallback: a subclass-only choice resolves its default without 
   assert.equal(game.characters.kael.level, 2);
   assert.equal(game.characters.kael.subclass, 'Champion');
 });
+
+test('level-up deferred message names choices and the confirmation owner', () => {
+  const { DnD } = loadCore();
+  const ch = DnD.newCharacter('kael', { name: 'Kael', class: 'Fighter', level: 3 });
+  const game = DnD.createGame({
+    state: DnD.createCampaign({ name: 'Deferred' }),
+    characters: [ch],
+    players: { kael: { controller: 'ai', enabled: true, api: null } }
+  });
+  const context = loadLevelUpApp(game, async () => {});
+
+  const fixed = context.levelUpDeferredMessage('Kael 升到 4 级（待确认）', {
+    characterId: 'kael',
+    choices: []
+  }, 'human');
+  assert.match(fixed, /无需选择/);
+  assert.match(fixed, /等待玩家确认/);
+
+  const choice = context.levelUpDeferredMessage('Kael 升到 4 级（待确认）', {
+    characterId: 'kael',
+    choices: [{
+      id: 'asi',
+      label: '属性提升（ASI）',
+      options: ['+2 STR', '+2 CON'],
+      default: '+2 STR'
+    }]
+  }, 'ai');
+  assert.match(choice, /需要选择：属性提升（ASI）\s*—\s*\+2 STR \/ \+2 CON，默认 \+2 STR/);
+  assert.match(choice, /等待角色专家处理/);
+
+  const fallback = context.levelUpDeferredMessage('Kael 升到 4 级（待确认）', {
+    characterId: 'kael',
+    entry: {
+      choices: [{
+        id: 'subclass',
+        label: '选择子职',
+        options: ['Champion', 'Battle Master'],
+        default: 'Champion'
+      }]
+    }
+  }, 'dm');
+  assert.match(fallback, /需要选择：选择子职/);
+  assert.match(fallback, /等待系统处理/);
+
+  const humanChoice = context.levelUpDeferredMessage('Kael 升到 4 级（待确认）', {
+    characterId: 'kael',
+    choices: [{
+      id: 'asi',
+      label: '属性提升（ASI）',
+      options: ['+2 STR', '+2 CON'],
+      default: '+2 STR'
+    }]
+  }, 'human');
+  assert.match(humanChoice, /等待玩家确认/);
+});

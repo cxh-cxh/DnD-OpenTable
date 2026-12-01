@@ -931,7 +931,7 @@
     }
     if (res.deferred?.type === 'levelup') {
       limits.levelUpQueue.push(res.deferred.payload || {});
-      return `${res.result} 升级卡已排队；本回合结束后系统会处理（人类需要确认，AI 会自行选择）。`;
+      return levelUpDeferredMessage(res.result, res.deferred.payload || {});
     }
     if (res.narrated || res.questEvent) renderLive({ forceScroll: true });
 

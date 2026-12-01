@@ -53,6 +53,17 @@ test('levelup: CON ASI raises HP retroactively and the current level uses the ne
   assert.equal(ch.abilities.con, 16);
 });
 
+test('levelup: applied summary includes the ASI and the new score', () => {
+  const game = sampleGame();
+  const ch = ready(game);
+  ch.progression['2'].asi = { str: 2 };
+  const pending = DnD.levelUpCharacter(game, 'kael').levelUp;
+  const applied = DnD.applyLevelUp(game, pending.id);
+  assert.equal(ch.abilities.str, 18);
+  assert.match(applied.summary, /属性 STR \+2（现 18）/);
+  assert.match(game.chat[game.chat.length - 1].text, /属性 STR \+2（现 18）/);
+});
+
 test('levelup: only one level is allowed per boundary', () => {
   const game = sampleGame();
   const ch = ready(game);

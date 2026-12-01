@@ -445,6 +445,8 @@ test('app helpers: level-up UI is wired to core apply/cancel', () => {
   assert.match(files['84-levelup.js'], /DnD\.cancelLevelUp/);
   assert.match(files['30-turn.js'], /levelUpQueue/);
   assert.match(files['30-turn.js'], /runLevelUpRequests/);
+  assert.match(files['30-turn.js'], /levelUpDeferredMessage/);
+  assert.match(files['84-levelup.js'], /function levelUpDeferredMessage/);
   assert.match(files['20-actions.js'], /LEVELUP_ACTIONS/);
 });
 
