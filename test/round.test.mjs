@@ -77,6 +77,15 @@ test('round: handoff requires scene', () => {
   assert.match(res.result, /scene/);
 });
 
+test('round: review-handled actions include reject, reference, conflict and warn', () => {
+  for (const action of ['resolve', 'reject', 'reference', 'conflict', 'warn', 'close']) {
+    assert.equal(DnD.roundReviewActionHandled(action), true, action);
+  }
+  for (const action of ['open', 'status', 'join', 'next', '', 'nonsense']) {
+    assert.equal(DnD.roundReviewActionHandled(action), false, action);
+  }
+});
+
 test('round: tool action normalizes case and unknown values to open', () => {
   assert.equal(DnD.roundToolAction({ action: 'Open' }), 'open');
   assert.equal(DnD.roundToolAction({ action: ' status ' }), 'status');

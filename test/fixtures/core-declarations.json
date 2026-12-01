@@ -395,6 +395,7 @@
   "rollSummary",
   "roundOpeningArgsError",
   "roundOpeningText",
+  "roundReviewActionHandled",
   "roundToolAction",
   "safeParseJson",
   "sanitizePlayerApiOverride",

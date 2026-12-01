@@ -281,6 +281,7 @@
     roundCanAct,
     roundOpen,
     roundToolAction,
+    roundReviewActionHandled,
     roundOpeningText,
     roundOpeningArgsError,
     roundDeclare,

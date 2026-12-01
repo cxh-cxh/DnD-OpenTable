@@ -8,7 +8,6 @@
     syncBusyUi();
     renderChat();
   }
-
   function setBusyLabel(label) {
     APP.busyLabel = label || '';
     const status = $('#turnStatus');
@@ -16,7 +15,6 @@
     const typing = document.querySelector('.typing-text');
     if (typing) typing.textContent = APP.busyLabel || 'DM 正在思考…';
   }
-
   function isToolsUnsupported(err) {
     const text = `${err?.status || ''} ${err?.message || ''} ${err?.details || ''}`.toLowerCase();
     if (![400, 404, 405, 422, 501].includes(Number(err?.status))) return false;
@@ -104,6 +102,7 @@
       battleAdvances: 0,
       battleBoundary: !!opts.battleBoundary,
       roundResolved: false,
+      roundReviewHandled: false,
       roundOpenedScene: false,
       openingError: false,
       splitTurn: false
@@ -917,6 +916,7 @@
     if (!res.ok && limits.openNextRound && roundAction === 'open') limits.openingError = true;
     if (res.ok && roundAction === 'open' && String(args?.scene || '').trim()) limits.roundOpenedScene = true;
     if (res.ok && roundAction === 'resolve') limits.roundResolved = true;
+    if (res.ok && DnD.roundReviewActionHandled(roundAction)) limits.roundReviewHandled = true;
     if (res.ok && name === 'thread' && String(args?.action || '') === 'split') limits.splitTurn = true;
     if (res.ok && roundAction && roundAction === 'close') {
       resetBattleIntroForLine(APP.headless || APP.game.state.activeThreadId);

@@ -966,8 +966,10 @@ test('app helpers: review and split boundaries suppress out-of-order turn text',
   assert.match(files['20-actions.js'], /function pushDmTurnResult/);
   assert.match(files['20-actions.js'], /round\?\.phase === 'review'/);
   assert.match(files['20-actions.js'], /limits\.splitTurn/);
+  assert.match(files['20-actions.js'], /limits\.roundReviewHandled/);
   assert.match(files['30-turn.js'], /pushDmTurnResult/);
   assert.match(files['30-turn.js'], /roundResolved = true/);
+  assert.match(files['30-turn.js'], /DnD\.roundReviewActionHandled\(roundAction\)/);
   assert.match(files['30-turn.js'], /splitTurn = true/);
   assert.match(files['30-turn.js'], /ERROR: 分线已完成/);
 });

@@ -530,7 +530,7 @@
   // review must resolve, and a split must end the turn.
   function pushDmTurnResult({ profile, finalText, turnFailed, threadId, headless, limits }) {
     const round = DnD.roundForThread(APP.game, threadId);
-    if (!turnFailed && !APP.lastTurnAborted && round?.mode !== 'battle' && round?.phase === 'review' && !limits.roundResolved) {
+    if (!turnFailed && !APP.lastTurnAborted && round?.mode !== 'battle' && round?.phase === 'review' && !limits.roundResolved && !limits.roundReviewHandled) {
       DnD.pushChat(APP.game, {
         role: 'error',
         threadId,
