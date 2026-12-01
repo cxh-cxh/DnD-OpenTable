@@ -7,6 +7,7 @@
   const ROUND_MAX_PARTICIPANTS = 24;
   const ROUND_MAX_OPTIONS = 8;
   const ROUND_MAX_SCENE = 4000;
+  const ROUND_MAX_HANDOFF = 600;
   const ROUND_MAX_QUESTION = 1000;
   const ROUND_MAX_TALK = 500;
   const ROUND_MAX_ACTION = 2000;
@@ -89,6 +90,7 @@
       phase: ROUND_PHASES.includes(source.phase) ? source.phase : 'declare',
       number: Math.max(1, intOr(source.number, 1)),
       scene: truncate(String(source.scene || ''), ROUND_MAX_SCENE),
+      handoff: truncate(String(source.handoff || ''), ROUND_MAX_HANDOFF),
       question: truncate(String(source.question || ''), ROUND_MAX_QUESTION),
       options: uniqueStrings(source.options, ROUND_MAX_OPTIONS, 200),
       participants,
@@ -339,6 +341,7 @@
         phase: 'declare',
         number,
         scene: opts.scene,
+        handoff: opts.handoff,
         question: opts.question,
         options: opts.options,
         maxRevisions: opts.maxRevisions,
@@ -375,6 +378,7 @@
       phase: 'declare',
       number,
       scene: opts.scene,
+      handoff: opts.handoff,
       question: opts.question,
       options: opts.options,
       maxRevisions: opts.maxRevisions,

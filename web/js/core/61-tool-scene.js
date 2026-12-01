@@ -178,6 +178,30 @@
     });
   }
 
+  function normalizeHandoffCompare(text) {
+    return String(text || '')
+      .replace(/\s+/g, '')
+      .replace(/[，。；：！？、“”‘’"'*#>\-]/g, '')
+      .toLowerCase();
+  }
+
+  function cleanRoundHandoff(scene, handoff) {
+    const text = String(handoff || '').trim();
+    if (!text) return '';
+    const sceneText = normalizeHandoffCompare(scene);
+    if (!sceneText) return truncate(text, ROUND_MAX_HANDOFF);
+    const sentences = text
+      .split(/(?<=[。！？!?])\s*|\n+/)
+      .map((part) => part.trim())
+      .filter(Boolean);
+    const kept = sentences.filter((sentence) => {
+      const key = normalizeHandoffCompare(sentence);
+      return !!key && !sceneText.includes(key);
+    });
+    const joined = kept.join(/[\u3400-\u9fff]/.test(kept.join('')) ? '' : ' ');
+    return truncate(joined, ROUND_MAX_HANDOFF);
+  }
+
   function toolRound(game, args, ctx) {
     const a = isPlainObject(args) ? args : {};
     const action = ['open', 'status', 'join', 'next', 'reference', 'conflict', 'reject', 'warn', 'close', 'resolve'].includes(a.action) ? a.action : 'open';
@@ -352,12 +376,15 @@
       throw new Error(`pending thread merge: ${pendingMerges.map((thread) => `${thread.name} (${thread.id})`).join('、')}; call thread merge before round open`);
     }
     const scene = String(a.scene || '').trim();
+    const handoff = cleanRoundHandoff(scene, a.handoff);
     const question = String(a.question || '').trim();
     if (!scene && !question) throw new Error('round open requires scene or question');
+    if (handoff && !scene) throw new Error('round open handoff requires scene');
     const options = uniqueStrings(a.options, 8, 200);
     const mode = a.mode === 'travel' ? 'travel' : a.mode === 'battle' ? 'battle' : 'explore';
     const round = roundOpen(game, threadId, {
       scene,
+      handoff,
       question,
       options,
       mode,
@@ -373,6 +400,15 @@
         meta: { roundId: round.id, roundScene: true }
       });
     }
+    if (handoff) {
+      pushChat(game, {
+        role: 'dm',
+        author: 'DM',
+        threadId,
+        text: handoff,
+        meta: { roundId: round.id, handoff: true }
+      });
+    }
     const actual = round.participants.map((entry) => entry.id);
     const names = actual.map((id) => `${game.characters?.[id]?.name || id}（${id}）`).join('、');
     const note = `${mode === 'travel' ? 'travel' : 'party'} round: ${names}`;
@@ -384,6 +420,7 @@
           threadId,
           roundId: round.id,
           scene,
+          handoff,
           question,
           options,
           mode,

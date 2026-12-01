@@ -33,6 +33,50 @@ test('round tool: public time/location in the scene stays in chat', () => {
   assert.equal(message?.text, scene);
 });
 
+test('round: open stores handoff and posts it after the scene', () => {
+  const game = threadGame();
+  const res = DnD.executeTool(game, 'round', {
+    action: 'open',
+    scene: '门开着。屋里很暗。',
+    handoff: '桌上有一盏还亮着的灯。'
+  }, { threadId: 'main' });
+  assert.equal(res.ok, true);
+  assert.equal(res.deferred.payload.handoff, '桌上有一盏还亮着的灯。');
+  const scene = game.chat.find((m) => m.meta?.roundScene);
+  const handoff = game.chat.find((m) => m.meta?.handoff);
+  assert.equal(scene.text, '门开着。屋里很暗。');
+  assert.equal(handoff.text, '桌上有一盏还亮着的灯。');
+  assert.equal(handoff.meta.roundId, DnD.roundForThread(game, 'main').id);
+  assert.equal(DnD.roundForThread(game, 'main').handoff, '桌上有一盏还亮着的灯。');
+});
+
+test('round: handoff is capped and drops sentences already in scene', () => {
+  const game = threadGame();
+  DnD.executeTool(game, 'round', {
+    action: 'open',
+    scene: '门开着。屋里很暗。',
+    handoff: '门开着。桌上有一盏还亮着的灯。'
+  }, { threadId: 'main' });
+  assert.equal(game.chat.find((m) => m.meta?.handoff).text, '桌上有一盏还亮着的灯。');
+
+  const second = threadGame();
+  const round = DnD.roundOpen(second, 'main', {
+    scene: 'A door.',
+    handoff: 'x'.repeat(700)
+  });
+  assert.equal(round.handoff.length, 600);
+});
+
+test('round: handoff requires scene', () => {
+  const game = threadGame();
+  const res = DnD.executeTool(game, 'round', {
+    action: 'open',
+    handoff: 'Only a handoff.'
+  }, { threadId: 'main' });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /scene/);
+});
+
 test('round: equipment summary gives the DM each participant attacks and inventory', () => {
   const game = threadGame();
   const aelira = addAi(game, 'aelira', 'Aelira Duskmere', 'Wizard');
