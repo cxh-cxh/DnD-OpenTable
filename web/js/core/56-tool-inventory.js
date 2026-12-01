@@ -161,6 +161,16 @@
         throw new Error('equipment and books cannot stack; add quantity 1 or separate entries');
       }
       const existing = findStack(ch.inventory, item);
+      if (!existing && args.duplicate !== true) {
+        const infoItem = (entry) => (entry.tags || []).some((tag) => String(tag).toLowerCase() === '信息');
+        const sameNameInfo = (ch.inventory || []).find((entry) => (
+          String(entry.name).toLowerCase() === item.name.toLowerCase()
+          && (infoItem(entry) || infoItem(item))
+        ));
+        if (sameNameInfo) {
+          throw new Error(`${ch.name} already has the information item "${sameNameInfo.name}" (${sameNameInfo.id}); use inventory update/annotate for new information, or pass duplicate:true for a separate physical copy`);
+        }
+      }
       if ((!existing || existing.quantity >= MAX_ITEM_QUANTITY) && ch.inventory.length >= MAX_INVENTORY_ITEMS) {
         throw new Error(`${ch.name} already has ${MAX_INVENTORY_ITEMS} items`);
       }

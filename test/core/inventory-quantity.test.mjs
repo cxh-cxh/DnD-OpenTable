@@ -110,6 +110,21 @@ test('inventory: adding the same stack merges quantity; equipment stays separate
   assert.equal(game.characters.kael.inventory.find((item) => item.name === 'Longsword').quantity, 1);
 });
 
+test('inventory: same-name information items need an explicit duplicate', () => {
+  const game = sampleGame();
+  game.characters.kael.inventory = [];
+
+  assert.equal(add(game, '柜印提单', 1, { tags: ['信息'], description: '柜台开出的提单' }).ok, true);
+  const rejected = add(game, '柜印提单', 1, { tags: ['信息', '文书'], description: '同一张提单的补充描述' });
+  assert.equal(rejected.ok, false);
+  assert.match(rejected.result, /already has the information item/);
+  assert.equal(game.characters.kael.inventory.length, 1);
+
+  const copy = add(game, '柜印提单', 1, { tags: ['信息'], description: '另一份实体副本', duplicate: true });
+  assert.equal(copy.ok, true);
+  assert.equal(game.characters.kael.inventory.length, 2);
+});
+
 test('inventory: consume decrements a stack and only removes it at zero', () => {
   const game = sampleGame();
   game.characters.kael.inventory = [];

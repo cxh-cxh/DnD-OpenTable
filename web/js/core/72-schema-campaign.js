@@ -14,6 +14,7 @@
             item_name: { type: 'string', description: '按名称查找物品；id 未知时使用' },
             name: { type: 'string', description: 'add/update 的物品名' },
             quantity: { type: 'integer', minimum: 1, maximum: 9999, description: 'add/update 的堆叠数量，默认 1；装备/书籍必须为 1' },
+            duplicate: { type: 'boolean', description: 'add 时显式允许同名信息物品创建另一份实体副本；同一物品补充信息应改用 annotate/update' },
             count: { type: 'integer', minimum: 1, description: 'consume/remove/transfer 的数量；consume 默认 1，remove/transfer 默认整堆' },
             tags: { type: 'array', items: { type: 'string' }, description: '短词条，例如 ["消耗品","治疗"]' },
             slot: { type: 'string', enum: ['weapon', 'armor', 'shield', 'accessory'], description: '装备类型；设置后该物品可被装备/卸下' },
