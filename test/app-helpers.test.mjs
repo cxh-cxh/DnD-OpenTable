@@ -447,6 +447,18 @@ test('app helpers: the sheet hides quick HP and the JSON editor', () => {
   assert.match(sheet, /data-action="sheet-to-library"/);
 });
 
+test('app helpers: the topbar omits the DM model pill and library shortcuts', () => {
+  const index = fs.readFileSync(path.join(ROOT, 'web', 'index.html'), 'utf8');
+  assert.doesNotMatch(index, /id="btnPlayers"/);
+  assert.doesNotMatch(index, /id="btnScenario"/);
+  assert.doesNotMatch(index, /id="btnCharacter"/);
+  assert.match(index, /id="btnPlayers2"/);
+  const topbar = bodyOf(files['10-render.js'], 'renderTopbar');
+  assert.doesNotMatch(topbar, /<strong>DM<\/strong>/);
+  assert.doesNotMatch(topbar, /assignmentLabel/);
+  assert.match(topbar, /pill-location/);
+});
+
 test('app helpers: level-up UI is wired to core apply/cancel', () => {
   assert.ok(files['84-levelup.js'], '84-levelup.js is missing');
   assert.match(files['84-levelup.js'], /openLevelUpModal/);

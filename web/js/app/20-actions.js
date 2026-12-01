@@ -205,10 +205,7 @@
   function bindStatic() {
     $('#btnSettings').addEventListener('click', () => openSettingsModal('game'));
     $('#btnApi')?.addEventListener('click', () => openApiScreen());
-    $('#btnScenario')?.addEventListener('click', () => openScenarioScreen());
-    $('#btnCharacter')?.addEventListener('click', () => openCharacterScreen());
     $('#btnSave').addEventListener('click', () => openSaveModal());
-    $('#btnPlayers').addEventListener('click', () => openPlayersModal());
     $('#btnPlayers2').addEventListener('click', () => openPlayersModal());
     $('#btnBag')?.addEventListener('click', () => openInventoryModal(activeHumanId()));
     $('#btnSend').addEventListener('click', sendHumanMessage);

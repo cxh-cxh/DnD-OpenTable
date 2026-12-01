@@ -7,13 +7,9 @@
   function renderTopbar() {
     const game = APP.game;
     if (!game) return;
-    const model = dmReady() ? assignmentLabel(APP.settings.assignments.dm) : '未配置 API';
-    const dot = dmReady() ? '' : 'bad';
-    const session = `S${game.state.session.number}`;
     $('#topbarMeta').innerHTML = `
       <span class="pill"><strong>${esc(game.title)}</strong></span>
       <span class="pill pill-location"><span class="pill-dot"></span><strong>${esc(game.state.world.currentLocation)}</strong><span class="sep">·</span>${esc(DnD.formatWorldDate(game.state.world))}<span class="sep">·</span>${esc(DnD.formatWorldClock(game.state.world))}<span class="sep">·</span>${esc(game.state.world.weather)}</span>
-      <button class="pill" data-action="open-api" title="API 配置"><span class="pill-dot ${dot}"></span><strong>DM</strong> ${esc(model)}<span class="sep">·</span>${esc(session)}</button>
       <span id="saveStatus" class="faint tiny">${APP.savedAt ? '已保存' : ''}</span>
     `;
   }
