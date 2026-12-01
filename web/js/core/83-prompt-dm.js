@@ -699,7 +699,7 @@
       const conflict = roundState.conflict ? `；冲突：${roundState.conflict}` : '';
       dynamic.push('');
       dynamic.push(`当前轮：第 ${roundState.number} 轮（${roundState.phase}）；等待：${pending.map((entry) => game.characters?.[entry.id]?.name || entry.id).join('、') || '无'}${ref}${conflict}。系统会在全员确认后叫你审查；不要重复 open。`);
-      dynamic.push('- 审查时先核对本轮 action 里的物品动作：写下、收起、拿出、交出、购买、拾取、消耗或装备物品，必须先用 `inventory` 落账，再 `round resolve`；清单、便条、名单、地图等短文件用 `add` 创建信息物品。');
+      dynamic.push('- 审查时先核对本轮 action 里的物品动作：写下、收起、拿出、交出、购买、拾取、消耗或装备物品，必须先用 `inventory` 落账，再 `round resolve`；清单、便条、名单、地图等短文件用 `add` 创建信息物品。**但离场角色到新地点后的购物、交涉、检定和物品变化不属于本轮：先 `round resolve`，再 `thread split`/`move`，留给支线回合结算。**');
     }
     const memoryCounts = aiPlayers(game)
       .filter((id) => !current || current.present.includes(id))

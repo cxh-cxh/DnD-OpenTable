@@ -250,7 +250,7 @@
       }
       const resolved = roundResolve(game, threadId, { durationMinutes: minutes, note: a.note });
       applyXpAwards(game, xpResolved, { threadId, round });
-      const result = toolResult(true, `${tickResult.result}\nround ${round.number} resolved; thread topology unlocked until the next round`, {
+      const result = toolResult(true, `${tickResult.result}\nround ${round.number} resolved; thread topology unlocked until the next round。若本轮有人离场，先 thread split/move；不要结算他们到新地点后的购物、检定或物品。`, {
         round: resolved,
         tick: tickResult
       });

@@ -478,6 +478,8 @@ test('round tool: resolve advances the clock once and stores the duration', () =
   assert.equal(DnD.roundForThread(game, 'main').phase, 'resolved');
   assert.equal(DnD.roundForThread(game, 'main').durationMinutes, 10);
   assert.match(game.worldLog.at(-1).summary, /耗时 10 分钟/);
+  assert.match(res.result, /若本轮有人离场/);
+  assert.match(res.result, /不要结算他们到新地点后的购物、检定或物品/);
 });
 
 test('round tool: resolve can advance an AI-only round while the human waits', () => {

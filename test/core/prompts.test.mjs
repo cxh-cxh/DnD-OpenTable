@@ -76,6 +76,14 @@ test('prompts: review turns remind the DM to settle item actions first', () => {
   assert.match(prompt, /审查时先核对本轮 action/);
   assert.match(prompt, /inventory/);
   assert.match(prompt, /round resolve/);
+  assert.match(prompt, /离场角色到新地点后的购物/);
+});
+
+test('prompts: a departing character settles shopping in the side line', () => {
+  assert.match(DnD.DM_PROTOCOL, /主线本轮只结算“离开”本身/);
+  assert.match(DnD.DM_PROTOCOL, /购物、交涉、发现、检定和 `inventory` 变化/);
+  assert.match(DnD.DM_PROTOCOL, /分线前不要替他结算/);
+  assert.match(DnD.DM_PROTOCOL, /离场后的检定、战斗、购物和 `inventory` 变化都属于支线回合/);
 });
 
 test('prompts: rule 7 delegates details to canonical sections', () => {
