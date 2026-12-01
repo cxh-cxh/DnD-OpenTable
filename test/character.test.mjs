@@ -412,8 +412,8 @@ test('character: prompts carry scenario-safe context, draft and feedback', () =>
   assert.doesNotMatch(prompt, /BELLKEEPER DID IT/);
   assert.match(prompt, /<character_turn>/);
   assert.match(prompt, /progression/);
-  assert.match(prompt, /种族/);
-  assert.match(prompt, /职业/);
+  assert.match(prompt, /在问答中确认种族与职业/);
+  assert.match(prompt, /生成角色卡时按种族和职业补全 progression/);
 
   const revision = DnD.Character.revisionPrompt(sampleCard(), '让背景更黑暗，并增加一个旧战友 NPC 钩子。');
   assert.match(revision, /<current_character>/);
@@ -426,12 +426,12 @@ test('character: prompts carry scenario-safe context, draft and feedback', () =>
   assert.match(review, /<character_to_review>/);
   assert.match(review, /缺少背景/);
   assert.match(review, /<character_review>/);
-  assert.match(review, /progression/);
+  assert.match(review, /progression 是否按种族和职业补齐到覆盖范围/);
 
   const repair = DnD.Character.repairPrompt(['缺少背景。'], sampleCard());
   assert.match(repair, /<current_character>/);
   assert.match(repair, /Kael Thorn/);
-  assert.match(repair, /progression/);
+  assert.match(repair, /缺路线或与等级不符时重建到覆盖范围/);
 
   const finalize = DnD.Character.interviewPrompt({
     session: {

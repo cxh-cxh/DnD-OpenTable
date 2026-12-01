@@ -450,7 +450,7 @@ test('app helpers: level-up UI is wired to core apply/cancel', () => {
 
 test('app helpers: level-up expert prompt includes the character race', () => {
   const block = bodyOf(files['54-character-wizard.js'], 'levelUpCharacterBlock');
-  assert.match(block, /race:/);
+  assert.match(block, /race: ch\?\.race \|\| ''/);
 });
 
 test('app helpers: new campaigns gate plans and character progression before creation', () => {
