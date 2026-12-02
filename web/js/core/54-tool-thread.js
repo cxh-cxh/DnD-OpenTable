@@ -17,6 +17,46 @@
     ));
   }
 
+  const THREAD_CARRYOVER_ROLES = ['dm', 'player', 'ai-player'];
+
+  // When a character changes lines, the DM for the destination only receives
+  // that line's chat history. Carry the last few messages the mover personally
+  // witnessed so the DM can keep continuity without exposing the source line's
+  // summary or secrets to the other characters.
+  function threadCarryoverText(game, source, characterIds) {
+    if (!source || !characterIds?.length) return '';
+    const ids = uniqueStrings(characterIds, 24, 80).filter((id) => game.characters?.[id]);
+    if (!ids.length) return '';
+    const recent = (game.chat || []).filter((message) => {
+      if ((message.threadId || 'main') !== source.id) return false;
+      if (!THREAD_CARRYOVER_ROLES.includes(message.role)) return false;
+      return ids.some((id) => chatVisibleTo(game, message, id, source.id));
+    }).slice(-2);
+    if (!recent.length) return '';
+    const names = ids.map((id) => game.characters[id]?.name || id).join('、');
+    const lines = recent.map((message) => {
+      const who = message.role === 'dm'
+        ? 'DM'
+        : (game.characters[message.characterId]?.name || message.author || '玩家');
+      return `- ${who}：${truncate(String(message.text || '').replace(/\s+/g, ' '), 400)}`;
+    });
+    return `【离场携带记忆】${names} 离开「${source.name}」（${source.location} · ${worldClockText(source.clock)}）前的最后经过：\n${lines.join('\n')}\n这些只属于 ${names} 的亲历记忆；当前线其他角色不知道，除非 ${names} 主动说出。不要把它写成当前线其他角色的见闻，也不要用它推断其他线现在的状态。`;
+  }
+
+  function pushThreadCarryover(game, target, characterIds, source) {
+    if (!target || !source) return null;
+    const ids = uniqueStrings(characterIds, 24, 80);
+    const text = threadCarryoverText(game, source, ids);
+    if (!text) return null;
+    return pushChat(game, {
+      role: 'system',
+      threadId: target.id,
+      text,
+      witnesses: ids,
+      meta: { includeInHistory: true, threadCarryover: true, hidden: true, characterIds: ids }
+    });
+  }
+
   function assertThreadTopologyUnlocked(thread) {
     if (roundTopologyLocked(thread)) {
       throw new Error(`thread topology is locked during round ${thread.round.number} (${thread.round.phase}); resolve the round first`);
@@ -454,6 +494,8 @@
       });
       threads.push(thread);
       game.state.threads = threads;
+      const carryoverSources = action === 'split' && base ? [base] : sourceThreads;
+      for (const source of carryoverSources) pushThreadCarryover(game, thread, ids, source);
       thread.lastCycleId = Math.max(0, intOr(game.state.cycleNumber, 0));
       thread.skipPending = true;
       let questNotes = [];
@@ -522,6 +564,7 @@
           tags: ['thread', 'move']
         });
       }
+      for (const source of sources) pushThreadCarryover(game, target, ids, source);
       const movedNames = ids.map((id) => game.characters[id]?.name || id);
       const sourceNames = sources.map((source) => source.name).filter(Boolean);
       target.pendingArrivals = uniqueStrings([...(target.pendingArrivals || []), ...ids], 24, 80);
@@ -633,6 +676,7 @@
       for (const npc of game.state.npcs || []) {
         if (npc.inScene && npc.threadId === from.id) npc.threadId = into.id;
       }
+      pushThreadCarryover(game, into, arrivals, from);
       from.present = [];
       from.status = 'closed';
       from.mergedInto = into.id;

@@ -309,6 +309,13 @@ test('prompts: DM does not assign human equipment to AI players', () => {
   assert.match(prompt, /不要把人类角色的武器\/装备写给 AI/);
 });
 
+test('prompts: DM does not infer absent party members current location from old errands', () => {
+  const prompt = DnD.buildDMSystemPrompt({ game: threadGame(), content: CONTENT, settings: {} });
+  assert.match(prompt, /玩家问起不在当前线的角色时/);
+  assert.match(prompt, /不要用旧行程推断对方现在的位置或状态/);
+  assert.match(prompt, /不知道就说不知道/);
+});
+
 test('prompts: pending merges and arrivals are surfaced to the DM', () => {
   const game = threadGame();
   const main = game.state.threads.find((thread) => thread.kind === 'main');

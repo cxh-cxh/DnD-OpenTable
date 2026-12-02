@@ -349,6 +349,7 @@
   }
 
   function chatVisibleTo(game, message, characterId, threadId) {
+    if (message.meta?.hidden) return false;
     const tid = threadId || game.state.activeThreadId || 'main';
     if (message.threadId && message.threadId !== tid) return false;
     if (message.witnesses == null) return true;

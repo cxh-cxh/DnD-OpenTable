@@ -228,6 +228,102 @@ test('threads: moving the last character marks an empty source for merge and rec
   assert.equal(opened.ok, true);
 });
 
+test('threads: split carries the departing character last witnessed context', () => {
+  const game = threadGame();
+  const main = game.state.threads.find((thread) => thread.kind === 'main');
+  DnD.pushChat(game, {
+    role: 'dm',
+    threadId: main.id,
+    text: 'Kael 把缰绳交给 Mira，让她留在北门等。',
+    witnesses: ['kael', 'mira']
+  });
+  const split = DnD.executeTool(game, 'thread', {
+    action: 'split',
+    name: '北巷',
+    character_ids: ['mira'],
+    location: 'North Alley'
+  }, { content: CONTENT });
+  assert.equal(split.ok, true);
+  const side = game.state.threads.find((thread) => thread.name === '北巷');
+  const carry = game.chat.find((message) => message.threadId === side.id && message.meta?.threadCarryover);
+  assert.ok(carry);
+  assert.match(carry.text, /留在北门/);
+  assert.deepEqual(Array.from(carry.witnesses), ['mira']);
+  assert.equal(DnD.chatVisibleTo(game, carry, 'mira', side.id), false);
+  const history = DnD.buildDMHistory(game, { historyLimit: 20 }, { threadId: side.id });
+  assert.ok(history.some((message) => /留在北门/.test(message.content)));
+});
+
+test('threads: move carries the mover context into the destination line', () => {
+  const game = threadGame();
+  const main = game.state.threads.find((thread) => thread.kind === 'main');
+  let res = DnD.executeTool(game, 'thread', {
+    action: 'split',
+    name: '北巷',
+    character_ids: ['mira'],
+    location: 'North Alley'
+  }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  const side = game.state.threads.find((thread) => thread.name === '北巷');
+  DnD.pushChat(game, {
+    role: 'dm',
+    threadId: main.id,
+    text: 'Kael 让 Maro 留在闸口看守骡子。',
+    witnesses: ['kael']
+  });
+
+  res = DnD.executeTool(game, 'thread', {
+    action: 'move',
+    thread_id: side.id,
+    character_ids: ['kael']
+  }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  const carry = game.chat.find((message) => (
+    message.threadId === side.id
+    && message.meta?.threadCarryover
+    && /留在闸口/.test(message.text)
+  ));
+  assert.ok(carry);
+  assert.deepEqual(Array.from(carry.witnesses), ['kael']);
+  const history = DnD.buildDMHistory(game, { historyLimit: 20 }, { threadId: side.id });
+  assert.ok(history.some((message) => /留在闸口/.test(message.content)));
+});
+
+test('threads: merge carries the source line context into the destination', () => {
+  const game = threadGame();
+  const main = game.state.threads.find((thread) => thread.kind === 'main');
+  let res = DnD.executeTool(game, 'thread', {
+    action: 'split',
+    name: '西街',
+    character_ids: ['mira'],
+    location: 'West Street'
+  }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  const side = game.state.threads.find((thread) => thread.name === '西街');
+  DnD.pushChat(game, {
+    role: 'dm',
+    threadId: side.id,
+    text: 'Mira 在西街马厩看见 Maro。',
+    witnesses: ['mira']
+  });
+
+  res = DnD.executeTool(game, 'thread', {
+    action: 'merge',
+    from_thread_id: side.id,
+    into_thread_id: main.id
+  }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  const carry = game.chat.find((message) => (
+    message.threadId === main.id
+    && message.meta?.threadCarryover
+    && /西街马厩/.test(message.text)
+  ));
+  assert.ok(carry);
+  assert.deepEqual(Array.from(carry.witnesses), ['mira']);
+  const history = DnD.buildDMHistory(game, { historyLimit: 20 }, { threadId: main.id });
+  assert.ok(history.some((message) => /西街马厩/.test(message.content)));
+});
+
 test('threads: only arrivals delivered at turn start are consumed', () => {
   const game = threadGame();
   const main = game.state.threads.find((thread) => thread.kind === 'main');
