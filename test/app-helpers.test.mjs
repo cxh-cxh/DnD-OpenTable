@@ -374,12 +374,14 @@ test('app helpers: opening rounds stop before a second narration', () => {
   assert.match(files['31-round.js'], /round\.handoff \? ''/);
 });
 
-test('app helpers: DM and subagent max tokens default to 5000', () => {
+test('app helpers: DM and subagent default to unlimited max tokens with reasoning effort', () => {
   const base = files['00-base.js'];
-  assert.match(base, /dm: \{[^}]*maxTokens: 5000/);
-  assert.match(base, /player: \{[^}]*maxTokens: 5000/);
-  assert.match(base, /source\?\.dm\?\.maxTokens, 0\) === 1800/);
-  assert.match(base, /source\?\.player\?\.maxTokens, 0\) === 1600/);
+  assert.match(base, /dm: \{[^}]*maxTokens: 0/);
+  assert.match(base, /player: \{[^}]*maxTokens: 0/);
+  assert.match(base, /reasoningEffort: ''/);
+  const api = files['70-api.js'];
+  assert.match(api, /assign-\$\{prefix\}-reasoningEffort/);
+  assert.match(api, /reasoningEffort/);
 });
 
 test('app helpers: provider presets are shown as one flat list', () => {

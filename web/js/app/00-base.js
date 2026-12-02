@@ -97,12 +97,12 @@
   const LEGACY_SETTINGS_KEY = 'dnd-open.settings.v1';
 
   const DEFAULT_ASSIGNMENTS = {
-    dm: { providerId: '', model: '', temperature: 0.85, maxTokens: 5000, toolMode: 'auto' },
-    worldDm: { providerId: '', model: '', temperature: 0.55, maxTokens: 2200, toolMode: 'auto' },
-    player: { providerId: '', model: '', temperature: 0.8, maxTokens: 5000 },
-    scenario: { providerId: '', model: '', temperature: 0.7, maxTokens: 24000, timeoutMs: 600000 },
-    character: { providerId: '', model: '', temperature: 0.8, maxTokens: 4096, timeoutMs: 300000 },
-    adapt: { providerId: '', model: '', temperature: 0.6, maxTokens: 4096, timeoutMs: 300000 }
+    dm: { providerId: '', model: '', temperature: 0.85, maxTokens: 0, reasoningEffort: '', toolMode: 'auto' },
+    worldDm: { providerId: '', model: '', temperature: 0.55, maxTokens: 2200, reasoningEffort: '', toolMode: 'auto' },
+    player: { providerId: '', model: '', temperature: 0.8, maxTokens: 0, reasoningEffort: '' },
+    scenario: { providerId: '', model: '', temperature: 0.7, maxTokens: 24000, reasoningEffort: '', timeoutMs: 600000 },
+    character: { providerId: '', model: '', temperature: 0.8, maxTokens: 4096, reasoningEffort: '', timeoutMs: 300000 },
+    adapt: { providerId: '', model: '', temperature: 0.6, maxTokens: 4096, reasoningEffort: '', timeoutMs: 300000 }
   };
   const DEFAULT_SETTINGS = {
     version: 2,
@@ -133,7 +133,8 @@
     a.providerId = String(a.providerId || '').trim();
     a.model = String(a.model || '').trim();
     a.temperature = DnD.clamp(DnD.numberOr(a.temperature, fallback?.temperature ?? 0.8), 0, 2);
-    a.maxTokens = DnD.clamp(DnD.intOr(a.maxTokens, fallback?.maxTokens ?? 1600), 1, 32000);
+    a.maxTokens = DnD.clamp(DnD.intOr(a.maxTokens, fallback?.maxTokens ?? 0), 0, 32000);
+    a.reasoningEffort = ['minimal', 'low', 'medium', 'high'].includes(a.reasoningEffort) ? a.reasoningEffort : '';
     if (fallback && Object.prototype.hasOwnProperty.call(fallback, 'toolMode')) {
       a.toolMode = ['native', 'text', 'auto'].includes(a.toolMode) ? a.toolMode : 'auto';
     } else {
@@ -182,8 +183,11 @@
     );
     delete s.api;
     s.version = 2;
-    if (DnD.intOr(source?.dm?.maxTokens, 0) === 1800) s.assignments.dm.maxTokens = 5000;
-    if (DnD.intOr(source?.player?.maxTokens, 0) === 1600) s.assignments.player.maxTokens = 5000;
+    for (const role of ['dm', 'player']) {
+      if ([1800, 1600, 5000].includes(DnD.intOr(source?.[role]?.maxTokens, 0))) {
+        s.assignments[role].maxTokens = 0;
+      }
+    }
     if (!['standard', 'compact', 'full'].includes(s.contextMode)) s.contextMode = 'standard';
     if (!['dark', 'parchment', 'greywater'].includes(s.theme)) s.theme = 'dark';
     s.historyLimit = DnD.clamp(DnD.intOr(s.historyLimit, 40), 4, 200);

@@ -84,6 +84,24 @@ test('api: cache marker splits Anthropic system blocks and is stripped for OpenA
   assert.match(openaiBody.messages[0].content, /DYNAMIC_STATE/);
 });
 
+test('api: zero max tokens is omitted and reasoning effort is forwarded', () => {
+  const openai = DnD.API.buildOpenAIBody(
+    { model: 'gpt', maxTokens: 0, temperature: 0.2, reasoningEffort: 'high' },
+    [{ role: 'user', content: 'Hello' }],
+    {}
+  );
+  assert.equal(openai.max_tokens, undefined);
+  assert.equal(openai.reasoning_effort, 'high');
+
+  const anthropic = DnD.API.buildAnthropicBody(
+    { model: 'claude', maxTokens: 0, temperature: 0.2 },
+    [{ role: 'user', content: 'Hello' }],
+    {}
+  );
+  assert.equal(anthropic.max_tokens, 8192);
+  assert.equal(anthropic.reasoning_effort, undefined);
+});
+
 test('api: friendly errors do not leak stack traces', () => {
   const err = new DnD.API.APIError('API 401: bad key', { status: 401, details: 'x' });
   const message = DnD.API.friendlyError(err);

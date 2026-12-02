@@ -147,6 +147,14 @@ test('config: server mode only receives sanitized metadata and forwards ids', as
   assert.equal(profile.apiKey, undefined);
   assert.equal(profile.extraHeaders && Object.keys(profile.extraHeaders).length, 0);
   assert.equal(profile.timeoutMs, 180000);
+  assert.equal(profile.maxTokens, 0);
+  const tuned = DnD.ApiConfig.resolve({
+    providerId: 'prov_server',
+    model: 'deepseek-chat',
+    maxTokens: 0,
+    reasoningEffort: 'high'
+  });
+  assert.equal(tuned.reasoningEffort, 'high');
 
   const longProfile = DnD.ApiConfig.resolve({ providerId: 'prov_server', model: 'deepseek-chat', timeoutMs: 600000 });
   assert.equal(longProfile.timeoutMs, 600000);

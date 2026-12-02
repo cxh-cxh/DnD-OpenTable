@@ -49,7 +49,8 @@
       apiKey: String(p.apiKey || '').trim(),
       model: String(p.model || '').trim(),
       temperature: Number.isFinite(Number(p.temperature)) ? Number(p.temperature) : 0.8,
-      maxTokens: Number.isFinite(Number(p.maxTokens)) ? Math.max(1, Math.trunc(Number(p.maxTokens))) : 1600,
+      maxTokens: Number.isFinite(Number(p.maxTokens)) ? Math.max(0, Math.trunc(Number(p.maxTokens))) : 0,
+      reasoningEffort: ['minimal', 'low', 'medium', 'high'].includes(p.reasoningEffort) ? p.reasoningEffort : '',
       toolMode: ['native', 'text', 'auto', 'none'].includes(p.toolMode) ? p.toolMode : 'native',
       proxy: !!p.proxy,
       proxyUrl: String(p.proxyUrl || '/api/proxy').trim() || '/api/proxy',
@@ -334,7 +335,8 @@
       temperature: profile.temperature,
       stream: false
     };
-    if (maxTokens) body.max_tokens = maxTokens;
+    if (maxTokens > 0) body.max_tokens = maxTokens;
+    if (profile.reasoningEffort) body.reasoning_effort = profile.reasoningEffort;
     if (options?.tools?.length) {
       body.tools = options.tools;
       body.tool_choice = options.toolChoice || 'auto';
@@ -469,7 +471,7 @@
     }
     const body = {
       model: profile.model,
-      max_tokens: options?.maxTokens || profile.maxTokens || 1600,
+      max_tokens: options?.maxTokens || profile.maxTokens || 8192,
       temperature: profile.temperature,
       messages: converted.messages
     };

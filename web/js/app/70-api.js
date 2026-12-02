@@ -193,10 +193,22 @@
         </div>
         <div class="field">
           <label>Max tokens</label>
-          <input class="input" type="number" min="1" max="32000" id="assign-${prefix}-maxTokens" value="${attr(binding.maxTokens ?? 1600)}">
+          <input class="input" type="number" min="0" max="32000" id="assign-${prefix}-maxTokens" value="${attr(binding.maxTokens ?? 0)}">
+          <div class="hint">0 或留空 = 不限制。Anthropic 必须发送 max_tokens，留空时使用 8192 兜底。</div>
           ${prefix === 'scenario' ? '<div class="hint">长剧本建议 24000；worldSeed 会增加输出体积，推理模型会额外消耗 reasoning token。</div>' : ''}
           ${prefix === 'character' ? '<div class="hint">角色卡建议 4096；交互问答每轮也使用同一预算。</div>' : ''}
           ${prefix === 'adapt' ? '<div class="hint">适配评估返回结构化 JSON；4096 通常足够。</div>' : ''}
+        </div>
+        <div class="field">
+          <label>Reasoning effort</label>
+          <select class="select" id="assign-${prefix}-reasoningEffort">
+            <option value="" ${!binding.reasoningEffort ? 'selected' : ''}>默认（不发送）</option>
+            <option value="minimal" ${binding.reasoningEffort === 'minimal' ? 'selected' : ''}>minimal</option>
+            <option value="low" ${binding.reasoningEffort === 'low' ? 'selected' : ''}>low</option>
+            <option value="medium" ${binding.reasoningEffort === 'medium' ? 'selected' : ''}>medium</option>
+            <option value="high" ${binding.reasoningEffort === 'high' ? 'selected' : ''}>high</option>
+          </select>
+          <div class="hint">仅部分 OpenAI-compatible 模型支持 reasoning_effort；Anthropic 会忽略。</div>
         </div>
         ${prefix === 'scenario' || prefix === 'character' || prefix === 'adapt' ? `
         <div class="field">
@@ -613,6 +625,7 @@
         model,
         temperature: DnD.numberOr($(`#assign-${prefix}-temperature`)?.value, fallback.temperature),
         maxTokens: DnD.intOr($(`#assign-${prefix}-maxTokens`)?.value, fallback.maxTokens),
+        reasoningEffort: $(`#assign-${prefix}-reasoningEffort`)?.value || '',
         ...(opts.toolMode ? { toolMode: $(`#assign-${prefix}-toolMode`)?.value || 'auto' } : {}),
         ...(opts.timeout ? { timeoutMs: DnD.intOr($(`#assign-${prefix}-timeoutMs`)?.value, fallback.timeoutMs) } : {})
       }, fallback);
