@@ -36,6 +36,7 @@ All notable changes to DnD Open Table.
 
 ### Changed
 
+- **DM and AI subagent default max tokens are now 5,000.** New settings use 5,000 for both the DM assignment and the player/subagent default; stored old defaults of 1,800 (DM) and 1,600 (subagent) migrate once. The world DM remains at 2,200, and explicit per-character overrides are unchanged.
 - **Provider templates are a flat list.** “添加供应商” no longer separates templates into provider categories; all presets appear in one grid, while each card still shows its protocol and URL.
 - **Round openings use a full scene plus a short handoff.** `round open` now accepts a `handoff` after the scene: 1–3 sentences of new, decision-relevant information that must not restate the scene. The scene and handoff are posted as two DM messages, then the opening turn ends without a second final-text message. Every AI player receives the same `scene + handoff` text, including battle turns and side lines.
 - **Top bar is reduced to the campaign essentials.** The DM model pill and the 队友 / 剧本 / 角色 shortcuts are removed from the title bar; those screens remain reachable from the sidebar and start screen. The composer's 队友行动 button is unchanged.

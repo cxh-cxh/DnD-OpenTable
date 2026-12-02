@@ -97,9 +97,9 @@
   const LEGACY_SETTINGS_KEY = 'dnd-open.settings.v1';
 
   const DEFAULT_ASSIGNMENTS = {
-    dm: { providerId: '', model: '', temperature: 0.85, maxTokens: 1800, toolMode: 'auto' },
+    dm: { providerId: '', model: '', temperature: 0.85, maxTokens: 5000, toolMode: 'auto' },
     worldDm: { providerId: '', model: '', temperature: 0.55, maxTokens: 2200, toolMode: 'auto' },
-    player: { providerId: '', model: '', temperature: 0.8, maxTokens: 1600 },
+    player: { providerId: '', model: '', temperature: 0.8, maxTokens: 5000 },
     scenario: { providerId: '', model: '', temperature: 0.7, maxTokens: 24000, timeoutMs: 600000 },
     character: { providerId: '', model: '', temperature: 0.8, maxTokens: 4096, timeoutMs: 300000 },
     adapt: { providerId: '', model: '', temperature: 0.6, maxTokens: 4096, timeoutMs: 300000 }
@@ -182,6 +182,8 @@
     );
     delete s.api;
     s.version = 2;
+    if (DnD.intOr(source?.dm?.maxTokens, 0) === 1800) s.assignments.dm.maxTokens = 5000;
+    if (DnD.intOr(source?.player?.maxTokens, 0) === 1600) s.assignments.player.maxTokens = 5000;
     if (!['standard', 'compact', 'full'].includes(s.contextMode)) s.contextMode = 'standard';
     if (!['dark', 'parchment', 'greywater'].includes(s.theme)) s.theme = 'dark';
     s.historyLimit = DnD.clamp(DnD.intOr(s.historyLimit, 40), 4, 200);
