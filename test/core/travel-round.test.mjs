@@ -185,22 +185,21 @@ test('travel round: opening a battle pauses the journey', () => {
   assert.doesNotMatch(DnD.travelTurnHint(j), /60 分钟旅行轮/);
 });
 
-test('travel round: a failed open leaves legacy travel waits in place', () => {
+test('travel round: travel start no longer creates a legacy travel wait', () => {
   const game = routeGame();
   start(game);
-  const wait = game.waits.pc;
-  assert.equal(DnD.isTravelWait(wait), true);
+  assert.equal(game.waits.pc, undefined);
   assert.throws(
     () => DnD.roundOpen(game, 'main', { scene: 'A checkpoint.', mode: 'travel' }),
     /paused journey checkpoint/
   );
-  assert.equal(game.waits.pc, wait);
+  assert.equal(game.waits.pc, undefined);
   game.characters.pc.combat.hp.current = 0;
   assert.throws(
     () => DnD.roundOpen(game, 'main', { scene: 'Nobody can act.' }),
     /able participant/
   );
-  assert.equal(game.waits.pc, wait);
+  assert.equal(game.waits.pc, undefined);
 });
 
 test('travel round: a multi-round event stays non-travel, then travel resumes at 60', () => {

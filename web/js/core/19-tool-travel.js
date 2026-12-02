@@ -1,26 +1,11 @@
 // Slice: travel tool implementation. Part of the concatenated core bundle; shared IIFE scope. Rules: docs/rules/travel.md
-  function startTravelWait(game, thread, journey, minutes) {
-    const duration = clamp(intOr(minutes, journey.legMinutes), 1, TRAVEL_MAX_DURATION);
-    const waits = [];
-    for (const id of journey.participantIds) {
-      const wait = normalizeCharacterWait({
-        activity: `赶路 ${journey.from} → ${journey.to}`,
-        startedAt: thread.clock,
-        until: addWorldMinutes(thread.clock, duration),
-        reason: 'travel',
-        interruptible: true,
-        survivalMode: journey.danger === 'safe' ? 'paused' : 'normal',
-        travel: { journeyId: journey.id }
-      }, thread.clock);
-      if (!wait) continue;
-      game.waits[id] = wait;
-      delete game.lastWakes[id];
-      waits.push({ characterId: id, ...wait });
-    }
-    journey.nextCheckpointAt = addWorldMinutes(thread.clock, duration);
-    journey.eta = addWorldMinutes(thread.clock, journey.remainingMinutes);
-    journey.updatedAt = nowIso();
-    return waits;
+  function routeEndpointMatches(location, endpoint) {
+    const a = oneLine(location, 200).toLowerCase();
+    const b = oneLine(endpoint, 200).toLowerCase();
+    if (!a || !b) return false;
+    if (a === b) return true;
+    return a.startsWith(`${b} · `) || a.startsWith(`${b} / `)
+      || b.startsWith(`${a} · `) || b.startsWith(`${a} / `);
   }
 
   function travelStart(game, args, ctx) {
@@ -48,7 +33,7 @@
     const route = args.route_id ? worldFindRoute(game, args.route_id, thread.id) : null;
     if (args.route_id && !route) throw new Error(`route not found: ${args.route_id}`);
     const meta = route?.meta || {};
-    if (route && String(meta.from || '').trim().toLowerCase() !== String(thread.location || '').trim().toLowerCase()) {
+    if (route && !routeEndpointMatches(thread.location, meta.from)) {
       throw new Error(`route starts at ${meta.from || '(unknown)'}, not ${thread.location}; pass duration_minutes for a freeform route`);
     }
     const explicitDuration = args.duration_minutes !== undefined && args.duration_minutes !== null;
@@ -64,11 +49,6 @@
     }
     const legMinutes = clamp(intOr(args.leg_minutes, meta.legMinutes || TRAVEL_LEG_MINUTES), TRAVEL_LEG_MIN, TRAVEL_LEG_MAX);
     const encounterChance = clamp(intOr(args.encounter_chance, meta.encounterChance ?? (danger === 'safe' ? 0 : TRAVEL_DEFAULT_ENCOUNTER_CHANCE)), 0, 100);
-    const autoContinue = args.auto_continue === true
-      || (thread.kind === 'side' && args.auto_continue === undefined);
-    const checkinMinutes = autoContinue
-      ? 0
-      : clamp(intOr(args.checkin_minutes, meta.checkinMinutes || TRAVEL_DECISION_MINUTES), 0, TRAVEL_DECISION_MAX);
     const waypoints = Array.isArray(args.waypoints) ? args.waypoints : (Array.isArray(meta.waypoints) ? meta.waypoints : []);
     const journey = normalizeJourney({
       id: uid('journey'),
@@ -79,16 +59,16 @@
       routeId: route ? oneLine(route.meta?.id || route.path, 120) : '',
       startedAt: thread.clock,
       lastProgressAt: thread.clock,
+      totalMinutes: duration,
       remainingMinutes: duration,
-      legMinutes,
-      checkinMinutes,
       travelElapsedMinutes: 0,
-      travelMinutesSinceDecision: 0,
-      campAtNight: args.camp_at_night !== false,
-      autoContinue,
+      lastTravelMinutes: 0,
+      legMinutes,
       waypoints,
+      waypointIndex: 0,
       danger,
       encounterChance,
+      encounterIntervalMinutes: legMinutes || 120,
       selfSufficient,
       supplies: oneLine(args.supplies || meta.supplies, 500),
       status: 'traveling',
@@ -107,15 +87,13 @@
         travel: journey
       });
       if (!request) throw new Error('could not create the travel time skip request');
+      game.journeys[thread.id] = journey;
       return toolResult(true, `旅行请求已提交给世界引擎：${journey.from} → ${journey.to}（${duration} 分钟）`, {
         request,
         deferred: { type: 'time_skip', timeSkipId: request.id, request }
       });
     }
     game.journeys[thread.id] = journey;
-    const firstLeg = danger === 'safe' ? duration : Math.min(legMinutes, duration);
-    startTravelWait(game, thread, journey, firstLeg);
-    if (danger === 'unsafe') journey.nextCheckpointAt = addWorldMinutes(thread.clock, firstLeg);
     thread.updatedAt = nowIso();
     appendWorldLog(game, {
       kind: 'travel',
@@ -132,7 +110,7 @@
       meta: { includeInHistory: false, travelStart: true }
     });
     touchGame(game);
-    return toolResult(true, `[${thread.name}] travel started: ${journey.from} → ${journey.to}; ${duration} minutes; ${danger}; next check ${worldClockText(journey.nextCheckpointAt)}`, {
+    return toolResult(true, `[${thread.name}] travel started: ${journey.from} → ${journey.to}; ${duration} 参考分钟; ${danger}; 每轮 60 分钟`, {
       journey,
       clock: thread.clock
     });
@@ -143,10 +121,8 @@
     if (!thread) throw new Error('thread not found');
     const journey = journeyForThread(game, thread.id);
     if (!journey) return toolResult(true, `[${thread.name}] no journey`);
-    const checkpoint = journey.checkpoint
-      ? `；决策点：已进行 ${journey.checkpoint.roundCount || 0} 轮（可继续开轮或 resume/stop）`
-      : '';
-    return toolResult(true, `[${thread.name}] ${journey.from} → ${journey.to} · ${journey.status}${journey.pauseReason ? `（${journey.pauseReason}）` : ''} · 剩余 ${survivalDurationText(journey.remainingMinutes)} · ETA ${journey.eta ? worldClockText(journey.eta) : '—'} · 下一检查 ${journey.nextCheckpointAt ? worldClockText(journey.nextCheckpointAt) : '—'} · 危险 ${journey.danger}${journey.supplies ? ` · 补给 ${journey.supplies}` : ''}${checkpoint}`, { journey });
+    const p = journeyProgress(journey);
+    return toolResult(true, `[${thread.name}] ${p.label} · ${journey.status} · ${p.percent}% · 已走 ${survivalDurationText(p.elapsed)} / 总 ${survivalDurationText(p.total)} · 剩余 ${survivalDurationText(p.remaining)} 参考分钟 · 危险 ${journey.danger}`, { journey });
   }
 
   function travelStop(game, args, ctx) {
@@ -154,32 +130,10 @@
     if (!thread) throw new Error('thread not found');
     const journey = journeyForThread(game, thread.id);
     if (!journey || !['traveling', 'paused'].includes(journey.status)) throw new Error('no active journey to stop');
-    if (journey.status === 'paused' && !journey.checkpoint) throw new Error('the journey is already paused');
-    if (journey.status === 'traveling' && journey.nextCheckpointAt
-      && diffWorldClock(thread.clock, journey.nextCheckpointAt) <= 0) {
-      const checkpoint = settleTravelCheckpoint(game, thread, journey);
-      if (checkpoint.mode !== 'continue') {
-        return toolResult(true, `[${thread.name}] checkpoint reached before stopping`, { journey, checkpoint });
-      }
+    if (journey.status === 'paused') {
+      return toolResult(true, `[${thread.name}] journey is already paused; remaining ${survivalDurationText(journey.remainingMinutes)}`, { journey });
     }
-    if (journey.status === 'traveling') {
-      const at = normalizeThreadClock(thread.clock, journey.lastProgressAt);
-      const elapsed = Math.max(0, diffWorldClock(journey.lastProgressAt, at));
-      journey.remainingMinutes = Math.max(0, journey.remainingMinutes - elapsed);
-      journey.travelElapsedMinutes += elapsed;
-      journey.travelMinutesSinceDecision = 0;
-      journey.lastProgressAt = at;
-    }
-    for (const id of journey.participantIds) {
-      if (isTravelWait(game.waits?.[id])) delete game.waits[id];
-    }
-    journey.status = 'paused';
-    journey.pauseReason = 'manual';
-    journey.pausedAt = thread.clock;
-    journey.eta = null;
-    journey.nextCheckpointAt = null;
-    journey.checkpoint = null;
-    journey.updatedAt = nowIso();
+    pauseJourney(game, thread, journey, 'manual');
     appendWorldLog(game, {
       kind: 'travel',
       summary: `旅行停下 ${journey.from} → ${journey.to}：${oneLine(args.reason || args.note || 'manual', 300)}`,
@@ -197,49 +151,29 @@
     if (!thread) throw new Error('thread not found');
     const journey = journeyForThread(game, thread.id);
     if (!journey || journey.status !== 'paused') throw new Error('no paused journey to resume');
-    const waiting = thread.present.filter((id) => game.waits?.[id]);
+    const waiting = waitingCharacterIds(game, thread);
     if (waiting.length) {
       throw new Error(`these characters are still waiting: ${waiting.map((id) => game.characters[id]?.name || id).join('、')}; use thread wake first`);
     }
-    journey.participantIds = uniqueStrings([...journey.participantIds, ...thread.present], 24, 80)
-      .filter((id) => game.characters[id] && thread.present.includes(id));
-    const threshold = survivalLowThreshold(game);
-    const low = journey.participantIds.filter((id) => {
-      const entry = game.survival?.[id];
-      return entry && (entry.satiety < threshold || entry.energy < threshold);
-    });
-    if (low.length && args.force !== true) {
-      throw new Error(`补给不足：${low.map((id) => game.characters[id]?.name || id).join('、')}；先进食/休息，或 force:true 带 note 强行赶路。`);
-    }
-    if (low.length && args.force === true && !oneLine(args.note, 300)) {
-      throw new Error('force resume requires a note');
-    }
-    if (args.checkin_minutes !== undefined) {
-      journey.checkinMinutes = clamp(intOr(args.checkin_minutes, journey.checkinMinutes), 0, TRAVEL_DECISION_MAX);
-      journey.autoContinue = journey.checkinMinutes === 0;
-    }
-    if (args.auto_continue !== undefined) {
-      journey.autoContinue = args.auto_continue === true;
-      if (journey.autoContinue) journey.checkinMinutes = 0;
-    }
-    if (args.camp_at_night !== undefined) journey.campAtNight = args.camp_at_night !== false;
+    journey.participantIds = activeCharacterIds(game, thread).filter((id) => !!game.characters[id]);
     journey.lastProgressAt = thread.clock;
-    journey.travelMinutesSinceDecision = 0;
-    journey.checkpoint = null;
+    journey.updatedAt = nowIso();
+    if (!journey.participantIds.length) {
+      journey.status = 'cancelled';
+      journey.pauseReason = '';
+      touchGame(game);
+      return toolResult(true, `[${thread.name}] journey cancelled: no participants`, { journey });
+    }
     if (journey.remainingMinutes <= 0) {
       completeJourneyArrival(game, journey, thread.clock);
       return toolResult(true, `[${thread.name}] arrived at ${journey.to}`, { journey });
     }
     if (journey.danger === 'safe' && thread.kind === 'main' && journey.remainingMinutes >= LONG_SKIP_MINUTES) {
       // Keep the journey paused while the world engine considers the request;
-      // a rejected/failed request must not leave a traveling journey with no
-      // checkpoint or travel wait.
+      // a rejected/failed request must not leave a traveling journey.
       journey.status = 'paused';
       journey.pauseReason = 'interrupt';
       journey.pausedAt = thread.clock;
-      journey.eta = null;
-      journey.nextCheckpointAt = null;
-      journey.checkpoint = null;
       journey.updatedAt = nowIso();
       const request = createTimeSkipRequest(game, {
         requestedBy: game.activeCharacterId,
@@ -259,10 +193,6 @@
     journey.status = 'traveling';
     journey.pauseReason = '';
     journey.pausedAt = null;
-    journey.eta = addWorldMinutes(thread.clock, journey.remainingMinutes);
-    startTravelWait(game, thread, journey, journey.danger === 'safe'
-      ? journey.remainingMinutes
-      : Math.min(journey.legMinutes, journey.remainingMinutes));
     appendWorldLog(game, {
       kind: 'travel',
       summary: `继续旅行 ${journey.from} → ${journey.to}；剩余 ${journey.remainingMinutes} 分钟`,
@@ -280,13 +210,8 @@
     if (!thread) throw new Error('thread not found');
     const journey = journeyForThread(game, thread.id);
     if (!journey || !['traveling', 'paused'].includes(journey.status)) throw new Error('no active journey to cancel');
-    for (const id of journey.participantIds) {
-      if (isTravelWait(game.waits?.[id])) delete game.waits[id];
-    }
     journey.status = 'cancelled';
-    journey.checkpoint = null;
-    journey.eta = null;
-    journey.nextCheckpointAt = null;
+    journey.pauseReason = '';
     journey.updatedAt = nowIso();
     touchGame(game);
     return toolResult(true, `[${thread.name}] journey cancelled`, { journey });

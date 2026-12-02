@@ -150,6 +150,32 @@
     return isTravelWait(wait) ? wait : null;
   }
 
+  // Legacy wait-based travel path. Kept until Task 5/8 remove the scheduler and
+  // app branches that still reference it; the travel tool no longer calls it.
+  function startTravelWait(game, thread, journey, minutes) {
+    const duration = clamp(intOr(minutes, journey.legMinutes), 1, TRAVEL_MAX_DURATION);
+    const waits = [];
+    for (const id of journey.participantIds) {
+      const wait = normalizeCharacterWait({
+        activity: `赶路 ${journey.from} → ${journey.to}`,
+        startedAt: thread.clock,
+        until: addWorldMinutes(thread.clock, duration),
+        reason: 'travel',
+        interruptible: true,
+        survivalMode: journey.danger === 'safe' ? 'paused' : 'normal',
+        travel: { journeyId: journey.id }
+      }, thread.clock);
+      if (!wait) continue;
+      game.waits[id] = wait;
+      delete game.lastWakes[id];
+      waits.push({ characterId: id, ...wait });
+    }
+    journey.nextCheckpointAt = addWorldMinutes(thread.clock, duration);
+    journey.eta = addWorldMinutes(thread.clock, journey.remainingMinutes);
+    journey.updatedAt = nowIso();
+    return waits;
+  }
+
   function completeJourneyArrival(game, journey, atClock) {
     const thread = threadById(game, journey.threadId);
     if (!thread) return null;
@@ -421,17 +447,15 @@
       journey = normalizeJourney({
         ...deepClone(record.travel),
         threadId: thread.id,
-        status: 'paused',
-        checkpoint: null
+        status: 'paused'
       }, record.from);
       if (journey) game.journeys[thread.id] = journey;
     }
     if (!journey) return { wakes: [], recoveries: [], fraction, kind: 'travel' };
     if (record.status === 'rejected') {
       journey.status = 'cancelled';
-      journey.checkpoint = null;
-      journey.nextCheckpointAt = null;
-      journey.eta = null;
+      journey.pauseReason = '';
+      journey.updatedAt = nowIso();
       touchGame(game);
       return { wakes: [], recoveries: [], fraction, kind: 'travel' };
     }
@@ -446,11 +470,7 @@
     journey.status = 'paused';
     journey.pauseReason = 'interrupt';
     journey.pausedAt = actual;
-    journey.eta = null;
-    journey.nextCheckpointAt = null;
-    journey.checkpoint = null;
     for (const id of journey.participantIds) {
-      if (isTravelWait(game.waits?.[id])) delete game.waits[id];
       if (survivalEnabled(game) && journey.danger === 'safe') advanceSurvivalClock(game, id, actual);
       game.lastWakes[id] = {
         reason: 'travel-event',
@@ -462,6 +482,14 @@
     journey.updatedAt = nowIso();
     journey.events.push({ at: actual, type: 'pause', summary: '旅行被世界事件打断' });
     if (journey.events.length > MAX_JOURNEY_EVENTS) journey.events.splice(0, journey.events.length - MAX_JOURNEY_EVENTS);
+    appendWorldLog(game, {
+      kind: 'travel',
+      summary: `旅行中断 ${journey.from} → ${journey.to}：${oneLine(record.summary || '旅行被世界事件打断', 300)}`,
+      threadId: thread.id,
+      at: normalizeThreadClock(actual, record.to),
+      location: thread.location,
+      tags: ['travel', 'interrupt']
+    });
     touchGame(game);
     return { wakes: [], recoveries: [], fraction, kind: 'travel' };
   }

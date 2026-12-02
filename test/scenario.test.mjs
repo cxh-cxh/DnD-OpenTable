@@ -600,26 +600,24 @@ test('scenario: five-days-post-road seeds routes and starts travel', async (t) =
   assert.equal(journey.danger, 'unsafe');
   assert.equal(journey.waypoints[0].name, '白蜡溪浅滩');
 
-  let out;
-  for (let i = 0; i < 4; i++) {
-    const active = DnD.journeyForThread(game, main.id);
-    main.clock = { day: active.nextCheckpointAt.day, minute: active.nextCheckpointAt.minute };
-    DnD.syncWorldToMainThread(game);
-    out = DnD.settleTravelCheckpoint(game, main, active);
-    if (out.mode !== 'continue') break;
+  let event = null;
+  for (let i = 0; i < 6; i++) {
+    ({ event } = DnD.advanceJourneyOnRoundResolve(game, main, 60));
   }
-  assert.equal(out.mode, 'checkin');
+  assert.equal(event?.type, 'waypoint');
   assert.equal(journey.travelElapsedMinutes, 360);
-  assert.equal(journey.checkpoint.reasons.includes('waypoint'), true);
+  assert.equal(journey.status, 'traveling');
 });
 
 test('scenario: five-days-post-road planned checkpoints match route metadata', async (t) => {
   const { DnD } = loadScenario();
   const raw = await readSampleScenario('five-days-post-road');
   if (!raw) return t.skip('library/scenarios/five-days-post-road is not present');
+  // Only route waypoints stop a journey now; the old 360-minute checkin on
+  // grey-sail-broken-tooth no longer creates a checkpoint.
   const expected = {
     'copper-anvil-grey-sail': [360],
-    'grey-sail-broken-tooth': [360, 480],
+    'grey-sail-broken-tooth': [480],
     'broken-tooth-silverforge': [480]
   };
 
@@ -644,24 +642,10 @@ test('scenario: five-days-post-road planned checkpoints match route metadata', a
 
     const pauses = [];
     for (let i = 0; i < 10; i++) {
-      const journey = DnD.journeyForThread(game, main.id);
-      if (!journey || journey.status === 'arrived') break;
-      main.clock = { day: journey.nextCheckpointAt.day, minute: journey.nextCheckpointAt.minute };
-      DnD.syncWorldToMainThread(game);
-      const out = DnD.settleTravelCheckpoint(game, main, journey);
-      if (out.mode === 'checkin') {
-        pauses.push(journey.travelElapsedMinutes);
-        const resume = DnD.executeTool(game, 'travel', {
-          action: 'resume',
-          force: true,
-          note: 'test continue'
-        });
-        assert.equal(resume.ok, true, `${route.id} resume: ${resume.result}`);
-      } else if (out.mode === 'arrive') {
-        break;
-      } else if (out.mode === 'pause') {
-        assert.fail(`${route.id} paused unexpectedly: ${out.reason}`);
-      }
+      const current = DnD.journeyForThread(game, main.id);
+      if (!current || current.status === 'arrived') break;
+      const { event } = DnD.advanceJourneyOnRoundResolve(game, main, 60);
+      if (event?.type === 'waypoint') pauses.push(current.travelElapsedMinutes);
     }
     assert.deepEqual(pauses, expected[route.id], route.id);
     const finalJourney = DnD.journeyForThread(game, main.id);

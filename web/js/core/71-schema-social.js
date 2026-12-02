@@ -203,7 +203,7 @@
       type: 'function',
       function: {
         name: 'travel',
-        description: '管理队伍的长途旅行。start 创建行程；安全旅行无遭遇检查、资源暂停衰减，24h+ 主线走时间跳跃；不安全旅行每 2h 做隐藏遭遇检查，并每 6 小时旅行时间设置一个全员决策点。决策点会暂停旅行，DM 必须广播沿途情况、用 `round open`（mode:"travel"）询问所有未回复角色、并请人类回复；所有回应到齐前不能 resume/stop。旅途中要休息/守夜必须先 stop，再用 thread wait。到达由系统结算地点；不要用 tick 推旅行。',
+        description: '管理队伍的长途旅行。start 创建 journey 并把路线时长换算成参考分钟；路线进度只在 `round resolve` 的 travel_minutes 中推进，默认每轮 60 分钟，不创建 wait。安全旅行暂停生存消耗，24h+ 主线走时间跳跃；不安全旅行按正常资源消耗，并可能收到路点/低补给提示。遭遇由 DM 在下一轮开场用 roll_dice(secret) 按路线提示决定，系统不掷。旅途中要休息/守夜必须先 stop，再用 thread wait；到达由系统结算地点。',
         parameters: {
           type: 'object',
           properties: {
@@ -211,19 +211,15 @@
             thread_id: { type: 'string', description: '目标线 id；默认当前线' },
             to: { type: 'string', description: '目的地' },
             route_id: { type: 'string', description: 'world/routes 中的路线 id；省略时用 duration_minutes' },
-            duration_minutes: { type: 'integer', minimum: 30, maximum: 43200, description: 'DM 自由路线的旅行时长' },
-            danger: { type: 'string', enum: ['safe', 'unsafe'], description: 'safe 需要 self_sufficient；unsafe 做 2h 检查' },
-            leg_minutes: { type: 'integer', minimum: 30, maximum: 240, description: '遭遇检查间隔，默认 120' },
-            encounter_chance: { type: 'integer', minimum: 0, maximum: 100, description: '每个 2h 检查的触发概率' },
-            checkin_minutes: { type: 'integer', minimum: 0, maximum: 720, description: '全员决策点间隔，默认 360；0=auto' },
-            camp_at_night: { type: 'boolean', description: '不安全旅行跨夜时创建决策点；默认 true' },
-            auto_continue: { type: 'boolean', description: 'true 时跳过 6 小时例行决策点；遭遇/补给仍暂停' },
-            waypoints: { type: 'array', description: '路线停靠点；stop:true 时创建决策点', items: { type: 'object' } },
+            duration_minutes: { type: 'integer', minimum: 30, maximum: 43200, description: '路线的参考旅行分钟' },
+            danger: { type: 'string', enum: ['safe', 'unsafe'], description: 'safe 需要 self_sufficient；unsafe 正常消耗资源并提示路点/补给' },
+            leg_minutes: { type: 'integer', minimum: 30, maximum: 240, description: 'DM 参考的遭遇间隔（分钟）；系统不掷' },
+            encounter_chance: { type: 'integer', minimum: 0, maximum: 100, description: 'DM 参考的每次遭遇概率；系统不掷' },
+            waypoints: { type: 'array', description: '路线停靠点；stop:true 时系统在对应参考分钟发 waypoint notice', items: { type: 'object' } },
             self_sufficient: { type: 'boolean', description: '安全旅行必须 true' },
             supplies: { type: 'string', description: '补给描述，给 DM/玩家看' },
             reason: { type: 'string' },
-            note: { type: 'string' },
-            force: { type: 'boolean', description: 'resume 时允许低资源强行赶路' }
+            note: { type: 'string' }
           },
           required: ['action']
         }
