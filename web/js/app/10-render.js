@@ -103,7 +103,11 @@
             ${xpBarHtml(ch, { compact: true })}
             ${levelUpBadgeHtml(game, ch, { compact: true })}
             ${survivalBarsHtml(game, id)}
-            ${conditions.length ? `<div class="cond">${conditions.map((c) => `<span class="cond-tag">${esc(c)}</span>`).join('')}</div>` : ''}
+            ${conditions.length ? `<div class="cond">${conditions.map((c) => {
+              const detail = ch.combat?.statusDetails?.[c];
+              const title = detail?.description ? ` title="${attr(detail.description)}"` : '';
+              return `<span class="cond-tag"${title}>${esc(c)}${detail?.expiresAt ? ' ⏳' : ''}</span>`;
+            }).join('')}</div>` : ''}
           </div>
         </div>`;
     }).join('');

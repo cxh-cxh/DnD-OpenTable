@@ -165,12 +165,17 @@
       type: 'function',
       function: {
         name: 'character',
-        description: '读取或修改角色卡。action: list / show / create / set / damage / heal / xp / levelup。set 的 path 用点号（如 combat.ac、spells.slots.1、combat.conditions）；damage/heal 的 amount 为正数；level/xp/progression 由升级/XP 工具管理，不能用 set 改；改 features/spells/abilities/combat.hp 必须带 note。xp 可指定 id/ids/all_present 目标与 event_id/quest_id/amount 来源；event_id 需显式 ids/all_present，quest_id 按 scope 发放（participants 需在 round 内），amount 覆盖来源 XP；手动 xp 不写 claim 或 session 合计。levelup 结算升级：人类或有待选时生成待确认卡，AI 且无待选时立即生效；有开启回合时拒绝。',
+        description: '读取或修改角色卡。action: list / show / create / set / damage / heal / status / xp / levelup。set 的 path 用点号（如 combat.ac、spells.slots.1、combat.conditions）；damage/heal 的 amount 为正数；status 用于任意状态名 + 简短描述 + 可选时限（status_action add/remove/list），系统只负责保存和到时移除，不解释状态语义；level/xp/progression 由升级/XP 工具管理，不能用 set 改；改 features/spells/abilities/combat.hp 必须带 note。xp 可指定 id/ids/all_present 目标与 event_id/quest_id/amount 来源；event_id 需显式 ids/all_present，quest_id 按 scope 发放（participants 需在 round 内），amount 覆盖来源 XP；手动 xp 不写 claim 或 session 合计。levelup 结算升级：人类或有待选时生成待确认卡，AI 且无待选时立即生效；有开启回合时拒绝。',
         parameters: {
           type: 'object',
           properties: {
-            action: { type: 'string', enum: ['list', 'show', 'create', 'set', 'damage', 'heal', 'xp', 'levelup'] },
+            action: { type: 'string', enum: ['list', 'show', 'create', 'set', 'damage', 'heal', 'status', 'xp', 'levelup'] },
             id: { type: 'string', description: '角色 id；xp 时为单个目标' },
+            status_action: { type: 'string', enum: ['add', 'remove', 'list'], description: 'status：add 添加、remove 移除、list 查看当前状态' },
+            status_name: { type: 'string', description: 'status：任意状态名，例如 Poisoned / Bless / 中毒 / 目盲' },
+            status_description: { type: 'string', description: 'status add：简短效果描述，例如“攻击与豁免 +1d4”“每回合结束 DC 11 CON 豁免”' },
+            status_minutes: { type: 'integer', minimum: 0, description: 'status add：可选时限（分钟）；省略或 0 表示直到手动移除。到时由系统自动移除' },
+            status_source: { type: 'string', description: 'status add：来源，例如 spell:bless / item:antidote / npc:spider' },
             ids: { type: 'array', items: { type: 'string' }, description: 'xp：多个目标角色 id（与 event_id 或手动发放配合）' },
             all_present: { type: 'boolean', description: 'xp：当前线所有在场且未等待的角色' },
             event_id: { type: 'string', description: 'xp：从当前 session 计划的关键事件发放；需显式 ids/all_present' },

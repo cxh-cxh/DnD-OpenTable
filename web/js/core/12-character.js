@@ -43,6 +43,7 @@
         hitDice: { total: `${level}d${die}`, remaining: level },
         deathSaves: { successes: 0, failures: 0 },
         conditions: [],
+        statusDetails: {},
         exhaustion: 0
       },
       attacks: [],
@@ -62,6 +63,148 @@
     };
     char.senses.passivePerception = 10 + characterSkillBonus(char, 'perception');
     return char;
+  }
+
+  const MAX_CHARACTER_STATUSES = 40;
+
+  function normalizeStatusClock(raw) {
+    if (!isPlainObject(raw)) return null;
+    return {
+      day: Math.max(1, intOr(raw.day, 1)),
+      minute: normalizeMinute(raw.minute, 0)
+    };
+  }
+
+  function normalizeCharacterStatusDetails(raw, conditions) {
+    const names = uniqueStrings(Array.isArray(conditions) ? conditions : [], MAX_CHARACTER_STATUSES, 80);
+    const out = {};
+    for (const name of names) {
+      const detail = isPlainObject(raw) && isPlainObject(raw[name]) ? raw[name] : null;
+      if (!detail) continue;
+      const description = truncate(oneLine(detail.description, 300), 300);
+      const source = oneLine(detail.source, 120);
+      const startedAt = normalizeStatusClock(detail.startedAt);
+      const expiresAt = normalizeStatusClock(detail.expiresAt);
+      if (!description && !source && !expiresAt) continue;
+      out[name] = { description, source, startedAt, expiresAt };
+    }
+    return out;
+  }
+
+  function characterStatusDetail(ch, name) {
+    const key = oneLine(name, 80);
+    if (!key) return null;
+    const detail = ch?.combat?.statusDetails?.[key];
+    return isPlainObject(detail) ? detail : null;
+  }
+
+  function characterStatusLines(ch, options) {
+    const max = clamp(intOr(options?.maxDescription, 120), 20, 300);
+    return (ch?.combat?.conditions || []).map((name) => {
+      const detail = characterStatusDetail(ch, name);
+      return detail?.description ? `${name} — ${truncate(detail.description, max)}` : String(name);
+    });
+  }
+
+  function characterStatusSummary(ch, options) {
+    return characterStatusLines(ch, options).join('；') || '—';
+  }
+
+  function addCharacterStatus(game, ch, args, atClock) {
+    if (!ch?.combat) throw new Error(`character has no combat block: ${ch?.id || '(missing)'}`);
+    const rawName = oneLine(args?.name, 80);
+    if (!rawName) throw new Error('status add requires name');
+    const existing = (ch.combat.conditions || []).find((name) => String(name).toLowerCase() === rawName.toLowerCase());
+    const name = existing || rawName;
+    const prior = characterStatusDetail(ch, name);
+    const description = truncate(String(args?.description || prior?.description || '').trim(), 300);
+    const source = oneLine(args?.source, 120) || prior?.source || 'dm';
+    const minutes = intOr(args?.duration_minutes, 0);
+    if (minutes < 0) throw new Error('status duration_minutes cannot be negative');
+    const expiresAt = minutes > 0
+      ? addWorldMinutes(atClock, minutes)
+      : (prior?.expiresAt || null);
+    ch.combat.conditions = uniqueStrings([...(ch.combat.conditions || []), name], MAX_CHARACTER_STATUSES, 80);
+    ch.combat.statusDetails = {
+      ...(ch.combat.statusDetails || {}),
+      [name]: {
+        description,
+        source,
+        startedAt: prior?.startedAt || normalizeStatusClock(atClock),
+        expiresAt
+      }
+    };
+    ch.updatedAt = nowIso();
+    return { name, description, expiresAt, minutes };
+  }
+
+  function removeCharacterStatus(ch, name) {
+    const key = oneLine(name, 80);
+    if (!key || !ch?.combat) return null;
+    const existing = (ch.combat.conditions || []).find((value) => String(value).toLowerCase() === key.toLowerCase());
+    if (!existing) return null;
+    ch.combat.conditions = (ch.combat.conditions || []).filter((value) => value !== existing);
+    if (ch.combat.statusDetails) delete ch.combat.statusDetails[existing];
+    ch.updatedAt = nowIso();
+    return { name: existing };
+  }
+
+  function settleCharacterStatuses(game, ch, atClock) {
+    if (!ch?.combat?.statusDetails || !ch.combat.conditions?.length) return [];
+    const expired = [];
+    for (const [name, detail] of Object.entries(ch.combat.statusDetails)) {
+      if (!detail?.expiresAt) continue;
+      if (diffWorldClock(detail.expiresAt, atClock) > 0) continue;
+      expired.push({ name, description: detail.description || '' });
+      delete ch.combat.statusDetails[name];
+    }
+    if (expired.length) {
+      ch.combat.conditions = (ch.combat.conditions || []).filter((name) => !expired.some((entry) => entry.name === name));
+      ch.updatedAt = nowIso();
+    }
+    return expired;
+  }
+
+  function settleThreadStatuses(game, thread, toClock) {
+    if (!thread) return [];
+    const at = normalizeStatusClock(toClock || thread.clock);
+    if (!at) return [];
+    const expired = [];
+    for (const id of uniqueStrings(thread.present, 80, 80)) {
+      const ch = game.characters?.[id];
+      if (!ch) continue;
+      for (const entry of settleCharacterStatuses(game, ch, at)) {
+        expired.push({ characterId: id, characterName: ch.name || id, ...entry });
+      }
+    }
+    if (!expired.length) return [];
+    if (thread.status !== 'closed') {
+      const text = expired.map((entry) => `${entry.characterName} — ${entry.name}${entry.description ? `（${truncate(entry.description, 80)}）` : ''}`).join('；');
+      pushChat(game, {
+        role: 'system',
+        threadId: thread.id,
+        text: `状态结束：${text}`,
+        meta: { includeInHistory: true, statusExpired: true }
+      });
+    }
+    appendWorldLog(game, {
+      kind: 'tick',
+      summary: `状态到期：${expired.map((entry) => `${entry.characterName} — ${entry.name}`).join('、')}`,
+      threadId: thread.id,
+      at,
+      location: thread.location,
+      tags: ['status', 'expire'],
+      secret: false
+    });
+    touchGame(game);
+    return expired;
+  }
+
+  function settleAllStatuses(game) {
+    for (const thread of game.state.threads || []) {
+      if (thread.status === 'closed') continue;
+      settleThreadStatuses(game, thread, thread.clock);
+    }
   }
 
   function normalizeCharacter(raw) {
@@ -88,6 +231,7 @@
     const c = isPlainObject(ch.combat) ? ch.combat : {};
     const hp = isPlainObject(c.hp) ? c.hp : {};
     const maxHp = Math.max(1, intOr(hp.max, intOr(hp.current, 1)));
+    const statusNames = uniqueStrings(Array.isArray(c.conditions) ? c.conditions.map(String) : [], MAX_CHARACTER_STATUSES, 80);
     ch.combat = {
       ac: intOr(c.ac, 10),
       initiative: intOr(c.initiative, abilityMod(ch.abilities.dex)),
@@ -101,7 +245,8 @@
       deathSaves: isPlainObject(c.deathSaves)
         ? { successes: clamp(intOr(c.deathSaves.successes, 0), 0, 3), failures: clamp(intOr(c.deathSaves.failures, 0), 0, 3) }
         : { successes: 0, failures: 0 },
-      conditions: Array.isArray(c.conditions) ? c.conditions.map(String) : [],
+      conditions: statusNames,
+      statusDetails: normalizeCharacterStatusDetails(c.statusDetails, statusNames),
       exhaustion: clamp(intOr(c.exhaustion, 0), 0, 6)
     };
     ch.attacks = Array.isArray(ch.attacks) ? ch.attacks : [];
@@ -250,7 +395,7 @@
     lines.push(inventory || 'none');
     lines.push('');
     lines.push('## Conditions');
-    lines.push(conditions.length ? conditions.join(', ') : 'none');
+    lines.push(conditions.length ? characterStatusLines(ch, { maxDescription: 200 }).join('；') : 'none');
     const survivalLines = survivalPlayerLines(options?.game, ch.id);
     if (survivalLines.length) {
       lines.push('');

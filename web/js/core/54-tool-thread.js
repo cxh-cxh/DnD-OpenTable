@@ -76,7 +76,7 @@
       const ch = game.characters[id];
       if (!ch) return `- ${id}: missing sheet`;
       const hp = ch.combat?.hp || { current: 0, max: 0, temp: 0 };
-      const conditions = (ch.combat?.conditions || []).join('、') || '无异常';
+      const conditions = characterStatusSummary(ch, { maxDescription: 80 });
       const exhaustion = Math.max(0, intOr(ch.combat?.exhaustion, 0));
       const equipped = (ch.inventory || []).filter((item) => item.equipped).map((item) => item.name).join('、');
       const controller = CONTROLLER_LABELS[game.players?.[id]?.controller] || '?';

@@ -211,6 +211,7 @@
   }
 
   function settleThreadSurvival(game, thread, toClock) {
+    settleThreadStatuses(game, thread, toClock);
     if (!survivalEnabled(game) || !thread) return [];
     const out = uniqueStrings(thread.present, 24, 80)
       .map((id) => settleCharacterAt(game, id, toClock))
@@ -220,6 +221,7 @@
   }
 
   function settleAllSurvival(game) {
+    settleAllStatuses(game);
     if (!survivalEnabled(game)) return [];
     const out = [];
     for (const id of Object.keys(game.characters || {})) {

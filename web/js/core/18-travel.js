@@ -144,6 +144,7 @@
         note: `${journey.from} → ${journey.to}`
       };
     }
+    settleThreadStatuses(game, thread, at);
     const beforeLocation = thread.location;
     thread.location = journey.to;
     thread.updatedAt = nowIso();
@@ -396,6 +397,7 @@
       if (journey.danger === 'safe') advanceSurvivalClock(game, id, at);
       else settleCharacterSurvival(game, id, at);
     }
+    settleThreadStatuses(game, thread, at);
     if (journey.danger === 'unsafe') {
       const threshold = survivalLowThreshold(game);
       const low = journey.participantIds.filter((id) => {

@@ -237,6 +237,7 @@
         ...(hpMax ? { hp: { current: DnD.intOr(hpMax, 1), max: DnD.intOr(hpMax, 1), temp: 0 } } : {}),
         ...(original?.combat?.hitDice ? { hitDice: original.combat.hitDice } : {}),
         ...(original?.combat?.conditions ? { conditions: original.combat.conditions } : {}),
+        ...(original?.combat?.statusDetails ? { statusDetails: original.combat.statusDetails } : {}),
         ...(original?.combat?.exhaustion !== undefined ? { exhaustion: original.combat.exhaustion } : {})
       },
       attacks: parseCharacterAttacks(fd.get('attacks')),

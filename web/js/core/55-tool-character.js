@@ -170,7 +170,7 @@
     if (thread && targetId && action !== 'xp' && action !== 'levelup' && !thread.present.includes(targetId) && !characterThread(game, targetId)) {
       thread.present.push(targetId);
     }
-    if (thread && ['show', 'set', 'damage', 'heal'].includes(action) && args.id && !thread.present.includes(slugify(args.id))) {
+    if (thread && ['show', 'set', 'damage', 'heal', 'status'].includes(action) && args.id && !thread.present.includes(slugify(args.id))) {
       throw new Error(`${args.id} is not in the current line (${thread.name}); character changes must happen in their scene`);
     }
     const reconcileBattle = () => {
@@ -232,6 +232,39 @@
       touchGame(game);
       return toolResult(true, `created ${ch.id} — ${ch.name}, ${ch.race} ${ch.class} ${ch.level}, HP ${ch.combat.hp.max}, AC ${ch.combat.ac}`);
     }
+    if (action === 'status') {
+      const ch = characterById(game, args.id);
+      const op = String(args.status_action || 'list');
+      const at = thread?.clock || characterThread(game, ch.id)?.clock || worldClockSnapshot(game.state.world);
+      if (op === 'list') {
+        const lines = (ch.combat?.conditions || []).map((name) => {
+          const detail = characterStatusDetail(ch, name);
+          const expires = detail?.expiresAt ? `（至 ${worldClockText(detail.expiresAt)}）` : '';
+          return detail ? `${name} — ${detail.description || '（无描述）'}${expires}` : String(name);
+        });
+        return toolResult(true, lines.length ? lines.join('\n') : 'no statuses');
+      }
+      if (op === 'add') {
+        const added = addCharacterStatus(game, ch, {
+          name: args.status_name || args.name,
+          description: args.status_description !== undefined ? args.status_description : args.description,
+          duration_minutes: args.status_minutes !== undefined ? args.status_minutes : args.duration_minutes,
+          source: args.status_source !== undefined ? args.status_source : args.source
+        }, at);
+        reconcileBattle();
+        touchGame(game);
+        const expires = added.expiresAt ? `，至 ${worldClockText(added.expiresAt)}` : '，直到手动移除';
+        return toolResult(true, `${ch.name}: 状态 ${added.name}${added.description ? ` — ${added.description}` : ''}${expires}`);
+      }
+      if (op === 'remove') {
+        const removed = removeCharacterStatus(ch, args.status_name || args.name);
+        if (!removed) throw new Error(`status not found: ${args.status_name || args.name || '(missing)'}`);
+        reconcileBattle();
+        touchGame(game);
+        return toolResult(true, `${ch.name}: 移除状态 ${removed.name}`);
+      }
+      throw new Error(`unknown character status action: ${op}`);
+    }
     if (action === 'set') {
       const ch = characterById(game, args.id);
       if (!args.path) throw new Error('path is required (example: combat.ac)');
@@ -244,6 +277,9 @@
         throw new Error(`changing ${args.path} requires a note explaining the in-world reason`);
       }
       const old = setCharacterPath(ch, args.path, deepClone(args.value));
+      if (/^combat\.(conditions|statusDetails)(\.|$)/.test(String(args.path))) {
+        ch.combat.statusDetails = normalizeCharacterStatusDetails(ch.combat.statusDetails, ch.combat.conditions);
+      }
       if (needsNote) {
         appendWorldLog(game, {
           kind: 'other',

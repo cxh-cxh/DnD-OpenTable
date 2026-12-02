@@ -267,6 +267,7 @@
       game.state.world.beat = Math.max(0, intOr(game.state.world.beat, 0)) + 1;
     }
     const wakeEvents = thread ? wakeDueWaits(game, thread) : [];
+    const expiredStatuses = thread ? settleThreadStatuses(game, thread, target) : [];
     settleThreadSurvival(game, thread, target);
     let survivalText = '';
     if (rest && survivalEnabled(game)) {
@@ -312,15 +313,20 @@
     });
     touchGame(game);
     const name = thread ? `[${thread.name}] ` : '';
+    const statusText = expiredStatuses.length
+      ? `；状态结束：${expiredStatuses.map((entry) => `${entry.characterName} — ${entry.name}`).join('、')}`
+      : '';
     const message = `${name}时间：第 ${before.day} 天 ${formatWorldClock(before)} → 第 ${after.day} 天 ${formatWorldClock(after)}`
       + (due ? `；世界回合到期（${reasons.join('、')}）` : '')
       + (wakeEvents.length ? `；等待到期：${wakeEvents.map((wake) => `${game.characters[wake.characterId]?.name || wake.characterId}（${wake.activity}）`).join('、')}` : '')
+      + statusText
       + survivalText;
     const result = toolResult(true, message, {
       clock: after,
       threadId: thread?.id || '',
       worldTurnDue: due,
       wakeEvents,
+      expiredStatuses,
       logSeq: entry.seq
     });
     if (due) result.deferred = { type: 'tick', reason: reasons.join('、'), clock: after, threadId: thread?.id || '' };

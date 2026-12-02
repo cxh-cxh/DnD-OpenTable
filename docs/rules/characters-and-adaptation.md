@@ -11,6 +11,7 @@
 - 生存资源是开局可选项：开始新战役页和开局前游戏设置各有一个“启用生存资源（饱腹 / 精力）”开关；`DnD.setSurvivalEnabled` 在 `campaignHasStarted` 后拒绝修改。关闭时整个 `rules.survival` 键不存在，`game.survival` 为空。详见 [`survival.md`](survival.md)。
 - 角色卡带 `progression`（「目标等级 → 升级条目」映射，键 2–20）：升级条目写 hp 增量、features、spells（cantrips/known/slots 全量快照）、asi、subclass、choices。覆盖到 `max(5, 剧本等级上限 + 2, 当前等级 + 2)`（上限 20），自由模式到 20。角色专家 `systemPrompt()` 在创建/校验/修改/修复时按种族与职业等级表补全完整 progression：子职等级、ASI 等级、施法类型与全量法术位、关键职业里程碑，以及种族随等级成长的特性；未定子职/ASI/法术分支用 `choices`（每条含 `id`/`label`/`options`/`default`，子职固定用 `id: "subclass"`）。游戏内升级走 `character levelup`，不能用 `character set` 改 level/xp/progression。
 - 施放有环法术必须扣法术位：先检查角色卡 `spells.slots.N` 是否有剩余；消耗后用 `character set` 的 `path:"spells.slots.N"` 更新剩余值并写 `note`；0 位不能施放。戏法不消耗法术位；长休恢复时也要用 `character set` 写回职业法术表的值，升级由 `character levelup` 覆盖 slots。
+- 角色状态不设固定词表：`combat.conditions` 保存状态名，`combat.statusDetails` 保存每个状态的简短描述、来源与可选 `expiresAt`。DM 用 `character status` 的 add/remove/list 维护；带 `status_minutes` 的状态会按角色所在线时钟到期自动移除并提示“状态结束”。系统只管理存在与时限，不解释状态语义，也不自动改 AC/攻击/豁免；需要改数值仍用 `character set`。
 - 手填角色表单使用 `DnD.basicProgression(20)` 生成 2–20 级基础路线（只保证 HP/熟练可结算，不发明特性/法术/子职）；之后应由角色专家补全。`Character.validate` 对缺少下一级路线只给 warning，不阻止保存；但新战役/加入战役仍要求下一级路线存在。
 - `Character.levelUpPrompt(record)` 生成升级 workshop prompt：要求专家只返回 `<levelup_json>{"entry":{...},"reason":"..."}</levelup_json>`，且不得发明 entry/职业之外的特性；供 AI 玩家做出升级选择时调用。升级专家还会收到角色种族，用于结算种族随等级获得的特性。choices 每条至少 2 个 option，专家只能在 option 内选择。
 

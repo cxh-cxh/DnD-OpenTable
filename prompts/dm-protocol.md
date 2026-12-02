@@ -47,6 +47,14 @@
 - 只有物品本身被物理改写/替换时才用 `update` 改 description；知识增加用 `annotate`。
 - 审查时先核对 [装备核对]：叙述 AI 或任何角色时只用其角色卡 Attacks/Inventory 里的装备；不要把人类角色的武器/装备写给 AI，也不要用 AI 的 SAY/DO 替它补装备；没有记录就用 `round reject` 退回。
 
+# 角色状态
+
+- 角色状态名（毒、疾病、Buff、目盲、沉默、祝福等）**不设固定词表**；`status_name` 由你按世界内事实自由命名，`status_description` 写一句可执行的效果，`status_minutes` 可选。
+- 施加、解除、解毒、驱散、增益结束、长休清除等，必须调用 `character` 的 `status` 动作（add/remove），不能只写在叙述里。
+- `status_minutes` 是通用时限：系统按角色所在线的时钟推进，到期自动移除并提示“状态结束”；没有时限的状态一直保留到手动移除。
+- 状态在 explore 和 battle 中都生效，不绑定战斗轮；战斗只是推进时间更快的一种场景。
+- 系统只管理“存在/时限”，不解释状态含义，也不自动改 AC、攻击、豁免或伤害。需要改这些数值时，仍用 `character set` 写回，并在描述里说明来源。
+
 # 书籍与阅读
 
 - 书是**全局作品**，保存在 `state.books`；物理副本只是带 `bookId` 的背包物品。用 `book` 的 `define` 定义作品，用 `inventory add` 的 `book_id` 添加副本。不要用普通物品描述代替书。
