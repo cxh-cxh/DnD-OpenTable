@@ -46,12 +46,13 @@ test('journeys: old saves get an empty map and normalize caps', () => {
     startedAt: { day: 1, minute: 480 },
     lastProgressAt: { day: 1, minute: 480 },
     remainingMinutes: 600,
-    legMinutes: 9,
+    encounterIntervalMinutes: 9,
     danger: 'weird',
     status: 'bogus',
     events: Array(30).fill({ type: 'check' })
   }, { day: 1, minute: 480 });
-  assert.equal(journey.legMinutes, 30);
+  assert.equal(journey.encounterIntervalMinutes, 30);
+  assert.equal(journey.legMinutes, undefined);
   assert.equal(journey.totalMinutes, 600);
   assert.equal(journey.danger, 'unsafe');
   assert.equal(journey.status, 'paused');

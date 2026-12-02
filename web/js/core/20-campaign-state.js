@@ -629,6 +629,7 @@
     }
     ensureThreads(g);
     g.survival = normalizeSurvivalState(g.survival, g);
+    migrateLegacyTravelWaits(g);
     autoMergePendingQuests(g);
     deliverDueDispatches(g);
     if (g.state.cycle) g.state.cycle = null;

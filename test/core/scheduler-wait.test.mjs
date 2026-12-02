@@ -277,8 +277,6 @@ test('scheduler: a traveling journey is not a travel event candidate', () => {
     startedAt: main.clock,
     lastProgressAt: main.clock,
     remainingMinutes: 600,
-    legMinutes: 120,
-    nextCheckpointAt: DnD.addWorldMinutes(main.clock, 60),
     danger: 'unsafe',
     status: 'traveling'
   }, main.clock);

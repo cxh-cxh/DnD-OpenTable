@@ -1023,7 +1023,7 @@
         },
         worldSeed: {
           locations: [{ id: 'location-id', title: '地点', summary: '一行摘要', aliases: ['别名'], body: '## 地点\\n\\n1–2 段开局事实。', tags: ['tag'], meta: { region: 'region' } }],
-          routes: [{ id: 'road-id', title: '路线', summary: '一行路线摘要', aliases: ['旧路'], body: '## 路线\\n\\n地形、路标和沿途地点。', tags: ['route'], meta: { from: '地点', to: '另一地点', minutes: 600, danger: 'unsafe', encounterChance: 20, checkinMinutes: 360, supplies: '沿途水源和饲料', waypoints: [{ atTravelMinute: 360, name: '中途点', stop: true }] } }],
+          routes: [{ id: 'road-id', title: '路线', summary: '一行路线摘要', aliases: ['旧路'], body: '## 路线\\n\\n地形、路标和沿途地点。', tags: ['route'], meta: { from: '地点', to: '另一地点', minutes: 600, danger: 'unsafe', encounterChance: 20, supplies: '沿途水源和饲料', waypoints: [{ atTravelMinute: 360, name: '中途点', stop: true }] } }],
           npcs: [{ id: 'npc-id', title: 'NPC', summary: '一行摘要', aliases: ['别名'], body: '## NPC\\n\\n动机、关系、外观。', tags: ['tag'], meta: { npcId: 'npc-id', attitude: 'neutral', location: 'location-id' } }],
           factions: [],
           books: [],
@@ -1114,7 +1114,7 @@
       '## worldSeed（可选）',
       '- 只填开局关键实体：地点、路线、关键 NPC、派系、书籍、lore、handouts；不要填 events/session。',
       '- `routes` 可选；`meta.from` 必须与出发地点字符串一致，`meta.to` 与目的地一致；`waypoints` 用 `atTravelMinute`，`stop:true` 时到点暂停。',
-      '- waypoint 只在每 120 分钟（`legMinutes` 默认值）的旅行检查点结算；`atTravelMinute` 不落在该网格上会被推到下一个检查点。需要精确暂停时，把 waypoint 放在 120 的倍数上，或用 `checkinMinutes` 对齐 6 小时决策点。',
+      '- `waypoints` 用 `atTravelMinute`（路线参考分钟）标出路点；`stop:true` 时本轮进度截到该分钟并由 DM 决定后续。不要再写旧的旅行检查点字段。',
       '- 每个实体只写一行 summary + 1–2 段 body；不要复制整份 dm/ 文件。',
       '- 系统会生成 world/<kind>/<id>.md；handouts 默认玩家可见，其余默认 DM-only。',
       '- 每个类型最多 30 个，总计最多 120 个；单条 body 最多 8,000 字符。',

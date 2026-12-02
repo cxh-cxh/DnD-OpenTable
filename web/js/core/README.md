@@ -24,7 +24,7 @@
 | `15-memory-plan.js` | AI 记忆、计划、玩家 SAY/DO/INTENT 回复解析 |
 | `16-survival.js` | 饱腹/精力状态、衰减、补充、阈值标签、wait 分段恢复/暂停、时间跳跃结算与 prompt/UI helper |
 | `17-tool-survival.js` | `survival` 工具：list / adjust / set / rate |
-| `18-travel.js` | journey 状态、2h 检查、6h/waypoint/夜间决策点、checkpoint 回应、到达与时间跳跃结算 |
+| `18-travel.js` | journey 状态、路线进度、路点 notice、到达、时间跳跃结算与旧 travel wait 迁移 |
 | `19-tool-travel.js` | `travel` 工具：start / status / stop / resume / cancel |
 | `20-campaign-state.js` | 状态路径读写、campaign 创建/规范化、`game` 对象 |
 | `21-session.js` | `sessionPlan` 节点查找、`advance_session`（归档当前 session 并推进到下一个预设节点）、新 session 紧凑卡片 |

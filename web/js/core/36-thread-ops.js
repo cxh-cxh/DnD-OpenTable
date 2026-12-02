@@ -207,16 +207,9 @@
       journey.participantIds = journey.participantIds.filter((id) => !ids.has(id));
       if (!journey.participantIds.length) {
         journey.status = 'cancelled';
-        journey.checkpoint = null;
-        journey.nextCheckpointAt = null;
         journey.eta = null;
       } else if (journey.status === 'traveling') {
-        pauseJourney(game, thread, journey, {
-          at,
-          reason: 'interrupt',
-          reasons: ['interrupt'],
-          note: 'traveler left the line'
-        });
+        pauseJourney(game, thread, journey, 'interrupt');
       }
       journey.updatedAt = nowIso();
     }
@@ -277,8 +270,6 @@
       transfer.pauseReason = 'interrupt';
       transfer.pausedAt = target.clock;
       transfer.eta = null;
-      transfer.nextCheckpointAt = null;
-      transfer.checkpoint = null;
       transfer.updatedAt = nowIso();
       game.journeys[target.id] = transfer;
     }

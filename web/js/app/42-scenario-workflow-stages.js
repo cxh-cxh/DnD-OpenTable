@@ -776,7 +776,6 @@
         : route.danger === 'unsafe' ? '危险'
           : route.danger || '—'),
       `${esc(route.encounterChance)}%`,
-      esc(route.checkinMinutes),
       esc((route.waypoints || []).length)
     ]);
 
@@ -825,7 +824,7 @@
       </section>
       <section class="scenario-workflow-section">
         <h3>路线</h3>
-        ${workflowTableHtml(['路线', '分钟', '危险', '遭遇率', '暂停间隔', '路点'], routeRows, '还没有路线数值。')}
+        ${workflowTableHtml(['路线', '分钟', '危险', '遭遇率', '路点'], routeRows, '还没有路线数值。')}
       </section>
       <section class="scenario-workflow-section">
         <h3>地点难度</h3>

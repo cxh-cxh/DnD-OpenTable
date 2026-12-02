@@ -569,7 +569,7 @@ function buildStatsDraft(W) {
       save: { ability: 'wis', dc: 11 },
       onComplete: { xp: 50, abilities: { int: 1 } }
     }],
-    routes: [{ id: 'r1', minutes: 600, danger: 'safe', encounterChance: 20, checkinMinutes: 360, waypoints: [{ atTravelMinute: 360, name: 'Ford', stop: true }] }],
+    routes: [{ id: 'r1', minutes: 600, danger: 'safe', encounterChance: 20, waypoints: [{ atTravelMinute: 360, name: 'Ford', stop: true }] }],
     locations: [{ id: 'mill', threat: 'hard', level: 3 }]
   });
   return draft;
@@ -642,7 +642,7 @@ test('workflow: normalizeStats keeps session, quest, book, route and location va
     }],
     quests: [{ id: 'q1', xp: 450, xpScope: 'party' }],
     books: [{ id: 'b1', minutes: 120, check: null, save: null, onComplete: { xp: 50, abilities: { int: 1 } } }],
-    routes: [{ id: 'r1', minutes: 600, danger: 'unsafe', encounterChance: 20, checkinMinutes: 360, waypoints: [{ atTravelMinute: 360, name: 'Ford', stop: true }] }],
+    routes: [{ id: 'r1', minutes: 600, danger: 'unsafe', encounterChance: 20, waypoints: [{ atTravelMinute: 360, name: 'Ford', stop: true }] }],
     locations: [{ id: 'mill', threat: 'hard', level: 3 }]
   });
   assert.equal(stats.sessionPlan[0].keyChecks[0].dc, 14);
@@ -692,7 +692,7 @@ test('workflow: assembly merges stats into sessionPlan, quests, books, routes an
   assert.equal(routeMeta.minutes, 600);
   assert.equal(routeMeta.danger, 'safe');
   assert.equal(routeMeta.encounterChance, 20);
-  assert.equal(routeMeta.checkinMinutes, 360);
+  assert.equal(routeMeta.checkinMinutes, undefined);
   assert.equal(routeMeta.waypoints[0].atTravelMinute, 360);
   assert.equal(routeMeta.waypoints[0].name, 'Ford');
   assert.equal(scenario.worldSeed.locations[0].meta.threat, 'hard');
@@ -1511,7 +1511,7 @@ test('workflow tools: stage 4 sets quest/book/route/location values', () => {
   const book = W.executeTool('scenario_set_stats', { target: 'book', items: [{ id: 'b1', minutes: 120, check: null, save: null, onComplete: { xp: 50, abilities: { int: 1 } } }] }, quest.draft, 'stats');
   assert.equal(book.ok, true);
   assert.equal(book.draft.stages.stats.data.books[0].onComplete.xp, 50);
-  const route = W.executeTool('scenario_set_stats', { target: 'route', items: [{ id: 'r1', minutes: 600, danger: 'unsafe', encounterChance: 20, checkinMinutes: 360, waypoints: [{ atTravelMinute: 360, name: 'Ford', stop: true }] }] }, book.draft, 'stats');
+  const route = W.executeTool('scenario_set_stats', { target: 'route', items: [{ id: 'r1', minutes: 600, danger: 'unsafe', encounterChance: 20, waypoints: [{ atTravelMinute: 360, name: 'Ford', stop: true }] }] }, book.draft, 'stats');
   assert.equal(route.ok, true);
   assert.equal(route.draft.stages.stats.data.routes[0].danger, 'unsafe');
   const location = W.executeTool('scenario_set_stats', { target: 'location', items: [{ id: 'mill', threat: 'hard', level: 3 }] }, route.draft, 'stats');

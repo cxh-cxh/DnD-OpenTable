@@ -22,12 +22,7 @@ test('journey: normalize derives reference total and encounter guidance', () => 
   const j = journey({
     remainingMinutes: 540,
     travelElapsedMinutes: 60,
-    legMinutes: 90,
-    checkinMinutes: 360,
-    nextCheckpointAt: { day: 1, minute: 600 },
-    checkpoint: { reasons: ['checkin'] },
-    autoContinue: true,
-    campAtNight: false
+    encounterIntervalMinutes: 90
   });
   assert.equal(j.totalMinutes, 600);
   assert.equal(j.encounterIntervalMinutes, 90);
@@ -171,4 +166,56 @@ test('journey advance: does not roll encounters itself', () => {
   const main = DnD.mainThreadOf(game);
   DnD.advanceJourneyOnRoundResolve(game, main, 60);
   assert.equal(game.rolls.length, before);
+});
+
+test('journey migration: old travel waits settle survival before removal', () => {
+  const game = routeGame();
+  DnD.setSurvivalEnabled(game, true);
+  DnD.executeTool(game, 'travel', { action: 'start', to: 'Hookhill', duration_minutes: 600, danger: 'unsafe' });
+  const main = DnD.mainThreadOf(game);
+  const journey = DnD.journeyForThread(game, main.id);
+  game.waits.pc = DnD.normalizeCharacterWait({
+    activity: 'ride', startedAt: main.clock, until: { day: 1, minute: 540 },
+    travel: { journeyId: journey.id }, survivalMode: 'paused'
+  }, main.clock);
+  main.clock = { day: 1, minute: 540 };
+  DnD.syncWorldToMainThread(game);
+  game.survival.pc.satiety = 100;
+  const removed = DnD.migrateLegacyTravelWaits(game);
+  assert.equal(removed, 1);
+  assert.equal(game.waits.pc, undefined);
+  assert.equal(game.survival.pc.satiety, 100);
+});
+
+test('journey migration: old unsafe travel wait charges survival before removal', () => {
+  const game = routeGame();
+  DnD.setSurvivalEnabled(game, true);
+  DnD.executeTool(game, 'travel', { action: 'start', to: 'Hookhill', duration_minutes: 600, danger: 'unsafe' });
+  const main = DnD.mainThreadOf(game);
+  const journey = DnD.journeyForThread(game, main.id);
+  game.waits.pc = DnD.normalizeCharacterWait({
+    activity: 'ride', startedAt: main.clock, until: { day: 1, minute: 540 },
+    travel: { journeyId: journey.id }, survivalMode: 'normal'
+  }, main.clock);
+  main.clock = { day: 1, minute: 540 };
+  DnD.syncWorldToMainThread(game);
+  game.survival.pc.satiety = 100;
+  DnD.migrateLegacyTravelWaits(game);
+  assert.ok(game.survival.pc.satiety < 100);
+  assert.equal(game.waits.pc, undefined);
+});
+
+test('journey migration: legacy checkpoint/checkin fields are dropped', () => {
+  const j = DnD.normalizeJourney({
+    threadId: 'main', participantIds: ['pc'], from: 'A', to: 'B',
+    remainingMinutes: 600, travelElapsedMinutes: 0,
+    checkinMinutes: 360, checkpoint: { reasons: ['checkin'] },
+    nextCheckpointAt: { day: 1, minute: 600 }, autoContinue: true, campAtNight: false,
+    status: 'paused'
+  }, { day: 1, minute: 480 });
+  assert.equal(j.checkinMinutes, undefined);
+  assert.equal(j.checkpoint, undefined);
+  assert.equal(j.nextCheckpointAt, undefined);
+  assert.equal(j.autoContinue, undefined);
+  assert.equal(j.campAtNight, undefined);
 });

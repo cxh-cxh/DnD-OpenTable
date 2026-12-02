@@ -28,7 +28,6 @@
     abort: null,
     headless: null,
     waitHeartbeat: false,
-    travelCheckpointRunning: false,
     cycleRunning: false,
     lastTurnAborted: false,
     lastContextUsage: null,

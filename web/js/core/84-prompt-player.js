@@ -205,9 +205,6 @@
       lines.push('');
       lines.push('## 当前旅行');
       lines.push(`${journey.from} → ${journey.to} · ${journey.status}${journey.pauseReason ? `（${journey.pauseReason}）` : ''} · 剩余 ${survivalDurationText(journey.remainingMinutes)}${journey.supplies ? ` · 补给 ${journey.supplies}` : ''}`);
-      if (journey.checkpoint) {
-        lines.push(`旅行决策点：${journey.checkpoint.reasons.join('、')}；请说明你的行动/选择。`);
-      }
     }
     if (recent) {
       lines.push('');

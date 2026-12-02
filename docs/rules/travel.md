@@ -24,17 +24,14 @@ game.journeys[threadId] = {
   selfSufficient, supplies,
   waypoints, waypointIndex, lastTravelMinutes,
   status: 'traveling' | 'paused' | 'arrived' | 'cancelled',
-  pauseReason, pausedAt, events,
-  // 旧存档兼容字段，不再驱动新流程：
-  legIndex, nextCheckpointAt, checkinMinutes,
-  travelMinutesSinceDecision, campAtNight, autoContinue, checkpoint
+  pauseReason, pausedAt, events
 }
 ```
 
 - `remainingMinutes` / `totalMinutes` / `travelElapsedMinutes` 只含**路线参考分钟**，不含扎营、休息或事件时间。
-- `legMinutes` / `encounterIntervalMinutes` 与 `encounterChance` 只是给 DM 的遭遇密度提示；系统不会按它们掷骰。
+- `encounterIntervalMinutes` 与 `encounterChance` 只是给 DM 的遭遇密度提示；新 journey 流程不会按它们掷骰。
 - `participantIds` 在出发时等于 `thread.present`；部分移动、分线或合线会更新；没有参与者时 journey 会被取消（`normalizeJourneys`）。
-- 旧存档里的 `nextCheckpointAt`、`checkinMinutes`、`travelMinutesSinceDecision`、`autoContinue`、`campAtNight`、`checkpoint` 仍可被 `normalizeJourney` 读入并保存，但新 travel 流程不创建也不使用它们；读取旧档后不需要手工清理。
+- 旧存档里的 `nextCheckpointAt`、`checkinMinutes`、`travelMinutesSinceDecision`、`autoContinue`、`campAtNight`、`legMinutes`、`legIndex`、`checkpoint` 由 `normalizeJourney` 直接丢弃，不再进入内存状态。
 
 ## 3. 旅行轮与 `travel_minutes`
 
@@ -57,7 +54,7 @@ round resolve { action: 'resolve', duration_minutes: 60, travel_minutes: 60 }
 
 ## 4. 遭遇与事件调度
 
-- **系统绝不掷遭遇。** 遭遇由 DM 在下一轮开场用 `roll_dice(secret)` 按路线 `encounterChance` / `legMinutes`、预设事件或随机表判断；结果只回到 DM，不生成玩家可见的 roll 卡。
+- **新 journey 流程中系统绝不掷遭遇。** 遭遇由 DM 在下一轮开场用 `roll_dice(secret)` 按路线 `encounterChance` / `legMinutes`、预设事件或随机表判断；结果只回到 DM，不生成玩家可见的 roll 卡。旧存档迁移只结算并清除遗留 travel wait，不重新启用系统遭遇检查。
 - 每次下一轮开场，DM 先决定本轮是：
   1. 继续旅行（正常 60 分钟旅行轮）；
   2. 事件延续（非旅行轮，`travel_minutes:0`）；
@@ -96,7 +93,7 @@ round resolve { action: 'resolve', duration_minutes: 60, travel_minutes: 60 }
 - 显式参数覆盖 route 字段（`duration_minutes`、`danger`、`leg_minutes`、`encounter_chance`、`supplies`、`waypoints`）。
 - `waypoints[].atTravelMinute` 使用**路线参考分钟**，不是时钟分钟。`stop:true` 的 waypoint 在推进跨过它时把本轮实际进度截到该分钟，并返回 waypoint notice；`stop:false` 的 waypoint 直接跳过。
 - `legMinutes` / `encounterChance` 只用于 DM 判断遭遇，不驱动系统掷骰。
-- 剧本 `worldSeed.routes` 可预置；`worldFindRoute` 匹配 id/title/alias/from/to。路线元数据不要再写 `checkinMinutes`。
+- 剧本 `worldSeed.routes` 可预置；`worldFindRoute` 匹配 id/title/alias/from/to。路线元数据只用 `minutes`、`danger`、`encounterChance`、`legMinutes`、`supplies` 和 `waypoints`。
 
 ## 8. 可见性与上下文
 
@@ -108,8 +105,8 @@ round resolve { action: 'resolve', duration_minutes: 60, travel_minutes: 60 }
 
 ## 9. 迁移与兼容
 
-- 旧存档可能仍有 travel wait、`nextCheckpointAt`、`checkinMinutes`、`checkpoint` 或 `mode:"travel"` 的 round。`ensureGame` 会规范化 journey；`round open` 会清掉遗留的 travel wait，让角色能正常行动。
-- `settleTravelCheckpoint`、`settleTravelDue`、`startTravelWait`、`runTravelCheckpointTurn` 等旧函数仅为旧存档/旧调用路径保留，新 travel 工具不再调用它们。
+- 旧存档可能仍有 travel wait、`nextCheckpointAt`、`checkinMinutes`、`checkpoint` 或 `mode:"travel"` 的 round。`normalizeGame` 在规范化 survival 后调用 `migrateLegacyTravelWaits`：按 wait 的 `survivalMode` 结算到当前线时钟，然后删除 travel wait；找不到对应 journey 的孤立 wait 按普通模式结算。`normalizeJourney` 丢弃旧字段；`round open` 把 `mode:"travel"` 归一到 explore。
+- `settleTravelCheckpoint`、`settleTravelDue`、`startTravelWait`、`runTravelCheckpointTurn` 等旧函数已移除，新代码不再引用。
 - 安全长旅行的 `applyTravelTimeSkipOutcome`（`kind:'travel'`）仍用于时间跳跃：批准到达、修改为暂停、拒绝取消。
 - 读档时不要因为 journey 里有旧字段就重新启用 checkin 或系统遭遇检查。
 

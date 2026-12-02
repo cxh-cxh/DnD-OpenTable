@@ -605,8 +605,6 @@
         fromJourney.pauseReason = 'interrupt';
         fromJourney.pausedAt = from.clock;
         fromJourney.eta = null;
-        fromJourney.nextCheckpointAt = null;
-        fromJourney.checkpoint = null;
         fromJourney.updatedAt = nowIso();
         game.journeys[into.id] = fromJourney;
       }

@@ -1,4 +1,5 @@
 // Slice: round state for exploration/battle. Part of the concatenated core bundle; shared IIFE scope. Rules: docs/rules/players.md
+  // Declared contract: the round modes exposed to the DM schema.
   const ROUND_MODES = ['explore', 'battle'];
   const ROUND_ACTIONS = ['open', 'status', 'join', 'next', 'reference', 'conflict', 'reject', 'warn', 'close', 'resolve'];
   const ROUND_REVIEW_HANDLED_ACTIONS = ['resolve', 'reject', 'reference', 'conflict', 'warn', 'close'];
@@ -329,67 +330,24 @@
       throw new Error(`还没轮到「${thread.name}」：下一条是 ${scheduled.name}（${scheduled.id}，${worldClockText(scheduled.clock)}）。本回合不要重试 round open，直接结束叙述；轮到时系统会调度这条线。`);
     }
     const opts = isPlainObject(options) ? options : {};
-    // Transitional compatibility until travel waits are gone: a legacy travel
-    // start parks travelers in clock-driven waits, but route progress now moves
-    // on round resolve. Drop travel waits when the line opens a round so the
-    // travelers can act and survival follows the round's travel_minutes rather
-    // than the stale wait's paused mode. Restore them if the open fails.
-    const clearedTravelWaits = [];
-    for (const id of thread.present) {
-      const wait = game.waits?.[id];
-      if (isTravelWait(wait)) {
-        clearedTravelWaits.push([id, wait]);
-        delete game.waits[id];
-      }
-    }
-    try {
-      const number = Math.max(1, intOr(thread.round?.number, 0) + 1);
-      if (opts.mode === 'battle') {
-        // A battle round opened before the previous battle round is closed is a
-        // continuation. Only the first round of an encounter may show the
-        // battle-intro overlay; `round close` starts a fresh encounter.
-        const continuesEncounter = !!thread.round
-          && thread.round.mode === 'battle'
-          && thread.round.phase !== 'closed';
-        const built = buildBattleOrder(game, thread, opts.order, thread.round);
-        // Combat is not travel time: pause the route as the fight starts so the
-        // journey cannot keep advertising travel rounds or silently accumulate
-        // route progress during the battle.
-        const journey = journeyForThread(game, thread.id);
-        if (journey?.status === 'traveling') pauseJourney(game, thread, journey, 'combat');
-        const round = normalizeRound({
-          id: uid('round'),
-          threadId: thread.id,
-          mode: 'battle',
-          phase: 'declare',
-          number,
-          scene: opts.scene,
-          handoff: opts.handoff,
-          question: opts.question,
-          options: opts.options,
-          maxRevisions: opts.maxRevisions,
-          openedAt: nowIso(),
-          participants: built.participants,
-          battle: {
-            order: built.order,
-            turnIndex: 0,
-            turnPhase: 'declaring',
-            endReason: '',
-            introShown: continuesEncounter
-          }
-        });
-        thread.round = round;
-        thread.updatedAt = nowIso();
-        touchGame(game);
-        return round;
-      }
-      const able = roundParticipantIds(game, thread);
-      const ids = able;
-      if (!ids.length) throw new Error('round needs at least one able participant');
+    const number = Math.max(1, intOr(thread.round?.number, 0) + 1);
+    if (opts.mode === 'battle') {
+      // A battle round opened before the previous battle round is closed is a
+      // continuation. Only the first round of an encounter may show the
+      // battle-intro overlay; `round close` starts a fresh encounter.
+      const continuesEncounter = !!thread.round
+        && thread.round.mode === 'battle'
+        && thread.round.phase !== 'closed';
+      const built = buildBattleOrder(game, thread, opts.order, thread.round);
+      // Combat is not travel time: pause the route as the fight starts so the
+      // journey cannot keep advertising travel rounds or silently accumulate
+      // route progress during the battle.
+      const journey = journeyForThread(game, thread.id);
+      if (journey?.status === 'traveling') pauseJourney(game, thread, journey, 'combat');
       const round = normalizeRound({
         id: uid('round'),
         threadId: thread.id,
-        mode: 'explore',
+        mode: 'battle',
         phase: 'declare',
         number,
         scene: opts.scene,
@@ -398,28 +356,53 @@
         options: opts.options,
         maxRevisions: opts.maxRevisions,
         openedAt: nowIso(),
-        participants: ids.map((id) => {
-          const controller = game.players[id]?.controller || 'ai';
-          return {
-            id,
-            controller,
-            status: controller === 'human' ? 'pending' : controller === 'dm' ? 'declared' : 'thinking',
-            talk: '',
-            action: controller === 'dm' ? String(opts.dmActions?.[id] || '') : '',
-            intent: '',
-            target: '',
-            revisions: 0
-          };
-        })
+        participants: built.participants,
+        battle: {
+          order: built.order,
+          turnIndex: 0,
+          turnPhase: 'declaring',
+          endReason: '',
+          introShown: continuesEncounter
+        }
       });
       thread.round = round;
       thread.updatedAt = nowIso();
       touchGame(game);
       return round;
-    } catch (e) {
-      for (const [id, wait] of clearedTravelWaits) game.waits[id] = wait;
-      throw e;
     }
+    const able = roundParticipantIds(game, thread);
+    const ids = able;
+    if (!ids.length) throw new Error('round needs at least one able participant');
+    const round = normalizeRound({
+      id: uid('round'),
+      threadId: thread.id,
+      mode: 'explore',
+      phase: 'declare',
+      number,
+      scene: opts.scene,
+      handoff: opts.handoff,
+      question: opts.question,
+      options: opts.options,
+      maxRevisions: opts.maxRevisions,
+      openedAt: nowIso(),
+      participants: ids.map((id) => {
+        const controller = game.players[id]?.controller || 'ai';
+        return {
+          id,
+          controller,
+          status: controller === 'human' ? 'pending' : controller === 'dm' ? 'declared' : 'thinking',
+          talk: '',
+          action: controller === 'dm' ? String(opts.dmActions?.[id] || '') : '',
+          intent: '',
+          target: '',
+          revisions: 0
+        };
+      })
+    });
+    thread.round = round;
+    thread.updatedAt = nowIso();
+    touchGame(game);
+    return round;
   }
 
   function roundToolAction(args) {

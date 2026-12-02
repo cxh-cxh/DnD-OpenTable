@@ -72,7 +72,7 @@ DnD-Open/
 │     │  ├─ 15-memory-plan.js    # AI 记忆、计划、玩家回复解析
 │     │  ├─ 16-survival.js       # 饱腹/精力状态、衰减、补充、阈值与提示
 │     │  ├─ 17-tool-survival.js  # survival 工具（list/adjust/set/rate）
-│     │  ├─ 18-travel.js         # journey、决策点、checkpoint、到达
+│     │  ├─ 18-travel.js         # journey、路线进度、路点、到达、旧 wait 迁移
 │     │  ├─ 19-tool-travel.js    # travel 工具
 │     │  ├─ 20-campaign-state.js # 状态路径、campaign、game
 │     │  ├─ 21-session.js        # sessionPlan 节点、advance_session、session 卡片

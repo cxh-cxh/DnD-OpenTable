@@ -42,7 +42,6 @@
     DnD.settleAllSurvival(APP.game);
     if (!opts.headless) APP.game.state.activeThreadId = turnThreadId;
     const turnThread = DnD.threadById(APP.game, turnThreadId);
-    if (turnThread) DnD.settleTravelDue(APP.game, turnThread);
     // Only arrivals that were already visible when this turn's prompt was
     // built may be consumed at turn end. A merge/move that happens inside the
     // turn adds new arrivals that must survive to the next round.

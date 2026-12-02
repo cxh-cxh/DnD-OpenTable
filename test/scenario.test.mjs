@@ -528,8 +528,8 @@ test('scenario: worldSeed routes seed route files', () => {
   assert.equal(route.meta.waypoints[0].name, 'Old Bridge');
   assert.match(DnD.Scenario.systemPrompt(), /"routes"/);
   assert.match(DnD.Scenario.systemPrompt(), /waypoints/);
-  assert.match(DnD.Scenario.systemPrompt(), /checkinMinutes/);
-  assert.match(DnD.Scenario.systemPrompt(), /120/);
+  assert.doesNotMatch(DnD.Scenario.systemPrompt(), /checkinMinutes/);
+  assert.match(DnD.Scenario.systemPrompt(), /atTravelMinute/);
 });
 
 test('scenario: five-days-post-road route chain is coherent', async (t) => {

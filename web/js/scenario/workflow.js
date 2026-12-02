@@ -1098,7 +1098,6 @@
       minutes: Math.max(0, DnD.intOr(r.minutes, 0)),
       danger: ROUTE_DANGERS.includes(r.danger) ? r.danger : 'unsafe',
       encounterChance: DnD.clamp(DnD.intOr(r.encounterChance, 0), 0, 100),
-      checkinMinutes: Math.max(0, DnD.intOr(r.checkinMinutes, 0)),
       waypoints: asList(r.waypoints).map((entry) => {
         const w = isPlainObject(entry) ? entry : {};
         return {
@@ -1545,7 +1544,6 @@
           minutes: meta.minutes,
           danger: meta.danger,
           encounterChance: meta.encounterChance,
-          checkinMinutes: meta.checkinMinutes,
           waypoints: DnD.deepClone(asList(meta.waypoints))
         };
       }),
@@ -2393,15 +2391,11 @@
       if (!ROUTE_DANGERS.includes(route.danger)) problems.push(`routes[${i}].danger 必须是 safe 或 unsafe。`);
       const chance = DnD.intOr(route.encounterChance, 0);
       if (chance < 0 || chance > 100) problems.push(`routes[${i}].encounterChance 必须在 0–100。`);
-      if (DnD.intOr(route.checkinMinutes, 0) < 0) problems.push(`routes[${i}].checkinMinutes 不能为负。`);
       for (const [j, waypoint] of asList(route.waypoints).entries()) {
         if (!isPlainObject(waypoint)) continue;
         if (DnD.intOr(waypoint.atTravelMinute, 0) < 0) {
           problems.push(`routes[${i}].waypoints[${j}].atTravelMinute 不能为负。`);
         }
-      }
-      if (minutes > 0 && DnD.intOr(route.checkinMinutes, 0) <= 0) {
-        warnings.push(`routes[${i}] 没有 checkinMinutes，长路线无法中途暂停。`);
       }
       if (!asList(route.waypoints).length) warnings.push(`routes[${i}] 没有 waypoint。`);
     }
@@ -2724,7 +2718,6 @@
       entity.meta.minutes = stat.minutes;
       entity.meta.danger = stat.danger;
       entity.meta.encounterChance = stat.encounterChance;
-      entity.meta.checkinMinutes = stat.checkinMinutes;
       entity.meta.waypoints = DnD.deepClone(stat.waypoints);
     }
     for (const entity of asList(worldSeed.locations)) {
@@ -3176,8 +3169,7 @@
           const routeMeta = isPlainObject(route.meta) ? route.meta : {};
           statsSection.lines.push(
             `- 路线 ${route.id}：${Math.max(0, DnD.intOr(routeMeta.minutes, 0))} 分钟，` +
-            `${oneLine(routeMeta.danger, 40) || 'unsafe'}，遭遇 ${DnD.clamp(DnD.intOr(routeMeta.encounterChance, 0), 0, 100)}%，` +
-            `检查点 ${Math.max(0, DnD.intOr(routeMeta.checkinMinutes, 0))} 分钟`
+            `${oneLine(routeMeta.danger, 40) || 'unsafe'}，遭遇 ${DnD.clamp(DnD.intOr(routeMeta.encounterChance, 0), 0, 100)}%`
           );
         }
         for (const location of asList(scenario.worldSeed && scenario.worldSeed.locations)) {
@@ -5429,10 +5421,6 @@
         const problem = statsIntRangeProblem(`route '${id}'.encounterChance`, item.encounterChance, 0, 100);
         if (problem) return problem;
       }
-      if (item.checkinMinutes != null) {
-        const problem = statsNonNegativeIntProblem(`route '${id}'.checkinMinutes`, item.checkinMinutes);
-        if (problem) return problem;
-      }
       if (item.waypoints != null) {
         if (!Array.isArray(item.waypoints)) return `route '${id}'.waypoints 必须是数组。`;
         for (const waypoint of item.waypoints) {
@@ -5624,7 +5612,7 @@
       for (const item of args.items) {
         const id = slugOr(item.id);
         const fields = target === 'quest' ? ['xp', 'xpScope']
-          : target === 'route' ? ['minutes', 'danger', 'encounterChance', 'checkinMinutes', 'waypoints']
+          : target === 'route' ? ['minutes', 'danger', 'encounterChance', 'waypoints']
             : target === 'location' ? ['threat', 'level']
               : ['minutes', 'check', 'save', 'onComplete'];
         const merged = statsCollectionUpsert(list, id, statsPick(item, fields));

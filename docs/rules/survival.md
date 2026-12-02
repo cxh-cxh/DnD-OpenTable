@@ -126,4 +126,4 @@ npm run check
 node build.mjs
 ```
 
-`test/survival.test.mjs` 覆盖：旧档关闭、启用/关闭、衰减/float、阈值计时、恢复、`survival` 工具、角色列表/详情、食物消耗、`tick`、wait/wake/覆盖、回合兜底、时间跳跃、prompt 门控。`test/wait-tiers.test.mjs` 覆盖分档、`interruptAt`、paused wait、`continue`、长 wait、wait-aware 结算和 `applyTimeSkipOutcome`；`test/travel.test.mjs` 覆盖旅行与 checkpoint。UI 源码门控断言在 `test/app-helpers.test.mjs`。
+`test/survival.test.mjs` 覆盖：旧档关闭、启用/关闭、衰减/float、阈值计时、恢复、`survival` 工具、角色列表/详情、食物消耗、`tick`、wait/wake/覆盖、回合兜底、时间跳跃、prompt 门控。`test/wait-tiers.test.mjs` 覆盖分档、`interruptAt`、paused wait、`continue`、长 wait、wait-aware 结算和 `applyTimeSkipOutcome`；`test/travel.test.mjs` 覆盖旅行与 journey 迁移。UI 源码门控断言在 `test/app-helpers.test.mjs`。

@@ -43,10 +43,6 @@
     if (!journey) return '';
     const jp = DnD.journeyProgress(journey);
     const active = ['traveling', 'paused'].includes(journey.status);
-    const checkpoint = journey.checkpoint;
-    const waiting = checkpoint
-      ? `决策点 · 已进行 ${checkpoint.roundCount || 0} 轮`
-      : '';
     const status = journey.status === 'traveling'
       ? '赶路中'
       : journey.status === 'paused'
@@ -60,7 +56,6 @@
         <div class="side-head"><h2 class="side-title">旅行</h2><span class="party-sub">${esc(journey.from)} → ${esc(journey.to)}</span></div>
         <div class="side-body">
           <div class="party-sub">${esc(status)} · ${esc(danger)}</div>
-          ${waiting ? `<div class="party-sub">${esc(waiting)}</div>` : ''}
           <div class="journey-row">
             <div class="journey-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${jp.percent}"><span style="width:${jp.percent}%"></span></div>
             <span class="journey-pct">${jp.percent}%</span>
