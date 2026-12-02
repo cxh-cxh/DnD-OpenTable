@@ -357,6 +357,17 @@ test('prompts: round scene is complete and handoff only adds new information', (
   assert.doesNotMatch(prompt, /最终文本只补充结果\/收尾/);
 });
 
+test('prompts: handoff ends with concrete action prompts for the human', () => {
+  assert.match(DnD.DM_PROTOCOL, /handoff 最后一行/);
+  assert.match(DnD.DM_PROTOCOL, /你做什么？/);
+  assert.match(DnD.DM_PROTOCOL, /也可以自己决定/);
+  const prompt = DnD.buildDMSystemPrompt({ game: threadGame(), content: CONTENT, settings: {} });
+  assert.match(prompt, /handoff 最后一行必须给 2–3 个具体行动落点/);
+  assert.match(prompt, /不能只写进 question/);
+  const roundTool = DnD.DM_TOOLS.find((tool) => tool.function?.name === 'round');
+  assert.match(roundTool.function.parameters.properties.handoff.description, /2–3 个具体行动落点/);
+});
+
 test('prompts: DM reviews actions against the equipment sheet', () => {
   const game = threadGame();
   const prompt = DnD.buildDMSystemPrompt({ game, content: CONTENT, settings: {} });
