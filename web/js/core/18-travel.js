@@ -208,6 +208,7 @@
     if (locationFile) worldPin(game, { path: locationFile.path, thread_id: thread.id });
     journey.status = 'arrived';
     journey.remainingMinutes = 0;
+    journey.travelElapsedMinutes = journey.totalMinutes;
     journey.updatedAt = nowIso();
     journey.events.push({ at, type: 'arrive', summary: `抵达 ${journey.to}` });
     if (journey.events.length > MAX_JOURNEY_EVENTS) journey.events.splice(0, journey.events.length - MAX_JOURNEY_EVENTS);

@@ -187,7 +187,11 @@ test('travel time skip: approved moves the main line to the destination', () => 
   });
   assert.equal(out.ok, true);
   assert.equal(DnD.mainThreadOf(game).location, 'Hookhill');
-  assert.equal(DnD.journeyForThread(game, 'main').status, 'arrived');
+  const journey = DnD.journeyForThread(game, 'main');
+  assert.equal(journey.status, 'arrived');
+  assert.equal(journey.remainingMinutes, 0);
+  assert.equal(journey.travelElapsedMinutes, journey.totalMinutes);
+  assert.equal(DnD.journeyProgress(journey).percent, 100);
 });
 
 test('travel time skip: modified pauses en route with remaining time', () => {
