@@ -364,11 +364,26 @@ test('prompts: round question/options are the player action prompt source', () =
   const prompt = DnD.buildDMSystemPrompt({ game: threadGame(), content: CONTENT, settings: {} });
   assert.match(prompt, /问题\/行动选项放 question\/options/);
   assert.match(prompt, /点击只预填输入框/);
+  assert.match(prompt, /选项只是建议，不是限制/);
+  assert.match(prompt, /选项之外的行动/);
   const roundTool = DnD.DM_TOOLS.find((tool) => tool.function?.name === 'round');
   const props = roundTool.function.parameters.properties;
   assert.match(props.question.description, /玩家 UI 会显示/);
   assert.match(props.options.description, /玩家 UI 会显示/);
+  assert.match(props.options.description, /选项之外的行动/);
   assert.match(props.handoff.description, /只写 scene 没有的新信息/);
+
+  const game = threadGame();
+  const aiUser = DnD.buildPlayerUserMessage({
+    game,
+    char: game.characters.mira,
+    scene: '门开着。',
+    characterId: 'mira',
+    threadId: 'main',
+    ask: { mode: 'declare', question: '你做什么？', options: ['推门', '听动静'] }
+  });
+  assert.match(aiUser, /这些选项只是建议，不是限制/);
+  assert.match(aiUser, /选项之外的行动/);
 });
 
 test('prompts: DM reviews actions against the equipment sheet', () => {

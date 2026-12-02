@@ -285,11 +285,12 @@
       if (Array.isArray(ask.options) && ask.options.length) {
         lines.push('选项：');
         ask.options.forEach((option, index) => lines.push(`${index + 1}. ${option}`));
+        lines.push('这些选项只是建议，不是限制；你可以选择其中一项，也可以提出选项之外的行动。');
       }
       if (ask.mode === 'decision') {
         lines.push('');
         lines.push('只输出：');
-        lines.push('CHOICE: <选项原文或你的选择>');
+        lines.push('CHOICE: <选项原文或你自己的选择；不限于选项>');
         lines.push('REASON: <一句理由>');
         lines.push('不要写动作结果，不要替别人决定。');
         return lines.join('\n');

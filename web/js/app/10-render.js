@@ -349,7 +349,7 @@
       ? `<div class="round-question">
           ${question ? `<div class="round-question-text">${esc(question)}</div>` : ''}
           ${options.length ? `<div class="round-options">${options.map((option, index) => `<button type="button" class="round-option" data-action="round-option" data-index="${index}"><span class="round-option-key">${String.fromCharCode(65 + index)}</span>${esc(option)}</button>`).join('')}</div>` : ''}
-          ${options.length ? '<div class="round-question-hint">点选项只填入输入框，不会自动发送。</div>' : ''}
+          ${options.length ? '<div class="round-question-hint">点选项只填入输入框，不会自动发送；也可以直接写选项之外的行动。</div>' : ''}
         </div>`
       : '';
     return `
