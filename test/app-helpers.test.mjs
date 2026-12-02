@@ -79,17 +79,22 @@ test('app helpers: wait interruption offers a continue button', () => {
 
 test('app helpers: round strip shows question/options and only pre-fills the composer', () => {
   const render = files['10-render.js'];
-  assert.match(render, /round\.question/);
-  assert.match(render, /round\.options/);
+  assert.match(render, /roundQuestionMessageHtml/);
+  assert.match(render, /msg-round-question/);
+  assert.match(render, /m\.meta\?\.question/);
+  assert.match(render, /m\.meta\?\.options/);
   assert.match(render, /data-action="round-option"/);
+  assert.match(render, /data-round-id/);
   assert.match(render, /点选项只填入输入框/);
   assert.match(render, /选项之外的行动/);
   assert.doesNotMatch(render, /公开宣言 · 桌边交谈与行动分开/);
   assert.doesNotMatch(render, /round-progress/);
   const actions = files['20-actions.js'];
   assert.match(actions, /case 'round-option'/);
+  assert.match(actions, /round\.id !== roundId/);
   assert.match(actions, /prefillComposer\(option\)/);
   assert.doesNotMatch(actions, /case 'round-option'[\s\S]{0,400}sendHumanMessage/);
+  assert.match(files['00-base.js'], /ensureRoundQuestionCards/);
   assert.match(files['33-party-turn.js'], /scene\/question\/options\/mode\/handoff/);
   assert.match(files['33-party-turn.js'], /question\/options 写 2–3 个具体行动选项/);
 

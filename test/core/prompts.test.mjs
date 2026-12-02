@@ -359,7 +359,7 @@ test('prompts: round scene is complete and handoff only adds new information', (
 
 test('prompts: round question/options are the player action prompt source', () => {
   assert.match(DnD.DM_PROTOCOL, /问题\/行动选项放 `question` \/ `options`/);
-  assert.match(DnD.DM_PROTOCOL, /玩家 UI 会在轮次条显示/);
+  assert.match(DnD.DM_PROTOCOL, /玩家 UI 会在对话里的行动提示卡显示/);
   assert.match(DnD.DM_PROTOCOL, /不会自动发送/);
   const prompt = DnD.buildDMSystemPrompt({ game: threadGame(), content: CONTENT, settings: {} });
   assert.match(prompt, /问题\/行动选项放 question\/options/);

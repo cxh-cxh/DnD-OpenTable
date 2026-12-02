@@ -449,13 +449,14 @@ input[type="checkbox"] { accent-color: var(--gold); }
 .round-chip.skipped { opacity: 0.65; }
 .round-chip.left { opacity: 0.45; text-decoration: line-through; }
 .round-pending { color: var(--faint); font-size: 10px; margin-top: 4px; }
-.round-question { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--line); }
-.round-question-text { color: var(--ink-2); font-size: 11px; line-height: 1.45; }
-.round-options { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
-.round-option { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-2); color: var(--ink-2); font: inherit; font-size: 11px; text-align: left; cursor: pointer; }
+.round-question-card { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2); }
+.round-question-text { color: var(--ink-2); font-size: 13px; line-height: 1.5; }
+.round-options { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+.round-option { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--ink-2); font: inherit; font-size: 11px; text-align: left; cursor: pointer; }
 .round-option:hover { border-color: rgba(201, 162, 39, 0.55); color: var(--ink); background: var(--gold-dim); }
 .round-option-key { flex: none; font-family: var(--mono); font-size: 9px; color: var(--gold-2); }
-.round-question-hint { margin-top: 5px; color: var(--faint); font-size: 10px; }
+.round-question-hint { margin-top: 6px; color: var(--faint); font-size: 10px; }
+.round-question-state { margin-top: 7px; color: var(--faint); font-size: 10px; }
 
 /* Battle start overlay: player-facing gate, not a battle-flow pause. */
 body.battle-intro-open { overflow: hidden; }

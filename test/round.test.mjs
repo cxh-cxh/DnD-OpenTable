@@ -50,6 +50,41 @@ test('round: open stores handoff and posts it after the scene', () => {
   assert.equal(DnD.roundForThread(game, 'main').handoff, '桌上有一盏还亮着的灯。');
 });
 
+test('round: open posts a question card for the human', () => {
+  const game = threadGame();
+  DnD.executeTool(game, 'round', {
+    action: 'open',
+    scene: '门开着。',
+    handoff: '灯还亮着。',
+    question: '你做什么？',
+    options: ['推门', '先听动静']
+  }, { threadId: 'main' });
+  const round = DnD.roundForThread(game, 'main');
+  const card = game.chat.find((m) => m.role === 'round-question');
+  assert.ok(card);
+  assert.equal(card.meta.roundId, round.id);
+  assert.equal(card.meta.question, '你做什么？');
+  assert.deepEqual(Array.from(card.meta.options), ['推门', '先听动静']);
+  assert.equal(card.meta.includeInHistory, false);
+});
+
+test('round: legacy open rounds get a question card after the handoff', () => {
+  const game = threadGame();
+  DnD.executeTool(game, 'round', {
+    action: 'open',
+    scene: '门开着。',
+    handoff: '灯还亮着。',
+    question: '你做什么？',
+    options: ['推门', '先听动静']
+  }, { threadId: 'main' });
+  const handoffIndex = game.chat.findIndex((m) => m.meta?.handoff);
+  game.chat = game.chat.filter((m) => m.role !== 'round-question');
+  assert.equal(DnD.ensureRoundQuestionCards(game), 1);
+  const cardIndex = game.chat.findIndex((m) => m.role === 'round-question');
+  assert.equal(cardIndex, handoffIndex + 1);
+  assert.equal(DnD.ensureRoundQuestionCards(game), 0);
+});
+
 test('round: handoff is capped and drops sentences already in scene', () => {
   const game = threadGame();
   DnD.executeTool(game, 'round', {

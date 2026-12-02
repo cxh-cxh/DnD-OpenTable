@@ -38,6 +38,7 @@ All notable changes to DnD Open Table.
 
 ### Changed
 
+- **Round questions are chat cards.** `round open` posts a question card after the handoff, with the round's question and option buttons; clicking an option only pre-fills the composer. Options disappear after the human submits an action or the round ends. Existing open rounds get a card on load.
 - **Composer controls share one row.** 桌边交谈 / 行动, 以…行动 and OOC now sit on the same row; the separate mode row is removed.
 - **Round strip is more compact.** The “公开宣言 · 桌边交谈与行动分开” subline and the progress bar under the participant chips are removed; the round title, clock, participants, pending state, question/options remain.
 - **Round question/options are player-visible.** `round open` now shows the round's `question` and `options` in the player's round strip. Clicking an option only pre-fills the action composer; it never sends. The DM prompt and schema ask for 2–3 concrete options when a human is in the line. `handoff` remains a 1–3 sentence narrative update and no longer needs to repeat the action prompt.

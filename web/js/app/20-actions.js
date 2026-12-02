@@ -179,8 +179,22 @@
         return;
       }
       case 'round-option': {
-        const round = activeRoundForUi();
-        if (!round) return toast('当前没有可用的行动提示', 'bad');
+        const threadId = el.dataset.threadId || playerViewThreadId(APP.game);
+        const round = DnD.roundForThread(APP.game, threadId);
+        const roundId = el.dataset.roundId || '';
+        if (!round || (roundId && round.id !== roundId) || round.phase !== 'declare') {
+          return toast('这轮已经结束，不能再选这个选项', 'bad');
+        }
+        const human = roundHumanEntry(round);
+        if (!human || ['submitted', 'declared', 'timeout', 'resolved', 'excluded'].includes(human.status)) {
+          return toast('你已经行动过了', 'bad');
+        }
+        if (round.mode === 'battle') {
+          const current = DnD.battleCurrentActor(round);
+          if (!current || current.controller !== 'human' || current.id !== human.id) {
+            return toast('还没轮到你行动', 'bad');
+          }
+        }
         const index = DnD.intOr(el.dataset.index, -1);
         const option = Array.isArray(round.options) ? round.options[index] : '';
         if (!option) return;

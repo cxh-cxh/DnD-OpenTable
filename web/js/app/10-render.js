@@ -331,20 +331,6 @@
     const sideText = sideLines.length
       ? `其他线：${sideLines.map((entry) => `${entry.name}（${DnD.worldClockText(entry.clock)}${APP.headless === entry.id ? '，推进中' : ''}）`).join('、')}`
       : '';
-    const human = roundHumanEntry(round);
-    const editing = !!roundRuntime(round.threadId)?.editing;
-    const humanPending = !!human && (!['submitted', 'declared', 'timeout', 'resolved', 'excluded'].includes(human.status) || editing);
-    const humanTurn = !battle || (!!current && current.controller === 'human' && (!human || current.id === human.id));
-    const question = String(round.question || '').trim();
-    const options = Array.isArray(round.options) ? round.options.filter(Boolean) : [];
-    const showPrompt = round.phase === 'declare' && humanTurn && humanPending && (question || options.length);
-    const promptHtml = showPrompt
-      ? `<div class="round-question">
-          ${question ? `<div class="round-question-text">${esc(question)}</div>` : ''}
-          ${options.length ? `<div class="round-options">${options.map((option, index) => `<button type="button" class="round-option" data-action="round-option" data-index="${index}"><span class="round-option-key">${String.fromCharCode(65 + index)}</span>${esc(option)}</button>`).join('')}</div>` : ''}
-          ${options.length ? '<div class="round-question-hint">点选项只填入输入框，不会自动发送；也可以直接写选项之外的行动。</div>' : ''}
-        </div>`
-      : '';
     return `
       <div class="round-strip-head">
         <div>
@@ -356,7 +342,6 @@
       </div>
       <div class="round-chips">${chips}</div>
       <div class="round-pending">${esc(pendingText)}</div>
-      ${promptHtml}
       ${sideText ? `<div class="round-pending round-side">${esc(sideText)}</div>` : ''}`;
   }
 
@@ -594,11 +579,11 @@
     const rounds = recentChatRounds(allMessages, CHAT_RECENT_ROUNDS);
     const messages = rounds.visible.flatMap((group) => group.messages);
     const historyHint = rounds.hidden > 0 ? chatHistoryHintHtml(rounds.hidden) : '';
-    const hasPlayable = messages.some((m) => ['dm', 'player', 'ai-player'].includes(m.role));
+    const hasPlayable = messages.some((m) => ['dm', 'player', 'ai-player', 'round-question'].includes(m.role));
     if (!hasPlayable) {
       let empty = historyHint + emptyChatHtml();
       for (const m of messages) {
-        if (m.role === 'system' || m.role === 'error' || m.role === 'quest' || m.role === 'dispatch' || m.role === 'inventory' || m.role === 'reading' || m.role === 'battle-start') empty += messageHtml(game, m);
+        if (m.role === 'system' || m.role === 'error' || m.role === 'quest' || m.role === 'dispatch' || m.role === 'inventory' || m.role === 'reading' || m.role === 'battle-start' || m.role === 'round-question') empty += messageHtml(game, m);
       }
       if (APP.busy) {
         empty += `<div class="msg msg-dm"><div class="msg-avatar">DM</div><div class="msg-main"><div class="typing"><span class="typing-text">${esc(APP.busyLabel || 'DM 正在思考…')}</span> <span class="loading-dots"><span></span><span></span><span></span></span></div></div></div>`;
@@ -678,8 +663,51 @@
       </div>`;
   }
 
+  function roundQuestionMessageHtml(game, m) {
+    const threadId = m.threadId || 'main';
+    const round = DnD.roundForThread(game, threadId);
+    const sameRound = !!round && round.id === m.meta?.roundId;
+    const human = sameRound ? roundHumanEntry(round) : null;
+    const editing = sameRound ? !!roundRuntime(round.threadId)?.editing : false;
+    const humanPending = !!human && (!['submitted', 'declared', 'timeout', 'resolved', 'excluded'].includes(human.status) || editing);
+    const battle = !!sameRound && round.mode === 'battle';
+    const current = battle ? DnD.battleCurrentActor(round) : null;
+    const humanTurn = !battle || (!!current && current.controller === 'human' && (!human || current.id === human.id));
+    const canChoose = sameRound && round.phase === 'declare' && humanTurn && humanPending;
+    const question = String(m.meta?.question || m.text || '').trim() || '你做什么？';
+    const options = Array.isArray(m.meta?.options) ? m.meta.options.filter(Boolean) : [];
+    const state = !sameRound
+      ? '这轮已经结束'
+      : round.phase !== 'declare'
+        ? '本轮已结束'
+        : !human
+          ? ''
+          : !humanPending
+            ? '你已行动，等待其他角色'
+            : !humanTurn
+              ? '等待你的回合'
+              : '';
+    const optionButtons = canChoose && options.length
+      ? `<div class="round-options">${options.map((option, index) => `<button type="button" class="round-option" data-action="round-option" data-index="${index}" data-round-id="${attr(round.id)}" data-thread-id="${attr(threadId)}"><span class="round-option-key">${String.fromCharCode(65 + index)}</span>${esc(option)}</button>`).join('')}</div>
+        <div class="round-question-hint">点选项只填入输入框，不会自动发送；也可以直接写选项之外的行动。</div>`
+      : '';
+    return `
+      <div class="msg msg-dm msg-round-question" data-msg-id="${attr(m.id)}">
+        <div class="msg-avatar">?</div>
+        <div class="msg-main">
+          <div class="msg-head"><span class="msg-author">行动提示</span><span class="msg-time">${formatMsgTime(m.ts)}</span></div>
+          <div class="round-question-card">
+            <div class="round-question-text">${esc(question)}</div>
+            ${optionButtons}
+            ${state ? `<div class="round-question-state">${esc(state)}</div>` : ''}
+          </div>
+        </div>
+      </div>`;
+  }
+
   function messageHtml(game, m) {
     if (m.role === 'battle-start') return battleStartMessageHtml(m);
+    if (m.role === 'round-question') return roundQuestionMessageHtml(game, m);
     if (m.role === 'system') {
       const waitAction = m.meta?.waitInterrupted
         ? `<div class="msg-actions"><button class="btn btn-xs btn-ghost" data-action="continue-wait" data-character-id="${attr(m.meta.characterId || '')}">继续等待</button></div>`

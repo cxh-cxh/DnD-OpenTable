@@ -222,6 +222,45 @@
     return truncate(joinHandoffSentences(kept), ROUND_MAX_HANDOFF);
   }
 
+  function ensureRoundQuestionCards(game) {
+    let added = 0;
+    for (const thread of game.state.threads || []) {
+      if (thread.status === 'closed' || !thread.round || thread.round.phase !== 'declare') continue;
+      const round = thread.round;
+      const question = String(round.question || '').trim();
+      const options = uniqueStrings(round.options, 8, 200);
+      if (!question && !options.length) continue;
+      if (!(round.participants || []).some((entry) => entry.controller === 'human')) continue;
+      if ((game.chat || []).some((m) => (
+        m.role === 'round-question'
+        && (m.threadId || 'main') === thread.id
+        && m.meta?.roundId === round.id
+      ))) continue;
+      let after = -1;
+      for (let i = game.chat.length - 1; i >= 0; i--) {
+        const m = game.chat[i];
+        if ((m.threadId || 'main') === thread.id && m.meta?.roundId === round.id && (m.meta?.handoff || m.meta?.roundScene)) {
+          after = i;
+          break;
+        }
+      }
+      const card = pushChat(game, {
+        role: 'round-question',
+        author: 'DM',
+        threadId: thread.id,
+        text: question || '你做什么？',
+        meta: { roundId: round.id, question, options, includeInHistory: false }
+      });
+      if (after >= 0 && game.chat[game.chat.length - 1] === card) {
+        game.chat.pop();
+        game.chat.splice(after + 1, 0, card);
+      }
+      added += 1;
+    }
+    if (added) touchGame(game);
+    return added;
+  }
+
   function toolRound(game, args, ctx) {
     const a = isPlainObject(args) ? args : {};
     const action = roundToolAction(a);
@@ -430,6 +469,15 @@
         threadId,
         text: handoff,
         meta: { roundId: round.id, handoff: true }
+      });
+    }
+    if ((question || options.length) && round.participants.some((entry) => entry.controller === 'human')) {
+      pushChat(game, {
+        role: 'round-question',
+        author: 'DM',
+        threadId,
+        text: question || '你做什么？',
+        meta: { roundId: round.id, question, options, includeInHistory: false }
       });
     }
     const actual = round.participants.map((entry) => entry.id);

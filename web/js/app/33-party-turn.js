@@ -282,7 +282,7 @@
 要求：
 - scene 是完整开场：要有新的可感知画面，承接上一轮结算后的时间、地点和在场状态；不要只重复上一轮的 resolve 文本。
 - handoff 只写 scene 没有的新信息、NPC 新动作/台词或时间压力；不要复述 scene。
-- question/options 写 2–3 个具体行动选项；玩家轮次条会显示，点击只会预填输入框，不会自动发送。
+- question/options 写 2–3 个具体行动选项；玩家对话里会显示行动提示卡，点击只会预填输入框，不会自动发送。
 - 只写角色能感知的信息，不写系统字段、HP 或进度数字。
 - 不要推进时间（不要 tick / request_time_skip），不要调用 round resolve、round reject、round reference 或 round conflict。
 - 直接调用 round open；调用后本回合结束，不要再写最终叙述，也不要用 narrate 重复同一段开场。

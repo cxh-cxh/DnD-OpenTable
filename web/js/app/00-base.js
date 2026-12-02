@@ -593,6 +593,7 @@
       return false;
     }
     const game = DnD.ensureGame(raw);
+    const addedQuestionCards = DnD.ensureRoundQuestionCards(game);
     const info = Store.info();
     const activeKey = info.fileMode
       ? (game.meta?.savePath || game.meta?.recoveryKey || String(key || game.id))
@@ -602,6 +603,7 @@
     Store.setActive(activeKey);
     APP.saveError = null;
     APP.saveStorage = info.storage;
+    if (addedQuestionCards) scheduleSave();
     resetRoundRuntimeForGame();
     clearBattleIntro();
     ensureActiveCharacter();

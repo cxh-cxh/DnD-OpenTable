@@ -280,6 +280,7 @@
     roundParticipantIds,
     roundCanAct,
     roundOpen,
+    ensureRoundQuestionCards,
     roundToolAction,
     roundReviewActionHandled,
     roundOpeningText,
