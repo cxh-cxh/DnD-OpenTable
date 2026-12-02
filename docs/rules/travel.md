@@ -2,7 +2,6 @@
 
 > **何时读我**：新增/修改旅行、路线、旅途决策点、遭遇检查、旅途扎营/守夜或 `travel` 工具时。
 > **关联源码切片**：`web/js/core/18-travel.js`、`19-tool-travel.js`、`35-scheduler.js`、`54-tool-thread.js`、`30-turn.js`、`10-render.js`。
-> 设计稿：`docs/superpowers/specs/2026-11-21-wait-tiers-and-travel-design.md`
 
 ## 1. 定位
 

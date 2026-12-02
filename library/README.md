@@ -17,7 +17,7 @@ library/
     .initialized
 ```
 
-直接打开 `dist/index.html`（浏览器模式）时，库仍然使用浏览器 IndexedDB；本目录不参与。仓库自带三个示例剧本（*The Reptile God of Orlane*、*荆棘渡的盗贼*、《五日驿路》），它们在 server 模式下就是普通目录包，可以编辑、复制或删除。
+直接打开 `dist/index.html`（浏览器模式）时，库仍然使用浏览器 IndexedDB；本目录不参与。仓库只跟踪示例剧本《五日驿路》和示例角色 Torvald / Aelira / Maro；其他 `library/` 文件是本地用户数据，默认被 `.gitignore` 忽略。
 
 ## 文件格式
 
@@ -46,9 +46,9 @@ library/
 
 ## 提交到 git
 
-本目录默认是用户数据，可以按需要提交，方便换机器和用 agent 维护。提交前确认：
+本目录是用户数据；仓库只跟踪示例剧本《五日驿路》和示例角色 Torvald / Aelira / Maro，其他文件默认被 `.gitignore` 忽略。提交前确认：
 
 - **绝对不要把 API key、`config/providers.json`、`.env` 或真实玩家隐私数据放进 `library/`。** 密钥只属于 `config/providers.json`（已 gitignore）或浏览器 localStorage。
-- 如果不希望角色卡进入仓库，把 `library/characters/`、`library/scenarios/` 或整个 `library/` 加进 `.gitignore`；应用仍会正常读写本地文件。
+- 如果想换一组示例，修改 `.gitignore` 里的白名单；应用仍会正常读写本地文件。
 
 详细规则（迁移标记、删除语义、API 安全、限制、测试）见 [`docs/rules/library-files.md`](../docs/rules/library-files.md)。

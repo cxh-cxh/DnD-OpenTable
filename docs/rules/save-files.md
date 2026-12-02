@@ -30,7 +30,7 @@ saves/
       dm/**.md|txt
       players/**.md|txt
   imports/
-    reptile-god-of-orlane/     # 旧 imports/reptile-god-of-orlane.json 保存时迁移到这里
+    five-days-post-road/       # 旧 imports/five-days-post-road.json 保存时迁移到这里
   .backups/<timestamp>/...     # 旧单文件迁移前的备份（隐藏目录，不参与列表）
   .initialized                 # 首次迁移完成标记（隐藏空文件，只由 init 创建）
 ```

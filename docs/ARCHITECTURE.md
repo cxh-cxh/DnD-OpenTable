@@ -256,4 +256,4 @@ node tools/mock-server.mjs 8899   # 可选：端到端 Mock API
 
 测试加载 core 用 `test/helpers/core-harness.mjs` 的 `loadCore()` / `createCoreSandbox()`；它们会把完整 bundle 放进 `node:vm`，因此顶层初始化错误会在测试时暴露。
 
-文档检查覆盖所有当前开发者文档：仓库根目录的 `*.md`（`CHANGELOG.md` 除外）、`docs/*.md`、`docs/rules/*.md` 和两个切片 README；`CHANGELOG.md` 和 `docs/superpowers/**` 是历史记录，不参与旧路径检查。
+文档检查覆盖所有当前开发者文档：仓库根目录的 `*.md`（`CHANGELOG.md` 除外）、`docs/*.md`、`docs/rules/*.md` 和两个切片 README；`CHANGELOG.md` 是历史记录，不参与旧路径检查。

@@ -23,3 +23,16 @@ library/**/.initialized
 # Isolated refactor worktrees
 .worktrees/
 
+# Local agent/plan workspaces and historical design docs are not published.
+.superpowers/
+docs/superpowers/
+doc/superpowers/
+
+# Library user data: only the published sample set is tracked.
+library/characters/*.json
+!library/characters/aelira.json
+!library/characters/maro.json
+!library/characters/torvald.json
+library/scenarios/*
+!library/scenarios/five-days-post-road/
+

@@ -281,7 +281,7 @@ node tools/save.mjs validate
 node tools/import-original.mjs ..\DnD\saves --out saves\imports\orlane.json
 ```
 
-生成的 `dnd-open-save` JSON 可以直接从应用的「导入存档」载入；导入后会出现在「所有战役 / 切换战役」列表里。`--scenario reptile-god-of-orlane` 可以显式绑定 `library/scenarios/` 里的剧本，`--no-scenario` 则不绑定。原版 `DnD/` 只读，工具不会写入该目录。
+生成的 `dnd-open-save` JSON 可以直接从应用的「导入存档」载入；导入后会出现在「所有战役 / 切换战役」列表里。`--scenario five-days-post-road` 可以显式绑定 `library/scenarios/` 里的剧本，`--no-scenario` 则不绑定。原版 `DnD/` 只读，工具不会写入该目录。
 
 ---
 

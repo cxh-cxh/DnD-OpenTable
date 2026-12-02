@@ -2,8 +2,6 @@
 
 > **何时读我**：修改 battle 轮、先攻顺序、当前行动者、`round next` / `round join` / `round resolve` / `round close`、战斗结束提示，或战斗相关 prompt/UI 时。
 > **关联源码切片**：`web/js/core/33-round.js`、`web/js/core/43-round-battle.js`、`web/js/core/61-tool-scene.js`、`web/js/core/54-tool-thread.js`、`web/js/core/55-tool-character.js`、`web/js/core/53-tool-npc.js`、`web/js/core/73-schema-scene.js`、`web/js/core/83-prompt-dm.js`、`web/js/core/84-prompt-player.js`、`web/js/app/36-battle-round.js`、`web/js/app/10-render.js`。
-> 设计稿：`docs/superpowers/specs/2026-11-27-battle-round-design.md`
-> 战斗开始提示设计：`docs/superpowers/specs/2026-11-30-battle-start-overlay-design.md`
 
 ## 1. 定位
 
