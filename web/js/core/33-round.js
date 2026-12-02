@@ -1,5 +1,5 @@
-// Slice: round state for exploration/travel/battle. Part of the concatenated core bundle; shared IIFE scope. Rules: docs/rules/players.md
-  const ROUND_MODES = ['explore', 'travel', 'battle'];
+// Slice: round state for exploration/battle. Part of the concatenated core bundle; shared IIFE scope. Rules: docs/rules/players.md
+  const ROUND_MODES = ['explore', 'battle'];
   const ROUND_ACTIONS = ['open', 'status', 'join', 'next', 'reference', 'conflict', 'reject', 'warn', 'close', 'resolve'];
   const ROUND_REVIEW_HANDLED_ACTIONS = ['resolve', 'reject', 'reference', 'conflict', 'warn', 'close'];
   const ROUND_PHASES = ['declare', 'review', 'resolved', 'closed'];
@@ -25,6 +25,7 @@
   function normalizeRound(raw, fallbackClock) {
     if (!isPlainObject(raw)) return null;
     const source = raw;
+    const mode = source.mode === 'battle' ? 'battle' : 'explore';
     const participants = [];
     const seen = new Set();
     for (const value of Array.isArray(source.participants) ? source.participants : []) {
@@ -88,7 +89,7 @@
     return {
       id: oneLine(source.id, 80) || uid('round'),
       threadId: oneLine(source.threadId, 80),
-      mode: ROUND_MODES.includes(source.mode) ? source.mode : 'explore',
+      mode,
       phase: ROUND_PHASES.includes(source.phase) ? source.phase : 'declare',
       number: Math.max(1, intOr(source.number, 1)),
       scene: truncate(String(source.scene || ''), ROUND_MAX_SCENE),
@@ -96,7 +97,7 @@
       question: truncate(String(source.question || ''), ROUND_MAX_QUESTION),
       options: uniqueStrings(source.options, ROUND_MAX_OPTIONS, 200),
       participants,
-      battle: source.mode === 'battle' ? normalizeBattle(source.battle) : null,
+      battle: mode === 'battle' ? normalizeBattle(source.battle) : null,
       reference,
       conflict: truncate(String(source.conflict || ''), ROUND_MAX_REFERENCE),
       conflictTarget: oneLine(source.conflictTarget, 80),
@@ -328,14 +329,6 @@
       throw new Error(`还没轮到「${thread.name}」：下一条是 ${scheduled.name}（${scheduled.id}，${worldClockText(scheduled.clock)}）。本回合不要重试 round open，直接结束叙述；轮到时系统会调度这条线。`);
     }
     const opts = isPlainObject(options) ? options : {};
-    // A legacy travel round needs a paused checkpoint. Validate before touching
-    // waits so a failed open leaves the traveling line's wake state intact.
-    if (opts.mode === 'travel') {
-      const travelJourney = journeyForThread(game, thread.id);
-      if (!travelJourney || travelJourney.status !== 'paused' || !travelJourney.checkpoint) {
-        throw new Error('travel round needs a paused journey checkpoint');
-      }
-    }
     // Transitional compatibility until travel waits are gone: a legacy travel
     // start parks travelers in clock-driven waits, but route progress now moves
     // on round resolve. Drop travel waits when the line opens a round so the
@@ -393,15 +386,10 @@
       const able = roundParticipantIds(game, thread);
       const ids = able;
       if (!ids.length) throw new Error('round needs at least one able participant');
-      if (opts.mode === 'travel') {
-        const journey = journeyForThread(game, thread.id);
-        journey.checkpoint.roundCount = Math.max(0, intOr(journey.checkpoint.roundCount, 0)) + 1;
-        journey.updatedAt = nowIso();
-      }
       const round = normalizeRound({
         id: uid('round'),
         threadId: thread.id,
-        mode: opts.mode,
+        mode: 'explore',
         phase: 'declare',
         number,
         scene: opts.scene,

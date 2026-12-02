@@ -494,62 +494,11 @@ test('round: explore rounds ignore partial subsets', () => {
   assert.deepEqual(Array.from(round.participants, (entry) => entry.id).sort(), ['kael', 'mira']);
 });
 
-test('round: travel checkpoints include every able actor and can span rounds', () => {
+test('round: legacy travel mode normalizes to explore', () => {
   const game = threadGame();
-  const main = mainThread(game);
-  game.journeys.main = DnD.normalizeJourney({
-    threadId: 'main',
-    participantIds: ['mira'],
-    from: 'A',
-    to: 'B',
-    startedAt: main.clock,
-    lastProgressAt: main.clock,
-    remainingMinutes: 600,
-    legMinutes: 9,
-    checkinMinutes: 9999,
-    danger: 'unsafe',
-    status: 'paused',
-    checkpoint: { reasons: ['checkin'] }
-  }, main.clock);
-  const round = DnD.roundOpen(game, 'main', { scene: 'A checkpoint.', mode: 'travel' });
-  assert.deepEqual(Array.from(round.participants, (entry) => entry.id).sort(), ['kael', 'mira']);
-  assert.equal(game.journeys.main.checkpoint.roundCount, 1);
-  DnD.roundMarkReview(game, 'main');
-  DnD.roundResolve(game, 'main', { durationMinutes: 1 });
-  assert.equal(game.journeys.main.status, 'paused');
-  const second = DnD.roundOpen(game, 'main', { scene: 'Another checkpoint round.', mode: 'travel' });
-  assert.deepEqual(Array.from(second.participants, (entry) => entry.id).sort(), ['kael', 'mira']);
-  assert.equal(game.journeys.main.checkpoint.roundCount, 2);
-});
-
-test('round tool: a travel checkpoint can resolve multiple decision rounds before resume', () => {
-  const game = threadGame();
-  const main = mainThread(game);
-  game.journeys.main = DnD.normalizeJourney({
-    threadId: 'main',
-    participantIds: ['kael', 'mira'],
-    from: 'A',
-    to: 'B',
-    startedAt: main.clock,
-    lastProgressAt: main.clock,
-    remainingMinutes: 600,
-    legMinutes: 9,
-    checkinMinutes: 9999,
-    danger: 'unsafe',
-    status: 'paused',
-    checkpoint: { reasons: ['checkin'] }
-  }, main.clock);
-  DnD.executeTool(game, 'round', { action: 'open', mode: 'travel', scene: 'A checkpoint.' }, { threadId: 'main' });
-  DnD.roundDeclare(game, 'main', 'mira', { status: 'declared', action: 'Scout ahead.' });
-  DnD.roundDeclare(game, 'main', 'kael', { status: 'submitted', action: 'Guard the wagon.' });
-  assert.equal(DnD.roundCanAutoResolve(game, 'main'), true);
-  DnD.roundMarkReview(game, 'main');
-  let res = DnD.executeTool(game, 'round', { action: 'resolve', duration_minutes: 1 }, { threadId: 'main' });
-  assert.equal(res.ok, true);
-  assert.equal(game.journeys.main.status, 'paused');
-  assert.equal(game.journeys.main.checkpoint.roundCount, 1);
-  DnD.executeTool(game, 'round', { action: 'open', mode: 'travel', scene: 'Second checkpoint round.' }, { threadId: 'main' });
-  assert.equal(game.journeys.main.checkpoint.roundCount, 2);
+  const round = DnD.roundOpen(game, 'main', { scene: 'A road.', mode: 'travel' });
+  assert.equal(round.mode, 'explore');
+  assert.equal(DnD.roundForThread(game, 'main').mode, 'explore');
 });
 
 test('round: explicit ids are intersected with the current line', () => {

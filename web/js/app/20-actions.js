@@ -428,13 +428,11 @@
       if (!(await resolveEarlierSideLines(lineId))) return;
       const lastDm = [...APP.game.chat].reverse()
         .find((m) => m.role === 'dm' && (m.threadId || 'main') === lineId && !m.meta?.handoff);
-      const journey = DnD.journeyForThread(APP.game, lineId);
-      const travel = journey && journey.status === 'paused' && journey.checkpoint;
       let created;
       try {
         created = DnD.roundOpen(APP.game, lineId, {
           scene: lastDm?.text || APP.game.scenario?.start?.opening || '',
-          mode: travel ? 'travel' : 'explore'
+          mode: 'explore'
         });
       } catch (e) {
         toast(`开启行动轮失败：${e.message}`, 'bad');

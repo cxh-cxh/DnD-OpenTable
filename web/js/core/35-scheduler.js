@@ -33,16 +33,6 @@
 
   function sideLineEvent(game, thread, settings, options) {
     if (!thread || thread.status === 'closed' || thread.skipPending) return null;
-    const journey = journeyForThread(game, thread.id);
-    if (journey?.status === 'traveling' && journey.nextCheckpointAt) {
-      return {
-        thread,
-        kind: 'travel',
-        time: { day: journey.nextCheckpointAt.day, minute: journey.nextCheckpointAt.minute },
-        aiIds: [],
-        wakeIds: []
-      };
-    }
     const exhausted = options?.exhausted instanceof Set ? options.exhausted : new Set(options?.exhausted || []);
     const active = activeAiPlayersInThread(game, thread, options);
     if (active.length && !exhausted.has(thread.id)) {
@@ -74,16 +64,6 @@
     const main = mainThreadOf(game);
     const humanWait = mainHumanWait(game);
     if (!main) return null;
-    const journey = journeyForThread(game, main.id);
-    if (journey?.status === 'traveling' && journey.nextCheckpointAt) {
-      return {
-        thread: main,
-        kind: 'travel',
-        time: { day: journey.nextCheckpointAt.day, minute: journey.nextCheckpointAt.minute },
-        aiIds: [],
-        wakeIds: []
-      };
-    }
     if (!humanWait) return null;
     const exhausted = options?.exhausted instanceof Set ? options.exhausted : new Set(options?.exhausted || []);
     const humanUntil = waitEffectiveUntil(humanWait);
@@ -297,23 +277,6 @@
       : 'interrupt';
     let at = normalizeThreadClock(options?.at || wait.until, wait.until);
     if (diffWorldClock(wait.startedAt, at) < 0) at = { day: wait.startedAt.day, minute: wait.startedAt.minute };
-    if (isTravelWait(wait)) {
-      const journey = Object.values(game.journeys || {})
-        .find((entry) => entry.id === wait.travel.journeyId);
-      const thread = journey ? threadById(game, journey.threadId) : null;
-      if (journey && thread && journey.status === 'traveling') {
-        pauseJourney(game, thread, journey, {
-          at,
-          reason: reason === 'clear' ? 'manual' : 'interrupt',
-          reasons: ['interrupt'],
-          note: options?.note || 'travel wait interrupted'
-        });
-      } else {
-        delete game.waits[id];
-      }
-      const entry = game.lastWakes[id];
-      return entry ? { characterId: id, ...entry } : null;
-    }
     if (options?.pause && !wait.reading && !wait.travel) {
       const pausedResult = pauseCharacterWait(game, id, { at, reason, note: options?.note });
       if (pausedResult) {
@@ -372,7 +335,6 @@
       // the visible "wait ended" card and the main clock advances once.
       if (game.players?.[id]?.controller === 'human') continue;
       const wait = game.waits[id];
-      if (isTravelWait(wait)) continue;
       const effective = waitEffectiveUntil(wait);
       if (diffWorldClock(thread.clock, effective) > 0) continue;
       const later = diffWorldClock(effective, thread.clock) > 0;
@@ -484,7 +446,6 @@
       game.players?.[id]?.controller === 'human' && !!game.waits?.[id]
     ));
     if (!humanIds.length) return null;
-    if (humanIds.some((id) => isTravelWait(game.waits[id]))) return null;
     let from = { day: main.clock.day, minute: main.clock.minute };
     let at = { day: main.clock.day, minute: main.clock.minute };
     let plannedUntil = null;

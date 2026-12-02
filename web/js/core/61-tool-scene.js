@@ -492,7 +492,7 @@
       throw new Error('round open handoff must add new information; do not repeat scene');
     }
     const options = uniqueStrings(a.options, 8, 200);
-    const mode = a.mode === 'travel' ? 'travel' : a.mode === 'battle' ? 'battle' : 'explore';
+    const mode = a.mode === 'battle' ? 'battle' : 'explore';
     const round = roundOpen(game, threadId, {
       scene,
       handoff,
@@ -531,7 +531,7 @@
     }
     const actual = round.participants.map((entry) => entry.id);
     const names = actual.map((id) => `${game.characters?.[id]?.name || id}（${id}）`).join('、');
-    const note = `${mode === 'travel' ? 'travel' : 'party'} round: ${names}`;
+    const note = `${mode === 'battle' ? 'battle' : 'party'} round: ${names}`;
     return toolResult(true, note, {
       deferred: {
         type: 'round',

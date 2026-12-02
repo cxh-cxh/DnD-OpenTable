@@ -185,21 +185,28 @@ test('travel round: opening a battle pauses the journey', () => {
   assert.doesNotMatch(DnD.travelTurnHint(j), /60 分钟旅行轮/);
 });
 
-test('travel round: travel start no longer creates a legacy travel wait', () => {
+test('travel round: travel start leaves no legacy wait and travel mode is explore', () => {
   const game = routeGame();
   start(game);
   assert.equal(game.waits.pc, undefined);
-  assert.throws(
-    () => DnD.roundOpen(game, 'main', { scene: 'A checkpoint.', mode: 'travel' }),
-    /paused journey checkpoint/
-  );
+  const round = DnD.roundOpen(game, 'main', { scene: 'A checkpoint.', mode: 'travel' });
+  assert.equal(round.mode, 'explore');
   assert.equal(game.waits.pc, undefined);
+  DnD.roundResolve(game, 'main', { durationMinutes: 1 });
+  DnD.roundClose(game, 'main');
   game.characters.pc.combat.hp.current = 0;
   assert.throws(
     () => DnD.roundOpen(game, 'main', { scene: 'Nobody can act.' }),
     /able participant/
   );
   assert.equal(game.waits.pc, undefined);
+});
+
+test('travel round: the round schema no longer offers a travel mode', () => {
+  const game = routeGame();
+  const roundTool = DnD.dmToolsFor(game).find((tool) => tool.function.name === 'round');
+  assert.equal(roundTool.function.parameters.properties.mode.enum.includes('travel'), false);
+  assert.ok(roundTool.function.parameters.properties.travel_minutes);
 });
 
 test('travel round: a multi-round event stays non-travel, then travel resumes at 60', () => {

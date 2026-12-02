@@ -381,9 +381,6 @@
     const live = DnD.roundForThread(game, threadId);
     if (!live || live.id !== resolvedRound.id || live.phase !== 'resolved') return false;
     if (live.mode === 'battle') return startBattleBoundaryTurn(threadId);
-    if (live.mode === 'travel') return false;
-    const journey = DnD.journeyForThread(game, threadId);
-    if (journey && ['traveling', 'paused'].includes(journey.status)) return false;
     const humanId = game.activeCharacterId || activeHumanId();
     if (!humanId || !DnD.roundCanAct(game, humanId)) return false;
     if (!DnD.roundParticipantIds(game, thread).length) return false;

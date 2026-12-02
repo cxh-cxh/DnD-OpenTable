@@ -60,7 +60,7 @@
       }
       DnD.wakeDueWaits(APP.game, turnThread);
     }
-    const hintState = (!opts.headless && !opts.kickoff && !opts.openNextRound && !opts.travelCheckpoint && !opts.travelArrival && !opts.battleTurn && !opts.battleBoundary)
+    const hintState = (!opts.headless && !opts.kickoff && !opts.openNextRound && !opts.battleTurn && !opts.battleBoundary)
       ? DnD.buildTurnHintState(APP.game, turnThreadId)
       : { metaLock: false, metaHint: '' };
     const metaLock = hintState.metaLock;
@@ -462,44 +462,6 @@
     };
   }
 
-  async function runTravelCheckpointTurn(threadId) {
-    if (!APP.game || APP.travelCheckpointRunning) return;
-    const thread = DnD.threadById(APP.game, threadId);
-    const journey = thread ? DnD.journeyForThread(APP.game, thread.id) : null;
-    if (!journey?.checkpoint) return;
-    APP.travelCheckpointRunning = true;
-    try {
-      await runDMTurn({
-        threadId: thread.id,
-        internal: true,
-        travelCheckpoint: true,
-        cycle: false,
-        extraUserMessage: DnD.buildTravelCheckpointMessage(APP.game, journey)
-      });
-    } finally {
-      APP.travelCheckpointRunning = false;
-    }
-  }
-
-  async function runTravelArrivalTurn(threadId) {
-    if (!APP.game || APP.travelCheckpointRunning) return;
-    const thread = DnD.threadById(APP.game, threadId);
-    const journey = thread ? DnD.journeyForThread(APP.game, thread.id) : null;
-    if (!journey || journey.status !== 'arrived') return;
-    APP.travelCheckpointRunning = true;
-    try {
-      await runDMTurn({
-        threadId: thread.id,
-        internal: true,
-        travelArrival: true,
-        cycle: false,
-        extraUserMessage: `【抵达】${journey.from} → ${journey.to}。请用 narrate 写到达场景，并询问玩家下一步。`
-      });
-    } finally {
-      APP.travelCheckpointRunning = false;
-    }
-  }
-
   async function runSideLineCycle() {
     if (!APP.game || APP.cycleRunning) return;
 
@@ -628,43 +590,6 @@
           seen: [...seen]
         });
         if (!next) break;
-        if (next.kind === 'travel') {
-          const travelThread = DnD.threadById(APP.game, next.thread.id);
-          const journey = DnD.journeyForThread(APP.game, next.thread.id);
-          if (!travelThread || !journey) {
-            excluded.add(next.thread.id);
-            continue;
-          }
-          const result = DnD.settleTravelCheckpoint(APP.game, travelThread, journey);
-          processed.push(travelThread.id);
-          seen.add(travelThread.id);
-          if (result.mode === 'continue') continue;
-          if (travelThread.id === playerViewThreadId(APP.game)) {
-            await saveGameNow().catch(() => {});
-            if (result.mode === 'arrive') await runTravelArrivalTurn(travelThread.id);
-            else await runTravelCheckpointTurn(travelThread.id);
-          } else {
-            const previousThread = APP.game.state.activeThreadId;
-            APP.game.state.activeThreadId = travelThread.id;
-            APP.headless = travelThread.id;
-            APP.waitHeartbeat = false;
-            try {
-              await runDMTurn({
-                threadId: travelThread.id,
-                headless: true,
-                heartbeat: true,
-                cycle: false,
-                keepBusy: true,
-                extraUserMessage: DnD.buildTravelCheckpointMessage(APP.game, journey)
-              });
-            } finally {
-              APP.headless = null;
-              APP.waitHeartbeat = false;
-              APP.game.state.activeThreadId = previousThread;
-            }
-          }
-          continue;
-        }
         if (next.kind === 'main-end') {
           settleMainWait();
           seen.add(next.thread.id);

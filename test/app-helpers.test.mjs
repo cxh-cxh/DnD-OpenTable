@@ -64,11 +64,11 @@ test('app helpers: survival setup controls exist and are wired', () => {
   assert.match(files['20-actions.js'], /adaptSurvival/);
 });
 
-test('app helpers: travel card and checkpoint orchestration exist', () => {
+test('app helpers: journey card exists without travel-round orchestration', () => {
   assert.match(files['10-render.js'], /travelCardHtml/);
-  assert.match(files['30-turn.js'], /runTravelCheckpointTurn/);
-  assert.match(files['30-turn.js'], /runTravelArrivalTurn/);
-  assert.match(files['30-turn.js'], /APP\.headless = travelThread\.id/);
+  assert.match(files['10-render.js'], /journey\.status === 'traveling'/);
+  assert.doesNotMatch(files['10-render.js'], /旅行决策点/);
+  assert.doesNotMatch(files['30-turn.js'], /runTravelCheckpointTurn/);
   assert.doesNotMatch(files['31-round.js'], /markTravelCheckpoint/);
 });
 
@@ -367,7 +367,8 @@ test('app helpers: resolved rounds auto-open the next round', () => {
   const round = files['31-round.js'];
   assert.match(round, /function maybeOpenNextRound/);
   assert.match(round, /maybeOpenNextRound\(threadId, current\)/);
-  assert.match(round, /live\.mode === 'travel'/);
+  assert.doesNotMatch(round, /live\.mode === 'travel'/);
+  assert.doesNotMatch(round, /\['traveling', 'paused'\]\.includes\(journey\.status\)/);
   assert.match(round, /roundCanAct\(game, humanId\)/);
   assert.match(round, /auto-open|自动开下一轮/i);
 });

@@ -478,13 +478,12 @@ test('threads: scene, tick, chat and tools are scoped to the active line', () =>
 
   game.state.activeThreadId = main.id;
   // The side is earlier, so the main line cannot open a new round until the
-  // side is resolved. Move the side later to exercise the travel-round error.
-  side.clock = DnD.addWorldMinutes(main.clock, 30);
-  res = DnD.executeTool(game, 'round', { action: 'open', scene: 'main scene', mode: 'travel', character_ids: ['mira'] }, { content: CONTENT });
-  assert.equal(res.ok, false);
-  assert.match(res.result, /checkpoint|participant/i);
-
+  // side is resolved.
   side.clock = DnD.addWorldMinutes(main.clock, -30);
+  res = DnD.executeTool(game, 'round', { action: 'open', scene: 'main scene', character_ids: ['mira'] }, { content: CONTENT });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /还没轮到/);
+
   game.state.activeThreadId = side.id;
   res = DnD.executeTool(game, 'round', { action: 'open', scene: 'side scene', character_ids: ['mira'] }, { content: CONTENT });
   assert.equal(res.ok, true);
@@ -587,9 +586,9 @@ test('threads: round open defaults to the whole party and ignores explore subset
   assert.deepEqual(Array.from(res.deferred.payload.ids), ['kael']);
   DnD.roundResolve(game, game.state.activeThreadId, { durationMinutes: 1 });
 
-  res = DnD.executeTool(game, 'round', { action: 'open', mode: 'travel', character_ids: ['mira'], scene: 'x' }, { content: CONTENT });
-  assert.equal(res.ok, false);
-  assert.match(res.result, /checkpoint|participant/i);
+  res = DnD.executeTool(game, 'round', { action: 'open', mode: 'explore', character_ids: ['mira'], scene: 'x' }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.deepEqual(Array.from(res.deferred.payload.ids), ['kael']);
 });
 
 test('threads: topology is locked during declare and review', () => {

@@ -104,7 +104,6 @@
     const line = options?.thread || characterThread(game, id);
     const journey = line ? journeyForThread(game, line.id) : null;
     if (journey?.status === 'traveling') throw new Error('队伍正在赶路；先 travel stop 再继续等待。');
-    if (journey?.checkpoint?.awaiting?.length) throw new Error('旅行决策点还在等待回应；先让所有 AI 和人类表态。');
     if (paused.tier === 'long' && options?.thread?.kind === 'main') {
       throw new Error('long main-line waits cannot be continued in place; start a new long wait');
     }
@@ -272,16 +271,9 @@
       const blocked = targets.filter((id) => {
         const line = characterThread(game, id);
         const journey = line ? journeyForThread(game, line.id) : null;
-        if (!journey) return false;
-        return journey.status === 'traveling';
+        return journey?.status === 'traveling';
       });
-      if (blocked.length) {
-        const line = characterThread(game, blocked[0]);
-        const journey = line ? journeyForThread(game, line.id) : null;
-        throw new Error(journey?.status === 'traveling'
-          ? '队伍正在赶路；先 travel stop 再休息/守夜。'
-          : `旅行决策点还在等待回应：${blocked.map((id) => game.characters[id]?.name || id).join('、')}。先让所有 AI 和人类表态，再继续。`);
-      }
+      if (blocked.length) throw new Error('队伍正在赶路；先 travel stop 再休息/守夜。');
       const activity = oneLine(args.activity || args.text || args.reason, 240);
       if (!activity) throw new Error('wait requires activity (what the character is doing)');
       const until = resolveWorldClockTarget(thread.clock, args || {});

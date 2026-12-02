@@ -259,15 +259,31 @@ test('wait: round open excludes waiting characters', () => {
     advance_minutes: 60
   }, { content: CONTENT });
 
-  let res = DnD.executeTool(game, 'round', { action: 'open', scene: '有人敲门', mode: 'travel', character_ids: ['mira'] }, { content: CONTENT });
-  assert.equal(res.ok, false);
-  assert.match(res.result, /checkpoint|participant/i);
-
-  res = DnD.executeTool(game, 'round', { action: 'open', scene: '有人敲门' }, { content: CONTENT });
+  const res = DnD.executeTool(game, 'round', { action: 'open', scene: '有人敲门', mode: 'explore', character_ids: ['mira'] }, { content: CONTENT });
   assert.equal(res.ok, true);
   assert.equal(res.deferred.type, 'round');
   assert.ok(res.deferred.payload.ids.includes('nera'));
   assert.equal(res.deferred.payload.ids.includes('mira'), false);
+});
+
+test('scheduler: a traveling journey is not a travel event candidate', () => {
+  const game = threadGame();
+  const main = game.state.threads.find((thread) => thread.kind === 'main');
+  game.journeys.main = DnD.normalizeJourney({
+    threadId: 'main',
+    participantIds: ['kael'],
+    from: 'A',
+    to: 'B',
+    startedAt: main.clock,
+    lastProgressAt: main.clock,
+    remainingMinutes: 600,
+    legMinutes: 120,
+    nextCheckpointAt: DnD.addWorldMinutes(main.clock, 60),
+    danger: 'unsafe',
+    status: 'traveling'
+  }, main.clock);
+  const next = DnD.nextLineEvent(game, { seen: [], exclude: [], exhausted: [] });
+  assert.equal(next, null);
 });
 
 test('wait: move, split, merge and close clear the moved character waits', () => {

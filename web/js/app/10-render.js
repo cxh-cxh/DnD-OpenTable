@@ -297,9 +297,7 @@
     const current = battle ? DnD.battleCurrentActor(round) : null;
     const title = battle
       ? `战斗 · 第 ${round.number} 轮`
-      : round.mode === 'travel'
-        ? `旅行决策点 · 第 ${round.number} 轮`
-        : `第 ${round.number} 轮 · 探索 / 社交`;
+      : `第 ${round.number} 轮 · 探索 / 社交`;
     const sub = battle
       ? round.phase === 'resolved'
         ? '战斗轮已结算'
