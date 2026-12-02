@@ -231,6 +231,16 @@ input[type="checkbox"] { accent-color: var(--gold); }
 .pill strong { color: var(--ink-2); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 .pill-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--moss); flex: 0 0 auto; box-shadow: 0 0 8px rgba(127, 154, 106, 0.7); }
 .pill-dot.bad { background: var(--blood); box-shadow: 0 0 8px rgba(177, 74, 63, 0.7); }
+.pill-journey { gap: 8px; }
+.journey-route { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.journey-row { display: flex; align-items: center; gap: 8px; }
+.journey-meter { width: 72px; height: 6px; border-radius: 999px; background: rgba(255, 255, 255, .16); overflow: hidden; }
+.journey-meter > span { display: block; height: 100%; background: var(--accent, #d6b36a); }
+.journey-pct { font-variant-numeric: tabular-nums; font-size: 11px; opacity: .85; }
+@media (max-width: 720px) {
+  .journey-route { display: none; }
+  .journey-meter { width: 52px; }
+}
 .topbar-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 
 /* ---------------------------------------------------------------- */

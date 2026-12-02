@@ -72,6 +72,16 @@ test('app helpers: journey card exists without travel-round orchestration', () =
   assert.doesNotMatch(files['31-round.js'], /markTravelCheckpoint/);
 });
 
+test('app helpers: topbar shows the player-view journey progress', () => {
+  assert.match(files['10-render.js'], /pill-journey/);
+  assert.match(files['10-render.js'], /journey-meter/);
+  assert.match(files['10-render.js'], /journeyProgress\(/);
+  assert.match(files['10-render.js'], /playerViewThreadId\(game\)/);
+  const css = fs.readFileSync(path.join(ROOT, 'web', 'css', 'app.css'), 'utf8');
+  assert.match(css, /\.pill-journey/);
+  assert.match(css, /\.journey-meter/);
+});
+
 test('app helpers: wait interruption offers a continue button', () => {
   assert.match(files['10-render.js'], /continue-wait/);
   assert.match(files['20-actions.js'], /case 'continue-wait'/);

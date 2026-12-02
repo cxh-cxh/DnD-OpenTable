@@ -7,9 +7,14 @@
   function renderTopbar() {
     const game = APP.game;
     if (!game) return;
+    const viewThread = DnD.threadById(game, playerViewThreadId(game));
+    const journey = viewThread ? DnD.journeyForThread(game, viewThread.id) : null;
+    const jp = journey && ['traveling', 'paused'].includes(journey.status) ? DnD.journeyProgress(journey) : null;
+    const journeyPill = jp ? `<span class="pill pill-journey" title="${attr(jp.label)} · ${jp.percent}% · 剩余 ${DnD.survivalDurationText(jp.remaining)} 参考分钟${journey.status === 'paused' ? ` · 暂停：${journey.pauseReason || 'manual'}` : ''}"><span class="journey-route">${esc(jp.label)}</span><span class="journey-meter"><span style="width:${jp.percent}%"></span></span><span class="journey-pct">${jp.percent}%</span></span>` : '';
     $('#topbarMeta').innerHTML = `
       <span class="pill"><strong>${esc(game.title)}</strong></span>
       <span class="pill pill-location"><span class="pill-dot"></span><strong>${esc(game.state.world.currentLocation)}</strong><span class="sep">·</span>${esc(DnD.formatWorldDate(game.state.world))}<span class="sep">·</span>${esc(DnD.formatWorldClock(game.state.world))}<span class="sep">·</span>${esc(game.state.world.weather)}</span>
+      ${journeyPill}
       <span id="saveStatus" class="faint tiny">${APP.savedAt ? '已保存' : ''}</span>
     `;
   }
@@ -36,23 +41,32 @@
   function travelCardHtml(game, thread) {
     const journey = thread ? DnD.journeyForThread(game, thread.id) : null;
     if (!journey) return '';
+    const jp = DnD.journeyProgress(journey);
+    const active = ['traveling', 'paused'].includes(journey.status);
     const checkpoint = journey.checkpoint;
     const waiting = checkpoint
       ? `决策点 · 已进行 ${checkpoint.roundCount || 0} 轮`
       : '';
     const status = journey.status === 'traveling'
-      ? `赶路中 · 下一遭遇检查 ${journey.nextCheckpointAt ? DnD.worldClockText(journey.nextCheckpointAt) : '—'}`
+      ? '赶路中'
       : journey.status === 'paused'
-        ? `暂停${journey.pauseReason ? `：${journey.pauseReason}` : ''} · 剩余 ${DnD.survivalDurationText(journey.remainingMinutes)}`
+        ? `暂停${journey.pauseReason ? `：${journey.pauseReason}` : ''}`
         : journey.status === 'cancelled'
           ? `已取消 ${journey.from} → ${journey.to}`
           : `已到达 ${journey.to}`;
+    const danger = journey.danger === 'safe' ? '安全路线' : '危险路线';
     return `
       <div class="side-section travel-card">
         <div class="side-head"><h2 class="side-title">旅行</h2><span class="party-sub">${esc(journey.from)} → ${esc(journey.to)}</span></div>
         <div class="side-body">
-          <div class="party-sub">${esc(status)}</div>
+          <div class="party-sub">${esc(status)} · ${esc(danger)}</div>
           ${waiting ? `<div class="party-sub">${esc(waiting)}</div>` : ''}
+          <div class="journey-row">
+            <div class="journey-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${jp.percent}"><span style="width:${jp.percent}%"></span></div>
+            <span class="journey-pct">${jp.percent}%</span>
+          </div>
+          <div class="party-sub">已走 ${esc(DnD.survivalDurationText(jp.elapsed))} / 总 ${esc(DnD.survivalDurationText(jp.total))}</div>
+          ${active ? `<div class="party-sub">剩余 ${esc(DnD.survivalDurationText(jp.remaining))} 参考分钟</div>` : ''}
           <div class="msg-actions">
             <button class="btn btn-xs btn-ghost" data-action="travel-fill" data-text="继续赶路">继续赶路</button>
             <button class="btn btn-xs btn-ghost" data-action="travel-fill" data-text="在路边扎营">停下扎营</button>
