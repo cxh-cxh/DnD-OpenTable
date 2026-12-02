@@ -185,6 +185,25 @@ test('journey migration: old travel waits settle survival before removal', () =>
   assert.equal(removed, 1);
   assert.equal(game.waits.pc, undefined);
   assert.equal(game.survival.pc.satiety, 100);
+  assert.equal(game.survival.pc.lastSettledAt.day, 1);
+  assert.equal(game.survival.pc.lastSettledAt.minute, 540);
+});
+
+test('journey migration: orphan paused travel wait still decays survival', () => {
+  const game = routeGame();
+  DnD.setSurvivalEnabled(game, true);
+  const main = DnD.mainThreadOf(game);
+  game.waits.pc = DnD.normalizeCharacterWait({
+    activity: 'ride', startedAt: main.clock, until: { day: 1, minute: 540 },
+    travel: { journeyId: 'missing-journey' }, survivalMode: 'paused'
+  }, main.clock);
+  main.clock = { day: 1, minute: 540 };
+  DnD.syncWorldToMainThread(game);
+  game.survival.pc.satiety = 100;
+  const removed = DnD.migrateLegacyTravelWaits(game);
+  assert.equal(removed, 1);
+  assert.equal(game.waits.pc, undefined);
+  assert.ok(game.survival.pc.satiety < 100);
 });
 
 test('journey migration: old unsafe travel wait charges survival before removal', () => {

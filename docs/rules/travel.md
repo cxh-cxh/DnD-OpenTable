@@ -20,7 +20,7 @@ game.journeys[threadId] = {
   id, threadId, participantIds, from, to, routeId,
   startedAt, lastProgressAt, eta,
   remainingMinutes, totalMinutes, travelElapsedMinutes,
-  legMinutes, danger, encounterChance, encounterIntervalMinutes,
+  danger, encounterChance, encounterIntervalMinutes,
   selfSufficient, supplies,
   waypoints, waypointIndex, lastTravelMinutes,
   status: 'traveling' | 'paused' | 'arrived' | 'cancelled',
@@ -32,6 +32,7 @@ game.journeys[threadId] = {
 - `encounterIntervalMinutes` 与 `encounterChance` 只是给 DM 的遭遇密度提示；新 journey 流程不会按它们掷骰。
 - `participantIds` 在出发时等于 `thread.present`；部分移动、分线或合线会更新；没有参与者时 journey 会被取消（`normalizeJourneys`）。
 - 旧存档里的 `nextCheckpointAt`、`checkinMinutes`、`travelMinutesSinceDecision`、`autoContinue`、`campAtNight`、`legMinutes`、`legIndex`、`checkpoint` 由 `normalizeJourney` 直接丢弃，不再进入内存状态。
+- `legMinutes` 只是路线 meta 的输入别名，用来给新 journey 推算 `encounterIntervalMinutes`，不会保存在 journey 上。
 
 ## 3. 旅行轮与 `travel_minutes`
 
@@ -105,7 +106,7 @@ round resolve { action: 'resolve', duration_minutes: 60, travel_minutes: 60 }
 
 ## 9. 迁移与兼容
 
-- 旧存档可能仍有 travel wait、`nextCheckpointAt`、`checkinMinutes`、`checkpoint` 或 `mode:"travel"` 的 round。`normalizeGame` 在规范化 survival 后调用 `migrateLegacyTravelWaits`：按 wait 的 `survivalMode` 结算到当前线时钟，然后删除 travel wait；找不到对应 journey 的孤立 wait 按普通模式结算。`normalizeJourney` 丢弃旧字段；`round open` 把 `mode:"travel"` 归一到 explore。
+- 旧存档可能仍有 travel wait、`nextCheckpointAt`、`checkinMinutes`、`checkpoint` 或 `mode:"travel"` 的 round。`ensureGame` 在规范化 survival 后调用 `migrateLegacyTravelWaits`：匹配到 journey 的 wait 按 `survivalMode` 结算到当前线时钟，然后删除；找不到对应 journey 的孤立 wait 一律按普通模式结算（即使旧 wait 标了 `paused`），不给它免扣资源的例外。`normalizeJourney` 丢弃旧字段；`round open` 把 `mode:"travel"` 归一到 explore。
 - `settleTravelCheckpoint`、`settleTravelDue`、`startTravelWait`、`runTravelCheckpointTurn` 等旧函数已移除，新代码不再引用。
 - 安全长旅行的 `applyTravelTimeSkipOutcome`（`kind:'travel'`）仍用于时间跳跃：批准到达、修改为暂停、拒绝取消。
 - 读档时不要因为 journey 里有旧字段就重新启用 checkin 或系统遭遇检查。

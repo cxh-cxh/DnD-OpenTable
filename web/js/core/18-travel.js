@@ -117,7 +117,9 @@
       const journey = Object.values(game.journeys || {}).find((entry) => entry.id === wait.travel.journeyId);
       const thread = journey ? threadById(game, journey.threadId) : characterThread(game, id);
       const at = thread?.clock || survivalClockFor(game, id);
-      if (wait.survivalMode === 'paused') advanceSurvivalClock(game, id, at);
+      // Orphans have no journey to justify a paused mode, so migrate them with
+      // normal decay; matched journeys keep the wait's survivalMode.
+      if (journey && wait.survivalMode === 'paused') advanceSurvivalClock(game, id, at);
       else settleCharacterSurvival(game, id, at);
       delete game.waits[id];
       removed += 1;
