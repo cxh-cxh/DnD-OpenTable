@@ -1547,8 +1547,11 @@ details[open] > summary { margin-bottom: 9px; }
   body { font-size: 13px; }
   .topbar { height: 56px; padding: 0 10px; gap: 8px; }
   .brand-mark { width: 31px; height: 31px; font-size: 16px; }
-  .brand-name { font-size: 13px; }
-  .topbar-meta { display: none; }
+  .brand-name { display: none; }
+  .topbar-meta { display: flex; }
+  .topbar-meta .pill:not(.pill-journey) { display: none; }
+  #saveStatus { display: none; }
+  .journey-meter { width: 40px; }
   .mobile-only { display: inline-flex !important; }
   .layout { grid-template-columns: 1fr; height: calc(100vh - 56px); }
   .sidebar { position: fixed; z-index: 35; top: 56px; bottom: 0; left: 0; width: min(86vw, 330px); transform: translateX(-102%); transition: transform 0.2s ease; box-shadow: var(--shadow); }

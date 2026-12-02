@@ -88,6 +88,15 @@ test('app helpers: topbar shows the player-view journey progress', () => {
   const compact = css.slice(css.indexOf('@media (max-width: 720px)'), css.indexOf('@media (max-width: 640px)'));
   assert.match(compact, /\.journey-route \{ display: none; \}/);
   assert.doesNotMatch(compact, /\.topbar-meta \.pill\.pill-journey[^{]*\{[^}]*display:\s*none/);
+
+  // Phones keep the journey pill: the 760px block may hide the other pills but
+  // must not remove .topbar-meta (meter + percent) entirely.
+  const phoneStart = css.indexOf('@media (max-width: 760px)', css.indexOf('@media (max-width: 760px)') + 1);
+  const phone = css.slice(phoneStart, css.indexOf('@media (prefers-reduced-motion', phoneStart));
+  assert.doesNotMatch(phone, /\.topbar-meta\s*\{[^}]*display:\s*none/);
+  assert.match(phone, /\.topbar-meta\s*\{[^}]*display:\s*flex/);
+  assert.match(phone, /\.topbar-meta \.pill:not\(\.pill-journey\)\s*\{[^}]*display:\s*none/);
+  assert.doesNotMatch(phone, /\.pill-journey\s*\{[^}]*display:\s*none/);
 });
 
 test('app helpers: wait interruption offers a continue button', () => {
