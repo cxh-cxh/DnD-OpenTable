@@ -1032,6 +1032,42 @@ test('battle: round next sets and clears the 停手 stance', () => {
   assert.equal(hint.ceasefire, false);
 });
 
+test('battle: round next stand_up clears prone from the current character', () => {
+  const game = threadGame();
+  addNpc(game, 'goblin', 'main');
+  openBattle(game, [
+    { kind: 'character', id: 'kael', side: 'party' },
+    { kind: 'npc', id: 'goblin', side: 'enemy' }
+  ]);
+  game.characters.kael.combat.conditions = ['prone'];
+  DnD.roundDeclare(game, 'main', 'kael', { action: '起身并举盾。' });
+  const res = DnD.executeTool(game, 'round', {
+    action: 'next', actor: 'character:kael', stand_up: true
+  }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, true);
+  assert.deepEqual(Array.from(game.characters.kael.combat.conditions), []);
+});
+
+test('battle: round next stand_up clears prone from the current NPC', () => {
+  const game = threadGame();
+  addNpc(game, 'goblin', 'main', { conditions: ['prone'] });
+  openBattle(game, [
+    { kind: 'character', id: 'kael', side: 'party' },
+    { kind: 'npc', id: 'goblin', side: 'enemy' }
+  ]);
+  DnD.roundDeclare(game, 'main', 'kael', { action: '等待。' });
+  let res = DnD.executeTool(game, 'round', {
+    action: 'next', actor: 'character:kael', stand_up: false
+  }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, true);
+  assert.deepEqual(Array.from(game.state.npcs.find((n) => n.id === 'goblin').conditions), ['prone']);
+  res = DnD.executeTool(game, 'round', {
+    action: 'next', actor: 'npc:goblin', note: '地精从地上爬起。', stand_up: true
+  }, { threadId: 'main', settings: {} });
+  assert.equal(res.ok, true);
+  assert.deepEqual(Array.from(game.state.npcs.find((n) => n.id === 'goblin').conditions), []);
+});
+
 test('battle: ceasefire hint ignores actors who cannot act', () => {
   const game = threadGame();
   addNpc(game, 'goblin', 'main');

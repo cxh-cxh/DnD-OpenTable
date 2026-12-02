@@ -386,6 +386,13 @@ test('prompts: round question/options are the player action prompt source', () =
   assert.match(aiUser, /选项之外的行动/);
 });
 
+test('prompts: standing up clears prone via round next', () => {
+  assert.match(DnD.DM_PROTOCOL, /stand_up:true/);
+  assert.match(DnD.DM_PROTOCOL, /起身 \/ prone/);
+  const roundTool = DnD.DM_TOOLS.find((tool) => tool.function?.name === 'round');
+  assert.match(roundTool.function.parameters.properties.stand_up.description, /prone/);
+});
+
 test('prompts: DM reviews actions against the equipment sheet', () => {
   const game = threadGame();
   const prompt = DnD.buildDMSystemPrompt({ game, content: CONTENT, settings: {} });

@@ -493,6 +493,15 @@
     return round;
   }
 
+  function clearProneConditions(list) {
+    if (!Array.isArray(list)) return { list, removed: false };
+    const next = list.filter((value) => {
+      const text = String(value || '').trim().toLowerCase();
+      return text !== 'prone' && text !== '倒地';
+    });
+    return { list: next, removed: next.length !== list.length };
+  }
+
   function roundNext(game, threadId, options) {
     const round = roundForThread(game, threadId);
     if (!round) throw new Error('no round is open');
@@ -519,6 +528,21 @@
       current.note = note;
     }
     if (opts.stand_down !== undefined) current.standDown = opts.stand_down === true;
+    if (opts.stand_up === true) {
+      if (current.kind === 'character') {
+        const ch = game.characters?.[current.id];
+        if (ch?.combat) {
+          const cleared = clearProneConditions(ch.combat.conditions);
+          if (cleared.removed) ch.combat.conditions = cleared.list;
+        }
+      } else if (current.kind === 'npc') {
+        const npc = (game.state.npcs || []).find((entry) => entry.id === current.id);
+        if (npc) {
+          const cleared = clearProneConditions(npc.conditions);
+          if (cleared.removed) npc.conditions = cleared.list;
+        }
+      }
+    }
     // Participants only hold characters; an NPC sharing a PC id must not mark
     // that PC's turn resolved.
     const participant = current.kind === 'character'

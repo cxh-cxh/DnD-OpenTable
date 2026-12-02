@@ -157,6 +157,12 @@ round join { action: 'join', kind: 'character', id: 'mira', side: 'party', initi
 - `standDown` 随 order 复用保留到下一轮；新遭遇、重新加入或 `round open` 新建 order 时为 `false`。
 - 当所有可行动 actor（排除 `skipped` / `left` / HP 0 / 失能 condition 等）都处于 `standDown` 时，`battleEndHint.ceasefire` 为 `true`，`battleRoundSummary` 给出停手提示；是否结束战斗仍由 DM 用 `round close(reason)` 决定，系统不自动结束（最后一名角色离开战斗线除外）。
 
+### 8.4 起身 / prone
+
+- 角色处于 `prone`（倒地）并在自己的回合起身时，结算该 actor 的 `round next` 必须传 `stand_up:true`；系统从角色或 NPC 的 `conditions` 里移除 `prone`/`倒地`。
+- 起身的移动力/动作消耗（5e 的 half movement）由 DM 在 `note` 和叙述里裁决；系统不自动扣移动力。
+- 不要只在叙述里写“站起来”而把 `prone` 留在角色卡上。探索/社交轮没有 `round next` 时，用 `character set path:"combat.conditions"` 或 `npc set conditions` 写回。
+
 ## 9. 战斗结束
 
 DM 可以在任意**非 `resolving`** 的 turn 边界结束战斗：
@@ -193,7 +199,7 @@ battle mode **不**做完整战斗引擎：
 |---|---|
 | `round open(mode:"battle", order)` | 在无 active round 的边界开战斗轮；第二次起可省略 order 复用顺序 |
 | `round status` | 返回 order、当前行动者、各 actor 状态、`battleEndHint` |
-| `round next(actor, note, stand_down?)` | 结束当前行动者；NPC/DM 必须带 note；玩家必须已宣言。`stand_down:true` 设置停手，`false` 清除 |
+| `round next(actor, note, stand_down?, stand_up?)` | 结束当前行动者；NPC/DM 必须带 note；玩家必须已宣言。`stand_down:true` 设置停手，`false` 清除；`stand_up:true` 移除当前 actor 的 prone/倒地 |
 | `round join(kind, id, side, initiative?, position?)` | 中途加入；活动轮按 `position` 行动并进入本轮 participants；resolved 边界则下一轮最前面 |
 | `round resolve(duration_minutes:2)` | 只在 `round_end` 可用；推进 2 分钟并结束本轮 |
 | `round close(reason)` | 非 resolving 时结束战斗；记录原因，不推进时间 |
