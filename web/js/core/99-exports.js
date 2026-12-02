@@ -319,6 +319,8 @@
     journeyForThread,
     journeyProgress,
     travelTurnHint,
+    advanceJourneyOnRoundResolve,
+    pauseJourney,
     isTravelWait,
     travelWaitFor,
     settleTravelCheckpoint,

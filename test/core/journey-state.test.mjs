@@ -68,3 +68,107 @@ test('journey: turn hint separates travel montage from paused journey', () => {
   const paused = DnD.travelTurnHint(journey({ status: 'paused', pauseReason: 'manual' }));
   assert.match(paused, /resume/i);
 });
+
+test('journey: combat pause reason survives normalization', () => {
+  const j = journey({ status: 'paused', pauseReason: 'combat' });
+  assert.equal(j.pauseReason, 'combat');
+});
+
+function routeGame() {
+  const game = DnD.createGame({
+    state: DnD.createCampaign({ name: 'Travel', currentLocation: 'Orlane' }),
+    characters: [DnD.newCharacter('pc', { name: 'PC', class: 'Fighter', level: 1 })],
+    players: { pc: { controller: 'human', enabled: false, api: null } }
+  });
+  DnD.worldWrite(game, {
+    path: 'world/routes/orlane-hookhill.md',
+    kind: 'route',
+    title: 'Orlane Road',
+    summary: 'Mud road',
+    body: 'A day of mud.',
+    meta: { id: 'orlane-hookhill', from: 'Orlane', to: 'Hookhill', minutes: 600, danger: 'unsafe' }
+  }, { actor: 'dm1', threadId: 'main' });
+  const main = DnD.mainThreadOf(game);
+  main.location = 'Orlane';
+  game.state.world.currentLocation = 'Orlane';
+  return game;
+}
+
+test('journey advance: 60 reference minutes updates progress', () => {
+  const game = routeGame();
+  DnD.executeTool(game, 'travel', { action: 'start', to: 'Hookhill', duration_minutes: 600, danger: 'unsafe' });
+  const main = DnD.mainThreadOf(game);
+  const { journey, event } = DnD.advanceJourneyOnRoundResolve(game, main, 60);
+  assert.equal(event, null);
+  assert.equal(journey.remainingMinutes, 540);
+  assert.equal(journey.travelElapsedMinutes, 60);
+  assert.equal(journey.lastTravelMinutes, 60);
+});
+
+test('journey advance: zero progress marks a stopped non-travel round', () => {
+  const game = routeGame();
+  DnD.executeTool(game, 'travel', { action: 'start', to: 'Hookhill', duration_minutes: 600, danger: 'unsafe' });
+  const main = DnD.mainThreadOf(game);
+  const { journey, event } = DnD.advanceJourneyOnRoundResolve(game, main, 0);
+  assert.equal(event, null);
+  assert.equal(journey.remainingMinutes, 600);
+  assert.equal(journey.lastTravelMinutes, 0);
+});
+
+test('journey advance: waypoint caps at its reference minute', () => {
+  const game = routeGame();
+  DnD.executeTool(game, 'travel', {
+    action: 'start', to: 'Hookhill', duration_minutes: 600, danger: 'unsafe',
+    waypoints: [{ atTravelMinute: 360, name: 'Ford', type: 'ford', stop: true }]
+  });
+  const main = DnD.mainThreadOf(game);
+  DnD.advanceJourneyOnRoundResolve(game, main, 330);
+  const { journey, event } = DnD.advanceJourneyOnRoundResolve(game, main, 60);
+  assert.equal(event.type, 'waypoint');
+  assert.match(event.message, /Ford/);
+  assert.equal(journey.travelElapsedMinutes, 360);
+  assert.equal(journey.remainingMinutes, 240);
+  assert.equal(journey.waypointIndex, 1);
+  assert.equal(journey.status, 'traveling');
+});
+
+test('journey advance: arrival sets location and last wake', () => {
+  const game = routeGame();
+  DnD.executeTool(game, 'travel', { action: 'start', to: 'Hookhill', duration_minutes: 600, danger: 'unsafe' });
+  const main = DnD.mainThreadOf(game);
+  const { journey, event } = DnD.advanceJourneyOnRoundResolve(game, main, 600);
+  assert.equal(event.type, 'arrival');
+  assert.equal(journey.status, 'arrived');
+  assert.equal(journey.remainingMinutes, 0);
+  assert.equal(main.location, 'Hookhill');
+  assert.equal(game.state.world.currentLocation, 'Hookhill');
+  assert.equal(game.lastWakes.pc.reason, 'travel-arrive');
+});
+
+test('journey advance: low supplies is a notice, not an auto-pause', () => {
+  const game = routeGame();
+  DnD.setSurvivalEnabled(game, true);
+  DnD.executeTool(game, 'travel', { action: 'start', to: 'Hookhill', duration_minutes: 600, danger: 'unsafe' });
+  game.survival.pc.satiety = 0;
+  const main = DnD.mainThreadOf(game);
+  const { journey, event } = DnD.advanceJourneyOnRoundResolve(game, main, 60);
+  assert.equal(event.type, 'supplies');
+  assert.equal(journey.status, 'traveling');
+});
+
+test('journey advance: paused journey rejects route progress', () => {
+  const game = routeGame();
+  DnD.executeTool(game, 'travel', { action: 'start', to: 'Hookhill', duration_minutes: 600, danger: 'unsafe' });
+  const main = DnD.mainThreadOf(game);
+  DnD.pauseJourney(game, main, DnD.journeyForThread(game, main.id), 'manual');
+  assert.throws(() => DnD.advanceJourneyOnRoundResolve(game, main, 60), /paused/i);
+});
+
+test('journey advance: does not roll encounters itself', () => {
+  const game = routeGame();
+  DnD.executeTool(game, 'travel', { action: 'start', to: 'Hookhill', duration_minutes: 600, danger: 'unsafe' });
+  const before = game.rolls.length;
+  const main = DnD.mainThreadOf(game);
+  DnD.advanceJourneyOnRoundResolve(game, main, 60);
+  assert.equal(game.rolls.length, before);
+});

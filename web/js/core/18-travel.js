@@ -79,7 +79,7 @@
       selfSufficient: raw.selfSufficient === true,
       supplies: oneLine(raw.supplies, 500),
       status,
-      pauseReason: ['manual', 'encounter', 'supplies', 'checkin', 'interrupt'].includes(raw.pauseReason) ? raw.pauseReason : '',
+      pauseReason: ['manual', 'combat', 'encounter', 'supplies', 'checkin', 'interrupt'].includes(raw.pauseReason) ? raw.pauseReason : '',
       pausedAt: isPlainObject(raw.pausedAt) ? normalizeThreadClock(raw.pausedAt, startedAt) : null,
       events,
       createdAt: oneLine(raw.createdAt, 40) || nowIso(),
@@ -158,10 +158,6 @@
     if (extras.length) {
       journey.status = 'paused';
       journey.pauseReason = 'interrupt';
-      journey.pausedAt = at;
-      journey.checkpoint = normalizeTravelCheckpoint({
-        reasons: ['arrive']
-      }, at);
       touchGame(game);
       return journey;
     }
@@ -169,7 +165,6 @@
       if (!game.characters?.[id]) continue;
       if (journey.danger === 'safe') advanceSurvivalClock(game, id, at);
       else settleCharacterSurvival(game, id, at);
-      if (isTravelWait(game.waits?.[id])) delete game.waits[id];
       game.lastWakes[id] = {
         reason: 'travel-arrive',
         at,
@@ -187,9 +182,6 @@
     if (locationFile) worldPin(game, { path: locationFile.path, thread_id: thread.id });
     journey.status = 'arrived';
     journey.remainingMinutes = 0;
-    journey.eta = at;
-    journey.nextCheckpointAt = null;
-    journey.checkpoint = null;
     journey.updatedAt = nowIso();
     journey.events.push({ at, type: 'arrive', summary: `抵达 ${journey.to}` });
     if (journey.events.length > MAX_JOURNEY_EVENTS) journey.events.splice(0, journey.events.length - MAX_JOURNEY_EVENTS);
@@ -211,45 +203,123 @@
     return journey;
   }
 
-  function pauseJourney(game, thread, journey, options) {
-    const at = normalizeThreadClock(options?.at, journey.lastProgressAt || thread.clock);
-    const reason = ['encounter', 'supplies', 'checkin', 'interrupt'].includes(options?.reason)
-      ? options.reason
-      : 'interrupt';
-    for (const id of journey.participantIds) {
-      if (isTravelWait(game.waits?.[id])) delete game.waits[id];
-      game.lastWakes[id] = {
-        reason: reason === 'supplies' ? 'travel-supplies' : (reason === 'checkin' ? 'travel-checkin' : 'travel-event'),
+  function advanceJourneyOnRoundResolve(game, thread, requestedMinutes) {
+    const journey = journeyForThread(game, thread?.id);
+    if (!journey) return { journey: null, event: null, actualMinutes: 0 };
+    if (journey.status !== 'traveling') throw new Error('journey is paused; travel resume first');
+    const request = Math.max(0, intOr(requestedMinutes, 0));
+    if (request <= 0) {
+      journey.lastTravelMinutes = 0;
+      journey.updatedAt = nowIso();
+      touchGame(game);
+      return { journey, event: null, actualMinutes: 0 };
+    }
+    const nextElapsed = Math.min(journey.totalMinutes, journey.travelElapsedMinutes + request);
+    let actual = Math.max(0, nextElapsed - journey.travelElapsedMinutes);
+    let event = null;
+
+    while (journey.waypointIndex < journey.waypoints.length) {
+      const waypoint = journey.waypoints[journey.waypointIndex];
+      if (!waypoint || waypoint.atTravelMinute > nextElapsed) break;
+      if (waypoint.stop) {
+        actual = Math.max(0, Math.min(actual, waypoint.atTravelMinute - journey.travelElapsedMinutes));
+        journey.waypointIndex += 1;
+        event = { type: 'waypoint', reasons: ['waypoint'], name: waypoint.name || '', actualMinutes: actual, message: `到达路点：${waypoint.name || '路点'}` };
+        break;
+      }
+      journey.waypointIndex += 1;
+    }
+
+    journey.travelElapsedMinutes += actual;
+    journey.remainingMinutes = Math.max(0, journey.remainingMinutes - actual);
+    journey.lastTravelMinutes = actual;
+    journey.lastProgressAt = thread.clock;
+    journey.updatedAt = nowIso();
+
+    if (journey.remainingMinutes <= 0) {
+      completeJourneyArrival(game, journey, thread.clock);
+      return { journey, event: { type: 'arrival', reasons: ['arrival'], actualMinutes: actual, message: `到达 ${journey.to}` }, actualMinutes: actual };
+    }
+
+    if (event) {
+      appendWorldLog(game, {
+        kind: 'travel', summary: event.message, threadId: thread.id, at: thread.clock,
+        location: thread.location, tags: ['travel', 'waypoint']
+      });
+      touchGame(game);
+      return { journey, event, actualMinutes: actual };
+    }
+
+    if (survivalEnabled(game) && journey.danger === 'unsafe') {
+      const threshold = survivalLowThreshold(game);
+      const low = journey.participantIds.filter((id) => {
+        const entry = game.survival?.[id];
+        return entry && (entry.satiety < threshold || entry.energy < threshold);
+      });
+      if (low.length) {
+        event = {
+          type: 'supplies', reasons: ['supplies'], actualMinutes: actual,
+          message: `补给不足：${low.map((id) => game.characters[id]?.name || id).join('、')}`
+        };
+      }
+    }
+
+    touchGame(game);
+    return { journey, event, actualMinutes: actual };
+  }
+
+  function pauseJourney(game, thread, journey, reason) {
+    if (isPlainObject(reason)) {
+      const options = reason;
+      const at = normalizeThreadClock(options?.at, journey.lastProgressAt || thread.clock);
+      const pauseReason = ['encounter', 'supplies', 'checkin', 'interrupt'].includes(options?.reason)
+        ? options.reason
+        : 'interrupt';
+      for (const id of journey.participantIds) {
+        if (isTravelWait(game.waits?.[id])) delete game.waits[id];
+        game.lastWakes[id] = {
+          reason: pauseReason === 'supplies' ? 'travel-supplies' : (pauseReason === 'checkin' ? 'travel-checkin' : 'travel-event'),
+          at,
+          activity: `赶路 ${journey.from} → ${journey.to}`,
+          note: oneLine(options?.note, 300)
+        };
+      }
+      journey.status = 'paused';
+      journey.pauseReason = pauseReason;
+      journey.pausedAt = at;
+      journey.eta = null;
+      journey.nextCheckpointAt = null;
+      journey.checkpoint = normalizeTravelCheckpoint({
+        reasons: options?.reasons || [pauseReason]
+      }, at);
+      journey.updatedAt = nowIso();
+      journey.events.push({ at, type: 'pause', summary: `旅行暂停：${pauseReason}` });
+      if (journey.events.length > MAX_JOURNEY_EVENTS) journey.events.splice(0, journey.events.length - MAX_JOURNEY_EVENTS);
+      appendWorldLog(game, {
+        kind: 'travel',
+        summary: `旅行暂停 ${journey.from} → ${journey.to}：${oneLine(options?.note || pauseReason, 300)}`,
+        threadId: thread.id,
         at,
-        activity: `赶路 ${journey.from} → ${journey.to}`,
-        note: oneLine(options?.note, 300)
-      };
+        location: thread.location,
+        tags: ['travel', 'pause', pauseReason],
+        secret: true
+      });
+      pushChat(game, {
+        role: 'system',
+        threadId: thread.id,
+        text: `旅行暂停：${oneLine(options?.note || pauseReason, 300)}。`,
+        meta: { includeInHistory: false, travelPause: true, pauseReason }
+      });
+      touchGame(game);
+      return journey;
     }
     journey.status = 'paused';
-    journey.pauseReason = reason;
-    journey.pausedAt = at;
-    journey.eta = null;
-    journey.nextCheckpointAt = null;
-    journey.checkpoint = normalizeTravelCheckpoint({
-      reasons: options?.reasons || [reason]
-    }, at);
+    journey.pauseReason = reason === 'combat' ? 'combat' : 'manual';
     journey.updatedAt = nowIso();
-    journey.events.push({ at, type: 'pause', summary: `旅行暂停：${reason}` });
-    if (journey.events.length > MAX_JOURNEY_EVENTS) journey.events.splice(0, journey.events.length - MAX_JOURNEY_EVENTS);
     appendWorldLog(game, {
-      kind: 'travel',
-      summary: `旅行暂停 ${journey.from} → ${journey.to}：${oneLine(options?.note || reason, 300)}`,
-      threadId: thread.id,
-      at,
-      location: thread.location,
-      tags: ['travel', 'pause', reason],
-      secret: true
-    });
-    pushChat(game, {
-      role: 'system',
-      threadId: thread.id,
-      text: `旅行暂停：${oneLine(options?.note || reason, 300)}。`,
-      meta: { includeInHistory: false, travelPause: true, pauseReason: reason }
+      kind: 'travel', summary: `旅行暂停 ${journey.from} → ${journey.to}：${journey.pauseReason}`,
+      threadId: thread?.id || journey.threadId, at: thread?.clock || journey.lastProgressAt,
+      location: thread?.location, tags: ['travel', 'pause', journey.pauseReason]
     });
     touchGame(game);
     return journey;
