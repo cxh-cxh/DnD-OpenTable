@@ -1077,7 +1077,6 @@ details[open] > summary { margin-bottom: 9px; }
 .api-main { min-width: 0; }
 .api-section-title { font-family: var(--serif); font-size: 18px; color: var(--ink); margin: 0 0 3px; }
 .api-editor-head { display: flex; align-items: flex-start; gap: 9px; flex-wrap: wrap; margin-bottom: 14px; }
-.preset-group-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 700; margin: 16px 0 8px; }
 .preset-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 8px; }
 .preset-card { text-align: left; border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; background: linear-gradient(180deg, var(--panel-2), var(--panel)); color: var(--ink); transition: border-color 0.15s, transform 0.08s; }
 .preset-card:hover { border-color: var(--gold); transform: translateY(-1px); }

@@ -56,15 +56,6 @@
   }
 
   function presetPickerHtml() {
-    const groups = [];
-    for (const preset of DnD.ApiConfig.PRESETS) {
-      let group = groups.find((g) => g.name === preset.group);
-      if (!group) {
-        group = { name: preset.group, items: [] };
-        groups.push(group);
-      }
-      group.items.push(preset);
-    }
     return `
       <div class="api-editor-head">
         <div>
@@ -74,17 +65,15 @@
         <span class="spacer"></span>
         <button class="btn btn-sm btn-ghost" type="button" data-action="api-cancel-add">取消</button>
       </div>
-      ${groups.map((g) => `
-        <div class="preset-group-title">${esc(g.name)}</div>
-        <div class="preset-grid">
-          ${g.items.map((p) => `
-            <button class="preset-card" type="button" data-action="api-use-preset" data-preset="${attr(p.id)}">
-              <div class="preset-name">${esc(p.name)}</div>
-              <div class="preset-meta">${esc(DnD.ApiConfig.kindLabel(p.kind))}</div>
-              <div class="preset-url mono">${esc(p.baseUrl || '自定义 URL')}</div>
-              <div class="preset-note">${esc(p.note || '')}</div>
-            </button>`).join('')}
-        </div>`).join('')}
+      <div class="preset-grid">
+        ${DnD.ApiConfig.PRESETS.map((p) => `
+          <button class="preset-card" type="button" data-action="api-use-preset" data-preset="${attr(p.id)}">
+            <div class="preset-name">${esc(p.name)}</div>
+            <div class="preset-meta">${esc(DnD.ApiConfig.kindLabel(p.kind))}</div>
+            <div class="preset-url mono">${esc(p.baseUrl || '自定义 URL')}</div>
+            <div class="preset-note">${esc(p.note || '')}</div>
+          </button>`).join('')}
+      </div>
     `;
   }
 

@@ -374,6 +374,12 @@ test('app helpers: opening rounds stop before a second narration', () => {
   assert.match(files['31-round.js'], /round\.handoff \? ''/);
 });
 
+test('app helpers: provider presets are shown as one flat list', () => {
+  const body = bodyOf(files['70-api.js'], 'presetPickerHtml');
+  assert.match(body, /DnD\.ApiConfig\.PRESETS/);
+  assert.doesNotMatch(body, /preset-group-title/);
+});
+
 test('app helpers: AI rounds receive scene plus handoff', () => {
   assert.match(files['31-round.js'], /DnD\.roundOpeningText\(round/);
   assert.match(files['36-battle-round.js'], /DnD\.roundOpeningText\(round/);
