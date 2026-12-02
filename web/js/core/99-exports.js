@@ -317,6 +317,8 @@
     normalizeJourneys,
     normalizeTravelCheckpoint,
     journeyForThread,
+    journeyProgress,
+    travelTurnHint,
     isTravelWait,
     travelWaitFor,
     settleTravelCheckpoint,

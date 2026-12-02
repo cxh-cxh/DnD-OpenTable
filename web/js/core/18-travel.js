@@ -24,6 +24,8 @@
     const fallback = normalizeThreadClock(fallbackClock, { day: 1, minute: 480 });
     const startedAt = isPlainObject(raw.startedAt) ? normalizeThreadClock(raw.startedAt, fallback) : fallback;
     const remainingMinutes = clamp(intOr(raw.remainingMinutes, TRAVEL_MIN_DURATION), 0, TRAVEL_MAX_DURATION);
+    const travelElapsedMinutes = Math.max(0, intOr(raw.travelElapsedMinutes, 0));
+    const totalMinutes = Math.max(0, intOr(raw.totalMinutes, travelElapsedMinutes + remainingMinutes));
     const legMinutes = clamp(intOr(raw.legMinutes, TRAVEL_LEG_MINUTES), TRAVEL_LEG_MIN, TRAVEL_LEG_MAX);
     const autoContinue = raw.autoContinue === true;
     const checkinMinutes = autoContinue
@@ -56,12 +58,13 @@
       startedAt,
       lastProgressAt: isPlainObject(raw.lastProgressAt) ? normalizeThreadClock(raw.lastProgressAt, startedAt) : startedAt,
       eta: isPlainObject(raw.eta) ? normalizeThreadClock(raw.eta, startedAt) : null,
-      remainingMinutes: status === 'arrived' ? 0 : remainingMinutes,
+      remainingMinutes: status === 'arrived' ? 0 : clamp(intOr(raw.remainingMinutes, totalMinutes), 0, totalMinutes),
+      totalMinutes,
+      travelElapsedMinutes,
       legMinutes,
       legIndex: Math.max(0, intOr(raw.legIndex, 0)),
       nextCheckpointAt: isPlainObject(raw.nextCheckpointAt) ? normalizeThreadClock(raw.nextCheckpointAt, startedAt) : null,
       checkinMinutes,
-      travelElapsedMinutes: Math.max(0, intOr(raw.travelElapsedMinutes, 0)),
       travelMinutesSinceDecision: Math.max(0, intOr(raw.travelMinutesSinceDecision, 0)),
       campAtNight: raw.campAtNight !== false,
       autoContinue,
@@ -70,6 +73,8 @@
       checkpoint: normalizeTravelCheckpoint(raw.checkpoint, startedAt),
       danger,
       encounterChance: clamp(intOr(raw.encounterChance, danger === 'safe' ? 0 : TRAVEL_DEFAULT_ENCOUNTER_CHANCE), 0, 100),
+      encounterIntervalMinutes: clamp(intOr(raw.encounterIntervalMinutes, intOr(raw.legMinutes, 120)), 30, 720),
+      lastTravelMinutes: clamp(intOr(raw.lastTravelMinutes, 0), 0, 120),
       selfSufficient: raw.selfSufficient === true,
       supplies: oneLine(raw.supplies, 500),
       status,
@@ -106,6 +111,33 @@
   function journeyForThread(game, threadId) {
     const id = oneLine(threadId, 80);
     return id ? game?.journeys?.[id] || null : null;
+  }
+
+  function journeyProgress(journey) {
+    if (!journey) return { percent: 0, elapsed: 0, total: 0, remaining: 0, statusText: '', label: '' };
+    const elapsed = Math.max(0, intOr(journey.travelElapsedMinutes, 0));
+    const remaining = Math.max(0, intOr(journey.remainingMinutes, 0));
+    const total = Math.max(0, intOr(journey.totalMinutes, elapsed + remaining));
+    const percent = total > 0 ? clamp(Math.round((elapsed / total) * 100), 0, 100) : 0;
+    return {
+      percent,
+      elapsed,
+      total,
+      remaining,
+      statusText: journey.status || '',
+      label: `${journey.from || ''} → ${journey.to || ''}`
+    };
+  }
+
+  function travelTurnHint(journey) {
+    if (!journey) return '';
+    if (journey.status === 'traveling') {
+      return '60 分钟旅行轮：先决定本轮是旅行还是遭遇/探索；旅行轮 duration 60、travel_minutes 按脚程；没有事件就写简短沿途或无事发生；事件可以跨多轮，结束后下一轮恢复 60 分钟旅行轮。';
+    }
+    if (journey.status === 'paused') {
+      return '旅行暂停；处理完当前场景后 travel resume。';
+    }
+    return '';
   }
 
   function isTravelWait(wait) {
