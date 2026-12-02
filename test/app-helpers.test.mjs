@@ -84,6 +84,8 @@ test('app helpers: round strip shows question/options and only pre-fills the com
   assert.match(render, /data-action="round-option"/);
   assert.match(render, /点选项只填入输入框/);
   assert.match(render, /选项之外的行动/);
+  assert.doesNotMatch(render, /公开宣言 · 桌边交谈与行动分开/);
+  assert.doesNotMatch(render, /round-progress/);
   const actions = files['20-actions.js'];
   assert.match(actions, /case 'round-option'/);
   assert.match(actions, /prefillComposer\(option\)/);

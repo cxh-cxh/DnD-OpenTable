@@ -38,6 +38,7 @@ All notable changes to DnD Open Table.
 
 ### Changed
 
+- **Round strip is more compact.** The “公开宣言 · 桌边交谈与行动分开” subline and the progress bar under the participant chips are removed; the round title, clock, participants, pending state, question/options remain.
 - **Round question/options are player-visible.** `round open` now shows the round's `question` and `options` in the player's round strip. Clicking an option only pre-fills the action composer; it never sends. The DM prompt and schema ask for 2–3 concrete options when a human is in the line. `handoff` remains a 1–3 sentence narrative update and no longer needs to repeat the action prompt.
 - **DM and AI subagent default max tokens are unlimited.** New settings use `0`/blank for both the DM assignment and the player/subagent default; stored old defaults of 1,800, 1,600 and 5,000 migrate once to unlimited. OpenAI-compatible requests omit `max_tokens` when unlimited; Anthropic still requires the field and uses an 8,192 fallback. The world DM remains at 2,200, and explicit per-character overrides are unchanged.
 - **Reasoning effort is configurable per model binding.** DM, world DM, player/subagent, scenario, character and adapt bindings expose a `Reasoning effort` select (default: not sent; minimal/low/medium/high). It is forwarded as `reasoning_effort` for OpenAI-compatible requests; Anthropic ignores it.

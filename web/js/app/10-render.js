@@ -300,15 +300,8 @@
       ? round.phase === 'resolved'
         ? '战斗轮已结算'
         : '按先攻顺序逐个行动 · 桌边交谈可随时进行'
-      : round.phase === 'resolved' ? '本轮已结算' : '公开宣言 · 桌边交谈与行动分开';
+      : '';
     const participants = round.participants.filter((entry) => entry.status !== 'excluded');
-    const acted = battle
-      ? order.filter((actor) => !['pending', 'active', 'joined', 'left'].includes(actor.status))
-      : round.participants.filter((entry) => ['declared', 'submitted', 'timeout', 'resolved'].includes(entry.status));
-    const total = battle
-      ? order.filter((actor) => !['left', 'joined'].includes(actor.status)).length
-      : participants.length;
-    const pct = total ? Math.max(0, Math.min(100, Math.round((acted.length / total) * 100))) : 0;
     const pending = round.participants.filter((entry) => !['declared', 'submitted', 'timeout', 'resolved', 'excluded'].includes(entry.status));
     const chips = battle && order.length
       ? order.map((actor) => {
@@ -357,12 +350,11 @@
         <div>
           <div class="round-strip-kicker">本轮状态</div>
           <div class="round-strip-title">${esc(title)}</div>
-          <div class="round-strip-sub">${esc(sub)}</div>
+          ${sub ? `<div class="round-strip-sub">${esc(sub)}</div>` : ''}
         </div>
         <div class="round-strip-clock">${esc(DnD.worldClockText(thread.clock))}</div>
       </div>
       <div class="round-chips">${chips}</div>
-      <div class="round-progress"><span style="width:${pct}%"></span></div>
       <div class="round-pending">${esc(pendingText)}</div>
       ${promptHtml}
       ${sideText ? `<div class="round-pending round-side">${esc(sideText)}</div>` : ''}`;
