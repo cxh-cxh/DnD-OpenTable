@@ -1506,6 +1506,7 @@ details[open] > summary { margin-bottom: 9px; }
   .layout { grid-template-columns: 260px minmax(0, 1fr); }
   .brand-sub { display: none; }
   .topbar-meta .pill:not(.pill-location) { display: none; }
+  .topbar-meta .pill.pill-journey { display: inline-flex; }
   .api-layout { grid-template-columns: 1fr; }
   .api-side { position: static; }
   .api-provider-list { max-height: 30vh; }

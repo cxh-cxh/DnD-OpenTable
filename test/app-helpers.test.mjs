@@ -80,6 +80,14 @@ test('app helpers: topbar shows the player-view journey progress', () => {
   const css = fs.readFileSync(path.join(ROOT, 'web', 'css', 'app.css'), 'utf8');
   assert.match(css, /\.pill-journey/);
   assert.match(css, /\.journey-meter/);
+
+  const narrow = css.slice(css.indexOf('@media (max-width: 960px)'), css.indexOf('@media (max-width: 900px)'));
+  assert.match(narrow, /\.topbar-meta \.pill:not\(\.pill-location\) \{ display: none; \}/);
+  assert.match(narrow, /\.topbar-meta \.pill\.pill-journey \{ display: inline-flex; \}/);
+
+  const compact = css.slice(css.indexOf('@media (max-width: 720px)'), css.indexOf('@media (max-width: 640px)'));
+  assert.match(compact, /\.journey-route \{ display: none; \}/);
+  assert.doesNotMatch(compact, /\.topbar-meta \.pill\.pill-journey[^{]*\{[^}]*display:\s*none/);
 });
 
 test('app helpers: wait interruption offers a continue button', () => {
