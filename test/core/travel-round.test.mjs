@@ -55,6 +55,50 @@ test('travel round: active journey requires travel_minutes', () => {
   assert.match(res.result, /travel_minutes/);
 });
 
+test('travel round: null, empty and non-numeric travel_minutes are rejected', () => {
+  const game = routeGame();
+  start(game);
+  openReview(game);
+  for (const value of [null, '', 'abc']) {
+    const res = DnD.executeTool(game, 'round', {
+      action: 'resolve', duration_minutes: 60, travel_minutes: value
+    }, { threadId: 'main' });
+    assert.equal(res.ok, false, JSON.stringify(value));
+    assert.match(res.result, /travel_minutes/, JSON.stringify(value));
+  }
+});
+
+test('travel round: travel_minutes cannot exceed 2x duration_minutes', () => {
+  const game = routeGame();
+  start(game);
+  openReview(game);
+  const res = DnD.executeTool(game, 'round', {
+    action: 'resolve', duration_minutes: 10, travel_minutes: 30
+  }, { threadId: 'main' });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /2x/);
+});
+
+test('travel round: paused journey rejects positive travel_minutes', () => {
+  const game = routeGame();
+  start(game);
+  DnD.executeTool(game, 'travel', { action: 'stop' });
+  openReview(game);
+  const res = DnD.executeTool(game, 'round', {
+    action: 'resolve', duration_minutes: 10, travel_minutes: 10
+  }, { threadId: 'main' });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /resume/);
+});
+
+test('travel round: tick is rejected while a journey is traveling', () => {
+  const game = routeGame();
+  start(game);
+  const res = DnD.executeTool(game, 'tick', { advance_minutes: 10, reason: 'test' });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /active journey|round resolve/i);
+});
+
 test('travel round: normal pace advances 60 reference minutes', () => {
   const game = routeGame();
   start(game);

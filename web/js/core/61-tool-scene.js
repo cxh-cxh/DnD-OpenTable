@@ -335,9 +335,11 @@
       }
       const minutes = battle ? BATTLE_ROUND_MINUTES : clamp(intOr(a.duration_minutes, 1), 1, 60);
       const journey = journeyForThread(game, threadId);
+      const travelSupplied = hasArg(a, 'travel_minutes');
+      const travelIsNumber = travelSupplied && Number.isFinite(Number(a.travel_minutes));
       const travelMinutes = battle ? 0 : clamp(intOr(a.travel_minutes, 0), 0, 120);
       if (!battle) {
-        if (journey && journey.status === 'traveling' && a.travel_minutes === undefined) {
+        if (journey && journey.status === 'traveling' && !travelIsNumber) {
           throw new Error('active journey: round resolve requires travel_minutes (0 = non-travel scene; 60 = normal travel; >60 = fast)');
         }
         if (journey && ['paused', 'arrived', 'cancelled'].includes(journey.status) && travelMinutes > 0) {
