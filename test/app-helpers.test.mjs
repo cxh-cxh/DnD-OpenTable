@@ -92,6 +92,14 @@ test('app helpers: round strip shows question/options and only pre-fills the com
   assert.doesNotMatch(actions, /case 'round-option'[\s\S]{0,400}sendHumanMessage/);
   assert.match(files['33-party-turn.js'], /scene\/question\/options\/mode\/handoff/);
   assert.match(files['33-party-turn.js'], /question\/options 写 2–3 个具体行动选项/);
+
+  const index = fs.readFileSync(path.join(ROOT, 'web', 'index.html'), 'utf8');
+  const topStart = index.indexOf('<div class="composer-top">');
+  const noticeStart = index.indexOf('id="roundNotice"');
+  const topBlock = index.slice(topStart, noticeStart);
+  assert.match(topBlock, /id="composerModes"/);
+  assert.match(topBlock, /id="charSelect"/);
+  assert.match(topBlock, /id="oocToggle"/);
 });
 
 test('app helpers: round manager owns async declarations and auto resolve', () => {

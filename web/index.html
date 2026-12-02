@@ -44,17 +44,17 @@
         <div class="composer-wrap">
           <div id="apiBanner" class="api-banner hidden"></div>
           <div class="composer" id="composer">
-            <div class="composer-modes hidden" id="composerModes">
-              <button type="button" class="composer-mode active" data-composer-mode="talk">桌边交谈</button>
-              <button type="button" class="composer-mode" data-composer-mode="action">行动</button>
-            </div>
-            <div class="round-notice hidden" id="roundNotice"></div>
             <div class="composer-top">
+              <div class="composer-modes hidden" id="composerModes">
+                <button type="button" class="composer-mode active" data-composer-mode="talk">桌边交谈</button>
+                <button type="button" class="composer-mode" data-composer-mode="action">行动</button>
+              </div>
               <label for="charSelect">以 <select id="charSelect" class="char-select" aria-label="行动角色"></select> 行动</label>
               <label class="ooc-toggle" title="场外问题：不推进剧情"><input type="checkbox" id="oocToggle"> OOC</label>
               <span class="spacer"></span>
               <span id="turnStatus" class="tiny"></span>
             </div>
+            <div class="round-notice hidden" id="roundNotice"></div>
             <textarea id="input" class="composer-input" rows="3" placeholder="描述你的行动、台词，或问 DM 一个问题…" aria-label="行动输入"></textarea>
             <div class="composer-actions">
               <button id="btnBag" class="btn btn-sm btn-ghost" type="button" title="查看当前角色背包">🎒 背包</button>
