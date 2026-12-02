@@ -298,7 +298,7 @@
       "roadLoreRead": false,
       "ritualWatch": "quiet"
     },
-    "dmNotes": "旅行测试 + 交付后调查。标准节奏：第 1 天 06:00 从铜砧镇出发，600 分钟到灰桅驿站；第 2 天到断牙隘口；第 3 天到银炉城；第 5 天 18:00 截止。用 travel 工具和预置路线，不要 tick 赶路。路线 1 在 360 分钟同时触发 checkin+waypoint；路线 2 在 360 checkin、480 waypoint；路线 3 在 480 合并。断牙众始终敌对，不洗白、不结盟。完整真相只在 dm/secrets.md；沿途只给暗示。不要预设队伍人数或身份。\n\n【补充资料索引】新增世界书三本：`pass-road-chronicle`（公开路志，驿站与旧矿背景）、`lamp-ward-water-ledger`（DM 受限工程抄录，含灯务/水位/旧矿号）、`carters-road-journal`（赶车人路簿，沿途经验与灯下遗忘的传闻）。新增玩家手札：`pass-toll-notice`（隘口路费与验货规矩）、`grey-sail-house-rules`（驿站住宿/寄件与酒窖规矩）。新增公开 lore `pass-road-customs` 与 DM lore `guild-three-ledgers`。新时钟 `ritual`（0/6）：点灯仪式的外部推进，交付后按调查拖延或公会准备 tick；它只表示仪式临近与戒备，不替代 3 成功/3 失败的仪式挑战。新 flags：`roadLoreRead`（读完公开路志或任一新告示后置真）、`ritualWatch`（字符串，初始 quiet；随 `ritual` 推进改为 noticed/pressed）。以上只补冗余线索、阅读价值和操作提示，不改主线、既有场景与 20 个关键事件。"
+    "dmNotes": "旅行测试 + 交付后调查。标准节奏：第 1 天 06:00 从铜砧镇出发，600 分钟到灰桅驿站；第 2 天到断牙隘口；第 3 天到银炉城；第 5 天 18:00 截止。用 travel 工具和预置路线，不要 tick 赶路。三条路线各 600 参考分钟，按 60 分钟旅行轮和 round resolve 的 travel_minutes 推进；系统只发 waypoint notice（路线 1 在 360、路线 2 在 480、路线 3 在 480），遭遇由 DM 在下一轮开场用 roll_dice(secret) 按 encounterChance 10/15/12 与 legMinutes 120 安排，系统不掷。断牙众始终敌对，不洗白、不结盟。完整真相只在 dm/secrets.md；沿途只给暗示。不要预设队伍人数或身份。\n\n【补充资料索引】新增世界书三本：`pass-road-chronicle`（公开路志，驿站与旧矿背景）、`lamp-ward-water-ledger`（DM 受限工程抄录，含灯务/水位/旧矿号）、`carters-road-journal`（赶车人路簿，沿途经验与灯下遗忘的传闻）。新增玩家手札：`pass-toll-notice`（隘口路费与验货规矩）、`grey-sail-house-rules`（驿站住宿/寄件与酒窖规矩）。新增公开 lore `pass-road-customs` 与 DM lore `guild-three-ledgers`。新时钟 `ritual`（0/6）：点灯仪式的外部推进，交付后按调查拖延或公会准备 tick；它只表示仪式临近与戒备，不替代 3 成功/3 失败的仪式挑战。新 flags：`roadLoreRead`（读完公开路志或任一新告示后置真）、`ritualWatch`（字符串，初始 quiet；随 `ritual` 推进改为 noticed/pressed）。以上只补冗余线索、阅读价值和操作提示，不改主线、既有场景与 20 个关键事件。"
   },
   "worldSeed": {
     "locations": [
@@ -457,7 +457,7 @@
           "route",
           "leg2"
         ],
-        "body": "# 灰桅—断牙隘道\n\n出驿站后一路爬坡，路窄得只容一辆货车。两侧是碎石坡和废矿坑，雨后常有落石。中午前后经过一座矿工神龛，再走约两小时就能看见断牙堡的烟。\n\n## 矿工神龛\n- 石龛里供着没有脸的石像，周围插满刻名字的木牌；有些名字被刮掉。\n- 神龛后的岩壁上有新凿的记号，指向断牙堡的后坡。\n- DM：waypoint 在 480 分钟，系统会发 notice；把它当事件轮处理。之前没有系统 checkin，适合在任意旅行轮用 roll_dice(secret) 安排强盗斥候远远跟上来、或让队伍发现被做了记号。神龛处不要直接开战，先给观察、谈判或绕路的选择。",
+        "body": "# 灰桅—断牙隘道\n\n出驿站后一路爬坡，路窄得只容一辆货车。两侧是碎石坡和废矿坑，雨后常有落石。中午前后经过一座矿工神龛，再走约两小时就能看见断牙堡的烟。\n\n## 矿工神龛\n- 石龛里供着没有脸的石像，周围插满刻名字的木牌；有些名字被刮掉。\n- 神龛后的岩壁上有新凿的记号，指向断牙堡的后坡。\n- DM：waypoint 在 480 分钟，系统会发 notice；把它当事件轮处理。之前没有系统自动暂停，适合在任意旅行轮用 roll_dice(secret) 安排强盗斥候远远跟上来、或让队伍发现被做了记号。神龛处不要直接开战，先给观察、谈判或绕路的选择。",
         "meta": {
           "id": "grey-sail-broken-tooth",
           "from": "灰桅驿站",
@@ -1244,11 +1244,11 @@
         {
           "id": "s2-tracked",
           "label": "被断牙众盯上",
-          "description": "起因：第二段驿路 360 分钟 checkin，山路出现新鲜蹄印和灰红袖标。后果：斥候远远跟着，队伍可以加速、设伏或继续走；抓到斥候会得到画着铁匣的草图和银泪印；地点在灰桅—断牙盘山路。",
+          "description": "起因：第二段驿路走到 360 分钟左右，山路出现新鲜蹄印和灰红袖标（DM 用 roll_dice(secret) 按路线遭遇提示决定是否插入）。后果：斥候远远跟着，队伍可以加速、设伏或继续走；抓到斥候会得到画着铁匣的草图和银泪印；地点在灰桅—断牙盘山路。",
           "kind": "exploration",
           "xp": 25,
           "once": true,
-          "trigger": "第二段驿路走到 360 分钟的暂停点，山路出现新鲜蹄印和灰红袖标；断牙众的斥候远远跟着队伍。"
+          "trigger": "第二段驿路行进中出现新鲜蹄印和灰红袖标；断牙众的斥候远远跟着队伍。"
         },
         {
           "id": "s2-shrine",

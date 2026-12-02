@@ -307,6 +307,8 @@ test('app helpers: side-line progress and stuck review recovery are visible', ()
   assert.match(party, /openingNext/);
   assert.match(party, /openNextRound: true/);
   assert.match(party, /下一轮开场 — 只开轮/);
+  assert.match(party, /DnD\.travelTurnHint\(DnD\.journeyForThread\(game, thread\.id\)\)/);
+  assert.match(party, /travelHint \? `- \$\{travelHint\}/);
   assert.match(round, /maybeOpenScheduledPlayerRound\(\)/);
   assert.match(turn, /maybeOpenScheduledPlayerRound\(\)/);
   assert.match(turn, /limits\.openNextRound/);

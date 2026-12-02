@@ -12,12 +12,12 @@ travel start to="灰桅驿站" route_id="copper-anvil-grey-sail"
 
 - 路线自带 600 参考分钟、unsafe、encounterChance 10、legMinutes 120、waypoint 360。
 - 不要传 'duration_minutes'；只有路线文件缺失时才用下面的 fallback。
-- 系统不会创建 travel wait，也不会自动暂停或掷遭遇；旅途由 60 分钟旅行轮推进。
+- 系统不会创建赶路等待，也不会自动暂停或掷遭遇；旅途由 60 分钟旅行轮推进。
 
 ## 旅行轮流程
 
 1. 每次下一轮开场，先决定本轮是：继续旅行、事件延续，还是新遭遇/探索。
-2. 继续旅行时用 'round open'（普通 explore 轮，不要传 mode:"travel"），然后：
+2. 继续旅行时用 'round open'（普通 explore 轮，不要另设旅行模式），然后：
    ```
    round resolve(duration_minutes: 60, travel_minutes: ...)
    ```
@@ -49,7 +49,7 @@ travel start to="灰桅驿站" route_id="copper-anvil-grey-sail"
 travel start to="断牙隘口" route_id="grey-sail-broken-tooth"
 ```
 
-- 本段没有 360 分钟 checkin。第 8 个 60 分钟旅行轮（480 分钟）触发「矿工神龛」waypoint notice，把它当事件轮处理。
+- 本段没有额外的自动事件。第 8 个 60 分钟旅行轮（480 分钟）触发「矿工神龛」waypoint notice，把它当事件轮处理。
 - 在 360 分钟前后，可以用 'roll_dice(secret)' 安排强盗斥候远远跟上来，或让队伍发现被做了记号；这是你按 encounterChance 15 决定的，不是系统自动触发。
 - 神龛处不要直接开战，先给观察、谈判或绕路的选择；事件结束后恢复 60 分钟旅行。
 - 600 分钟到达断牙隘口。地点是隘口，不是堡内；如果队伍进堡，用 'set_scene' 描述堡内。
@@ -105,7 +105,7 @@ travel start to="灰桅驿站" duration_minutes=600 danger="unsafe" encounter_ch
 ## 随机遭遇插入
 
 - 在下一轮开场决定是否插入遭遇；需要时用 'roll_dice(secret)' 按路线提示判断，系统不掷。
-- 遭遇出现时，先 'narrate' 可感知的威胁，再开一个非旅行轮（'travel_minutes: 0'）；不要切成 mode:"travel"。
+- 遭遇出现时，先 'narrate' 可感知的威胁，再开一个非旅行轮（'travel_minutes: 0'）；不要切成旅行模式。
 - 遭遇可能跨多个 round；解决后下一轮恢复 60 分钟旅行。
 - 如果随机遭遇在 waypoint 之前触发，waypoint 仍在后面；不要跳过它。
 - 不要泄露 encounterChance、隐藏掷骰或路线秘密。

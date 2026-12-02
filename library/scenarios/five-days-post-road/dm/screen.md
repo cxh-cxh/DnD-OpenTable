@@ -22,13 +22,14 @@
 
 ## 旅行速查
 
-| 段 | route_id | from → to | 分钟 | 计划暂停 |
+| 段 | route_id | from → to | 参考分钟 | 系统 notice |
 |---|---|---|---|---|
-| 1 | 'copper-anvil-grey-sail' | 铜砧镇 → 灰桅驿站 | 600 | 360 白蜡溪浅滩（checkin+waypoint） |
-| 2 | 'grey-sail-broken-tooth' | 灰桅驿站 → 断牙隘口 | 600 | 360 checkin；480 矿工神龛（waypoint） |
-| 3 | 'broken-tooth-silverforge' | 断牙隘口 → 银炉城 | 600 | 480 旧引水渠（checkin+waypoint） |
+| 1 | 'copper-anvil-grey-sail' | 铜砧镇 → 灰桅驿站 | 600 | 360 白蜡溪浅滩 waypoint |
+| 2 | 'grey-sail-broken-tooth' | 灰桅驿站 → 断牙隘口 | 600 | 480 矿工神龛 waypoint |
+| 3 | 'broken-tooth-silverforge' | 断牙隘口 → 银炉城 | 600 | 480 旧引水渠 waypoint |
 
-- 默认 120 分钟隐藏遭遇检查；waypoint 必须落在 360/480。
+- 旅行轮默认 60 分钟；'round resolve' 传 'travel_minutes'（0=事件/探索轮，=duration_minutes 正常，>duration_minutes 急行）。
+- 系统只发 waypoint/低补给 notice；遭遇由 DM 在下一轮开场用 'roll_dice(secret)' 按 encounterChance（10/15/12）与 legMinutes 120 或遭遇表判断，系统不掷。
 - 到达后 location 由系统更新；DM 只 'set_scene' 描述内部。
 - 休息用 'thread wait' 到次日 06:00；不要用 tick 赶路。
 

@@ -346,10 +346,13 @@ test('prompts: travel is a 60-minute montage with DM-scheduled encounters', () =
   const main = DnD.mainThreadOf(game);
   main.location = 'Stonebridge';
   DnD.executeTool(game, 'travel', { action: 'start', to: 'Hookhill', duration_minutes: 600, danger: 'unsafe' });
+  assert.ok(DnD.journeyForThread(game, 'main'));
   const dm = DnD.buildDMSystemPrompt({ game, content: {}, settings: {} });
+  assert.match(dm, /当前旅行：/);
+  assert.match(dm, /已走 .*参考分钟/);
+  assert.match(dm, /DM-only 遭遇参考/);
   assert.match(dm, /60 分钟/);
   assert.match(dm, /travel_minutes/);
-  assert.match(dm, /遭遇/);
   assert.match(dm, /roll_dice/);
   const player = DnD.buildPlayerUserMessage({
     game, char: game.characters.kael, scene: 'The road.', characterId: 'kael'
