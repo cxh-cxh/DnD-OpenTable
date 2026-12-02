@@ -44,6 +44,15 @@ test('journey: progress helper reports reference minutes, not clock', () => {
   assert.equal(p.label, 'Orlane → Hookhill');
 });
 
+test('journey: normalize bounds corrupt totals and elapsed', () => {
+  const j = journey({ totalMinutes: 999999, remainingMinutes: 999999, travelElapsedMinutes: 0 });
+  assert.equal(j.totalMinutes, 43200);
+  assert.equal(j.remainingMinutes, 43200);
+  const overElapsed = journey({ totalMinutes: 600, remainingMinutes: 300, travelElapsedMinutes: 9999 });
+  assert.equal(overElapsed.travelElapsedMinutes, 600);
+  assert.equal(DnD.journeyProgress(overElapsed).percent, 100);
+});
+
 test('journey: progress clamps odd or legacy totals', () => {
   const j = journey({ totalMinutes: 0, remainingMinutes: 0, travelElapsedMinutes: 0 });
   const p = DnD.journeyProgress(j);

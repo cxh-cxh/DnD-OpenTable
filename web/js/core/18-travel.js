@@ -24,8 +24,9 @@
     const fallback = normalizeThreadClock(fallbackClock, { day: 1, minute: 480 });
     const startedAt = isPlainObject(raw.startedAt) ? normalizeThreadClock(raw.startedAt, fallback) : fallback;
     const remainingMinutes = clamp(intOr(raw.remainingMinutes, TRAVEL_MIN_DURATION), 0, TRAVEL_MAX_DURATION);
-    const travelElapsedMinutes = Math.max(0, intOr(raw.travelElapsedMinutes, 0));
-    const totalMinutes = Math.max(0, intOr(raw.totalMinutes, travelElapsedMinutes + remainingMinutes));
+    const rawElapsedMinutes = Math.max(0, intOr(raw.travelElapsedMinutes, 0));
+    const totalMinutes = clamp(intOr(raw.totalMinutes, rawElapsedMinutes + remainingMinutes), 0, TRAVEL_MAX_DURATION);
+    const travelElapsedMinutes = Math.min(rawElapsedMinutes, totalMinutes);
     const legMinutes = clamp(intOr(raw.legMinutes, TRAVEL_LEG_MINUTES), TRAVEL_LEG_MIN, TRAVEL_LEG_MAX);
     const autoContinue = raw.autoContinue === true;
     const checkinMinutes = autoContinue
