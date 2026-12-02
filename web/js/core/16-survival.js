@@ -140,14 +140,15 @@
     return rest ? `${hours} 小时 ${rest} 分钟` : `${hours} 小时`;
   }
 
-  function settleSurvivalResource(entry, key, minutes, fromClock, lowThreshold) {
+  function settleSurvivalResource(entry, key, minutes, fromClock, lowThreshold, multiplier = 1) {
     const rate = clamp(numberOr(entry[key + 'Rate'], 0), 0, 24);
     const before = Math.max(0, numberOr(entry[key], 0));
     if (rate <= 0) return { loss: 0, before, after: before };
-    const loss = Math.max(0, minutes * rate / 60);
+    const factor = clamp(numberOr(multiplier, 1), 1, 2);
+    const loss = Math.max(0, minutes * rate / 60 * factor);
     const after = Math.max(0, before - loss);
     entry[key] = after;
-    const perMinute = rate / 60;
+    const perMinute = rate / 60 * factor;
     if (before >= lowThreshold && after < lowThreshold) {
       const cross = Math.min(minutes, Math.max(1, Math.ceil((before - lowThreshold) / perMinute)));
       entry[key + 'LowSince'] = addWorldMinutes(fromClock, cross);
@@ -167,7 +168,7 @@
     return { loss, before, after };
   }
 
-  function settleCharacterSurvival(game, characterId, toClock) {
+  function settleCharacterSurvival(game, characterId, toClock, options) {
     if (!survivalEnabled(game) || !game.characters?.[characterId]) return null;
     const entry = ensureSurvivalEntry(game, characterId);
     if (!entry) return null;
@@ -175,9 +176,22 @@
     const target = normalizeThreadClock(toClock, from);
     const minutes = diffWorldClock(from, target);
     if (minutes <= 0) return null;
+    const mode = options?.mode === 'paused' ? 'paused' : 'normal';
+    if (mode === 'paused') {
+      entry.lastSettledAt = target;
+      entry.updatedAt = nowIso();
+      return {
+        characterId,
+        minutes,
+        satietyLoss: 0,
+        energyLoss: 0,
+        satietyBefore: entry.satiety,
+        energyBefore: entry.energy
+      };
+    }
     const lowThreshold = survivalLowThreshold(game);
-    const satiety = settleSurvivalResource(entry, 'satiety', minutes, from, lowThreshold);
-    const energy = settleSurvivalResource(entry, 'energy', minutes, from, lowThreshold);
+    const satiety = settleSurvivalResource(entry, 'satiety', minutes, from, lowThreshold, options?.multiplier);
+    const energy = settleSurvivalResource(entry, 'energy', minutes, from, lowThreshold, options?.multiplier);
     entry.lastSettledAt = target;
     entry.updatedAt = nowIso();
     return {
@@ -201,20 +215,20 @@
     return entry;
   }
 
-  function settleCharacterAt(game, characterId, toClock) {
+  function settleCharacterAt(game, characterId, toClock, options) {
     const wait = game.waits?.[characterId];
-    if (!wait) return settleCharacterSurvival(game, characterId, toClock);
+    if (!wait) return settleCharacterSurvival(game, characterId, toClock, options);
     const cap = waitEffectiveUntil(wait);
     const target = diffWorldClock(cap, toClock) > 0 ? cap : toClock;
     if (wait.survivalMode === 'paused') return advanceSurvivalClock(game, characterId, target);
-    return settleCharacterSurvival(game, characterId, target);
+    return settleCharacterSurvival(game, characterId, target, options);
   }
 
-  function settleThreadSurvival(game, thread, toClock) {
+  function settleThreadSurvival(game, thread, toClock, options) {
     settleThreadStatuses(game, thread, toClock);
     if (!survivalEnabled(game) || !thread) return [];
     const out = uniqueStrings(thread.present, 24, 80)
-      .map((id) => settleCharacterAt(game, id, toClock))
+      .map((id) => settleCharacterAt(game, id, toClock, options))
       .filter(Boolean);
     refreshAllWaitInterrupts(game);
     return out;

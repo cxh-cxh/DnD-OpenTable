@@ -327,23 +327,66 @@
       } else if (round.phase !== 'review') {
         throw new Error('round resolve is only available during review');
       }
+      if (!battle && intOr(a.duration_minutes, 0) > 60) {
+        throw new Error('round resolve is capped at 60 minutes; use tick or thread wait for longer downtime');
+      }
       if (round.reference || round.conflict || (round.rejections && round.rejections.length) || (round.warnings && round.warnings.length)) {
         throw new Error('round resolve requires clearing the open reference/conflict/rejection/warning first');
       }
-      const minutes = battle ? BATTLE_ROUND_MINUTES : clamp(intOr(a.duration_minutes, 1), 1, 1440);
+      const minutes = battle ? BATTLE_ROUND_MINUTES : clamp(intOr(a.duration_minutes, 1), 1, 60);
+      const journey = journeyForThread(game, threadId);
+      const travelMinutes = battle ? 0 : clamp(intOr(a.travel_minutes, 0), 0, 120);
+      if (!battle) {
+        if (journey && journey.status === 'traveling' && a.travel_minutes === undefined) {
+          throw new Error('active journey: round resolve requires travel_minutes (0 = non-travel scene; 60 = normal travel; >60 = fast)');
+        }
+        if (journey && ['paused', 'arrived', 'cancelled'].includes(journey.status) && travelMinutes > 0) {
+          if (journey.status === 'paused') throw new Error('journey is paused; travel resume first');
+          throw new Error('no active journey; travel_minutes must be 0 or omitted');
+        }
+        if (!journey && travelMinutes > 0) {
+          throw new Error('no active journey; travel_minutes must be 0 or omitted');
+        }
+        if (travelMinutes > minutes * 2 && minutes > 0) {
+          throw new Error('travel_minutes cannot exceed 2x duration_minutes');
+        }
+      }
+      const survivalMode = travelMinutes > 0 && journey?.danger === 'safe' ? 'paused' : 'normal';
+      const survivalMultiplier = travelMinutes > 0 && minutes > 0 ? clamp(travelMinutes / minutes, 1, 2) : 1;
       const summary = oneLine(`第 ${round.number} 轮结算（耗时 ${minutes} 分钟）${a.note ? `：${a.note}` : ''}`, 500);
       const xpResolved = validateXpAwards(game, { threadId, round, awards: a.xp_awards });
       let tickResult;
       try {
-        tickResult = toolTick(game, { advance_minutes: minutes, summary }, { ...(ctx || {}), waitHeartbeat: true, roundResolve: true });
+        tickResult = toolTick(game, {
+          advance_minutes: minutes,
+          summary,
+          survival_mode: survivalMode,
+          survival_multiplier: survivalMultiplier
+        }, { ...(ctx || {}), waitHeartbeat: true, roundResolve: true });
       } catch (e) {
         throw new Error(`round resolve failed (${minutes} minutes): ${e.message}. Use a shorter duration, wake a waiting character, or use downtime/time skip.`);
       }
-      const resolved = roundResolve(game, threadId, { durationMinutes: minutes, note: a.note });
+      const resolved = roundResolve(game, threadId, { durationMinutes: minutes, note: a.note, travelMinutes });
+      let advanced = null;
+      if (!battle && journey?.status === 'traveling') {
+        const roundThread = threadById(game, threadId) || thread;
+        advanced = advanceJourneyOnRoundResolve(game, roundThread, travelMinutes);
+        // Waypoint/arrival caps mean the stored route progress is the actual
+        // reference minutes applied, not the requested number.
+        resolved.travelMinutes = advanced.actualMinutes;
+      }
       applyXpAwards(game, xpResolved, { threadId, round });
-      const result = toolResult(true, `${tickResult.result}\nround ${round.number} resolved; thread topology unlocked until the next round。若本轮有人离场，先叙述离场和留下的人，再 thread split/move，然后结束本回合；split 后不要再 narrate/set_scene/round open。主回合叙述只写离场和留下的人，不要写他们到新地点后的场景、购物、检定或物品；resolve 的 note 也只写本线和离场，不要汇总各线行动。`, {
+      let travelText = '';
+      if (advanced?.journey) {
+        const p = journeyProgress(advanced.journey);
+        travelText = `\n旅行：${p.label} · ${p.percent}% · 剩余 ${survivalDurationText(p.remaining)} 参考分钟`;
+        if (advanced.event?.message) travelText += `\n${advanced.event.message}`;
+      }
+      const result = toolResult(true, `${tickResult.result}\nround ${round.number} resolved; thread topology unlocked until the next round。若本轮有人离场，先叙述离场和留下的人，再 thread split/move，然后结束本回合；split 后不要再 narrate/set_scene/round open。主回合叙述只写离场和留下的人，不要写他们到新地点后的场景、购物、检定或物品；resolve 的 note 也只写本线和离场，不要汇总各线行动。${travelText}`, {
         round: resolved,
-        tick: tickResult
+        tick: tickResult,
+        journey: advanced?.journey || journey || null,
+        travelEvent: advanced?.event || null
       });
       if (tickResult.deferred) result.deferred = tickResult.deferred;
       return result;

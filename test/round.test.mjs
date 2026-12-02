@@ -675,9 +675,9 @@ test('round tool: an invalid resolve duration keeps the round in review', () => 
   const before = { day: main.clock.day, minute: main.clock.minute };
   DnD.executeTool(game, 'round', { action: 'open', scene: 'A door.' }, { threadId: 'main' });
   DnD.roundMarkReview(game, 'main');
-  const res = DnD.executeTool(game, 'round', { action: 'resolve', duration_minutes: 1440 }, { threadId: 'main' });
+  const res = DnD.executeTool(game, 'round', { action: 'resolve', duration_minutes: 61 }, { threadId: 'main' });
   assert.equal(res.ok, false);
-  assert.match(res.result, /round resolve failed/);
+  assert.match(res.result, /60/);
   assert.equal(DnD.roundForThread(game, 'main').phase, 'review');
   assert.deepEqual({ day: main.clock.day, minute: main.clock.minute }, before);
 });

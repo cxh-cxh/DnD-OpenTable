@@ -104,6 +104,7 @@
       warnings,
       maxRevisions: clamp(intOr(source.maxRevisions, ROUND_MAX_REVISIONS), 1, ROUND_MAX_REVISIONS),
       durationMinutes: clamp(intOr(source.durationMinutes, 0), 0, 1440),
+      travelMinutes: clamp(intOr(source.travelMinutes, 0), 0, 120),
       resolveNote: truncate(String(source.resolveNote || ''), 500),
       openedAt: oneLine(source.openedAt, 40) || nowIso(),
       resolvedAt: oneLine(source.resolvedAt, 40) || '',
@@ -327,6 +328,14 @@
       throw new Error(`还没轮到「${thread.name}」：下一条是 ${scheduled.name}（${scheduled.id}，${worldClockText(scheduled.clock)}）。本回合不要重试 round open，直接结束叙述；轮到时系统会调度这条线。`);
     }
     const opts = isPlainObject(options) ? options : {};
+    // Transitional compatibility until travel waits are gone: a legacy travel
+    // start parks travelers in clock-driven waits, but route progress now moves
+    // on round resolve. Drop travel waits when the line opens a round so the
+    // travelers can act and survival follows the round's travel_minutes rather
+    // than the stale wait's paused mode.
+    for (const id of thread.present) {
+      if (isTravelWait(game.waits?.[id])) delete game.waits[id];
+    }
     const number = Math.max(1, intOr(thread.round?.number, 0) + 1);
     if (opts.mode === 'battle') {
       // A battle round opened before the previous battle round is closed is a
@@ -902,11 +911,12 @@
     if (!round) return '';
     if (round.mode === 'battle') return battleRoundSummary(game, round, threadId);
     const lines = [`[第 ${round.number} 轮 ${round.phase}]`];
-    if (round.mode === 'travel') {
-      const journey = journeyForThread(game, round.threadId);
-      const checkpoint = journey?.checkpoint;
-      if (checkpoint) lines.push(`旅行决策点：${(checkpoint.reasons || []).join('、')}（第 ${checkpoint.roundCount || 1} 轮）`);
+    const journey = journeyForThread(game, round.threadId);
+    if (journey) {
+      const p = journeyProgress(journey);
+      lines.push(`旅行：${p.label} · ${p.percent}% · 剩余 ${survivalDurationText(p.remaining)} 参考分钟`);
     }
+    if (round.travelMinutes > 0) lines.push(`本轮路线推进：${round.travelMinutes} 参考分钟`);
     if (round.durationMinutes > 0) lines.push(`本轮耗时：${round.durationMinutes} 分钟`);
     if (round.resolveNote) lines.push(`结算备注：${round.resolveNote}`);
     for (const entry of round.participants) {
@@ -952,10 +962,14 @@
     if (battle && round.battle?.turnPhase !== 'round_end') {
       throw new Error('battle round resolve requires round_end');
     }
+    if (!battle && intOr(opts.durationMinutes, 0) > 60) {
+      throw new Error('round resolve is capped at 60 minutes; use tick or thread wait for longer downtime');
+    }
     round.phase = 'resolved';
     // A battle round lasts BATTLE_ROUND_MINUTES by definition; any other
     // duration would let the table stretch a single exchange into a long rest.
-    round.durationMinutes = battle ? BATTLE_ROUND_MINUTES : clamp(intOr(opts.durationMinutes, 1), 1, 1440);
+    round.durationMinutes = battle ? BATTLE_ROUND_MINUTES : clamp(intOr(opts.durationMinutes, 1), 1, 60);
+    round.travelMinutes = battle ? 0 : clamp(intOr(opts.travelMinutes, 0), 0, 120);
     round.resolveNote = truncate(String(opts.note || ''), 500);
     round.resolvedAt = nowIso();
     round.rejections = [];

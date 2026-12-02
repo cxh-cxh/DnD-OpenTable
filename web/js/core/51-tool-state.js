@@ -202,6 +202,10 @@
     const rest = args?.rest === undefined ? '' : String(args.rest);
     if (rest && !['short', 'long'].includes(rest)) throw new Error('rest must be short or long');
     const thread = activeThread(game);
+    const journey = thread ? journeyForThread(game, thread.id) : null;
+    if (journey?.status === 'traveling' && !ctx?.roundResolve) {
+      throw new Error('active journey: use round resolve with travel_minutes, or travel stop before ticking');
+    }
     // The main line is the table clock. If a world turn or time skip advanced
     // world time while the table was between turns, heal the gap before
     // computing the new target; otherwise applyWorldClock(world, target) would
@@ -268,7 +272,10 @@
     }
     const wakeEvents = thread ? wakeDueWaits(game, thread) : [];
     const expiredStatuses = thread ? settleThreadStatuses(game, thread, target) : [];
-    settleThreadSurvival(game, thread, target);
+    settleThreadSurvival(game, thread, target, {
+      mode: args?.survival_mode,
+      multiplier: args?.survival_multiplier
+    });
     let survivalText = '';
     if (rest && survivalEnabled(game)) {
       const energy = args.energy_recovery !== undefined

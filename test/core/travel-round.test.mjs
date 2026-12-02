@@ -1,0 +1,175 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { loadCore } from '../helpers/core-harness.mjs';
+import { createFixtures } from '../helpers/fixtures.mjs';
+
+const { DnD } = loadCore();
+const { threadGame } = createFixtures(DnD);
+
+function routeGame({ survival = false, danger = 'unsafe' } = {}) {
+  const game = DnD.createGame({
+    state: DnD.createCampaign({ name: 'Travel', currentLocation: 'Orlane' }),
+    characters: [DnD.newCharacter('pc', { name: 'PC', class: 'Fighter', level: 1 })],
+    players: { pc: { controller: 'human', enabled: false, api: null } }
+  });
+  DnD.worldWrite(game, {
+    path: 'world/routes/orlane-hookhill.md', kind: 'route', title: 'Orlane Road',
+    summary: 'Mud road', body: 'A day of mud.',
+    meta: { id: 'orlane-hookhill', from: 'Orlane', to: 'Hookhill', minutes: 600, danger }
+  }, { actor: 'dm1', threadId: 'main' });
+  const main = DnD.mainThreadOf(game);
+  main.location = 'Orlane';
+  game.state.world.currentLocation = 'Orlane';
+  if (survival) DnD.setSurvivalEnabled(game, true);
+  return game;
+}
+
+function start(game, extra = {}) {
+  return DnD.executeTool(game, 'travel', {
+    action: 'start', to: 'Hookhill', duration_minutes: 600, danger: 'unsafe', ...extra
+  });
+}
+
+function openReview(game) {
+  DnD.roundOpen(game, 'main', { scene: 'The road.' });
+  DnD.roundMarkReview(game, 'main');
+}
+
+test('travel round: rejects more than 60 clock minutes', () => {
+  const game = routeGame();
+  start(game);
+  openReview(game);
+  const res = DnD.executeTool(game, 'round', {
+    action: 'resolve', duration_minutes: 61, travel_minutes: 61
+  }, { threadId: 'main' });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /60/);
+});
+
+test('travel round: active journey requires travel_minutes', () => {
+  const game = routeGame();
+  start(game);
+  openReview(game);
+  const res = DnD.executeTool(game, 'round', { action: 'resolve', duration_minutes: 60 }, { threadId: 'main' });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /travel_minutes/);
+});
+
+test('travel round: normal pace advances 60 reference minutes', () => {
+  const game = routeGame();
+  start(game);
+  openReview(game);
+  const res = DnD.executeTool(game, 'round', {
+    action: 'resolve', duration_minutes: 60, travel_minutes: 60
+  }, { threadId: 'main' });
+  assert.equal(res.ok, true, res.result);
+  const j = DnD.journeyForThread(game, 'main');
+  assert.equal(j.remainingMinutes, 540);
+  assert.equal(j.travelElapsedMinutes, 60);
+  assert.equal(DnD.roundForThread(game, 'main').travelMinutes, 60);
+});
+
+test('travel round: fast pace advances 90 and drains more survival', () => {
+  const game = routeGame({ survival: true });
+  start(game);
+  game.survival.pc.satiety = 100;
+  const before = game.survival.pc.satiety;
+  openReview(game);
+  const res = DnD.executeTool(game, 'round', {
+    action: 'resolve', duration_minutes: 60, travel_minutes: 90
+  }, { threadId: 'main' });
+  assert.equal(res.ok, true, res.result);
+  const j = DnD.journeyForThread(game, 'main');
+  assert.equal(j.travelElapsedMinutes, 90);
+  assert.ok(game.survival.pc.satiety < before - 2);
+});
+
+test('travel round: safe journey pauses survival', () => {
+  const game = routeGame({ survival: true, danger: 'safe' });
+  start(game, { danger: 'safe', self_sufficient: true });
+  game.survival.pc.satiety = 100;
+  openReview(game);
+  const res = DnD.executeTool(game, 'round', {
+    action: 'resolve', duration_minutes: 60, travel_minutes: 60
+  }, { threadId: 'main' });
+  assert.equal(res.ok, true, res.result);
+  assert.equal(game.survival.pc.satiety, 100);
+});
+
+test('travel round: a safe-route event round still drains survival', () => {
+  const game = routeGame({ survival: true, danger: 'safe' });
+  start(game, { danger: 'safe', self_sufficient: true });
+  game.survival.pc.satiety = 100;
+  openReview(game);
+  const res = DnD.executeTool(game, 'round', {
+    action: 'resolve', duration_minutes: 10, travel_minutes: 0
+  }, { threadId: 'main' });
+  assert.equal(res.ok, true, res.result);
+  assert.ok(game.survival.pc.satiety < 100);
+});
+
+test('travel round: no journey rejects travel_minutes', () => {
+  const game = threadGame();
+  openReview(game);
+  const res = DnD.executeTool(game, 'round', {
+    action: 'resolve', duration_minutes: 10, travel_minutes: 10
+  }, { threadId: 'main' });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /no active journey/i);
+});
+
+test('travel round: arrived journey rejects travel_minutes', () => {
+  const game = routeGame();
+  start(game);
+  DnD.advanceJourneyOnRoundResolve(game, DnD.mainThreadOf(game), 600);
+  openReview(game);
+  const res = DnD.executeTool(game, 'round', {
+    action: 'resolve', duration_minutes: 10, travel_minutes: 10
+  }, { threadId: 'main' });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /journey|active/i);
+});
+
+test('travel round: cancelled journey rejects travel_minutes', () => {
+  const game = routeGame();
+  start(game);
+  DnD.executeTool(game, 'travel', { action: 'cancel' });
+  openReview(game);
+  const res = DnD.executeTool(game, 'round', {
+    action: 'resolve', duration_minutes: 10, travel_minutes: 10
+  }, { threadId: 'main' });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /journey|active/i);
+});
+
+test('travel round: travel_minutes 0 is a non-travel scene', () => {
+  const game = routeGame();
+  start(game);
+  openReview(game);
+  const res = DnD.executeTool(game, 'round', {
+    action: 'resolve', duration_minutes: 10, travel_minutes: 0
+  }, { threadId: 'main' });
+  assert.equal(res.ok, true, res.result);
+  const j = DnD.journeyForThread(game, 'main');
+  assert.equal(j.remainingMinutes, 600);
+  assert.equal(j.lastTravelMinutes, 0);
+});
+
+test('travel round: a multi-round event stays non-travel, then travel resumes at 60', () => {
+  const game = routeGame();
+  start(game);
+  for (let i = 0; i < 2; i++) {
+    openReview(game);
+    const eventRes = DnD.executeTool(game, 'round', {
+      action: 'resolve', duration_minutes: 10, travel_minutes: 0
+    }, { threadId: 'main' });
+    assert.equal(eventRes.ok, true, eventRes.result);
+    assert.equal(DnD.journeyForThread(game, 'main').remainingMinutes, 600);
+  }
+  openReview(game);
+  const travelRes = DnD.executeTool(game, 'round', {
+    action: 'resolve', duration_minutes: 60, travel_minutes: 60
+  }, { threadId: 'main' });
+  assert.equal(travelRes.ok, true, travelRes.result);
+  assert.equal(DnD.journeyForThread(game, 'main').remainingMinutes, 540);
+});
