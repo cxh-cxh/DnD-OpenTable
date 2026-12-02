@@ -210,6 +210,9 @@
     const request = Math.max(0, intOr(requestedMinutes, 0));
     if (request <= 0) {
       journey.lastTravelMinutes = 0;
+      // A non-travel round still moves the clock. Keep the route anchor on the
+      // post-tick clock so travel stop cannot count event/fight time as travel.
+      journey.lastProgressAt = thread.clock;
       journey.updatedAt = nowIso();
       touchGame(game);
       return { journey, event: null, actualMinutes: 0 };

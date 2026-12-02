@@ -405,6 +405,12 @@
         if (!reason) throw new Error('battle round close requires a reason and ends the battle (a resolved battle does not need close)');
         current.battle.endReason = reason;
         current.battle.turnPhase = 'ended';
+        const closeThread = threadById(game, threadId) || thread;
+        const closeJourney = journeyForThread(game, threadId);
+        if (closeThread && closeJourney?.status === 'traveling') {
+          closeJourney.lastProgressAt = closeThread.clock;
+          pauseJourney(game, closeThread, closeJourney, 'combat');
+        }
         const closed = roundClose(game, threadId);
         return toolResult(true, `battle round closed: ${reason}`, {
           round: closed,

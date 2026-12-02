@@ -328,27 +328,80 @@
       throw new Error(`还没轮到「${thread.name}」：下一条是 ${scheduled.name}（${scheduled.id}，${worldClockText(scheduled.clock)}）。本回合不要重试 round open，直接结束叙述；轮到时系统会调度这条线。`);
     }
     const opts = isPlainObject(options) ? options : {};
+    // A legacy travel round needs a paused checkpoint. Validate before touching
+    // waits so a failed open leaves the traveling line's wake state intact.
+    if (opts.mode === 'travel') {
+      const travelJourney = journeyForThread(game, thread.id);
+      if (!travelJourney || travelJourney.status !== 'paused' || !travelJourney.checkpoint) {
+        throw new Error('travel round needs a paused journey checkpoint');
+      }
+    }
     // Transitional compatibility until travel waits are gone: a legacy travel
     // start parks travelers in clock-driven waits, but route progress now moves
     // on round resolve. Drop travel waits when the line opens a round so the
     // travelers can act and survival follows the round's travel_minutes rather
-    // than the stale wait's paused mode.
+    // than the stale wait's paused mode. Restore them if the open fails.
+    const clearedTravelWaits = [];
     for (const id of thread.present) {
-      if (isTravelWait(game.waits?.[id])) delete game.waits[id];
+      const wait = game.waits?.[id];
+      if (isTravelWait(wait)) {
+        clearedTravelWaits.push([id, wait]);
+        delete game.waits[id];
+      }
     }
-    const number = Math.max(1, intOr(thread.round?.number, 0) + 1);
-    if (opts.mode === 'battle') {
-      // A battle round opened before the previous battle round is closed is a
-      // continuation. Only the first round of an encounter may show the
-      // battle-intro overlay; `round close` starts a fresh encounter.
-      const continuesEncounter = !!thread.round
-        && thread.round.mode === 'battle'
-        && thread.round.phase !== 'closed';
-      const built = buildBattleOrder(game, thread, opts.order, thread.round);
+    try {
+      const number = Math.max(1, intOr(thread.round?.number, 0) + 1);
+      if (opts.mode === 'battle') {
+        // A battle round opened before the previous battle round is closed is a
+        // continuation. Only the first round of an encounter may show the
+        // battle-intro overlay; `round close` starts a fresh encounter.
+        const continuesEncounter = !!thread.round
+          && thread.round.mode === 'battle'
+          && thread.round.phase !== 'closed';
+        const built = buildBattleOrder(game, thread, opts.order, thread.round);
+        // Combat is not travel time: pause the route as the fight starts so the
+        // journey cannot keep advertising travel rounds or silently accumulate
+        // route progress during the battle.
+        const journey = journeyForThread(game, thread.id);
+        if (journey?.status === 'traveling') pauseJourney(game, thread, journey, 'combat');
+        const round = normalizeRound({
+          id: uid('round'),
+          threadId: thread.id,
+          mode: 'battle',
+          phase: 'declare',
+          number,
+          scene: opts.scene,
+          handoff: opts.handoff,
+          question: opts.question,
+          options: opts.options,
+          maxRevisions: opts.maxRevisions,
+          openedAt: nowIso(),
+          participants: built.participants,
+          battle: {
+            order: built.order,
+            turnIndex: 0,
+            turnPhase: 'declaring',
+            endReason: '',
+            introShown: continuesEncounter
+          }
+        });
+        thread.round = round;
+        thread.updatedAt = nowIso();
+        touchGame(game);
+        return round;
+      }
+      const able = roundParticipantIds(game, thread);
+      const ids = able;
+      if (!ids.length) throw new Error('round needs at least one able participant');
+      if (opts.mode === 'travel') {
+        const journey = journeyForThread(game, thread.id);
+        journey.checkpoint.roundCount = Math.max(0, intOr(journey.checkpoint.roundCount, 0)) + 1;
+        journey.updatedAt = nowIso();
+      }
       const round = normalizeRound({
         id: uid('round'),
         threadId: thread.id,
-        mode: 'battle',
+        mode: opts.mode,
         phase: 'declare',
         number,
         scene: opts.scene,
@@ -357,61 +410,28 @@
         options: opts.options,
         maxRevisions: opts.maxRevisions,
         openedAt: nowIso(),
-        participants: built.participants,
-        battle: {
-          order: built.order,
-          turnIndex: 0,
-          turnPhase: 'declaring',
-          endReason: '',
-          introShown: continuesEncounter
-        }
+        participants: ids.map((id) => {
+          const controller = game.players[id]?.controller || 'ai';
+          return {
+            id,
+            controller,
+            status: controller === 'human' ? 'pending' : controller === 'dm' ? 'declared' : 'thinking',
+            talk: '',
+            action: controller === 'dm' ? String(opts.dmActions?.[id] || '') : '',
+            intent: '',
+            target: '',
+            revisions: 0
+          };
+        })
       });
       thread.round = round;
       thread.updatedAt = nowIso();
       touchGame(game);
       return round;
+    } catch (e) {
+      for (const [id, wait] of clearedTravelWaits) game.waits[id] = wait;
+      throw e;
     }
-    const able = roundParticipantIds(game, thread);
-    const ids = able;
-    if (!ids.length) throw new Error('round needs at least one able participant');
-    if (opts.mode === 'travel') {
-      const journey = journeyForThread(game, thread.id);
-      if (!journey || journey.status !== 'paused' || !journey.checkpoint) {
-        throw new Error('travel round needs a paused journey checkpoint');
-      }
-      journey.checkpoint.roundCount = Math.max(0, intOr(journey.checkpoint.roundCount, 0)) + 1;
-      journey.updatedAt = nowIso();
-    }
-    const round = normalizeRound({
-      id: uid('round'),
-      threadId: thread.id,
-      mode: opts.mode,
-      phase: 'declare',
-      number,
-      scene: opts.scene,
-      handoff: opts.handoff,
-      question: opts.question,
-      options: opts.options,
-      maxRevisions: opts.maxRevisions,
-      openedAt: nowIso(),
-      participants: ids.map((id) => {
-        const controller = game.players[id]?.controller || 'ai';
-        return {
-          id,
-          controller,
-          status: controller === 'human' ? 'pending' : controller === 'dm' ? 'declared' : 'thinking',
-          talk: '',
-          action: controller === 'dm' ? String(opts.dmActions?.[id] || '') : '',
-          intent: '',
-          target: '',
-          revisions: 0
-        };
-      })
-    });
-    thread.round = round;
-    thread.updatedAt = nowIso();
-    touchGame(game);
-    return round;
   }
 
   function roundToolAction(args) {
@@ -977,7 +997,17 @@
     for (const entry of round.participants) {
       if (entry.status !== 'excluded') entry.status = 'resolved';
     }
-    if (battle) round.battle.turnPhase = 'ended';
+    if (battle) {
+      round.battle.turnPhase = 'ended';
+      // Defensive: a battle round opened outside roundOpen must still stop the
+      // route before the next tick treats the fight as active travel.
+      const battleJourney = journeyForThread(game, threadId);
+      const battleThread = threadById(game, threadId);
+      if (battleThread && battleJourney?.status === 'traveling') {
+        battleJourney.lastProgressAt = battleThread.clock;
+        pauseJourney(game, battleThread, battleJourney, 'combat');
+      }
+    }
     round.updatedAt = nowIso();
     touchGame(game);
     return round;

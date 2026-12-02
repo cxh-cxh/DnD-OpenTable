@@ -155,6 +155,54 @@ test('travel round: travel_minutes 0 is a non-travel scene', () => {
   assert.equal(j.lastTravelMinutes, 0);
 });
 
+test('travel round: an event round does not count clock time as route progress', () => {
+  const game = routeGame();
+  start(game);
+  openReview(game);
+  const res = DnD.executeTool(game, 'round', {
+    action: 'resolve', duration_minutes: 10, travel_minutes: 0
+  }, { threadId: 'main' });
+  assert.equal(res.ok, true, res.result);
+  const main = DnD.mainThreadOf(game);
+  const j = DnD.journeyForThread(game, 'main');
+  assert.deepEqual(j.lastProgressAt, main.clock);
+  const stopped = DnD.executeTool(game, 'travel', { action: 'stop' });
+  assert.equal(stopped.ok, true, stopped.result);
+  assert.equal(DnD.journeyForThread(game, 'main').remainingMinutes, 600);
+});
+
+test('travel round: opening a battle pauses the journey', () => {
+  const game = routeGame();
+  start(game);
+  const res = DnD.executeTool(game, 'round', {
+    action: 'open', mode: 'battle', scene: 'Ambush on the road.',
+    order: [{ kind: 'character', id: 'pc', side: 'party' }]
+  }, { threadId: 'main' });
+  assert.equal(res.ok, true, res.result);
+  const j = DnD.journeyForThread(game, 'main');
+  assert.equal(j.status, 'paused');
+  assert.equal(j.pauseReason, 'combat');
+  assert.doesNotMatch(DnD.travelTurnHint(j), /60 分钟旅行轮/);
+});
+
+test('travel round: a failed open leaves legacy travel waits in place', () => {
+  const game = routeGame();
+  start(game);
+  const wait = game.waits.pc;
+  assert.equal(DnD.isTravelWait(wait), true);
+  assert.throws(
+    () => DnD.roundOpen(game, 'main', { scene: 'A checkpoint.', mode: 'travel' }),
+    /paused journey checkpoint/
+  );
+  assert.equal(game.waits.pc, wait);
+  game.characters.pc.combat.hp.current = 0;
+  assert.throws(
+    () => DnD.roundOpen(game, 'main', { scene: 'Nobody can act.' }),
+    /able participant/
+  );
+  assert.equal(game.waits.pc, wait);
+});
+
 test('travel round: a multi-round event stays non-travel, then travel resumes at 60', () => {
   const game = routeGame();
   start(game);
