@@ -1,0 +1,28 @@
+{
+  "format": "dnd-open-api-config",
+  "version": 1,
+  "providers": [
+    {
+      "id": "deepseek-main",
+      "name": "DeepSeek",
+      "presetId": "deepseek",
+      "kind": "openai",
+      "baseUrl": "https://api.deepseek.com",
+      "apiKey": "sk-REPLACE_ME",
+      "extraHeaders": {},
+      "models": ["deepseek-chat", "deepseek-reasoner"],
+      "timeoutMs": 180000
+    },
+    {
+      "id": "local-ollama",
+      "name": "Ollama（本地）",
+      "presetId": "ollama",
+      "kind": "openai",
+      "baseUrl": "http://localhost:11434/v1",
+      "apiKey": "",
+      "extraHeaders": {},
+      "models": ["qwen3", "llama3.1"],
+      "timeoutMs": 180000
+    }
+  ]
+}

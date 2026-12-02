@@ -1,0 +1,22 @@
+node_modules/
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+.tmp/
+.env
+.env.*
+coverage/
+dist/*.map
+
+# Local API provider config contains secrets. Never commit it.
+config/providers.json
+config/*.local.json
+config/providers.json.*.tmp
+
+# Local imported campaigns / exported saves are personal data.
+saves/
+
+# Isolated refactor worktrees
+.worktrees/
+

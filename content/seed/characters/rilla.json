@@ -1,0 +1,112 @@
+{
+  "id": "rilla",
+  "name": "Rilla Fen",
+  "race": "Human",
+  "class": "Rogue",
+  "subclass": "",
+  "level": 1,
+  "background": "Hunter",
+  "alignment": "",
+  "player": "",
+  "abilities": {
+    "str": 12,
+    "dex": 16,
+    "con": 14,
+    "int": 10,
+    "wis": 14,
+    "cha": 10
+  },
+  "proficiency": {
+    "bonus": 2,
+    "saves": [
+      "dex",
+      "int"
+    ],
+    "skills": [
+      "stealth",
+      "survival",
+      "perception",
+      "nature"
+    ],
+    "expertise": [],
+    "tools": [],
+    "languages": [
+      "Common"
+    ]
+  },
+  "combat": {
+    "ac": 14,
+    "initiative": 3,
+    "speed": 30,
+    "hp": {
+      "current": 10,
+      "max": 10,
+      "temp": 0
+    },
+    "hitDice": {
+      "total": "1d8",
+      "remaining": 1
+    },
+    "deathSaves": {
+      "successes": 0,
+      "failures": 0
+    },
+    "conditions": [],
+    "exhaustion": 0
+  },
+  "attacks": [
+    {
+      "name": "Shortbow",
+      "bonus": 5,
+      "damage": "1d6+3 piercing",
+      "notes": "Ranged 80/320"
+    },
+    {
+      "name": "Dagger",
+      "bonus": 5,
+      "damage": "1d4+3 piercing",
+      "notes": "Finesse, thrown 20/60"
+    }
+  ],
+  "equipment": [
+    "leather armor",
+    "shortbow",
+    "new bowstring (Harl)",
+    "40 arrows",
+    "dagger",
+    "hunting knife",
+    "bedroll",
+    "50 ft rope",
+    "dried meat"
+  ],
+  "features": [],
+  "spells": {
+    "ability": "",
+    "saveDC": 0,
+    "attackBonus": 0,
+    "cantrips": [],
+    "known": [],
+    "slots": {}
+  },
+  "currency": {
+    "cp": 0,
+    "sp": 0,
+    "ep": 0,
+    "gp": 0,
+    "pp": 0
+  },
+  "xp": 0,
+  "inspiration": false,
+  "personality": {
+    "traits": "",
+    "ideals": "",
+    "bonds": "",
+    "flaws": ""
+  },
+  "notes": "DM 控制。沼地猎手，给 Torvald 带路；哥哥在格罗姆芬失踪，因此接下这趟活。话少，只在该说的时候说。",
+  "createdAt": "2026-11-14T19:15:01.773Z",
+  "updatedAt": "2026-11-15T18:11:40.235Z",
+  "senses": {
+    "passivePerception": 14
+  }
+}

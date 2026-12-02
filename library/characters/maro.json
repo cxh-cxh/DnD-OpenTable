@@ -1,0 +1,298 @@
+{
+  "id": "maro",
+  "name": "Maro Vey",
+  "race": "Half-Elf",
+  "class": "Bard",
+  "subclass": "",
+  "level": 1,
+  "background": "Entertainer",
+  "alignment": "Chaotic Good",
+  "player": "",
+  "abilities": {
+    "str": 8,
+    "dex": 15,
+    "con": 14,
+    "int": 10,
+    "wis": 12,
+    "cha": 17
+  },
+  "proficiency": {
+    "bonus": 2,
+    "saves": [
+      "dex",
+      "cha"
+    ],
+    "skills": [
+      "acrobatics",
+      "performance",
+      "insight",
+      "persuasion",
+      "deception",
+      "perception",
+      "investigation"
+    ],
+    "expertise": [],
+    "tools": [
+      "disguise kit",
+      "flute"
+    ],
+    "languages": [
+      "Common",
+      "Elvish",
+      "Dwarvish"
+    ]
+  },
+  "combat": {
+    "ac": 13,
+    "initiative": 2,
+    "speed": 30,
+    "hp": {
+      "current": 10,
+      "max": 10,
+      "temp": 0
+    },
+    "hitDice": {
+      "total": "1d8",
+      "remaining": 1
+    },
+    "deathSaves": {
+      "successes": 0,
+      "failures": 0
+    },
+    "conditions": [],
+    "exhaustion": 0
+  },
+  "attacks": [
+    {
+      "name": "Rapier",
+      "bonus": 4,
+      "damage": "1d8+2 piercing",
+      "notes": "Finesse",
+      "range": ""
+    },
+    {
+      "name": "Dagger",
+      "bonus": 4,
+      "damage": "1d4+2 piercing",
+      "notes": "Finesse, light, thrown 20/60",
+      "range": ""
+    },
+    {
+      "name": "Vicious Mockery",
+      "bonus": 0,
+      "damage": "1d4 psychic",
+      "notes": "WIS save DC 13; on a fail, disadvantage on its next attack",
+      "range": ""
+    }
+  ],
+  "equipment": [
+    "Rapier",
+    "Leather armor",
+    "Dagger",
+    "Cracked flute",
+    "Entertainer's pack",
+    "Notebook of borrowed songs",
+    "Old playbill",
+    "Potion of healing",
+    "Burnt lute string"
+  ],
+  "features": [
+    "Bardic Inspiration: bonus action, one creature within 60 ft gains 1d6; 3 uses per long rest (CHA modifier)",
+    "Spellcasting (Charisma): 2 cantrips, 4 known 1st-level spells, 2 first-level slots",
+    "Darkvision 60 ft (half-elf)",
+    "Fey Ancestry: advantage on saves against charm; magic cannot put me to sleep",
+    "Skill Versatility: two extra skill proficiencies (half-elf)",
+    "By Popular Demand: can always find a place to perform and earn modest lodging (Entertainer)"
+  ],
+  "spells": {
+    "ability": "cha",
+    "saveDC": 13,
+    "attackBonus": 5,
+    "cantrips": [
+      "Vicious Mockery",
+      "Minor Illusion"
+    ],
+    "known": [
+      "Healing Word",
+      "Faerie Fire",
+      "Dissonant Whispers",
+      "Sleep"
+    ],
+    "slots": {
+      "1": 2
+    }
+  },
+  "currency": {
+    "cp": 0,
+    "sp": 0,
+    "ep": 0,
+    "gp": 18,
+    "pp": 0
+  },
+  "xp": 0,
+  "inspiration": false,
+  "personality": {
+    "traits": "说话时手指在桌沿敲拍子；能用别人的歌接住任何沉默。",
+    "ideals": "故事。世界是靠被讲出来的事撑住的，所以我总想给它一个更好听的版本。",
+    "bonds": "一本抄满别人歌词的笔记本；最后一页是空的，我还没敢写。",
+    "flaws": "真相不好听的时候，我会先给出更好听的版本。"
+  },
+  "notes": "Half-elf entertainer and bard. Quick with a song and a joke, allergic to sincerity; his cracked flute and borrowed songs are his trade.",
+  "createdAt": "2026-11-19T20:11:29.990Z",
+  "updatedAt": "2026-11-19T20:11:29.990Z",
+  "senses": {
+    "passivePerception": 13,
+    "passiveInsight": 13,
+    "darkvision": 60
+  },
+  "inventory": [
+    {
+      "id": "item-1",
+      "name": "Rapier",
+      "icon": "",
+      "tags": [
+        "weapon",
+        "martial",
+        "finesse"
+      ],
+      "slot": "weapon",
+      "equipped": true,
+      "description": "A slim dueling blade. 1d8 piercing; finesse; +4 to hit, +2 damage.",
+      "updates": [],
+      "bookId": ""
+    },
+    {
+      "id": "item-2",
+      "name": "Leather armor",
+      "icon": "",
+      "tags": [
+        "armor",
+        "light"
+      ],
+      "slot": "armor",
+      "equipped": true,
+      "description": "Supple leather armor: AC 11 + Dexterity modifier. No Stealth disadvantage.",
+      "updates": [],
+      "bookId": ""
+    },
+    {
+      "id": "item-3",
+      "name": "Dagger",
+      "icon": "",
+      "tags": [
+        "weapon",
+        "finesse",
+        "light"
+      ],
+      "slot": "weapon",
+      "equipped": false,
+      "description": "A concealed dagger. 1d4 piercing; finesse, light, thrown 20/60; +4 to hit, +2 damage.",
+      "updates": [],
+      "bookId": ""
+    },
+    {
+      "id": "item-4",
+      "name": "Cracked flute",
+      "icon": "",
+      "tags": [
+        "instrument",
+        "important"
+      ],
+      "slot": "",
+      "equipped": false,
+      "description": "A maple flute, cracked and mended with beeswax. It still plays, and Maro would rather lose a purse than the flute.",
+      "updates": [],
+      "bookId": ""
+    },
+    {
+      "id": "item-5",
+      "name": "Entertainer's pack",
+      "icon": "",
+      "tags": [
+        "gear",
+        "pack"
+      ],
+      "slot": "",
+      "equipped": false,
+      "description": "Backpack, bedroll, two costumes, five candles, five days of rations, a waterskin, and a disguise kit.",
+      "updates": [],
+      "bookId": ""
+    },
+    {
+      "id": "item-6",
+      "name": "Notebook of borrowed songs",
+      "icon": "",
+      "tags": [
+        "tool",
+        "writing"
+      ],
+      "slot": "",
+      "equipped": false,
+      "description": "Songs, jokes, and half-finished verses copied from taverns and other performers. The last page is blank.",
+      "updates": [],
+      "bookId": ""
+    },
+    {
+      "id": "item-7",
+      "name": "Old playbill",
+      "icon": "",
+      "tags": [
+        "trinket"
+      ],
+      "slot": "",
+      "equipped": false,
+      "description": "A faded playbill with Maro's name misspelled. A favorite keepsake.",
+      "updates": [],
+      "bookId": ""
+    },
+    {
+      "id": "item-8",
+      "name": "Potion of healing",
+      "icon": "",
+      "tags": [
+        "consumable",
+        "potion"
+      ],
+      "slot": "",
+      "equipped": false,
+      "description": "Heals 2d4+2 hit points when drunk. One use.",
+      "updates": [],
+      "bookId": ""
+    },
+    {
+      "id": "item-9",
+      "name": "Burnt lute string",
+      "icon": "",
+      "tags": [
+        "trinket"
+      ],
+      "slot": "accessory",
+      "equipped": false,
+      "description": "A charred lute string. Maro has three different stories about where it came from.",
+      "updates": [],
+      "bookId": ""
+    }
+  ],
+  "card": {
+    "mode": "import",
+    "concept": "Half-elf bard with a cracked flute and a talent for trouble.",
+    "tags": [
+      "bard",
+      "entertainer",
+      "half-elf",
+      "music"
+    ],
+    "scenarioId": "",
+    "scenarioTitle": "",
+    "scenarioLevel": "",
+    "origin": {
+      "kind": "import",
+      "model": "",
+      "providerId": "",
+      "notes": "Adapted from the DnD/ original character sheet; plot items removed, inventory described for standalone play.",
+      "createdAt": "2026-11-19T20:11:29.990Z"
+    }
+  },
+  "format": "dnd-open-character",
+  "version": 1
+}

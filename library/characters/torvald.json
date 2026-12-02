@@ -1,0 +1,306 @@
+{
+  "id": "torvald",
+  "name": "Torvald Rusk",
+  "race": "Human",
+  "class": "Fighter",
+  "subclass": "",
+  "level": 1,
+  "background": "Mercenary Veteran",
+  "alignment": "Neutral",
+  "player": "",
+  "abilities": {
+    "str": 16,
+    "dex": 14,
+    "con": 15,
+    "int": 11,
+    "wis": 13,
+    "cha": 9
+  },
+  "proficiency": {
+    "bonus": 2,
+    "saves": [
+      "str",
+      "con"
+    ],
+    "skills": [
+      "athletics",
+      "intimidation",
+      "perception",
+      "persuasion"
+    ],
+    "expertise": [],
+    "tools": [],
+    "languages": [
+      "Common"
+    ]
+  },
+  "combat": {
+    "ac": 18,
+    "initiative": 2,
+    "speed": 30,
+    "hp": {
+      "current": 12,
+      "max": 12,
+      "temp": 0
+    },
+    "hitDice": {
+      "total": "1d10",
+      "remaining": 1
+    },
+    "deathSaves": {
+      "successes": 0,
+      "failures": 0
+    },
+    "conditions": [],
+    "exhaustion": 0
+  },
+  "attacks": [
+    {
+      "name": "Longsword",
+      "bonus": 5,
+      "damage": "1d8+5 slashing",
+      "notes": "One-handed with shield; Dueling +2 damage",
+      "range": ""
+    },
+    {
+      "name": "Handaxe",
+      "bonus": 5,
+      "damage": "1d6+3 slashing",
+      "notes": "Thrown 20/60",
+      "range": ""
+    },
+    {
+      "name": "Light crossbow",
+      "bonus": 4,
+      "damage": "1d8+2 piercing",
+      "notes": "Ranged 80/320; loading",
+      "range": ""
+    }
+  ],
+  "equipment": [
+    "Chain mail",
+    "Shield",
+    "Longsword",
+    "Handaxe",
+    "Light crossbow",
+    "20 bolts",
+    "Explorer's pack",
+    "Potion of healing",
+    "Bone dice",
+    "Travel-stained clothes",
+    "Belt pouch"
+  ],
+  "features": [
+    "Fighting Style: Dueling (+2 damage with a one-handed weapon)",
+    "Second Wind (1d10+1 HP, bonus action, 1/short rest)",
+    "Mercenary Veteran: you know the companies, their rates, and where work is found"
+  ],
+  "spells": {
+    "ability": "",
+    "saveDC": 0,
+    "attackBonus": 0,
+    "cantrips": [],
+    "known": [],
+    "slots": {}
+  },
+  "currency": {
+    "cp": 0,
+    "sp": 5,
+    "ep": 0,
+    "gp": 23,
+    "pp": 0
+  },
+  "xp": 0,
+  "inspiration": false,
+  "personality": {
+    "traits": "说话直接，先问价再问理由；进陌生地方先看出口，再看能挡刀的东西。",
+    "ideals": "合同要守；合同没写到的事，我自己决定。",
+    "bonds": "三个弟兄埋在石桥镇外，我还在给他们家里寄钱。",
+    "flaws": "习惯用价钱衡量一切，包括人情。"
+  },
+  "notes": "Human mercenary veteran. Practical, steady, and slow to trust; he takes contracts that keep his people fed and his word intact.",
+  "createdAt": "2026-11-19T20:11:29.990Z",
+  "updatedAt": "2026-11-19T20:11:29.990Z",
+  "senses": {
+    "passivePerception": 13,
+    "passiveInsight": 11,
+    "darkvision": 0
+  },
+  "inventory": [
+    {
+      "id": "item-1",
+      "name": "Chain mail",
+      "icon": "",
+      "tags": [
+        "armor",
+        "heavy"
+      ],
+      "slot": "armor",
+      "equipped": true,
+      "description": "Interlocking steel rings: AC 16. Heavy armor; disadvantage on Stealth. Requires Strength 13.",
+      "updates": [],
+      "bookId": ""
+    },
+    {
+      "id": "item-2",
+      "name": "Shield",
+      "icon": "",
+      "tags": [
+        "armor",
+        "shield"
+      ],
+      "slot": "shield",
+      "equipped": true,
+      "description": "A battered but solid shield. +2 AC while equipped.",
+      "updates": [],
+      "bookId": ""
+    },
+    {
+      "id": "item-3",
+      "name": "Longsword",
+      "icon": "",
+      "tags": [
+        "weapon",
+        "martial",
+        "melee"
+      ],
+      "slot": "weapon",
+      "equipped": true,
+      "description": "A veteran's longsword. 1d8 slashing (versatile 1d10); +5 to hit, +5 damage with Dueling one-handed.",
+      "updates": [],
+      "bookId": ""
+    },
+    {
+      "id": "item-4",
+      "name": "Handaxe",
+      "icon": "",
+      "tags": [
+        "weapon",
+        "simple",
+        "thrown"
+      ],
+      "slot": "weapon",
+      "equipped": false,
+      "description": "One of a matched pair of handaxes. 1d6 slashing; thrown 20/60; +5 to hit, +3 damage.",
+      "updates": [],
+      "bookId": ""
+    },
+    {
+      "id": "item-5",
+      "name": "Light crossbow",
+      "icon": "",
+      "tags": [
+        "weapon",
+        "ranged"
+      ],
+      "slot": "weapon",
+      "equipped": false,
+      "description": "1d8 piercing; range 80/320; loading; +4 to hit.",
+      "updates": [],
+      "bookId": ""
+    },
+    {
+      "id": "item-6",
+      "name": "20 bolts",
+      "icon": "",
+      "tags": [
+        "ammunition"
+      ],
+      "slot": "",
+      "equipped": false,
+      "description": "Twenty bolts for the light crossbow.",
+      "updates": [],
+      "bookId": ""
+    },
+    {
+      "id": "item-7",
+      "name": "Explorer's pack",
+      "icon": "",
+      "tags": [
+        "gear",
+        "pack"
+      ],
+      "slot": "",
+      "equipped": false,
+      "description": "Backpack, bedroll, mess kit, tinderbox, ten torches, ten days of rations, a waterskin, and 50 feet of hempen rope.",
+      "updates": [],
+      "bookId": ""
+    },
+    {
+      "id": "item-8",
+      "name": "Potion of healing",
+      "icon": "",
+      "tags": [
+        "consumable",
+        "potion"
+      ],
+      "slot": "",
+      "equipped": false,
+      "description": "Heals 2d4+2 hit points when drunk. One use.",
+      "updates": [],
+      "bookId": ""
+    },
+    {
+      "id": "item-9",
+      "name": "Bone dice",
+      "icon": "",
+      "tags": [
+        "trinket",
+        "gaming"
+      ],
+      "slot": "",
+      "equipped": false,
+      "description": "A worn set of bone dice; a mercenary's habit and a useful icebreaker.",
+      "updates": [],
+      "bookId": ""
+    },
+    {
+      "id": "item-10",
+      "name": "Travel-stained clothes",
+      "icon": "",
+      "tags": [
+        "clothing"
+      ],
+      "slot": "",
+      "equipped": false,
+      "description": "Practical traveling clothes, dusty from the road.",
+      "updates": [],
+      "bookId": ""
+    },
+    {
+      "id": "item-11",
+      "name": "Belt pouch",
+      "icon": "",
+      "tags": [
+        "gear"
+      ],
+      "slot": "",
+      "equipped": false,
+      "description": "A leather belt pouch for coins and small keepsakes.",
+      "updates": [],
+      "bookId": ""
+    }
+  ],
+  "card": {
+    "mode": "import",
+    "concept": "Mercenary veteran with a shield, a longsword, and a dry wit.",
+    "tags": [
+      "fighter",
+      "mercenary",
+      "human",
+      "veteran"
+    ],
+    "scenarioId": "",
+    "scenarioTitle": "",
+    "scenarioLevel": "",
+    "origin": {
+      "kind": "import",
+      "model": "",
+      "providerId": "",
+      "notes": "Adapted from the DnD/ original character sheet; plot items removed, inventory described for standalone play.",
+      "createdAt": "2026-11-19T20:11:29.990Z"
+    }
+  },
+  "format": "dnd-open-character",
+  "version": 1
+}

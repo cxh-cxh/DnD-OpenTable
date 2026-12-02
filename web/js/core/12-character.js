@@ -1,0 +1,324 @@
+// Slice: 属性、角色卡、派生值、伤害/治疗/XP. Part of the concatenated core bundle; shared IIFE scope. Rules: docs/rules/characters-and-adaptation.md
+  function normalizeAbilities(raw) {
+    const ab = isPlainObject(raw) ? raw : {};
+    const out = {};
+    for (const key of ABILITY_KEYS) out[key] = intOr(ab[key], 10);
+    return out;
+  }
+
+  function newCharacter(id, options) {
+    const opts = options || {};
+    const level = clamp(intOr(opts.level, 1), 1, 20);
+    const abilities = normalizeAbilities(opts.abilities);
+    const className = String(opts.class || opts.klass || 'Adventurer');
+    const die = CLASS_HIT_DICE[className.toLowerCase()] || 8;
+    const conMod = abilityMod(abilities.con);
+    const startHp = Math.max(1, die + conMod);
+    const hp = level === 1 ? startHp : startHp + (level - 1) * (Math.floor(die / 2) + 1 + conMod);
+    const cleanId = slugify(opts.id || id || opts.name || 'adventurer');
+    const char = {
+      id: cleanId,
+      name: opts.name || 'Unnamed Adventurer',
+      race: opts.race || 'Human',
+      class: className,
+      subclass: '',
+      level,
+      background: opts.background || '',
+      alignment: opts.alignment || '',
+      player: opts.player || '',
+      abilities,
+      proficiency: {
+        bonus: proficiencyBonus(level),
+        saves: Array.isArray(opts.saves) ? opts.saves.slice() : [],
+        skills: Array.isArray(opts.skills) ? opts.skills.slice() : [],
+        expertise: [],
+        tools: [],
+        languages: ['Common']
+      },
+      combat: {
+        ac: intOr(opts.ac, 10),
+        initiative: abilityMod(abilities.dex),
+        speed: intOr(opts.speed, 30),
+        hp: { current: hp, max: hp, temp: 0 },
+        hitDice: { total: `${level}d${die}`, remaining: level },
+        deathSaves: { successes: 0, failures: 0 },
+        conditions: [],
+        exhaustion: 0
+      },
+      attacks: [],
+      inventory: [],
+      equipment: [],
+      features: [],
+      spells: { ability: '', saveDC: 0, attackBonus: 0, cantrips: [], known: [], slots: {} },
+      currency: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 },
+      xp: 0,
+      inspiration: false,
+      personality: { traits: '', ideals: '', bonds: '', flaws: '' },
+      notes: '',
+      senses: { passivePerception: 10, darkvision: 0 },
+      createdAt: nowIso(),
+      updatedAt: nowIso()
+    };
+    char.senses.passivePerception = 10 + characterSkillBonus(char, 'perception');
+    return char;
+  }
+
+  function normalizeCharacter(raw) {
+    const ch = isPlainObject(raw) ? deepClone(raw) : {};
+    ch.id = slugify(ch.id || ch.name || 'adventurer');
+    ch.name = ch.name || ch.id;
+    ch.race = ch.race || 'Human';
+    ch.class = ch.class || 'Adventurer';
+    ch.subclass = ch.subclass || '';
+    ch.level = clamp(intOr(ch.level, 1), 1, 20);
+    ch.background = ch.background || '';
+    ch.alignment = ch.alignment || '';
+    ch.player = ch.player == null ? '' : String(ch.player);
+    ch.abilities = normalizeAbilities(ch.abilities);
+    const prof = isPlainObject(ch.proficiency) ? ch.proficiency : {};
+    ch.proficiency = {
+      bonus: intOr(prof.bonus, proficiencyBonus(ch.level)),
+      saves: Array.isArray(prof.saves) ? prof.saves.slice() : [],
+      skills: Array.isArray(prof.skills) ? prof.skills.slice() : [],
+      expertise: Array.isArray(prof.expertise) ? prof.expertise.slice() : [],
+      tools: Array.isArray(prof.tools) ? prof.tools.slice() : [],
+      languages: Array.isArray(prof.languages) ? prof.languages.slice() : ['Common']
+    };
+    const c = isPlainObject(ch.combat) ? ch.combat : {};
+    const hp = isPlainObject(c.hp) ? c.hp : {};
+    const maxHp = Math.max(1, intOr(hp.max, intOr(hp.current, 1)));
+    ch.combat = {
+      ac: intOr(c.ac, 10),
+      initiative: intOr(c.initiative, abilityMod(ch.abilities.dex)),
+      speed: intOr(c.speed, 30),
+      hp: {
+        current: clamp(intOr(hp.current, maxHp), 0, maxHp),
+        max: maxHp,
+        temp: Math.max(0, intOr(hp.temp, 0))
+      },
+      hitDice: isPlainObject(c.hitDice) ? { total: c.hitDice.total || `${ch.level}d8`, remaining: intOr(c.hitDice.remaining, ch.level) } : { total: `${ch.level}d8`, remaining: ch.level },
+      deathSaves: isPlainObject(c.deathSaves)
+        ? { successes: clamp(intOr(c.deathSaves.successes, 0), 0, 3), failures: clamp(intOr(c.deathSaves.failures, 0), 0, 3) }
+        : { successes: 0, failures: 0 },
+      conditions: Array.isArray(c.conditions) ? c.conditions.map(String) : [],
+      exhaustion: clamp(intOr(c.exhaustion, 0), 0, 6)
+    };
+    ch.attacks = Array.isArray(ch.attacks) ? ch.attacks : [];
+    ch.inventory = normalizeInventory(ch.inventory, ch.equipment);
+    syncEquipment(ch);
+    ch.features = Array.isArray(ch.features) ? ch.features : [];
+    ch.spells = isPlainObject(ch.spells)
+      ? {
+          ability: ch.spells.ability || '',
+          saveDC: intOr(ch.spells.saveDC, 0),
+          attackBonus: intOr(ch.spells.attackBonus, 0),
+          cantrips: Array.isArray(ch.spells.cantrips) ? ch.spells.cantrips : [],
+          known: Array.isArray(ch.spells.known) ? ch.spells.known : [],
+          slots: isPlainObject(ch.spells.slots) ? ch.spells.slots : {}
+        }
+      : { ability: '', saveDC: 0, attackBonus: 0, cantrips: [], known: [], slots: {} };
+    ch.currency = isPlainObject(ch.currency)
+      ? { cp: intOr(ch.currency.cp, 0), sp: intOr(ch.currency.sp, 0), ep: intOr(ch.currency.ep, 0), gp: intOr(ch.currency.gp, 0), pp: intOr(ch.currency.pp, 0) }
+      : { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 };
+    ch.xp = Math.max(0, intOr(ch.xp, 0));
+    ch.inspiration = !!ch.inspiration;
+    ch.personality = isPlainObject(ch.personality)
+      ? {
+          traits: ch.personality.traits || '',
+          ideals: ch.personality.ideals || '',
+          bonds: ch.personality.bonds || '',
+          flaws: ch.personality.flaws || ''
+        }
+      : { traits: '', ideals: '', bonds: '', flaws: '' };
+    ch.notes = ch.notes || '';
+    ch.senses = isPlainObject(ch.senses) ? { ...ch.senses } : {};
+    if (!Number.isFinite(Number(ch.senses.passivePerception))) {
+      ch.senses.passivePerception = 10 + characterSkillBonus(ch, 'perception');
+    }
+    if (!Number.isFinite(Number(ch.senses.passiveInsight))) {
+      ch.senses.passiveInsight = 10 + characterSkillBonus(ch, 'insight');
+    }
+    ch.createdAt = ch.createdAt || nowIso();
+    ch.updatedAt = ch.updatedAt || nowIso();
+    return ch;
+  }
+
+  function characterSkillBonus(ch, skill) {
+    const key = String(skill).toLowerCase();
+    const ability = SKILL_ABILITIES[key] || 'str';
+    const prof = intOr(ch?.proficiency?.bonus, 2);
+    let bonus = abilityMod(ch?.abilities?.[ability]);
+    if ((ch?.proficiency?.skills || []).map((s) => String(s).toLowerCase()).includes(key)) bonus += prof;
+    if ((ch?.proficiency?.expertise || []).map((s) => String(s).toLowerCase()).includes(key)) bonus += prof;
+    return bonus;
+  }
+
+  function characterSaveBonus(ch, ability) {
+    const key = String(ability).toLowerCase();
+    const prof = intOr(ch?.proficiency?.bonus, 2);
+    return abilityMod(ch?.abilities?.[key]) + ((ch?.proficiency?.saves || []).map((s) => String(s).toLowerCase()).includes(key) ? prof : 0);
+  }
+
+  function characterSpellSaveDC(ch) {
+    const ability = String(ch?.spells?.ability || '').toLowerCase();
+    if (!ABILITY_KEYS.includes(ability)) return intOr(ch?.spells?.saveDC, 0);
+    return 8 + intOr(ch?.proficiency?.bonus, 2) + abilityMod(ch?.abilities?.[ability]);
+  }
+
+  function characterSummary(ch) {
+    const hp = ch.combat?.hp || { current: 0, max: 0, temp: 0 };
+    return `${ch.name} — ${ch.race} ${ch.class} ${ch.level} · HP ${hp.current}/${hp.max}${hp.temp ? ` (+${hp.temp})` : ''} · AC ${ch.combat?.ac ?? '?'} · 先攻 ${signed(ch.combat?.initiative ?? 0)}`;
+  }
+
+  function characterPacket(ch, options) {
+    const abil = ch.abilities || {};
+    const hp = ch.combat?.hp || { current: 0, max: 0, temp: 0 };
+    const prof = Number(ch.proficiency?.bonus ?? 2);
+    const skills = ch.proficiency?.skills || [];
+    const expertise = ch.proficiency?.expertise || [];
+    const conditions = ch.combat?.conditions || [];
+    const abilityLine = ABILITY_KEYS.map((key) => `${ABILITY_LABELS[key]} ${abil[key] ?? 10}(${signed(abilityMod(abil[key] ?? 10))})`).join('  ');
+    const saveLine = (ch.proficiency?.saves || []).length
+      ? ch.proficiency.saves.map((s) => `${String(s).toUpperCase()} ${signed(characterSaveBonus(ch, s))}`).join(', ')
+      : 'none';
+    const skillLine = skills.length
+      ? skills.map((s) => `${prettySkill(s)} ${signed(characterSkillBonus(ch, s))}${expertise.includes(s) ? ' (expertise)' : ''}`).join(', ')
+      : 'none';
+    const attacks = (ch.attacks || []).length
+      ? ch.attacks.map((a) => `- ${a.name}: ${signed(a.bonus)} to hit, ${a.damage}${a.notes ? ` (${a.notes})` : ''}`).join('\n')
+      : '- none';
+    const s = ch.spells || {};
+    const spellParts = [];
+    if (s.saveDC) spellParts.push(`Spell save DC ${s.saveDC}`);
+    if (s.attackBonus) spellParts.push(`spell attack ${signed(s.attackBonus)}`);
+    if (s.cantrips?.length) spellParts.push(`Cantrips: ${s.cantrips.join(', ')}`);
+    if (s.known?.length) spellParts.push(`Prepared/Known: ${s.known.join(', ')}`);
+    if (s.slots && Object.keys(s.slots).length) spellParts.push(`Slots: ${Object.entries(s.slots).map(([lvl, n]) => `L${lvl}: ${n}`).join(', ')}`);
+    const inventory = (ch.inventory || []).map((item) => {
+      const slot = item.slot ? ` [${ITEM_SLOT_LABELS[item.slot] || item.slot}]` : '';
+      const equipped = item.equipped ? ' [装备中]' : '';
+      const quantity = item.quantity > 1 ? ` ×${item.quantity}` : '';
+      const tags = item.tags?.length ? ` [${item.tags.join(', ')}]` : '';
+      const description = item.description
+        ? ` — ${truncate(item.description, isInfoItem(item) ? MAX_ITEM_DESCRIPTION : 300)}`
+        : '';
+      const updates = (item.updates || []).map((update) => {
+        const label = UPDATE_KIND_LABELS[update.kind] || update.kind;
+        return `\n  - [${label}] ${truncate(update.text, isInfoItem(item) ? MAX_UPDATE_TEXT : 200)}`;
+      }).join('');
+      return `- ${item.name}${quantity}${slot}${equipped}${tags}${description}${updates}`;
+    }).join('\n');
+    const lines = [];
+    lines.push(`# ${(ch.name || ch.id).toUpperCase()} — ${ch.race || ''} ${ch.class || ''} ${ch.level || ''}`.trim());
+    const sub = [ch.subclass, ch.background, ch.alignment].filter(Boolean).join(' | ');
+    if (sub) lines.push(sub);
+    lines.push('');
+    lines.push(`HP ${hp.current}/${hp.max}${hp.temp ? ` (+${hp.temp} temp)` : ''}  AC ${ch.combat?.ac ?? '?'}  Init ${signed(ch.combat?.initiative ?? 0)}  Speed ${ch.combat?.speed ?? 30}  PP ${ch.senses?.passivePerception ?? 10 + abilityMod(abil.wis ?? 10)}  Prof ${signed(prof)}`);
+    lines.push(abilityLine);
+    lines.push(`Saves: ${saveLine}`);
+    lines.push(`Skills: ${skillLine}`);
+    lines.push('');
+    lines.push('## Attacks');
+    lines.push(attacks);
+    lines.push('');
+    lines.push('## Spells');
+    lines.push(spellParts.length ? spellParts.join(' | ') : 'none');
+    lines.push('');
+    lines.push('## Features');
+    lines.push((ch.features || []).length ? ch.features.map((f) => `- ${f}`).join('\n') : '- none');
+    lines.push('');
+    lines.push('## Inventory');
+    lines.push(inventory || 'none');
+    lines.push('');
+    lines.push('## Conditions');
+    lines.push(conditions.length ? conditions.join(', ') : 'none');
+    lines.push('');
+    lines.push('## Personality');
+    const p = ch.personality || {};
+    lines.push([p.traits, p.ideals, p.bonds, p.flaws].filter(Boolean).join(' / ') || '—');
+    if (ch.notes) {
+      lines.push('');
+      lines.push('## Notes');
+      lines.push(truncate(ch.notes, 600));
+    }
+    const game = options?.game;
+    const readerId = options?.characterId || ch.id;
+    if (game && readerId) {
+      const bookIds = new Set();
+      for (const item of ch.inventory || []) if (item.bookId) bookIds.add(item.bookId);
+      for (const bookId of Object.keys(game.readings?.[readerId] || {})) bookIds.add(bookId);
+      const readingLines = [];
+      for (const bookId of bookIds) {
+        const book = bookById(game, bookId);
+        if (!book) continue;
+        const record = readingRecordFor(game, readerId, bookId);
+        const progress = record ? `已读 ${record.progressMinutes}/${book.minutes}` : '未读';
+        const completed = record?.completedAt ? ' · 已读完' : '';
+        const results = record?.results?.length ? ` · ${record.results.join('、')}` : '';
+        const possible = book.possibleEffects ? ` · 可能作用：${truncate(book.possibleEffects, 400)}` : '';
+        readingLines.push(`- 《${book.title}》${book.language ? ` · 语言：${book.language}` : ''} · ${formatReadingMinutes(book.minutes)} · ${progress}${completed}${results}${possible}`);
+        if (record?.completedAt) {
+          for (const discovery of book.discoveries || []) {
+            if (!discovery.text) continue;
+            readingLines.push(`  - [${UPDATE_KIND_LABELS[discovery.kind] || discovery.kind || '补充'}] ${discovery.label}：${truncate(discovery.text, 600)}`);
+          }
+        }
+      }
+      if (readingLines.length) {
+        lines.push('');
+        lines.push('## Reading');
+        lines.push(...readingLines);
+      }
+    }
+    return lines.join('\n');
+  }
+
+  function applyDamage(ch, amount) {
+    const n = Math.max(0, intOr(amount, 0));
+    const hp = ch.combat.hp;
+    let remaining = n;
+    if (hp.temp > 0) {
+      const absorbed = Math.min(hp.temp, remaining);
+      hp.temp -= absorbed;
+      remaining -= absorbed;
+    }
+    hp.current = Math.max(0, hp.current - remaining);
+    ch.updatedAt = nowIso();
+    return { amount: n, current: hp.current, max: hp.max, temp: hp.temp, dropped: hp.current === 0 };
+  }
+
+  function applyHeal(ch, amount) {
+    const n = Math.max(0, intOr(amount, 0));
+    const hp = ch.combat.hp;
+    const before = hp.current;
+    hp.current = Math.min(hp.max, hp.current + n);
+    ch.updatedAt = nowIso();
+    return { amount: n, current: hp.current, max: hp.max, healed: hp.current - before };
+  }
+
+  function addCharacterXp(ch, amount) {
+    const n = Math.max(0, intOr(amount, 0));
+    ch.xp = Number(ch.xp || 0) + n;
+    ch.updatedAt = nowIso();
+    const next = XP_THRESHOLDS.findIndex((t) => t > ch.xp);
+    const pending = next > 0 ? next + 1 : null;
+    return { xp: ch.xp, nextLevel: pending, nextThreshold: next > 0 ? XP_THRESHOLDS[next] : null };
+  }
+
+  function setCharacterPath(ch, path, value) {
+    const parts = parsePath(path);
+    if (parts.length === 1 && parts[0] === 'id') throw new Error('cannot change character id with set; create a new character instead');
+    const old = setPath(ch, parts, value);
+    if (parts.length === 1 && parts[0] === 'level') {
+      ch.proficiency.bonus = proficiencyBonus(value);
+    }
+    if (parts.length === 2 && parts[0] === 'abilities') {
+      if (parts[1] === 'dex') ch.combat.initiative = abilityMod(value);
+      if (parts[1] === 'con' || parts[1] === 'wis') {
+        ch.senses.passivePerception = 10 + characterSkillBonus(ch, 'perception');
+        ch.senses.passiveInsight = 10 + characterSkillBonus(ch, 'insight');
+      }
+    }
+    ch.updatedAt = nowIso();
+    return old;
+  }

@@ -1,0 +1,30 @@
+name: ci
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: [20, 22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+      - name: Core tests
+        run: node --test
+      - name: Check bundle structure
+        run: node tools/check-bundles.mjs
+      - name: Check docs
+        run: node tools/check-docs.mjs
+      - name: Build single-file app
+        run: node build.mjs
+      - name: Check generated HTML exists
+        run: test -s dist/index.html
+      - name: Check converter help
+        run: node tools/convert-save.mjs --help

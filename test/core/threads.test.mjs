@@ -1,0 +1,447 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { loadCore } from '../helpers/core-harness.mjs';
+import { createFixtures } from '../helpers/fixtures.mjs';
+
+const { DnD } = loadCore();
+
+const CONTENT = {
+  files: {
+    'players/PLAYER-RULES.md': '# Player Rules\n只输出 SAY/DO/INTENT。',
+    'dm/adventure.md': '# Adventure\nADVENTURE_TEXT',
+    'dm/screen.md': '# DM Screen\nSCREEN_TEXT',
+    'dm/orlane-secrets.md': '# Secrets\nSECRET_TRUTH_DO_NOT_LEAK',
+    'rules/01-core.md': '# Core\nCORE_RULES',
+    'players/memory/kael.md': '# Memory\nKAEL_KNOWS_THIS',
+    'players/memory/other.md': '# Memory\nOTHER_PLAYER_MEMORY'
+  }
+};
+
+const { threadGame, at } = createFixtures(DnD);
+
+test('threads: ensureGame creates a main line and tags legacy chat', () => {
+  const game = threadGame();
+  assert.ok(game.state.threads.length >= 1);
+  const main = game.state.threads.find((thread) => thread.kind === 'main');
+  assert.equal(main.present.includes('kael'), true);
+  assert.equal(main.present.includes('mira'), true);
+  assert.equal(game.state.activeThreadId, main.id);
+
+  const raw = DnD.deepClone(game);
+  raw.state.threads = [];
+  raw.state.activeThreadId = '';
+  raw.chat = [
+    { id: 'm1', role: 'dm', text: 'legacy dm' },
+    { id: 'm2', role: 'ai-player', characterId: 'mira', text: 'legacy ai' },
+    { id: 'm3', role: 'ai-player', characterId: 'mira', text: 'legacy private', meta: { private: true } }
+  ];
+  const migrated = DnD.ensureGame(raw);
+  const migratedMain = migrated.state.threads.find((thread) => thread.kind === 'main');
+  assert.ok(migratedMain);
+  assert.equal(migrated.chat[0].threadId, migratedMain.id);
+  assert.deepEqual(Array.from(migrated.chat[0].witnesses), Array.from(migratedMain.present));
+  assert.deepEqual(Array.from(migrated.chat[2].witnesses), ['mira']);
+});
+
+test('threads: a non-main thread named 主线 is renamed by location and present characters', () => {
+  const game = threadGame();
+  const split = DnD.executeTool(game, 'thread', {
+    action: 'split',
+    name: '主线',
+    character_ids: ['mira'],
+    location: 'Old Well'
+  }, { content: CONTENT });
+  assert.equal(split.ok, true);
+  const side = game.state.threads.find((thread) => thread.kind === 'side' && thread.present.includes('mira'));
+  assert.ok(side);
+  assert.match(side.name, /Old Well/);
+  assert.match(side.name, /Mira/);
+  // Legacy saves can still carry the old literal name; loading renames them too.
+  side.name = '主线';
+  const loaded = DnD.ensureGame(game);
+  const renamed = loaded.state.threads.find((thread) => thread.id === side.id);
+  assert.equal(renamed.kind, 'side');
+  assert.match(renamed.name, /Old Well/);
+  assert.match(renamed.name, /Mira/);
+});
+
+test('threads: split, move, merge and main-line reconciliation', () => {
+  const game = threadGame();
+  const main = game.state.threads.find((thread) => thread.kind === 'main');
+  let res = DnD.executeTool(game, 'thread', {
+    action: 'split',
+    name: '北巷',
+    character_ids: ['mira'],
+    location: 'North Alley'
+  }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.match(res.result, /新线在场状态：/);
+  assert.match(res.result, /Mira/);
+  const side = game.state.threads.find((thread) => thread.name === '北巷');
+  assert.ok(side);
+  assert.equal(side.kind, 'side');
+  assert.equal(side.present.includes('mira'), true);
+  assert.equal(main.present.includes('mira'), false);
+  assert.equal(game.state.activeThreadId, main.id);
+  assert.equal(side.lastCycleId, 0);
+  assert.equal(side.skipPending, true, 'a newly split side line skips exactly one following cycle attempt');
+
+  const dmPrompt = DnD.buildDMSystemPrompt({ game, content: CONTENT, settings: { contextMode: 'standard' } });
+  assert.match(dmPrompt, /# 分线/);
+  assert.match(dmPrompt, /北巷/);
+  const miraPrompt = DnD.buildPlayerSystemPrompt({ game, char: game.characters.mira, content: CONTENT, characterId: 'mira' });
+  assert.match(miraPrompt, /北巷/);
+  assert.match(miraPrompt, /你只知道这条线/);
+
+  side.clock.minute = Math.max(0, main.clock.minute - 60);
+  res = DnD.executeTool(game, 'thread', { action: 'move', thread_id: side.id, character_ids: ['kael'] }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.match(res.result, /汇合后在场状态：/);
+  assert.match(res.result, /Kael/);
+  assert.match(res.result, /Mira/);
+  assert.equal(side.kind, 'main');
+  assert.equal(main.kind, 'side');
+  assert.equal(game.state.activeThreadId, side.id);
+  assert.equal(game.state.world.currentLocation, 'North Alley');
+  assert.equal(game.state.world.minute, main.clock.minute, 'promoting a lagging side line must not move the world clock backwards');
+
+  res = DnD.executeTool(game, 'thread', { action: 'merge', from_thread_id: main.id, into_thread_id: side.id }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.match(res.result, /汇合后在场状态：/);
+  assert.match(res.result, /Kael/);
+  assert.match(res.result, /Mira/);
+  assert.equal(main.status, 'closed');
+  assert.equal(main.mergedInto, side.id);
+  assert.equal(side.present.includes('kael'), true);
+  assert.equal(side.present.includes('mira'), true);
+  assert.equal(game.state.activeThreadId, side.id);
+  assert.ok(game.chat.some((m) => m.role === 'system' && /汇合/.test(m.text)));
+});
+
+test('threads: AI can join the player line and merge syncs the closed side clock', () => {
+  const game = threadGame();
+  const main = game.state.threads.find((thread) => thread.kind === 'main');
+  let res = DnD.executeTool(game, 'thread', {
+    action: 'split',
+    name: '北巷',
+    character_ids: ['mira'],
+    location: 'North Alley'
+  }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  const side = game.state.threads.find((thread) => thread.name === '北巷');
+  side.clock = DnD.addWorldMinutes(main.clock, -45);
+
+  res = DnD.executeTool(game, 'thread', {
+    action: 'move',
+    thread_id: main.id,
+    character_ids: ['mira']
+  }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(main.kind, 'main');
+  assert.equal(main.present.includes('mira'), true);
+  assert.equal(main.clock.minute, game.state.world.minute);
+
+  res = DnD.executeTool(game, 'thread', {
+    action: 'split',
+    name: '南巷',
+    character_ids: ['mira'],
+    location: 'South Alley'
+  }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  const side2 = game.state.threads.find((thread) => thread.name === '南巷');
+  side2.clock = DnD.addWorldMinutes(main.clock, -20);
+  res = DnD.executeTool(game, 'thread', {
+    action: 'merge',
+    from_thread_id: side2.id,
+    into_thread_id: main.id
+  }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(side2.status, 'closed');
+  assert.equal(side2.clock.minute, main.clock.minute);
+  assert.ok(game.worldLog.some((entry) => /支线时钟/.test(entry.summary)));
+});
+
+test('threads: headless side tool calls keep the processed side line active', () => {
+  const game = threadGame();
+  DnD.executeTool(game, 'thread', { action: 'split', name: '北巷', character_ids: ['mira'], location: 'North Alley' }, { content: CONTENT });
+  const main = game.state.threads.find((thread) => thread.kind === 'main');
+  const side = game.state.threads.find((thread) => thread.name === '北巷');
+  side.clock = DnD.addWorldMinutes(main.clock, -60);
+  game.state.activeThreadId = side.id;
+
+  let res = DnD.executeTool(game, 'thread', {
+    action: 'move',
+    thread_id: side.id,
+    character_ids: ['mira']
+  }, { content: CONTENT, headlessThreadId: side.id });
+  assert.equal(res.ok, true);
+  assert.equal(game.state.activeThreadId, side.id, 'a thread tool must not redirect the rest of a headless side turn');
+
+  res = DnD.executeTool(game, 'tick', { advance_minutes: 10, reason: '搜索巷口' }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(side.clock.minute, main.clock.minute - 50, 'the tick after the thread tool still belongs to the side line');
+  assert.equal(game.state.world.minute, main.clock.minute, 'the side tick must not move the world clock');
+});
+
+test('threads: moving the human out renames the old main line immediately', () => {
+  const game = threadGame();
+  DnD.executeTool(game, 'thread', { action: 'split', name: '北巷', character_ids: ['mira'], location: 'North Alley' }, { content: CONTENT });
+  const oldMain = game.state.threads.find((thread) => thread.kind === 'main');
+  const side = game.state.threads.find((thread) => thread.name === '北巷');
+  game.state.activeThreadId = oldMain.id;
+
+  const res = DnD.executeTool(game, 'thread', {
+    action: 'move',
+    thread_id: side.id,
+    character_ids: ['kael']
+  }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(side.kind, 'main');
+  assert.equal(oldMain.kind, 'side');
+  assert.notEqual(String(oldMain.name).trim(), '主线');
+});
+
+test('threads: closing a later side line aligns the current line forward', () => {
+  const game = threadGame();
+  const nera = DnD.newCharacter('nera', {
+    name: 'Nera',
+    race: 'Human',
+    class: 'Rogue',
+    level: 1,
+    abilities: { str: 10, dex: 16, con: 12, int: 12, wis: 10, cha: 13 }
+  });
+  game.characters.nera = nera;
+  game.players.nera = { controller: 'ai', enabled: true, api: null };
+  game.state.party.push('nera');
+  const main = game.state.threads.find((thread) => thread.kind === 'main');
+  main.present.push('nera');
+
+  DnD.executeTool(game, 'thread', { action: 'split', name: '北巷', character_ids: ['mira'], location: 'North Alley' }, { content: CONTENT });
+  const sideA = game.state.threads.find((thread) => thread.name === '北巷');
+  DnD.executeTool(game, 'thread', { action: 'split', name: '南巷', character_ids: ['nera'], location: 'South Alley' }, { content: CONTENT });
+  const sideB = game.state.threads.find((thread) => thread.name === '南巷');
+  sideA.clock = DnD.addWorldMinutes(main.clock, -60);
+  sideB.clock = DnD.addWorldMinutes(main.clock, -10);
+  game.state.activeThreadId = sideA.id;
+
+  const res = DnD.executeTool(game, 'thread', { action: 'close', thread_id: sideB.id }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(sideB.status, 'closed');
+  assert.equal(sideA.present.includes('nera'), true);
+  assert.equal(DnD.diffWorldClock(sideA.clock, main.clock), 10, 'returning characters must not move back in time');
+  assert.match(game.worldLog.at(-1).summary, /当前线时钟对齐/);
+});
+
+test('threads: scene, tick, chat and tools are scoped to the active line', () => {
+  const game = threadGame();
+  const main = game.state.threads.find((thread) => thread.kind === 'main');
+  DnD.executeTool(game, 'thread', { action: 'split', name: '北巷', character_ids: ['mira'], location: 'North Alley' }, { content: CONTENT });
+  const side = game.state.threads.find((thread) => thread.name === '北巷');
+  const worldBefore = { location: game.state.world.currentLocation, minute: game.state.world.minute };
+  side.clock = DnD.addWorldMinutes(main.clock, -60);
+  const sideBefore = { ...side.clock };
+
+  game.state.activeThreadId = side.id;
+  let res = DnD.executeTool(game, 'set_scene', { location: 'North Alley · 后门' }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(side.location, 'North Alley · 后门');
+  assert.equal(game.state.world.currentLocation, worldBefore.location);
+
+  res = DnD.executeTool(game, 'tick', { advance_minutes: 30, reason: '支线等待' }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(side.clock.minute, sideBefore.minute + 30);
+  assert.equal(game.state.world.minute, worldBefore.minute);
+  assert.equal(res.worldTurnDue, false);
+
+  res = DnD.executeTool(game, 'log_event', { text: 'Mira 在巷口观察。' }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(game.worldLog.at(-1).threadId, side.id);
+  assert.doesNotMatch(game.sessions[0].content, /巷口观察/);
+
+  game.state.activeThreadId = main.id;
+  res = DnD.executeTool(game, 'call_player', { character_id: 'mira', scene: 'main scene' }, { content: CONTENT });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /current line/);
+
+  game.state.activeThreadId = side.id;
+  res = DnD.executeTool(game, 'call_player', { character_id: 'mira', scene: 'side scene' }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(res.deferred.threadId, side.id);
+
+  game.state.activeThreadId = main.id;
+  DnD.pushChat(game, { role: 'dm', threadId: main.id, text: 'main message' });
+  game.state.activeThreadId = side.id;
+  DnD.pushChat(game, { role: 'dm', threadId: side.id, text: 'side message' });
+
+  const mainVisible = DnD.visibleChatMessages(game, 'kael', main.id);
+  const sideVisible = DnD.visibleChatMessages(game, 'mira', side.id);
+  assert.ok(mainVisible.some((m) => m.text === 'main message'));
+  assert.equal(mainVisible.some((m) => m.text === 'side message'), false);
+  assert.ok(sideVisible.some((m) => m.text === 'side message'));
+  assert.equal(sideVisible.some((m) => m.text === 'main message'), false);
+
+  const mainHistory = DnD.buildDMHistory(game, { historyLimit: 40, historyBudgetChars: 30000 }, { threadId: main.id });
+  assert.equal(mainHistory.some((m) => String(m.content).includes('side message')), false);
+});
+
+test('threads: inventory and character changes cannot cross lines', () => {
+  const game = threadGame();
+  DnD.executeTool(game, 'thread', { action: 'split', name: '北巷', character_ids: ['mira'], location: 'North Alley' }, { content: CONTENT });
+  const main = game.state.threads.find((thread) => thread.kind === 'main');
+  const side = game.state.threads.find((thread) => thread.name === '北巷');
+  game.state.activeThreadId = main.id;
+
+  let res = DnD.executeTool(game, 'inventory', { action: 'add', character_id: 'mira', name: 'Cross-line item' }, { content: CONTENT });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /current line/);
+
+  res = DnD.executeTool(game, 'character', { action: 'damage', id: 'mira', amount: 1 }, { content: CONTENT });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /current line/);
+
+  game.state.activeThreadId = side.id;
+  res = DnD.executeTool(game, 'inventory', { action: 'add', character_id: 'mira', name: 'Side item' }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  const sideNotice = game.chat.filter((m) => m.role === 'inventory').at(-1);
+  assert.equal(sideNotice.threadId, side.id);
+  assert.equal(DnD.visibleChatMessages(game, 'kael', main.id).some((m) => m.id === sideNotice.id), false);
+  assert.equal(DnD.visibleChatMessages(game, 'mira', side.id).some((m) => m.id === sideNotice.id), true);
+  res = DnD.executeTool(game, 'character', { action: 'damage', id: 'mira', amount: 1 }, { content: CONTENT });
+  assert.equal(res.ok, true);
+});
+
+test('threads: player-facing party and NPC lists hide side-line entries', () => {
+  const game = threadGame();
+  DnD.executeTool(game, 'thread', { action: 'split', name: '北巷', character_ids: ['mira'], location: 'North Alley' }, { content: CONTENT });
+  const main = game.state.threads.find((thread) => thread.kind === 'main');
+  const side = game.state.threads.find((thread) => thread.name === '北巷');
+  assert.deepEqual(Array.from(DnD.visiblePartyIds(game, main.id)), ['kael']);
+  assert.deepEqual(Array.from(DnD.visiblePartyIds(game, side.id)), ['mira']);
+
+  game.state.npcs.push(
+    { id: 'jim', name: 'Jim', inScene: true, threadId: side.id, location: 'North Alley' },
+    { id: 'innkeeper', name: 'Innkeeper', inScene: true, threadId: main.id, location: 'Inn' },
+    { id: 'rumor', name: 'Rumor', inScene: false, location: 'Unknown' }
+  );
+  assert.deepEqual(Array.from(DnD.visibleNpcs(game, main.id)).map((npc) => npc.id), ['innkeeper', 'rumor']);
+  assert.deepEqual(Array.from(DnD.visibleNpcs(game, side.id)).map((npc) => npc.id), ['jim', 'rumor']);
+});
+
+test('threads: ask_party defers multiple AI decisions and validates scope', () => {
+  const game = threadGame();
+  let res = DnD.executeTool(game, 'ask_party', {
+    mode: 'decision',
+    character_ids: ['mira'],
+    scene: 'The gate is closing.',
+    question: 'Which road?',
+    options: ['north', 'south']
+  }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(res.deferred.type, 'ask_party');
+  assert.deepEqual(Array.from(res.deferred.ids), ['mira']);
+  assert.equal(res.deferred.mode, 'decision');
+  assert.deepEqual(Array.from(res.deferred.options), ['north', 'south']);
+
+  res = DnD.executeTool(game, 'ask_party', { mode: 'declare', scene: 'The gate is closing.' }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.deepEqual(Array.from(res.deferred.ids), ['mira']);
+
+  res = DnD.executeTool(game, 'ask_party', { mode: 'spotlight', character_ids: ['mira'], scene: 'You hear footsteps.' }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(res.deferred.mode, 'spotlight');
+
+  res = DnD.executeTool(game, 'ask_party', { mode: 'declare', character_ids: ['kael'], scene: 'x' }, { content: CONTENT });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /not an AI player/);
+
+  DnD.executeTool(game, 'thread', { action: 'split', name: '北巷', character_ids: ['mira'], location: 'North Alley' }, { content: CONTENT });
+  game.state.activeThreadId = game.state.threads.find((thread) => thread.kind === 'main').id;
+  res = DnD.executeTool(game, 'ask_party', { mode: 'declare', character_ids: ['mira'], scene: 'x' }, { content: CONTENT });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /current line/);
+});
+
+test('threads: pending actions can be added, listed, resolved and cleared', () => {
+  const game = threadGame();
+  DnD.executeTool(game, 'thread', { action: 'split', name: '北巷', character_ids: ['mira'], location: 'North Alley' }, { content: CONTENT });
+  const side = game.state.threads.find((thread) => thread.name === '北巷');
+  game.state.activeThreadId = side.id;
+
+  let res = DnD.executeTool(game, 'thread', { action: 'pending', text: 'Mira 需要决定是否跟踪脚印。', character_id: 'mira' }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(side.pending.length, 1);
+  assert.equal(side.pending[0].id, 'p1');
+
+  res = DnD.executeTool(game, 'thread', { action: 'pending' }, { content: CONTENT });
+  assert.match(res.result, /p1 \[pending\]/);
+  res = DnD.executeTool(game, 'thread', { action: 'pending', pending_id: 'p1', status: 'resolved' }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(side.pending[0].status, 'resolved');
+
+  res = DnD.executeTool(game, 'thread', { action: 'pending', clear: true }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(side.pending.length, 0);
+});
+
+test('local state: quests and clocks are scoped to the current line', () => {
+  const game = threadGame();
+  const main = game.state.threads.find((thread) => thread.kind === 'main');
+  DnD.executeTool(game, 'thread', { action: 'split', name: '北巷', character_ids: ['mira'], location: 'North Alley' }, { content: CONTENT });
+  const side = game.state.threads.find((thread) => thread.name === '北巷');
+
+  game.state.activeThreadId = main.id;
+  let res = DnD.executeTool(game, 'quest', { action: 'add', title: 'Main quest' }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  DnD.executeTool(game, 'clock', { action: 'set', name: 'main-clock', value: 2 }, { content: CONTENT });
+
+  game.state.activeThreadId = side.id;
+  res = DnD.executeTool(game, 'quest', { action: 'add', title: 'Side quest' }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  DnD.executeTool(game, 'clock', { action: 'set', name: 'side-clock', value: 3 }, { content: CONTENT });
+  DnD.executeTool(game, 'quest', { action: 'add', title: 'Global quest', thread_id: 'global' }, { content: CONTENT });
+
+  assert.deepEqual(Array.from(DnD.visibleQuests(game, side.id)).map((q) => q.title), ['Side quest', 'Global quest']);
+  assert.deepEqual(Array.from(DnD.visibleClocks(game, side.id)).map(([name]) => name), ['side-clock']);
+  assert.deepEqual(Array.from(DnD.visibleQuests(game, main.id)).map((q) => q.title), ['Main quest', 'Global quest']);
+  assert.deepEqual(Array.from(DnD.visibleClocks(game, main.id)).map(([name]) => name), ['main-clock']);
+
+  game.state.activeThreadId = main.id;
+  res = DnD.executeTool(game, 'quest', { action: 'done', id: 'side-quest' }, { content: CONTENT });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /another line/);
+});
+
+test('local state: merging a line carries its pending, quests and clocks', () => {
+  const game = threadGame();
+  DnD.executeTool(game, 'thread', { action: 'split', name: '北巷', character_ids: ['mira'], location: 'North Alley' }, { content: CONTENT });
+  const main = game.state.threads.find((thread) => thread.kind === 'main');
+  const side = game.state.threads.find((thread) => thread.name === '北巷');
+  game.state.activeThreadId = side.id;
+  DnD.executeTool(game, 'quest', { action: 'add', title: 'Alley clue' }, { content: CONTENT });
+  DnD.executeTool(game, 'clock', { action: 'set', name: 'alley-alarm', value: 2 }, { content: CONTENT });
+  DnD.executeTool(game, 'thread', { action: 'pending', text: 'Check the locked door.' }, { content: CONTENT });
+
+  const res = DnD.executeTool(game, 'thread', { action: 'merge', from_thread_id: side.id, into_thread_id: main.id }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(game.state.quests.find((quest) => quest.title === 'Alley clue').threadId, main.id);
+  assert.equal(game.state.clocks['alley-alarm'].threadId, main.id);
+  assert.ok((main.pending || []).some((entry) => /locked door/.test(entry.text)));
+  assert.equal(side.pending.length, 0);
+});
+
+test('threads: backup, restore and export keep lines and witnesses', () => {
+  const game = threadGame();
+  DnD.executeTool(game, 'thread', { action: 'split', name: '北巷', character_ids: ['mira'], location: 'North Alley' }, { content: CONTENT });
+  DnD.pushChat(game, { role: 'dm', threadId: game.state.threads.find((t) => t.name === '北巷').id, text: 'side clue' });
+  const backup = DnD.backupGame(game, 'threads');
+  game.state.threads = [];
+  game.state.activeThreadId = '';
+  DnD.restoreBackup(game, backup.id);
+  assert.ok(game.state.threads.some((thread) => thread.name === '北巷'));
+  assert.ok(game.chat.some((m) => m.text === 'side clue' && m.threadId === game.state.threads.find((t) => t.name === '北巷').id));
+
+  const save = DnD.exportSave(game);
+  const imported = DnD.importSave(save);
+  assert.ok(imported.state.threads.some((thread) => thread.name === '北巷'));
+  assert.equal(imported.state.activeThreadId, imported.state.threads.find((thread) => thread.kind === 'main').id);
+});

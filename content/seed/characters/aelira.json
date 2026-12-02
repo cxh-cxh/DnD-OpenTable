@@ -1,0 +1,142 @@
+{
+  "id": "aelira",
+  "name": "Aelira Duskmere",
+  "race": "High Elf",
+  "class": "Wizard",
+  "subclass": "",
+  "level": 1,
+  "background": "Sage",
+  "alignment": "True Neutral",
+  "player": "Player A",
+  "abilities": {
+    "str": 8,
+    "dex": 16,
+    "con": 13,
+    "int": 16,
+    "wis": 12,
+    "cha": 10
+  },
+  "proficiency": {
+    "bonus": 2,
+    "saves": [
+      "int",
+      "wis"
+    ],
+    "skills": [
+      "arcana",
+      "history",
+      "investigation",
+      "insight"
+    ],
+    "expertise": [],
+    "tools": [],
+    "languages": [
+      "Common",
+      "Elvish",
+      "Gnomish",
+      "Draconic"
+    ]
+  },
+  "combat": {
+    "ac": 16,
+    "initiative": 3,
+    "speed": 30,
+    "hp": {
+      "current": 7,
+      "max": 7,
+      "temp": 0
+    },
+    "hitDice": {
+      "total": "1d6",
+      "remaining": 1
+    },
+    "deathSaves": {
+      "successes": 0,
+      "failures": 0
+    },
+    "conditions": [
+      "mage armor (8h)"
+    ],
+    "exhaustion": 1
+  },
+  "attacks": [
+    {
+      "name": "Fire Bolt (cantrip)",
+      "bonus": 5,
+      "damage": "1d10 fire",
+      "range": "120 ft."
+    },
+    {
+      "name": "Quarterstaff",
+      "bonus": 1,
+      "damage": "1d6-1 bludgeoning"
+    },
+    {
+      "name": "Dagger",
+      "bonus": 1,
+      "damage": "1d4-1 piercing",
+      "range": "thrown 20/60 ft."
+    }
+  ],
+  "equipment": [
+    "quarterstaff",
+    "dagger x2",
+    "component pouch",
+    "scholar pack",
+    "spellbook (hand-copied)",
+    "potion of healing",
+    "small trinket: brass letter-opener shaped like a quill",
+    "ink + quill + battered notebook",
+    "travelling clothes with ink stains"
+  ],
+  "features": [
+    "Wizard spellcasting: spellbook has 6 first-level spells; prepare 4 (INT mod + level)",
+    "Arcane Recovery: on a short rest regain spell slots totalling half level rounded up (once per day)",
+    "Darkvision 60 ft.",
+    "Fey Ancestry: advantage on saves vs. charmed; magic cannot put her to sleep",
+    "Sage: researcher, knows where and from whom to obtain rare lore"
+  ],
+  "spells": {
+    "ability": "int",
+    "saveDC": 13,
+    "attackBonus": 5,
+    "cantrips": [
+      "fire bolt",
+      "mage hand",
+      "minor illusion",
+      "message"
+    ],
+    "known": [
+      "mage armor",
+      "shield",
+      "sleep",
+      "detect magic",
+      "identify",
+      "grease"
+    ],
+    "slots": {
+      "1": 1
+    }
+  },
+  "currency": {
+    "cp": 0,
+    "sp": 0,
+    "ep": 0,
+    "gp": 10,
+    "pp": 0
+  },
+  "xp": 0,
+  "inspiration": false,
+  "personality": {
+    "traits": "说话精确到近乎迂腐，喜欢纠正别人的用词；一有空就掏出小本子用自创缩写记录一切",
+    "ideals": "知识不该锁在塔里积灰，它应该被用出去，用在对的地方",
+    "bonds": "那本手抄法术书，每一页都是她亲手抄的；比命重要",
+    "flaws": "死不承认自己不知道，会用一个听起来极合理的答案当场糊弄过去"
+  },
+  "notes": "背景：智者（Sage）。\n\n隐藏：她未经允许抄录了导师的私人法术书，随后不告而别离开学院，对外只声称自己结了业；最怕被人识破是个窃书者、冒牌学者。\n\n为什么跟着队伍：Torvald 的佣兵团雇她做随队文书与怪事顾问，工钱不错；而且一个连人带传闻一起消失的村子，正是她想要的那种值得记录的谜。\n\n准备法术（4）：mage armor / shield / sleep / detect magic。法术书其余：identify / grease。\n\n语言：Common, Elvish, Gnomish, Draconic。",
+  "createdAt": "2026-11-14T19:27:52.217Z",
+  "updatedAt": "2026-11-16T18:02:52.062Z",
+  "senses": {
+    "passivePerception": 13
+  }
+}

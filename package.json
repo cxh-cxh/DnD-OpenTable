@@ -1,0 +1,30 @@
+{
+  "name": "dnd-open-table",
+  "version": "0.32.0",
+  "description": "A self-contained, open-source browser D&D 5e table with scenario and character libraries, per-character inventory and equipment, AI scenario/character/adaptation experts, party building, and bring-your-own API for the DM and AI players.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node build.mjs && node server.mjs --open",
+    "serve": "node server.mjs",
+    "dev": "node build.mjs && node server.mjs --open",
+    "test": "node --test",
+    "check": "node tools/check-bundles.mjs && node tools/check-docs.mjs",
+    "mock": "node tools/mock-server.mjs 8899",
+    "sync": "node tools/sync.mjs",
+    "convert": "node tools/convert-save.mjs"
+  },
+  "keywords": [
+    "dnd",
+    "dungeons-and-dragons",
+    "ttrpg",
+    "browser-game",
+    "llm",
+    "ai-dungeon-master",
+    "open-source"
+  ]
+}

@@ -1,0 +1,10 @@
+# 角色与开局适配规则
+
+> **何时读我**：修改三级架构、角色卡、NPC、开局适配或开局后的角色/控制者锁定时。
+> **关联源码切片**：`web/js/core/12-character.js`、`web/js/core/53-tool-npc.js`、`web/js/core/55-tool-character.js`、`web/js/character.js`、`web/js/adapt.js`。
+> 来源：原 `AGENTS.md` 第 5 节：三级架构、角色卡、适配、开局锁定；规则正文与迁出前的 bullet 一致；仅 `tools-and-prompts.md` 的 allowlist 条目更新了路径。
+
+- 三级架构：剧本（`game.scenario`）→ 角色（`game.characters`）→ 开局适配 / DM。剧本页不得创建角色；剧本包不得预设玩家角色。
+- 角色卡独立于剧本：角色库（`dnd-open-characters`）不得写入战役进度或 DM 秘密；加入战役时必须复制，不能共享可变对象。角色专家只能拿到玩家可见的剧本材料。
+- 开局适配层必须有且仅有 1 名玩家控制角色；AI/DM 同伴可选。适配专家只能拿到玩家可见的剧本信息和角色卡，不能读取 `dm/`、战役状态或密钥。适配版角色必须保存为新卡，不能覆盖原卡。
+- 角色名单、AI/人类/DM 控制者和当前人类角色必须在开局阶段确定。`campaignHasStarted(game)` 为真后，局内不得修改 `game.players[*].controller` / `enabled`，不得添加角色、导入角色到当前战役、从角色库加入当前战役，也不能切换当前行动角色。局内设置页不得再渲染“角色 / AI 玩家”控制者编辑；局内角色库隐藏“加入战役”入口；`character` 工具的 `create` 在开局后必须拒绝。模型绑定可以在 API 配置页修改，但不能改变控制者。

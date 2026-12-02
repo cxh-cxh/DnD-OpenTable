@@ -1,0 +1,78 @@
+{
+  "format": "dnd-open-scenario",
+  "version": 1,
+  "id": "reptile-god-of-orlane",
+  "title": "The Reptile God of Orlane",
+  "subtitle": "A village mystery and cult dungeon for levels 1–3",
+  "author": "DnD Open Table contributors (adapted from the upstream DnD example)",
+  "license": "CC-BY-4.0",
+  "sourceUrl": "",
+  "tags": ["village", "mystery", "cult", "dungeon", "classic"],
+  "level": { "min": 1, "max": 3 },
+  "players": "3–5",
+  "sessions": "2–4",
+  "language": "English",
+  "tone": "Classic village mystery + cult dungeon; investigation matters, real stakes, no fudged dice.",
+  "premise": "Travelers vanish around the fen-side village of Orlane. The party arrives at dusk, before the south gate closes, and finds a village that is polite, fearful, and hiding something under the temple.",
+  "contentWarnings": ["missing persons", "cult activity", "mild body horror", "slavery"],
+  "start": {
+    "currentLocation": "Orlane — South Gate",
+    "region": "The Gloomfen, east of Stonebridge",
+    "inWorldDate": "3rd of Frost, 1147",
+    "timeOfDay": "dusk",
+    "weather": "cold mist",
+    "sessionTitle": "Cold Mist at the South Gate",
+    "opening": "The road ends at a wooden gate half-swallowed by fen mist. A bored guard named Misha Vorn checks your names against a list that has too many crossings-out. Behind her, Orlane's windows are shuttered before dark. Somewhere past the temple, a bell rings once, though the bell tower is empty.\n\nMisha warns you that the gate closes at full dark and that travelers who arrive after are not always found. She does not explain why the village has hired no extra guards, or why the innkeeper has already prepared rooms for a party she has never met.\n\nThe first drop of cold rain hits the gate. You have perhaps an hour of daylight left."
+  },
+  "seed": {
+    "quests": [
+      {
+        "id": "the-missing-villagers",
+        "title": "The Missing Villagers",
+        "status": "active",
+        "objective": "Find out why people are disappearing from Orlane and stop it before the village turns on itself.",
+        "reward": "The village's gratitude and whatever the temple has hidden",
+        "notes": "Seven people have vanished in three weeks. The guard's list has more crossings-out than names."
+      }
+    ],
+    "npcs": [
+      {
+        "id": "misha-vorn",
+        "name": "Misha Vorn",
+        "attitude": "suspicious",
+        "location": "Orlane — South Gate",
+        "notes": "Gate guard. Follows the constable's orders. Knows the gate list is falsified; is afraid of what happened to the last guard who asked."
+      },
+      {
+        "id": "ramne",
+        "name": "Ramne",
+        "attitude": "friendly",
+        "location": "Ramne's Tower",
+        "notes": "Old wizard and village protector. Knows more than he admits. Wants the party to investigate the temple, but will not enter it himself."
+      },
+      {
+        "id": "father-abramo",
+        "name": "Father Abramo",
+        "attitude": "neutral",
+        "location": "Temple of Merikka",
+        "notes": "Smooth, tired, helpful. Claims the temple is closed for repairs. His vestry key never leaves his neck."
+      }
+    ],
+    "clocks": {
+      "awakening": { "label": "The Reptile God's awakening", "value": 1, "max": 6 },
+      "suspicion": { "label": "The village turns against the party", "value": 1, "max": 4 }
+    },
+    "flags": {},
+    "dmNotes": ""
+  },
+  "include": [
+    "dm/adventure.md",
+    "dm/orlane.md",
+    "dm/orlane-secrets.md",
+    "dm/orlane-dungeon.md",
+    "dm/screen.md",
+    "dm/threads.md",
+    "dm/world-events.md",
+    "dm/handouts/letter-from-elsbeth.md"
+  ]
+}

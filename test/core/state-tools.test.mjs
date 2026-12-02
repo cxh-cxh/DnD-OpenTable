@@ -1,0 +1,176 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { loadCore } from '../helpers/core-harness.mjs';
+import { createFixtures } from '../helpers/fixtures.mjs';
+
+const { DnD } = loadCore();
+
+const CONTENT = {
+  files: {
+    'players/PLAYER-RULES.md': '# Player Rules\n只输出 SAY/DO/INTENT。',
+    'dm/adventure.md': '# Adventure\nADVENTURE_TEXT',
+    'dm/screen.md': '# DM Screen\nSCREEN_TEXT',
+    'dm/orlane-secrets.md': '# Secrets\nSECRET_TRUTH_DO_NOT_LEAK',
+    'rules/01-core.md': '# Core\nCORE_RULES',
+    'players/memory/kael.md': '# Memory\nKAEL_KNOWS_THIS',
+    'players/memory/other.md': '# Memory\nOTHER_PLAYER_MEMORY'
+  }
+};
+
+const { sampleGame, threadGame, at } = createFixtures(DnD);
+
+test('state: path operations and prototype pollution guard', () => {  const obj = { world: { location: 'A' } };
+  assert.equal(DnD.getPath(obj, ['world', 'location']), 'A');
+  DnD.setPath(obj, ['world', 'location'], 'B');
+  assert.equal(obj.world.location, 'B');
+  assert.throws(() => DnD.parsePath('__proto__.x'), /unsafe/);
+});
+
+test('game: tool mutations write persistent state and audit logs', () => {
+  const game = sampleGame();
+  let res = DnD.executeTool(game, 'quest', { action: 'add', title: 'Find Tam', objective: 'Search the toll house' }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(game.state.quests[0].id, 'find-tam');
+
+  res = DnD.executeTool(game, 'npc', { action: 'add', id: 'misha', name: 'Misha Vorn', attitude: 'friendly', location: 'Inn' }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(game.state.npcs[0].attitude, 'friendly');
+
+  res = DnD.executeTool(game, 'clock', { action: 'set', name: 'awakening', value: 3, max: 6 }, { content: CONTENT });
+  assert.equal(game.state.clocks.awakening.value, 3);
+
+  res = DnD.executeTool(game, 'character', { action: 'damage', id: 'kael', amount: 5 }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(game.characters.kael.combat.hp.current, game.characters.kael.combat.hp.max - 5);
+
+  res = DnD.executeTool(game, 'character', { action: 'heal', id: 'kael', amount: 2 }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(game.characters.kael.combat.hp.current, game.characters.kael.combat.hp.max - 3);
+
+  res = DnD.executeTool(game, 'set_state', { path: 'world.currentLocation', value: 'Temple' }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(game.state.world.currentLocation, 'Temple');
+
+  res = DnD.executeTool(game, 'log_event', { text: 'The party entered the temple.' }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.match(game.sessions[0].content, /temple/);
+
+  res = DnD.executeTool(game, 'roll_dice', { expression: '1d20+5', reason: 'perception' }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(game.rolls.length, 1);
+  assert.equal(game.chat.at(-1).role, 'roll');
+
+  res = DnD.executeTool(game, 'backup', { label: 'checkpoint' }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(game.backups.length, 1);
+
+  res = DnD.executeTool(game, 'new_session', { title: 'The Bell Chamber' }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(game.state.session.number, 2);
+});
+
+test('campaign: player/AI roster and controllers lock after the first play message', () => {
+  const game = sampleGame();
+  assert.equal(DnD.campaignHasStarted(game), false);
+  let res = DnD.executeTool(game, 'character', { action: 'create', id: 'new-hero', name: 'New Hero', controller: 'ai' }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  res = DnD.executeTool(game, 'character', { action: 'create', id: 'second-human', name: 'Second Human', controller: 'human' }, { content: CONTENT });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /already has a human/);
+
+  const started = sampleGame();
+  DnD.pushChat(started, { role: 'player', characterId: 'kael', text: 'We go north.' });
+  assert.equal(DnD.campaignHasStarted(started), true);
+  res = DnD.executeTool(started, 'character', { action: 'create', id: 'late-hero', name: 'Late Hero', controller: 'ai' }, { content: CONTENT });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /already started/);
+});
+
+test('backup/restore includes controller metadata', () => {
+  const game = sampleGame();
+  game.players.kael = { controller: 'ai', enabled: true, api: { providerId: 'prov_test', model: 'm' } };
+  const b = DnD.backupGame(game, 'before change');
+  game.players.kael = { controller: 'dm', enabled: false, api: null };
+  DnD.restoreBackup(game, b.id);
+  assert.equal(game.players.kael.controller, 'ai');
+  assert.equal(game.players.kael.enabled, true);
+});
+
+test('character set rejects changing the id', () => {
+  const game = sampleGame();
+  const res = DnD.executeTool(game, 'character', { action: 'set', id: 'kael', path: 'id', value: 'other' }, { content: CONTENT });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /cannot change character id/);
+});
+
+test('tools: content reading and search', () => {
+  const game = sampleGame();
+  let res = DnD.executeTool(game, 'read_content', { path: 'dm/orlane-secrets.md' }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.match(res.result, /SECRET_TRUTH_DO_NOT_LEAK/);
+
+  res = DnD.executeTool(game, 'search_content', { query: 'SCREEN' }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.match(res.result, /dm\/screen\.md/);
+
+  res = DnD.executeTool(game, 'read_content', { path: '../secret' }, { content: CONTENT });
+  assert.equal(res.ok, false);
+
+  res = DnD.executeTool(game, 'read_content', { path: 'config/providers.json' }, { content: CONTENT });
+  assert.equal(res.ok, false);
+});
+
+test('tools: narrate sends a visible mid-turn DM message to the active thread', () => {
+  const game = threadGame();
+  const main = game.state.threads.find((thread) => thread.kind === 'main');
+  game.state.activeThreadId = main.id;
+  assert.ok(DnD.DM_TOOLS.some((tool) => tool.function?.name === 'narrate'));
+  const res = DnD.executeTool(game, 'narrate', {
+    text: 'Water slaps the pilings; the lamp turns toward the sound.'
+  }, { content: CONTENT, threadId: main.id });
+  assert.equal(res.ok, true);
+  assert.equal(res.narrated, true);
+  const message = game.chat[game.chat.length - 1];
+  assert.equal(message.role, 'dm');
+  assert.equal(message.threadId, main.id);
+  assert.equal(message.text, 'Water slaps the pilings; the lamp turns toward the sound.');
+  assert.equal(message.meta.midTurn, true);
+  assert.deepEqual(Array.from(message.witnesses), Array.from(main.present));
+  const empty = DnD.executeTool(game, 'narrate', { text: '   ' }, { content: CONTENT, threadId: main.id });
+  assert.equal(empty.ok, false);
+  assert.match(DnD.DM_PROTOCOL, /先叙述到达/);
+  assert.match(DnD.DM_PROTOCOL, /不要让 AI 的 SAY\/DO 成为玩家在新场景看到的第一条内容/);
+  const narrateTool = DnD.DM_TOOLS.find((tool) => tool.function?.name === 'narrate');
+  assert.match(narrateTool.function.description, /到达后的地点/);
+  const callPlayerTool = DnD.DM_TOOLS.find((tool) => tool.function?.name === 'call_player');
+  assert.match(callPlayerTool.function.description, /新场景/);
+  const askPartyTool = DnD.DM_TOOLS.find((tool) => tool.function?.name === 'ask_party');
+  assert.match(askPartyTool.function.description, /新场景/);
+});
+
+test('tools: call_player is deferred for the app to execute', () => {
+  const game = sampleGame();
+  game.players.kael = { controller: 'ai', enabled: true, api: null };
+  game.characters.kael.player = 'Player A';
+  const res = DnD.executeTool(game, 'call_player', { character_id: 'kael', scene: 'You see a door.' }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(res.deferred.type, 'call_player');
+  assert.equal(res.deferred.characterId, 'kael');
+
+  game.players.kael.controller = 'human';
+  const rejected = DnD.executeTool(game, 'call_player', { character_id: 'kael', scene: 'x' }, { content: CONTENT });
+  assert.equal(rejected.ok, false);
+  assert.match(rejected.result, /human player/);
+});
+
+test('backup: plans survive backup, restore and export', () => {
+  const game = threadGame();
+  DnD.executeTool(game, 'plan', { action: 'set', character_id: 'mira', goal: 'Watch the gate', next: 'Wait for dawn' }, { content: CONTENT });
+  const backup = DnD.backupGame(game, 'plans');
+  delete game.plans.mira;
+  DnD.restoreBackup(game, backup.id);
+  assert.equal(game.plans.mira.goal, 'Watch the gate');
+
+  const imported = DnD.importSave(DnD.exportSave(game));
+  assert.equal(imported.plans.mira.next, 'Wait for dawn');
+});

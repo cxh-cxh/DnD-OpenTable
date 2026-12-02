@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#0d0c0a">
+  <meta name="description" content="DnD Open Table — 剧本、角色、开局适配与 DM 分层的浏览器 D&D 5e 跑团桌。剧本库、AI 剧本/角色/适配专家、多供应商、独立密钥。">
+  <meta name="dnd-build" content="__BUILD_TIME__">
+  <meta name="dnd-version" content="__APP_VERSION__">
+  <title>DnD Open Table</title>
+  <style>__APP_CSS__</style>
+</head>
+<body>
+  <div id="app" class="hidden" aria-live="polite">
+    <header class="topbar">
+      <button id="menuBtn" class="icon-btn mobile-only" aria-label="打开侧栏">☰</button>
+      <div class="brand">
+        <div class="brand-mark">⚔</div>
+        <div>
+          <div class="brand-name">DnD Open Table</div>
+          <div class="brand-sub">Browser Tabletop Engine</div>
+        </div>
+      </div>
+      <div class="topbar-meta" id="topbarMeta"></div>
+      <div class="topbar-actions">
+        <button id="btnPlayers" class="btn btn-sm" title="让 AI 队友行动">🎭 <span class="label">队友</span></button>
+        <button id="btnScenario" class="btn btn-sm" title="剧本库">📜 <span class="label">剧本</span></button>
+        <button id="btnCharacter" class="btn btn-sm" title="角色库">👤 <span class="label">角色</span></button>
+        <button id="btnApi" class="btn btn-sm" title="API 配置">🔌 <span class="label">API</span></button>
+        <button id="btnSettings" class="btn btn-sm" title="设置">⚙ <span class="label">设置</span></button>
+        <button id="btnSave" class="btn btn-sm" title="存档与导出">💾 <span class="label">存档</span></button>
+      </div>
+    </header>
+    <div class="layout">
+      <aside id="sidebar" class="sidebar" aria-label="战役信息"></aside>
+      <div id="sidebarScrim" class="sidebar-scrim hidden"></div>
+      <main class="main">
+        <div id="chatScroll" class="chat-scroll">
+          <div id="chat" class="chat"></div>
+        </div>
+        <div class="composer-wrap">
+          <div id="apiBanner" class="api-banner hidden"></div>
+          <div class="composer" id="composer">
+            <div class="composer-top">
+              <label for="charSelect">以 <select id="charSelect" class="char-select" aria-label="行动角色"></select> 行动</label>
+              <label class="ooc-toggle" title="场外问题：不推进剧情"><input type="checkbox" id="oocToggle"> OOC</label>
+              <span class="spacer"></span>
+              <span id="turnStatus" class="tiny"></span>
+            </div>
+            <textarea id="input" class="composer-input" rows="3" placeholder="描述你的行动、台词，或问 DM 一个问题…" aria-label="行动输入"></textarea>
+            <div class="composer-actions">
+              <button id="btnBag" class="btn btn-sm btn-ghost" type="button" title="查看当前角色背包">🎒 背包</button>
+              <button id="btnPlayers2" class="btn btn-sm btn-ghost" type="button">🎭 队友行动</button>
+              <span class="composer-hint">Ctrl+Enter 发送 · Esc 停止</span>
+              <span id="contextMeter" class="tiny faint"></span>
+              <span class="spacer"></span>
+              <button id="btnStop" class="btn btn-sm btn-danger hidden" type="button">停止</button>
+              <button id="btnSend" class="btn btn-primary" type="button">发送</button>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <div id="startScreen" class="start-screen"></div>
+  <div id="scenarioScreen" class="scenario-screen hidden" aria-label="剧本库"></div>
+  <div id="characterScreen" class="scenario-screen hidden" aria-label="角色库"></div>
+  <div id="adaptScreen" class="scenario-screen hidden" aria-label="开局适配"></div>
+  <div id="apiScreen" class="api-screen hidden" aria-label="API 配置"></div>
+  <div id="modalRoot"></div>
+  <div id="toastRoot" class="toast-root" aria-live="polite"></div>
+  <noscript>
+    <div style="padding:40px;color:#e9dfcd;background:#0d0c0a;min-height:100vh;font-family:sans-serif">
+      DnD Open Table 需要 JavaScript。请启用后重新打开这个文件。
+    </div>
+  </noscript>
+
+  <script>__DND_CONTENT__</script>
+  <script>__DND_SCENARIOS__</script>
+  <script>__CORE_JS__</script>
+  <script>__API_JS__</script>
+  <script>__CONFIG_JS__</script>
+  <script>__LIBRARY_FILES_JS__</script>
+  <script>__SAVE_FILES_JS__</script>
+  <script>__SAVE_STORE_JS__</script>
+  <script>__SCENARIO_JS__</script>
+  <script>__CHARACTER_JS__</script>
+  <script>__ADAPT_JS__</script>
+  <script>__APP_JS__</script>
+</body>
+</html>

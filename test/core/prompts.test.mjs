@@ -1,0 +1,411 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { loadCore } from '../helpers/core-harness.mjs';
+import { createFixtures } from '../helpers/fixtures.mjs';
+
+const { DnD } = loadCore();
+
+const CONTENT = {
+  files: {
+    'players/PLAYER-RULES.md': '# Player Rules\n只输出 SAY/DO/INTENT。',
+    'dm/adventure.md': '# Adventure\nADVENTURE_TEXT',
+    'dm/screen.md': '# DM Screen\nSCREEN_TEXT',
+    'dm/orlane-secrets.md': '# Secrets\nSECRET_TRUTH_DO_NOT_LEAK',
+    'rules/01-core.md': '# Core\nCORE_RULES',
+    'players/memory/kael.md': '# Memory\nKAEL_KNOWS_THIS',
+    'players/memory/other.md': '# Memory\nOTHER_PLAYER_MEMORY'
+  }
+};
+
+const { sampleGame, threadGame, at } = createFixtures(DnD);
+
+test('player bindings reference providers and models, never keys', () => {
+  const game = sampleGame();
+  game.players.kael = {
+    controller: 'ai',
+    enabled: true,
+    api: { providerId: 'prov_dm', model: 'model-x', temperature: 0.4, maxTokens: 300, apiKey: 'should-drop', baseUrl: 'https://x.test' }
+  };
+  const clean = DnD.ensureGame(game);
+  assert.deepEqual(JSON.parse(JSON.stringify(clean.players.kael.api)), {
+    providerId: 'prov_dm',
+    model: 'model-x',
+    temperature: 0.4,
+    maxTokens: 300
+  });
+  const binding = DnD.playerProfile(clean, 'kael', {
+    assignments: { player: { providerId: 'prov_base', model: 'base-model', temperature: 0.9, maxTokens: 420 } }
+  });
+  assert.equal(binding.providerId, 'prov_dm');
+  assert.equal(binding.model, 'model-x');
+  assert.equal(binding.temperature, 0.4);
+  assert.equal(binding.maxTokens, 300);
+  assert.equal(binding.apiKey, undefined);
+});
+
+test('prompts: settings and provider metadata never include api keys', () => {
+  const game = sampleGame();
+  const dmPrompt = DnD.buildDMSystemPrompt({
+    game,
+    content: CONTENT,
+    settings: {
+      contextMode: 'standard',
+      maxPlayerCallsPerTurn: 4,
+      assignments: { dm: { providerId: 'prov_1', model: 'model-a' }, player: { providerId: 'prov_1', model: 'model-b' } }
+    }
+  });
+  const playerPrompt = DnD.buildPlayerSystemPrompt({
+    game,
+    char: game.characters.kael,
+    content: CONTENT,
+    characterId: 'kael'
+  });
+  for (const text of [dmPrompt, playerPrompt]) {
+    assert.doesNotMatch(text, /sk-secret|apiKey|authorization/i);
+  }
+});
+
+test('prompts: scene transitions are detected for arrival hints', () => {
+  assert.equal(DnD.sceneTransitionIntent('和elowen去船屋'), true);
+  assert.equal(DnD.sceneTransitionIntent('先去船屋，pip可能还在那里'), true);
+  assert.equal(DnD.sceneTransitionIntent('现在有谁在场'), false);
+  assert.equal(DnD.sceneTransitionIntent('问pip：刚才我在船屋底下被袭击了，你怎么没过来'), false);
+  assert.equal(DnD.sceneTransitionIntent('和他们说，坡口出了点麻烦，可能需要支援'), false);
+  assert.equal(DnD.sceneTransitionIntent('我不去船屋'), false);
+  assert.equal(DnD.sceneTransitionIntent('去船屋怎么走'), false);
+  assert.equal(DnD.sceneTransitionIntent('go to the boathouse'), true);
+  assert.equal(DnD.sceneTransitionIntent('I do not want to go there'), false);
+});
+
+test('prompts: meta questions are detected for status, recap and DM-addressed text', () => {
+  const cases = [
+    '问一下DM：现在什么情况',
+    '问问DM',
+    'DM，现在队伍在哪',
+    'DM，现在是什么情况',
+    '向DM提问：之前发生了什么',
+    '（非行动）我想确认一下时间',
+    '用地图描述一下',
+    '复盘一下',
+    '你还记得那个井吗',
+    '现在几点了',
+    '现在是什么时候',
+    '我们都有谁',
+    '我们状态怎么样',
+    'meta question'
+  ];
+  for (const text of cases) assert.equal(DnD.isMetaQuestion(text), true, text);
+  assert.equal(DnD.isMetaQuestion('我走向北门'), false);
+  assert.equal(DnD.isMetaQuestion('我告诉 Maro：井口有动静'), false);
+  assert.equal(DnD.isMetaQuestion('先不去了'), false);
+  assert.equal(DnD.isMetaQuestion('DM，现在我要推门'), false, 'addressing the DM is not automatically meta');
+  assert.equal(DnD.isMetaQuestion('我们什么时候出发'), false, 'party planning is not a meta question');
+  assert.equal(DnD.isMetaQuestion('我确认一下门锁了没'), true, 'broad meta cues still pause side cycles');
+  assert.equal(DnD.isMetaQuestion('我确认一下门锁了没', {}, { explicit: true }), false, 'ambiguous cues do not hard-lock tools');
+  assert.equal(DnD.isMetaQuestion('问一下DM：现在什么情况', {}, { explicit: true }), true);
+  assert.equal(DnD.isMetaQuestion('随便聊聊', { ooc: true }), true);
+
+  assert.equal(DnD.metaBlockedTool('tick', {}), 'tick');
+  assert.equal(DnD.metaBlockedTool('call_player', {}), 'call_player');
+  assert.equal(DnD.metaBlockedTool('ask_party', {}), 'ask_party');
+  assert.equal(DnD.metaBlockedTool('thread', { action: 'move' }), 'thread');
+  assert.equal(DnD.metaBlockedTool('thread', { action: 'list' }), 'thread');
+  assert.equal(DnD.metaBlockedTool('contact', { action: 'list' }), 'contact');
+  assert.equal(DnD.metaBlockedTool('inventory', { action: 'equip' }), 'inventory equip');
+  assert.equal(DnD.metaBlockedTool('inventory', { action: 'list' }), '');
+  assert.equal(DnD.metaBlockedTool('read_content', {}), '');
+  assert.equal(DnD.metaBlockedTool('get_state', {}), 'get_state');
+});
+
+test('prompts: retrieval content stays on demand, full injection includes secrets, player never gets them', () => {
+  const game = sampleGame();
+  game.players.kael = { controller: 'ai', enabled: true, api: null };
+  const dmPrompt = DnD.buildDMSystemPrompt({
+    game,
+    content: CONTENT,
+    settings: { contextMode: 'standard', maxPlayerCallsPerTurn: 4, contentInjection: 'retrieval' }
+  });
+  assert.match(dmPrompt, /# 内容索引/);
+  assert.match(dmPrompt, /dm\/orlane-secrets\.md/);
+  assert.doesNotMatch(dmPrompt, /SECRET_TRUTH_DO_NOT_LEAK/);
+  assert.match(dmPrompt, /SCREEN_TEXT/);
+  assert.doesNotMatch(dmPrompt, /ADVENTURE_TEXT/);
+  assert.match(dmPrompt, /Kael/);
+  assert.match(dmPrompt, /call_player/);
+
+  const fullPrompt = DnD.buildDMSystemPrompt({
+    game,
+    content: CONTENT,
+    settings: { contextMode: 'standard', contentInjection: 'full' }
+  });
+  assert.match(fullPrompt, /SECRET_TRUTH_DO_NOT_LEAK/);
+  assert.match(fullPrompt, /ADVENTURE_TEXT/);
+
+  const playerPrompt = DnD.buildPlayerSystemPrompt({
+    game,
+    char: game.characters.kael,
+    content: CONTENT,
+    characterId: 'kael'
+  });
+  assert.doesNotMatch(playerPrompt, /SECRET_TRUTH_DO_NOT_LEAK/);
+  assert.doesNotMatch(playerPrompt, /ADVENTURE_TEXT/);
+  assert.match(playerPrompt, /SAY/);
+  assert.match(playerPrompt, /Kael/);
+  assert.match(playerPrompt, /KAEL_KNOWS_THIS/);
+  assert.doesNotMatch(playerPrompt, /OTHER_PLAYER_MEMORY/);
+  assert.doesNotMatch(playerPrompt, /SECRET_TRUTH_DO_NOT_LEAK/);
+
+  const scene = 'You stand before a locked door.';
+  const user = DnD.buildPlayerUserMessage({ game, char: game.characters.kael, scene, characterId: 'kael' });
+  assert.match(user, /locked door/);
+  assert.doesNotMatch(user, /SECRET_TRUTH_DO_NOT_LEAK/);
+});
+
+test('prompts: AI players see the canonical shared quest list without DM notes', () => {
+  const game = threadGame();
+  const main = game.state.threads.find((thread) => thread.kind === 'main');
+  game.state.activeThreadId = main.id;
+  DnD.executeTool(game, 'quest', {
+    action: 'add',
+    id: 'shared-prompt-job',
+    title: 'Shared Prompt Job',
+    stages: 'A\nB',
+    notes: 'DM_SECRET_QUEST_NOTE'
+  }, { content: CONTENT });
+  const user = DnD.buildPlayerUserMessage({
+    game,
+    char: game.characters.mira,
+    scene: 'The dock is quiet.',
+    characterId: 'mira',
+    threadId: main.id
+  });
+  assert.match(user, /队伍当前任务/);
+  assert.match(user, /Shared Prompt Job/);
+  assert.match(user, /A/);
+  assert.doesNotMatch(user, /DM_SECRET_QUEST_NOTE/);
+});
+
+test('prompts: DM history keeps player and roll messages', () => {
+  const game = sampleGame();
+  DnD.pushChat(game, { role: 'player', characterId: 'kael', author: 'Kael', text: 'I open the door.' });
+  const record = DnD.rollDice('1d20+5', { reason: 'open door', rng: () => 10 });
+  DnD.pushRoll(game, record);
+  DnD.pushChat(game, { role: 'dm', text: 'The door creaks open.' });
+  const history = DnD.buildDMHistory(game, { historyLimit: 10 });
+  assert.equal(history.at(-1).role, 'assistant');
+  assert.match(history[0].content, /I open the door/);
+  assert.ok(history.some((m) => /掷骰/.test(m.content)));
+});
+
+test('text: reasoning blocks are stripped before play', () => {
+  assert.equal(DnD.stripReasoningText('visible'), 'visible');
+  assert.equal(DnD.stripReasoningText('hidden chain</think>SAY: hello'), 'SAY: hello');
+  assert.equal(DnD.stripReasoningText('<thinking>plan</thinking>SAY: hello'), 'SAY: hello');
+  assert.equal(DnD.stripReasoningText('<think>a</think>DO: run<think>b</think>'), 'DO: run');
+});
+
+test('plans: AI plans stay private to the DM and the player, and can be parsed from replies', () => {
+  const game = threadGame();
+  let res = DnD.executeTool(game, 'plan', {
+    action: 'set',
+    character_id: 'mira',
+    goal: 'Find the north gate',
+    next: 'Ask the guard about the bell',
+    risks: 'The guard may call for help'
+  }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(game.plans.mira.goal, 'Find the north gate');
+  assert.equal(game.plans.mira.risks, 'The guard may call for help');
+
+  const dmPrompt = DnD.buildDMSystemPrompt({ game, content: CONTENT, settings: { contextMode: 'standard' } });
+  assert.match(dmPrompt, /AI 玩家当前计划/);
+  assert.match(dmPrompt, /Find the north gate/);
+  const playerPrompt = DnD.buildPlayerSystemPrompt({ game, char: game.characters.mira, content: CONTENT, characterId: 'mira' });
+  assert.match(playerPrompt, /你当前的计划/);
+  assert.match(playerPrompt, /Ask the guard about the bell/);
+  assert.match(playerPrompt, /The guard may call for help/);
+  const humanPrompt = DnD.buildPlayerSystemPrompt({ game, char: game.characters.kael, content: CONTENT, characterId: 'kael' });
+  assert.doesNotMatch(humanPrompt, /Find the north gate/);
+
+  const parsed = DnD.parsePlayerPlan('SAY: North.\n<plan_json>{"goal":"Cross the river","next":"Steal a boat","risks":"The boat may be guarded"}</plan_json>', {
+    characterId: 'mira',
+    threadId: 'main'
+  });
+  assert.equal(parsed.plan.goal, 'Cross the river');
+  assert.equal(parsed.plan.next, 'Steal a boat');
+  assert.equal(parsed.plan.risks, 'The boat may be guarded');
+  assert.doesNotMatch(parsed.text, /plan_json/);
+
+  res = DnD.executeTool(game, 'plan', { action: 'list' }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.match(res.result, /Find the north gate/);
+  res = DnD.executeTool(game, 'plan', { action: 'clear', character_id: 'mira' }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(game.plans.mira, undefined);
+});
+
+test('prompts: meta turns hide other thread summaries from the DM context', () => {
+  const game = threadGame();
+  DnD.executeTool(game, 'thread', { action: 'split', name: '北巷', character_ids: ['mira'], location: 'North Alley' }, { content: CONTENT });
+  const side = game.state.threads.find((thread) => thread.name === '北巷');
+  side.summary = 'SIDE_LINE_SECRET_SUMMARY';
+
+  const normal = DnD.buildDMSystemPrompt({ game, content: CONTENT, settings: { contextMode: 'standard' } });
+  assert.match(normal, /SIDE_LINE_SECRET_SUMMARY/);
+  assert.match(normal, /只叙述当前线/);
+
+  const meta = DnD.buildDMSystemPrompt({ game, content: CONTENT, settings: { contextMode: 'standard' }, meta: true });
+  assert.doesNotMatch(meta, /SIDE_LINE_SECRET_SUMMARY/);
+  assert.match(meta, /分线表只列出当前线/);
+});
+
+test('prompts: stable content precedes the cache marker and dynamic state follows it', () => {
+  const game = sampleGame();
+  const prompt = DnD.buildDMSystemPrompt({
+    game,
+    content: CONTENT,
+    settings: { contextMode: 'standard', contentInjection: 'retrieval', contentBriefChars: 4000 }
+  });
+  assert.ok(prompt.includes(DnD.PROMPT_CACHE_MARKER));
+  const [stable, dynamic] = prompt.split(DnD.PROMPT_CACHE_MARKER);
+  assert.match(stable, /# 内容索引/);
+  assert.match(stable, /# DM 速查/);
+  assert.match(stable, /SCREEN_TEXT/);
+  assert.doesNotMatch(stable, /"activeThreadId"/);
+  assert.match(dynamic, /# 当前战役状态/);
+  assert.match(dynamic, /# 世界时钟/);
+  assert.match(dynamic, /# 分线/);
+  assert.match(dynamic, /meta\/现状\/复盘也只按当前线回答/);
+  assert.doesNotMatch(dynamic, /# 内容索引/);
+
+  const digest = DnD.stateDigest(game.state);
+  assert.equal('updatedAt' in digest.campaign, false);
+  assert.equal('createdAt' in digest.campaign, false);
+  assert.equal('lastWorldTurnAt' in digest.world, false);
+  assert.equal('updatedAt' in digest.threads[0], false);
+});
+
+test('content brief: injects scene-relevant sections and leaves the rest on demand', () => {
+  const game = sampleGame();
+  const content = {
+    files: {
+      'dm/adventure.md': '# Adventure\nOPENING_TEXT',
+      'dm/screen.md': '# Screen\nSCREEN_TEXT',
+      'dm/gazetteer.md': [
+        '# Gazetteer',
+        '',
+        '## Stonebridge',
+        '',
+        'BRIDGE_TOWN_TEXT',
+        '',
+        '## Far Keep',
+        '',
+        'FAR_KEEP_TEXT'
+      ].join('\n'),
+      'dm/orlane-secrets.md': [
+        '# Secrets',
+        '',
+        '## Far Keep',
+        '',
+        'FAR_SECRET_TEXT',
+        '',
+        '## Stonebridge',
+        '',
+        'BRIDGE_SECRET_TEXT'
+      ].join('\n')
+    }
+  };
+  const brief = DnD.contentBriefText(game, content, { mode: 'standard', budgetChars: 5000 });
+  assert.match(brief.text, /BRIDGE_TOWN_TEXT/);
+  assert.match(brief.text, /BRIDGE_SECRET_TEXT/);
+  assert.doesNotMatch(brief.text, /FAR_SECRET_TEXT/);
+  assert.doesNotMatch(brief.text, /FAR_KEEP_TEXT/);
+  assert.ok(brief.omitted.includes('dm/orlane-secrets.md') === false);
+
+  const prompt = DnD.buildDMSystemPrompt({
+    game,
+    content,
+    settings: { contextMode: 'standard', contentInjection: 'retrieval', contentBriefChars: 5000 }
+  });
+  assert.match(prompt, /# 内容索引/);
+  assert.match(prompt, /dm\/orlane-secrets\.md/);
+  assert.doesNotMatch(prompt, /FAR_SECRET_TEXT/);
+});
+
+test('player reply: SAY/DO are displayed in two paragraphs and INTENT stays private', () => {
+  const reply = DnD.parsePlayerReply('SAY: 你好。\nDO: 我挥手。\nINTENT: 试探对方。');
+  assert.equal(reply.say, '你好。');
+  assert.equal(reply.do, '我挥手。');
+  assert.equal(reply.intent, '试探对方。');
+  assert.match(reply.display, /\*\*SAY\*\*\n你好。/);
+  assert.match(reply.display, /\*\*DO\*\*\n我挥手。/);
+  assert.doesNotMatch(reply.display, /试探对方/);
+  assert.match(reply.dm, /INTENT: 试探对方/);
+
+  const inline = DnD.parsePlayerReply('SAY: "走。"DO: 我转身。INTENT: 离开这里。');
+  assert.equal(inline.say, '"走。"');
+  assert.equal(inline.do, '我转身。');
+  assert.equal(inline.intent, '离开这里。');
+
+  const combat = DnD.parsePlayerReply('MOVE: 靠近门。\nACTION: 推门。\nBONUS: none\nINTENT: 找掩护。');
+  assert.match(combat.do, /MOVE: 靠近门/);
+  assert.match(combat.do, /ACTION: 推门/);
+  assert.doesNotMatch(combat.do, /BONUS/);
+
+  const vote = DnD.parsePlayerReply('CHOICE: 北巷\nREASON: 更安全。', { mode: 'decision' });
+  assert.equal(vote.choice, '北巷');
+  assert.equal(vote.reason, '更安全。');
+  assert.match(vote.display, /\*\*CHOICE\*\*\n北巷/);
+  assert.match(vote.display, /\*\*REASON\*\*\n更安全。/);
+
+  const fallback = DnD.parsePlayerReply('我直接推门进去。');
+  assert.equal(fallback.display, '我直接推门进去。');
+  assert.equal(fallback.say, '');
+
+  const game = sampleGame();
+  DnD.pushChat(game, {
+    role: 'ai-player',
+    author: 'Kael',
+    characterId: 'kael',
+    text: [reply.say, reply.do].join('\n\n'),
+    meta: { say: reply.say, do: reply.do, intent: reply.intent }
+  });
+  const history = DnD.buildDMHistory(game, { historyLimit: 10, historyBudgetChars: 30000 }, { threadId: 'main' });
+  const aiMessage = history.find((entry) => /Kael/.test(String(entry.content)));
+  assert.ok(aiMessage);
+  assert.match(aiMessage.content, /SAY: 你好/);
+  assert.match(aiMessage.content, /DO: 我挥手/);
+  assert.match(aiMessage.content, /INTENT（仅 DM 可见/);
+  assert.match(aiMessage.content, /试探对方/);
+});
+
+test('player prompt: requires a concrete plan in INTENT and accepts PLAN as an alias', () => {
+  const game = threadGame();
+  const prompt = DnD.buildPlayerSystemPrompt({
+    game,
+    char: game.characters.mira,
+    content: CONTENT,
+    characterId: 'mira',
+    threadId: 'main'
+  });
+  assert.match(prompt, /每次回复都必须给出 INTENT/);
+  assert.match(prompt, /2–5 句/);
+  assert.match(prompt, /目标、步骤、风险\/退路/);
+  assert.match(prompt, /## 扮演与语气/);
+  assert.match(prompt, /可以开玩笑/);
+  assert.match(prompt, /Personality \/ Notes \/ Background/);
+  assert.match(prompt, /不要把所有人都写成同一种理性助手/);
+  const user = DnD.buildPlayerUserMessage({
+    game,
+    char: game.characters.mira,
+    scene: '这是计划会议：你们要决定下一步。',
+    characterId: 'mira',
+    threadId: 'main'
+  });
+  assert.match(user, /## 计划要求/);
+  assert.match(user, /INTENT 必须写/);
+  const parsed = DnD.parsePlayerReply('SAY: 我建议先查井。\nDO: 摊开地图。\nPLAN: 先去集市井，再回塔问 Ramne。');
+  assert.equal(parsed.intent, '先去集市井，再回塔问 Ramne。');
+  assert.doesNotMatch(parsed.display, /集市井/);
+  assert.match(parsed.dm, /PLAN:/);
+});

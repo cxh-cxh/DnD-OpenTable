@@ -1,0 +1,313 @@
+{
+  "id": "aelira",
+  "name": "Aelira Duskmere",
+  "race": "High Elf",
+  "class": "Wizard",
+  "subclass": "",
+  "level": 1,
+  "background": "Sage",
+  "alignment": "True Neutral",
+  "player": "",
+  "abilities": {
+    "str": 8,
+    "dex": 16,
+    "con": 13,
+    "int": 16,
+    "wis": 12,
+    "cha": 10
+  },
+  "proficiency": {
+    "bonus": 2,
+    "saves": [
+      "int",
+      "wis"
+    ],
+    "skills": [
+      "arcana",
+      "history",
+      "investigation",
+      "insight"
+    ],
+    "expertise": [],
+    "tools": [],
+    "languages": [
+      "Common",
+      "Elvish",
+      "Gnomish",
+      "Draconic"
+    ]
+  },
+  "combat": {
+    "ac": 13,
+    "initiative": 3,
+    "speed": 30,
+    "hp": {
+      "current": 7,
+      "max": 7,
+      "temp": 0
+    },
+    "hitDice": {
+      "total": "1d6",
+      "remaining": 1
+    },
+    "deathSaves": {
+      "successes": 0,
+      "failures": 0
+    },
+    "conditions": [],
+    "exhaustion": 0
+  },
+  "attacks": [
+    {
+      "name": "Fire Bolt (cantrip)",
+      "bonus": 5,
+      "damage": "1d10 fire",
+      "notes": "",
+      "range": "120 ft."
+    },
+    {
+      "name": "Quarterstaff",
+      "bonus": 1,
+      "damage": "1d6-1 bludgeoning",
+      "notes": "",
+      "range": ""
+    },
+    {
+      "name": "Dagger",
+      "bonus": 1,
+      "damage": "1d4-1 piercing",
+      "notes": "",
+      "range": "thrown 20/60 ft."
+    }
+  ],
+  "equipment": [
+    "Quarterstaff",
+    "Dagger",
+    "Dagger",
+    "Component pouch",
+    "Scholar's pack",
+    "Spellbook (hand-copied)",
+    "Potion of healing",
+    "Brass letter-opener",
+    "Ink, quill, and battered notebook",
+    "Traveling clothes with ink stains"
+  ],
+  "features": [
+    "Wizard spellcasting: spellbook has 6 first-level spells; prepare 4 (INT mod + level)",
+    "Arcane Recovery: on a short rest regain spell slots totalling half level rounded up (once per day)",
+    "Darkvision 60 ft.",
+    "Fey Ancestry: advantage on saves vs. charmed; magic cannot put her to sleep",
+    "Sage: researcher, knows where and from whom to obtain rare lore"
+  ],
+  "spells": {
+    "ability": "int",
+    "saveDC": 13,
+    "attackBonus": 5,
+    "cantrips": [
+      "fire bolt",
+      "mage hand",
+      "minor illusion",
+      "message"
+    ],
+    "known": [
+      "mage armor",
+      "shield",
+      "sleep",
+      "detect magic",
+      "identify",
+      "grease"
+    ],
+    "slots": {
+      "1": 1
+    }
+  },
+  "currency": {
+    "cp": 0,
+    "sp": 0,
+    "ep": 0,
+    "gp": 10,
+    "pp": 0
+  },
+  "xp": 0,
+  "inspiration": false,
+  "personality": {
+    "traits": "说话精确到近乎迂腐，喜欢纠正别人的用词；一有空就掏出小本子用自创缩写记录一切",
+    "ideals": "知识不该锁在塔里积灰，它应该被用出去，用在对的地方",
+    "bonds": "那本手抄法术书，每一页都是她亲手抄的；比命重要",
+    "flaws": "死不承认自己不知道，会用一个听起来极合理的答案当场糊弄过去"
+  },
+  "notes": "High Elf sage and wizard. Precise, pedantic, and endlessly curious; her hand-copied spellbook is her most prized possession. She left the academy under a cloud and guards that secret. AC 13 without mage armor; cast mage armor for AC 16.",
+  "createdAt": "2026-11-19T20:11:29.990Z",
+  "updatedAt": "2026-11-19T20:11:29.990Z",
+  "senses": {
+    "passivePerception": 11,
+    "passiveInsight": 13,
+    "darkvision": 0
+  },
+  "inventory": [
+    {
+      "id": "item-1",
+      "name": "Quarterstaff",
+      "icon": "",
+      "tags": [
+        "weapon",
+        "staff",
+        "wood"
+      ],
+      "slot": "weapon",
+      "equipped": true,
+      "description": "A plain ash quarterstaff. 1d6 bludgeoning (versatile 1d8); +1 to hit with Aelira's current Strength.",
+      "updates": [],
+      "bookId": ""
+    },
+    {
+      "id": "item-2",
+      "name": "Dagger",
+      "icon": "",
+      "tags": [
+        "weapon",
+        "finesse",
+        "light"
+      ],
+      "slot": "weapon",
+      "equipped": false,
+      "description": "One of two balanced daggers. 1d4 piercing; finesse, light, thrown 20/60; +1 to hit, -1 damage.",
+      "updates": [],
+      "bookId": ""
+    },
+    {
+      "id": "item-3",
+      "name": "Dagger",
+      "icon": "",
+      "tags": [
+        "weapon",
+        "finesse",
+        "light"
+      ],
+      "slot": "weapon",
+      "equipped": false,
+      "description": "The second of two balanced daggers. 1d4 piercing; finesse, light, thrown 20/60; +1 to hit, -1 damage.",
+      "updates": [],
+      "bookId": ""
+    },
+    {
+      "id": "item-4",
+      "name": "Component pouch",
+      "icon": "",
+      "tags": [
+        "spellcasting",
+        "focus"
+      ],
+      "slot": "accessory",
+      "equipped": true,
+      "description": "A belt pouch of material components and focuses for wizard spells.",
+      "updates": [],
+      "bookId": ""
+    },
+    {
+      "id": "item-5",
+      "name": "Scholar's pack",
+      "icon": "",
+      "tags": [
+        "gear",
+        "pack"
+      ],
+      "slot": "",
+      "equipped": false,
+      "description": "Backpack, a book of lore, ink, quill, parchment, a small bag of sand, and a knife.",
+      "updates": [],
+      "bookId": ""
+    },
+    {
+      "id": "item-6",
+      "name": "Spellbook (hand-copied)",
+      "icon": "",
+      "tags": [
+        "book",
+        "spellbook",
+        "important"
+      ],
+      "slot": "",
+      "equipped": false,
+      "description": "A hand-copied spellbook containing mage armor, shield, sleep, detect magic, identify, and grease. Aelira prizes it above her life.",
+      "updates": [],
+      "bookId": ""
+    },
+    {
+      "id": "item-7",
+      "name": "Potion of healing",
+      "icon": "",
+      "tags": [
+        "consumable",
+        "potion"
+      ],
+      "slot": "",
+      "equipped": false,
+      "description": "Heals 2d4+2 hit points when drunk. One use.",
+      "updates": [],
+      "bookId": ""
+    },
+    {
+      "id": "item-8",
+      "name": "Brass letter-opener",
+      "icon": "",
+      "tags": [
+        "trinket"
+      ],
+      "slot": "",
+      "equipped": false,
+      "description": "A small brass letter-opener shaped like a quill; a keepsake from her academy years.",
+      "updates": [],
+      "bookId": ""
+    },
+    {
+      "id": "item-9",
+      "name": "Ink, quill, and battered notebook",
+      "icon": "",
+      "tags": [
+        "tool",
+        "writing"
+      ],
+      "slot": "",
+      "equipped": false,
+      "description": "A writing kit and a much-used notebook full of abbreviations, sketches, and observations.",
+      "updates": [],
+      "bookId": ""
+    },
+    {
+      "id": "item-10",
+      "name": "Traveling clothes with ink stains",
+      "icon": "",
+      "tags": [
+        "clothing"
+      ],
+      "slot": "",
+      "equipped": false,
+      "description": "Practical traveling clothes, permanently stained with ink.",
+      "updates": [],
+      "bookId": ""
+    }
+  ],
+  "card": {
+    "mode": "import",
+    "concept": "High Elf sage-wizard, spellbook in hand and questions everywhere.",
+    "tags": [
+      "wizard",
+      "sage",
+      "high-elf",
+      "arcane"
+    ],
+    "scenarioId": "",
+    "scenarioTitle": "",
+    "scenarioLevel": "",
+    "origin": {
+      "kind": "import",
+      "model": "",
+      "providerId": "",
+      "notes": "Adapted from the DnD/ original character sheet; plot items removed, inventory described for standalone play.",
+      "createdAt": "2026-11-19T20:11:29.990Z"
+    }
+  },
+  "format": "dnd-open-character",
+  "version": 1
+}

@@ -1,0 +1,1424 @@
+/*
+ * DnD Open Table — scenario packages.
+ * MIT License. No dependencies.
+ *
+ * A scenario is a self-contained, character-free adventure package. It owns
+ * the campaign premise, opening scene, DM-only notes, handouts and initial
+ * world state. The scenario expert agent writes/adapts these packages; the DM
+ * consumes them as content files.
+ *
+ * Storage:
+ *   - built-in scenarios are embedded by build.mjs (window.__DND_SCENARIOS__)
+ *     and include content files from the base bundle by path.
+ *   - user scenarios live in IndexedDB (localStorage fallback) in browser
+ *     mode, or in library/scenarios/*.json when served by server.mjs. They are
+ *     self-contained: all files are stored inline.
+ *
+ * Security: scenario files may only live under dm/ or players/. They cannot
+ * reference config/, API keys, or arbitrary URLs. The scenario agent only
+ * receives prompts and the material the user explicitly provides.
+ */
+(function (global) {
+  'use strict';
+
+  const DnD = global.DnD || (global.DnD = {});
+
+  const FORMAT = 'dnd-open-scenario';
+  const VERSION = 1;
+  const DB_NAME = 'dnd-open-scenarios';
+  const DB_VERSION = 1;
+  const STORE = 'scenarios';
+  const LS_KEY = 'dnd-open.scenarios.v1';
+  const FILE_KIND = 'scenarios';
+  const FILE_ROOT = 'library/scenarios';
+  const MAX_FILES = 48;
+  const MAX_FILE_CHARS = 200000;
+  const MAX_TOTAL_CHARS = 500000;
+  const MAX_SOURCE_CHARS = 150000;
+  const MAX_WORLD_SEED_PER_KIND = 30;
+  const MAX_WORLD_SEED_TOTAL = 120;
+  const MAX_WORLD_SEED_BODY = 8000;
+  const DEFAULT_SCENARIO_CONTEXT_BUDGET_TOKENS = 96000;
+
+  const state = {
+    initialized: false,
+    storage: 'none',
+    warning: '',
+    builtin: [],
+    user: [],
+    fileMode: false,
+    readOnly: false,
+    fileRoot: '',
+    fileBackend: null,
+    warnings: [],
+    truncated: false
+  };
+
+  /* ------------------------------------------------------------------ */
+  /* Helpers                                                            */
+  /* ------------------------------------------------------------------ */
+
+  const str = DnD.str;
+  const oneLine = DnD.oneLine;
+  const uniqueStrings = DnD.uniqueStrings;
+
+  // The server treats the filename stem as the canonical id (design 5.2):
+  // `^[a-z0-9][a-z0-9._-]{0,120}$`, minus Windows-reserved device names.
+  const SERVER_ID = /^[a-z0-9][a-z0-9._-]{0,120}$/;
+  const MAX_ID = 121;
+  const RESERVED_IDS = new Set([
+    'init', 'con', 'prn', 'aux', 'nul',
+    'com1', 'com2', 'com3', 'com4', 'com5', 'com6', 'com7', 'com8', 'com9',
+    'lpt1', 'lpt2', 'lpt3', 'lpt4', 'lpt5', 'lpt6', 'lpt7', 'lpt8', 'lpt9'
+  ]);
+
+  function stableId(value) {
+    const text = str(value, 200).trim();
+    // Windows reserves the device name regardless of extension, so match the
+    // server: compare only the stem before the first dot.
+    return SERVER_ID.test(text) && !RESERVED_IDS.has(text.split('.')[0]) ? text : '';
+  }
+
+  function scenarioId(value) {
+    const stable = stableId(value);
+    if (stable) return stable;
+    const slug = DnD.slugify(str(value, 120));
+    if (!slug) return `scenario-${Date.now().toString(36)}`;
+    return RESERVED_IDS.has(slug.toLowerCase()) ? `id-${slug}` : slug;
+  }
+
+  function safeUrl(value) {
+    try {
+      const url = new URL(str(value, 1000));
+      return /^https?:$/.test(url.protocol) ? url.toString() : '';
+    } catch {
+      return '';
+    }
+  }
+
+  function safePath(path) {
+    let p;
+    try {
+      p = DnD.normalizeContentPath(path);
+    } catch {
+      return '';
+    }
+    if (!/^(dm|players)\//.test(p)) return '';
+    if (!/\.(md|txt)$/i.test(p)) return '';
+    const parts = p.split('/');
+    if (parts.some((part) => ['__proto__', 'prototype', 'constructor'].includes(part.toLowerCase()))) return '';
+    return p;
+  }
+
+  function normalizeFiles(raw) {
+    const files = {};
+    let total = 0;
+    let count = 0;
+    for (const [rawPath, rawBody] of Object.entries(raw || {})) {
+      if (count >= MAX_FILES) break;
+      const path = safePath(rawPath);
+      if (!path || typeof rawBody !== 'string') continue;
+      const body = rawBody.replace(/^\uFEFF/, '').replace(/\u0000/g, '');
+      if (!body.trim()) continue;
+      const clipped = body.slice(0, MAX_FILE_CHARS);
+      if (total + clipped.length > MAX_TOTAL_CHARS) continue;
+      files[path] = clipped;
+      total += clipped.length;
+      count++;
+    }
+    return files;
+  }
+
+  function normalizeStart(raw) {
+    const s = raw || {};
+    return {
+      currentLocation: oneLine(s.currentLocation || s.location, 160) || 'The Crossroads',
+      region: oneLine(s.region, 200),
+      inWorldDate: oneLine(s.inWorldDate || s.date, 100) || '1st of Spring, 1147',
+      timeOfDay: oneLine(s.timeOfDay || s.time, 60) || 'morning',
+      weather: oneLine(s.weather, 100) || 'clear',
+      sessionTitle: oneLine(s.sessionTitle || s.title, 160) || 'Session 1',
+      opening: str(s.opening, 8000)
+    };
+  }
+
+  function normalizeQuest(raw, index) {
+    const q = raw || {};
+    const title = oneLine(q.title, 160) || `Quest ${index + 1}`;
+    return {
+      id: DnD.slugify(oneLine(q.id || title, 120)) || `quest-${index + 1}`,
+      title,
+      status: ['active', 'completed', 'failed'].includes(q.status) ? q.status : 'active',
+      objective: str(q.objective, 2000),
+      reward: oneLine(q.reward, 500),
+      notes: str(q.notes, 2000)
+    };
+  }
+
+  function normalizeNpc(raw, index) {
+    const n = raw || {};
+    const name = oneLine(n.name, 160) || `NPC ${index + 1}`;
+    return {
+      id: DnD.slugify(oneLine(n.id || name, 120)) || `npc-${index + 1}`,
+      name,
+      attitude: oneLine(n.attitude, 80) || 'neutral',
+      location: oneLine(n.location, 160),
+      notes: str(n.notes, 3000)
+    };
+  }
+
+  function normalizeClocks(raw) {
+    const out = {};
+    for (const [rawName, rawClock] of Object.entries(raw || {})) {
+      const name = DnD.slugify(oneLine(rawName, 80));
+      if (!name) continue;
+      const clock = rawClock || {};
+      const max = DnD.clamp(DnD.intOr(clock.max, 6), 1, 24);
+      out[name] = {
+        value: DnD.clamp(DnD.intOr(clock.value, 0), 0, max),
+        max,
+        label: oneLine(clock.label || rawName, 160)
+      };
+      if (Object.keys(out).length >= 20) break;
+    }
+    return out;
+  }
+
+  function normalizeSeed(raw) {
+    const s = raw || {};
+    return {
+      quests: (Array.isArray(s.quests) ? s.quests : []).slice(0, 30).map(normalizeQuest),
+      npcs: (Array.isArray(s.npcs) ? s.npcs : []).slice(0, 60).map(normalizeNpc),
+      books: DnD.normalizeBooks(s.books).slice(0, 60),
+      clocks: normalizeClocks(s.clocks),
+      flags: DnD.isPlainObject(s.flags) ? DnD.deepClone(s.flags) : {},
+      dmNotes: str(s.dmNotes, 12000)
+    };
+  }
+
+  const WORLD_SEED_KINDS = [
+    ['locations', 'location'],
+    ['npcs', 'npc'],
+    ['factions', 'faction'],
+    ['books', 'book'],
+    ['lore', 'lore'],
+    ['handouts', 'handout']
+  ];
+
+  function normalizeWorldSeedEntity(raw, index, kind) {
+    const e = raw || {};
+    const title = oneLine(e.title || e.name, 160) || `${kind} ${index + 1}`;
+    const id = DnD.slugify(oneLine(e.id || title, 120)) || `${kind}-${index + 1}`;
+    return {
+      id,
+      kind,
+      title,
+      summary: oneLine(e.summary || e.description, 500),
+      aliases: uniqueStrings(e.aliases, 20, 80),
+      body: str(e.body, MAX_WORLD_SEED_BODY),
+      tags: uniqueStrings(e.tags, 12, 40),
+      meta: DnD.isPlainObject(e.meta) ? DnD.deepClone(e.meta) : {},
+      visibility: e.visibility === 'players' || e.visibility === 'dm'
+        ? e.visibility
+        : (kind === 'handout' ? 'players' : 'dm'),
+      secret: !!e.secret
+    };
+  }
+
+  function normalizeWorldSeed(raw) {
+    const s = raw || {};
+    const out = {};
+    let total = 0;
+    for (const [plural, kind] of WORLD_SEED_KINDS) {
+      const list = Array.isArray(s[plural]) ? s[plural] : [];
+      out[plural] = list
+        .slice(0, MAX_WORLD_SEED_PER_KIND)
+        .map((entry, index) => normalizeWorldSeedEntity(entry, index, kind))
+        .filter((entry) => {
+          if (total >= MAX_WORLD_SEED_TOTAL) return false;
+          total++;
+          return true;
+        });
+    }
+    return out;
+  }
+
+  function normalizeOrigin(raw) {
+    const o = raw || {};
+    return {
+      kind: ['builtin', 'agent', 'research', 'file', 'import', 'duplicate'].includes(o.kind) ? o.kind : 'agent',
+      model: oneLine(o.model, 160),
+      providerId: oneLine(o.providerId, 120),
+      fileName: oneLine(o.fileName, 200),
+      sourceUrls: (Array.isArray(o.sourceUrls) ? o.sourceUrls : []).map(safeUrl).filter(Boolean).slice(0, 20),
+      notes: str(o.notes, 1000),
+      createdAt: oneLine(o.createdAt, 40)
+    };
+  }
+
+  function normalize(raw) {
+    const s = raw || {};
+    const level = DnD.isPlainObject(s.level) ? s.level : {};
+    const min = DnD.clamp(DnD.intOr(level.min, 1), 1, 20);
+    const max = DnD.clamp(DnD.intOr(level.max, min), min, 20);
+    const files = normalizeFiles(s.files);
+    const id = scenarioId(s.id || s.title);
+    const origin = normalizeOrigin(s.origin);
+    if (s.builtin) origin.kind = 'builtin';
+    return {
+      format: FORMAT,
+      version: VERSION,
+      id,
+      title: oneLine(s.title, 160) || '未命名剧本',
+      subtitle: oneLine(s.subtitle, 240),
+      author: oneLine(s.author, 160),
+      license: oneLine(s.license, 120),
+      sourceUrl: safeUrl(s.sourceUrl),
+      tags: uniqueStrings(s.tags, 16, 40),
+      level: { min, max },
+      players: oneLine(s.players, 60) || '3–5',
+      sessions: oneLine(s.sessions, 60),
+      language: oneLine(s.language, 40) || '中文',
+      tone: str(s.tone, 1000),
+      premise: str(s.premise, 4000),
+      contentWarnings: uniqueStrings(s.contentWarnings, 20, 120),
+      start: normalizeStart(s.start),
+      seed: normalizeSeed(s.seed),
+      worldSeed: normalizeWorldSeed(s.worldSeed),
+      files,
+      include: uniqueStrings(s.include, MAX_FILES, 240),
+      builtin: !!s.builtin,
+      origin,
+      createdAt: oneLine(s.createdAt, 40) || DnD.nowIso(),
+      updatedAt: oneLine(s.updatedAt, 40) || DnD.nowIso()
+    };
+  }
+
+  function validate(raw) {
+    const s = normalize(raw);
+    const problems = [];
+    if (!s.title || s.title === '未命名剧本') problems.push('缺少剧本标题（title）。');
+    if (!s.premise) problems.push('缺少一句话前提（premise）。');
+    if (!s.files['dm/adventure.md'] || s.files['dm/adventure.md'].length < 200) {
+      problems.push('缺少 dm/adventure.md，或内容太短（至少 200 字）。');
+    }
+    if (s.level.max < s.level.min) problems.push('等级范围不合法。');
+    if (!Object.keys(s.files).length) problems.push('剧本没有任何文件。');
+    const total = Object.values(s.files).reduce((n, body) => n + body.length, 0);
+    if (total > MAX_TOTAL_CHARS) problems.push(`剧本文件总长度超过 ${MAX_TOTAL_CHARS} 字符。`);
+    return { ok: problems.length === 0, problems, scenario: s };
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* JSON parsing                                                       */
+  /* ------------------------------------------------------------------ */
+
+  function stripCodeFences(text) {
+    return DnD.extractTag(text, 'scenario_json') || DnD.stripJsonFences(text);
+  }
+
+  function parseJson(text) {
+    const data = DnD.parseJsonObject(stripCodeFences(text), '没有找到合法的剧本 JSON。');
+    return normalize(data);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Built-in + user storage                                            */
+  /* ------------------------------------------------------------------ */
+
+  function builtinList() {
+    return Array.isArray(global.__DND_SCENARIOS__) ? global.__DND_SCENARIOS__ : [];
+  }
+
+  function expand(raw, content) {
+    const s = normalize(raw);
+    const files = { ...s.files };
+    const filesBase = content?.files || global.__DND_CONTENT__?.files || {};
+    for (const path of s.include) {
+      const safe = safePath(path);
+      if (safe && filesBase[safe] && !files[safe]) files[safe] = String(filesBase[safe]);
+    }
+    s.files = normalizeFiles(files);
+    s.include = [];
+    s.builtin = !!raw?.builtin;
+    return s;
+  }
+
+  function metadata(raw) {
+    const s = normalize(raw);
+    const total = Object.values(s.files).reduce((n, body) => n + body.length, 0);
+    return {
+      format: s.format,
+      version: s.version,
+      id: s.id,
+      title: s.title,
+      subtitle: s.subtitle,
+      author: s.author,
+      license: s.license,
+      sourceUrl: s.sourceUrl,
+      tags: s.tags,
+      level: s.level,
+      players: s.players,
+      sessions: s.sessions,
+      language: s.language,
+      tone: s.tone,
+      premise: s.premise,
+      contentWarnings: s.contentWarnings,
+      start: s.start,
+      origin: s.origin,
+      builtin: !!raw?.builtin,
+      fileCount: s.include.length || Object.keys(s.files).length,
+      worldSeedCount: Object.values(s.worldSeed || {}).reduce((n, list) => n + (Array.isArray(list) ? list.length : 0), 0),
+      totalChars: total,
+      createdAt: s.createdAt,
+      updatedAt: s.updatedAt
+    };
+  }
+
+  const library = DnD.createLibraryStore({
+    dbName: DB_NAME,
+    dbVersion: DB_VERSION,
+    storeName: STORE,
+    lsKey: LS_KEY,
+    lsFormat: 'dnd-open-scenario-library',
+    lsField: 'scenarios',
+    version: 1,
+    label: '剧本库'
+  });
+
+  async function readUser() {
+    return (await library.readAll()).map(normalize);
+  }
+
+  async function writeUser(list) {
+    const clean = list.map((s) => ({ ...normalize(s), updatedAt: DnD.nowIso() }));
+    await library.writeAll(clean);
+    state.storage = library.isFallback() ? 'localStorage' : 'indexedDB';
+    const warning = library.warning();
+    if (warning) state.warning = warning;
+    return true;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* File-backed library (server mode)                                  */
+  /* ------------------------------------------------------------------ */
+
+  // Server mode keeps `library/scenarios/*.json` as the only truth. Browser
+  // mode (no ApiConfig / no file adapter, e.g. opening dist/index.html
+  // directly) keeps using IndexedDB exactly as before.
+  function fileLibrary() {
+    const mode = DnD.ApiConfig?.info?.().mode;
+    if (mode !== 'server' || !DnD.FileLibrary) return null;
+    return DnD.FileLibrary.create(FILE_KIND);
+  }
+
+  // Only `updatedAt` counts; a missing/invalid stamp is 0 so an existing file
+  // always wins over an untimestamped legacy record.
+  function stamp(item) {
+    return Date.parse(item?.updatedAt || '') || 0;
+  }
+
+  function addWarning(file, error) {
+    if (!state.warnings.some((w) => w && w.file === file && w.error === error)) {
+      state.warnings.push({ file, error });
+    }
+  }
+
+  // Filename stem is the canonical id; the wrapper's inner id may be stale
+  // after an external rename.
+  function normalizeFileItems(items) {
+    const out = [];
+    for (const entry of Array.isArray(items) ? items : []) {
+      if (!entry || typeof entry.id !== 'string' || !entry.id) continue;
+      const inner = entry.item && typeof entry.item === 'object' ? entry.item : null;
+      if (inner && typeof inner.id === 'string' && inner.id !== entry.id) {
+        addWarning(`${entry.id}.json`, 'internal id differs from filename');
+      }
+      const item = inner ? { ...inner, id: entry.id } : { id: entry.id };
+      out.push(normalize(item));
+    }
+    return out;
+  }
+
+  function fileUnavailable(e) {
+    state.user = [];
+    state.storage = 'files (unavailable)';
+    state.fileMode = true;
+    state.readOnly = true;
+    state.warning = `本地文件库不可用，库暂时只读：${e?.message || e}；修复后点“刷新文件库”`;
+    state.warnings = [];
+    state.truncated = false;
+  }
+
+  // Loads files; on the first run (no `.initialized` marker) it also merges
+  // the legacy IndexedDB library in. Reused by init() and reload() so a failed
+  // migration is retried instead of being masked by a bare re-list.
+  async function loadFileLibrary() {
+    const backend = state.fileBackend;
+    let meta;
+    try {
+      meta = await backend.list();
+    } catch (e) {
+      fileUnavailable(e);
+      return false;
+    }
+    state.warnings = Array.isArray(meta.warnings) ? meta.warnings.slice() : [];
+    state.truncated = !!meta.truncated;
+
+    // A truncated list means some files were not returned; migrating now could
+    // overwrite files we never saw, so stay read-only until the library is split.
+    if (!meta.initialized && state.truncated) {
+      fileUnavailable(new Error('文件库超过 500 项，列表已截断，无法安全迁移；请先拆分或归档 library/'));
+      return false;
+    }
+
+    const files = new Map();
+    for (const entry of Array.isArray(meta.items) ? meta.items : []) {
+      if (!entry || typeof entry.id !== 'string' || !entry.id) continue;
+      files.set(entry.id, entry.item);
+    }
+
+    if (!meta.initialized) {
+      let legacyRaw;
+      try {
+        // Compare the raw legacy `updatedAt`; normalize() would fill a missing
+        // timestamp with now and make an untimestamped record look newest.
+        legacyRaw = await library.readAll();
+      } catch (e) {
+        fileUnavailable(e);
+        return false;
+      }
+      try {
+        for (const raw of legacyRaw) {
+          const local = normalize(raw);
+          const id = local.id;
+          if (!id) continue;
+          // A hand-authored file without a usable timestamp is authoritative.
+          // Only replace it when both stamps are valid and local is newer.
+          const fileStamp = stamp(files.get(id));
+          const localStamp = stamp(raw);
+          if (files.has(id) && !(localStamp > 0 && fileStamp > 0 && localStamp > fileStamp)) continue;
+          await backend.put(local);
+          files.set(id, local);
+        }
+        // Only a completed migration creates the marker; a failure above
+        // leaves it absent so the next reload retries idempotently.
+        await backend.init();
+      } catch (e) {
+        fileUnavailable(e);
+        return false;
+      }
+    }
+
+    const merged = [...files].map(([id, item]) => ({ id, item }));
+    let items = merged;
+    if (!meta.initialized) {
+      try {
+        const after = await backend.list();
+        state.warnings = Array.isArray(after.warnings) ? after.warnings.slice() : state.warnings;
+        state.truncated = !!after.truncated;
+        items = Array.isArray(after.items) ? after.items : merged;
+      } catch {
+        // The migration already committed; fall back to the merged view and
+        // let the next reload refresh from disk.
+      }
+    }
+
+    state.user = normalizeFileItems(items);
+    state.storage = 'files';
+    state.fileMode = true;
+    state.readOnly = false;
+    state.warning = '';
+    return true;
+  }
+
+  function requireWritable() {
+    if (state.readOnly) {
+      throw new Error('本地文件库不可用，库暂时只读；请修复后点“刷新文件库”再试。');
+    }
+  }
+
+  async function init() {
+    if (state.initialized) return info();
+    state.builtin = builtinList().map((s) => ({ ...s, builtin: true }));
+    const backend = fileLibrary();
+    if (backend) {
+      state.fileBackend = backend;
+      state.fileRoot = FILE_ROOT;
+      state.fileMode = true;
+      await loadFileLibrary();
+    } else {
+      try {
+        state.user = await readUser();
+        state.storage = library.isFallback() ? 'localStorage' : 'indexedDB';
+        const warning = library.warning();
+        if (warning) state.warning = warning;
+      } catch (e) {
+        state.user = library.readLocal().map(normalize);
+        state.storage = 'localStorage';
+        state.warning = `读取剧本库失败：${e?.message || e}`;
+      }
+    }
+    state.initialized = true;
+    return info();
+  }
+
+  async function reload() {
+    if (!state.initialized) return init();
+    if (state.fileBackend) {
+      // Full load/migration path: retries a missing marker and clears readOnly
+      // only after a successful read.
+      await loadFileLibrary();
+    } else {
+      try {
+        state.user = await readUser();
+        state.storage = library.isFallback() ? 'localStorage' : 'indexedDB';
+        state.warning = library.warning() || '';
+      } catch (e) {
+        state.user = library.readLocal().map(normalize);
+        state.storage = 'localStorage';
+        state.warning = `读取剧本库失败：${e?.message || e}`;
+      }
+    }
+    return info();
+  }
+
+  function info() {
+    return {
+      initialized: state.initialized,
+      storage: state.storage,
+      warning: state.warning,
+      builtin: state.builtin.length,
+      user: state.user.length,
+      count: state.builtin.length + state.user.length,
+      fileMode: state.fileMode,
+      readOnly: state.readOnly,
+      fileRoot: state.fileRoot,
+      warnings: state.warnings.slice(),
+      truncated: state.truncated
+    };
+  }
+
+  function list() {
+    return [
+      ...state.builtin.map(metadata),
+      ...state.user.map(metadata)
+    ];
+  }
+
+  async function get(id) {
+    if (!state.initialized) await init();
+    const builtin = state.builtin.find((s) => s.id === id);
+    if (builtin) return expand({ ...builtin, builtin: true }, null);
+    const user = state.user.find((s) => s.id === id);
+    return user ? { ...normalize(user), builtin: false } : null;
+  }
+
+  async function save(raw, options) {
+    if (!state.initialized) await init();
+    const opts = options || {};
+    const scenario = normalize(raw);
+    scenario.builtin = false;
+    if (state.builtin.some((s) => s.id === scenario.id)) {
+      scenario.id = `${scenario.id}-${Date.now().toString(36)}`;
+    }
+    scenario.updatedAt = DnD.nowIso();
+    if (!scenario.createdAt) scenario.createdAt = scenario.updatedAt;
+    if (scenario.origin.kind === 'builtin') scenario.origin.kind = 'duplicate';
+    const idx = state.user.findIndex((s) => s.id === scenario.id);
+    const next = state.user.slice();
+    if (idx >= 0) next[idx] = scenario;
+    else next.push(scenario);
+    if (state.fileMode) {
+      requireWritable();
+      try {
+        await state.fileBackend.put(scenario);
+      } catch (e) {
+        throw new Error(`保存到本地文件库失败：${e?.message || e}`);
+      }
+      state.user = normalizeFileItems(next.map((s) => ({ id: s.id, item: s })));
+      return { ...scenario, builtin: false };
+    }
+    await writeUser(next);
+    state.user = next.map(normalize);
+    return { ...scenario, builtin: false };
+  }
+
+  async function remove(id) {
+    if (!state.initialized) await init();
+    if (state.builtin.some((s) => s.id === id)) throw new Error('内置剧本不能删除；可以复制一份再修改。');
+    const next = state.user.filter((s) => s.id !== id);
+    if (state.fileMode) {
+      requireWritable();
+      try {
+        await state.fileBackend.remove(id);
+      } catch (e) {
+        throw new Error(`删除本地文件库条目失败：${e?.message || e}`);
+      }
+      state.user = normalizeFileItems(next.map((s) => ({ id: s.id, item: s })));
+      return true;
+    }
+    await writeUser(next);
+    state.user = next.map(normalize);
+    return true;
+  }
+
+  async function duplicate(id) {
+    const source = await get(id);
+    if (!source) throw new Error('剧本不存在');
+    const suffix = `-copy-${Date.now().toString(36)}`;
+    const copy = normalize({
+      ...source,
+      id: `${source.id.slice(0, MAX_ID - suffix.length)}${suffix}`,
+      title: `${source.title}（副本）`,
+      builtin: false,
+      origin: { ...source.origin, kind: 'duplicate' }
+    });
+    return save(copy);
+  }
+
+  function exportJson(scenario) {
+    const s = normalize(scenario);
+    return JSON.stringify({
+      format: FORMAT,
+      version: VERSION,
+      exportedAt: DnD.nowIso(),
+      scenario: { ...s, builtin: undefined }
+    }, null, 2);
+  }
+
+  function importJson(text) {
+    let data;
+    try {
+      data = JSON.parse(String(text || '').replace(/^\uFEFF/, ''));
+    } catch (e) {
+      throw new Error(`JSON 解析失败：${e.message}`);
+    }
+    const raw = data?.scenario || data;
+    if (!raw || typeof raw !== 'object') throw new Error('文件里没有剧本对象。');
+    const result = validate(raw);
+    if (!result.ok) throw new Error(`剧本不完整：${result.problems.join(' ')}`);
+    result.scenario.id = scenarioId(raw.id || raw.title);
+    result.scenario.origin = { ...result.scenario.origin, kind: 'import' };
+    return result.scenario;
+  }
+
+  function exportable(id) {
+    return get(id);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Game integration                                                   */
+  /* ------------------------------------------------------------------ */
+
+  function createState(raw) {
+    const s = normalize(raw);
+    const stateOut = DnD.createCampaign({
+      name: s.title,
+      tone: s.tone || 'Heroic fantasy, real stakes, no fudged dice.',
+      premise: s.premise,
+      currentLocation: s.start.currentLocation,
+      region: s.start.region,
+      inWorldDate: s.start.inWorldDate,
+      timeOfDay: s.start.timeOfDay,
+      weather: s.start.weather,
+      sessionTitle: s.start.sessionTitle
+    });
+    stateOut.quests = DnD.deepClone(s.seed.quests);
+    stateOut.npcs = DnD.deepClone(s.seed.npcs);
+    stateOut.books = DnD.deepClone(s.seed.books);
+    stateOut.clocks = DnD.deepClone(s.seed.clocks);
+    stateOut.flags = DnD.deepClone(s.seed.flags);
+    stateOut.dmNotes = s.seed.dmNotes;
+    return stateOut;
+  }
+
+  function toGame(raw) {
+    const s = normalize(raw);
+    const stateOut = createState(s);
+    const opening = s.start.opening
+      ? `\n\n${s.start.opening}\n`
+      : '';
+    const game = DnD.createGame({
+      state: stateOut,
+      characters: [],
+      players: {},
+      sessions: [{
+        number: 1,
+        title: s.start.sessionTitle,
+        file: '',
+        content: `# Session 1 — ${s.start.sessionTitle}\n\n${opening}`
+      }],
+      meta: {
+        source: 'scenario',
+        scenarioId: s.id,
+        scenarioTitle: s.title,
+        scenarioOrigin: s.origin.kind
+      },
+      scenario: {
+        ...DnD.deepClone(s),
+        builtin: false
+      }
+    });
+    game.title = s.title;
+    game.scenario = {
+      ...DnD.deepClone(s),
+      builtin: false
+    };
+    return game;
+  }
+
+  function contentForGame(content, game) {
+    const scenario = game?.scenario;
+    if (!scenario || !DnD.isPlainObject(scenario.files) || !Object.keys(scenario.files).length) return content;
+    const files = {};
+    for (const [path, body] of Object.entries(content?.files || {})) {
+      if (path.startsWith('dm/')) continue;
+      if (path.startsWith('players/memory/')) continue;
+      if (path === 'players/scene.md') continue;
+      files[path] = body;
+    }
+    for (const [path, body] of Object.entries(scenario.files)) {
+      const safe = safePath(path);
+      if (safe) files[safe] = String(body);
+    }
+    return { ...content, files, scenario: { id: scenario.id, title: scenario.title } };
+  }
+
+  function scenarioLabel(game) {
+    return game?.scenario?.title || game?.meta?.scenarioTitle || '';
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Agent prompts                                                      */
+  /* ------------------------------------------------------------------ */
+
+  function systemPrompt() {
+    return [
+      '# 角色：剧本专家 agent',
+      '',
+      '你是 DnD Open Table 的剧本专家。你的唯一任务是创作、改编或研究整理可以直接交给 DM 使用的 D&D 5e 剧本包。你不创建玩家角色，不运行游戏，不接触 API 配置或密钥。',
+      '',
+      '## 硬性规则',
+      '1. 只输出一个合法 JSON 对象，放在 <scenario_json>...</scenario_json> 中。不要输出解释、Markdown 代码块或第二个 JSON。',
+      '2. 剧本必须与角色解耦：不预设玩家角色、玩家数量固定阵容、玩家背景或玩家之间的关系。NPC 与反派可以写。',
+      '3. 使用 D&D 5e SRD 兼容规则。需要怪物时优先用 SRD 怪物或给出原创、可运行的简化数值。',
+      '4. 不得复制受版权保护的长段原文。改编公开资料时用自己的话重写，并在 sourceUrl / origin.sourceUrls 记录来源。',
+      '5. 不包含真实个人信息、API Key、密码、本地文件路径或任何凭据。',
+      '6. 正文默认用中文；D&D 专有名词、法术名、怪物名可保留英文并在首次出现时加中文。',
+      '7. 剧本必须能“即插即用”：DM 读完 dm/ 文件即可开场，不依赖其他未提供的资料。',
+      '',
+      '## JSON 结构',
+      '```json',
+      JSON.stringify({
+        format: 'dnd-open-scenario',
+        version: 1,
+        id: 'kebab-case-id',
+        title: '剧本名',
+        subtitle: '一句话副标题',
+        author: '作者/改编者',
+        license: 'CC-BY-4.0 / original / 其他',
+        sourceUrl: '公开来源（没有就留空）',
+        tags: ['mystery', 'dungeon'],
+        level: { min: 1, max: 3 },
+        players: '3–5',
+        sessions: '2–4',
+        language: '中文',
+        tone: '基调',
+        premise: '2–4 句前提，玩家一开始能知道什么',
+        contentWarnings: ['暴力', '失踪'],
+        start: {
+          currentLocation: '开场地点',
+          region: '区域',
+          inWorldDate: '3rd of Frost, 1147',
+          timeOfDay: 'dusk',
+          weather: 'cold mist',
+          sessionTitle: 'Session 1 标题',
+          opening: '给 DM 的开场旁白/镜头，2–5 段'
+        },
+        seed: {
+          quests: [{ id: 'quest-id', title: '任务', status: 'active', objective: '目标', reward: '奖励', notes: '备注' }],
+          npcs: [{ id: 'npc-id', name: 'NPC', attitude: 'neutral', location: '地点', notes: '动机与秘密' }],
+          books: [{
+            id: 'book-id',
+            title: '书籍标题',
+            language: 'Common',
+            minutes: 120,
+            description: '玩家可见简介',
+            possible_effects: '可能的作用',
+            check: null,
+            save: null,
+            on_complete: { spells: [], features: [], abilities: {}, xp: 0, tags: [], notes: '' },
+            discoveries: [{ id: 'clue-id', label: '线索标题', kind: 'confirmed', prompt: '给 DM 的填写提示', text: '' }],
+            repeatable: false,
+            locations: ['图书馆或书房']
+          }],
+          clocks: { doom: { label: '末日时钟', value: 1, max: 6 } },
+          flags: {},
+          dmNotes: '仅供 DM 的初始备注'
+        },
+        worldSeed: {
+          locations: [{ id: 'location-id', title: '地点', summary: '一行摘要', aliases: ['别名'], body: '## 地点\\n\\n1–2 段开局事实。', tags: ['tag'], meta: { region: 'region' } }],
+          npcs: [{ id: 'npc-id', title: 'NPC', summary: '一行摘要', aliases: ['别名'], body: '## NPC\\n\\n动机、关系、外观。', tags: ['tag'], meta: { npcId: 'npc-id', attitude: 'neutral', location: 'location-id' } }],
+          factions: [],
+          books: [],
+          lore: [],
+          handouts: [{ id: 'notice-id', title: '告示', summary: '玩家可见告示', body: '# 告示\\n\\n正文' }]
+        },
+        files: {
+          'dm/adventure.md': '# 剧本总览\n\n必须包含：前提、幕结构、关键 NPC、地点、线索、遭遇、结局分支、升级节点。',
+          'dm/secrets.md': '# 秘密与真相\n\nNPC 真实动机、隐藏时间线、误导与揭示方式。',
+          'dm/screen.md': '# DM 速查\n\n关键 DC、名字、随机表、战斗节奏提示。',
+          'players/handouts/example.md': '# 玩家手札（可选）'
+        }
+      }, null, 2),
+      '```',
+      '',
+      '## 文件要求',
+      '- 必须有 dm/adventure.md（至少 1200 字），否则剧本无效。',
+      '- 建议同时提供 dm/secrets.md（至少 600 字）和 dm/screen.md（至少 300 字）。',
+      '- 所有文件只能是 .md 或 .txt，路径必须以 dm/ 或 players/ 开头。',
+      '- 每个文件最多 200,000 字符，全部文件合计最多 500,000 字符。',
+      '- 不要写 players/memory/；那是具体角色自己的记忆。',
+      '',
+      '## worldSeed（可选）',
+      '- 只填开局关键实体：地点、关键 NPC、派系、书籍、lore、handouts；不要填 events/session。',
+      '- 每个实体只写一行 summary + 1–2 段 body；不要复制整份 dm/ 文件。',
+      '- 系统会生成 world/<kind>/<id>.md；handouts 默认玩家可见，其余默认 DM-only。',
+      '- 每个类型最多 30 个，总计最多 120 个；单条 body 最多 8,000 字符。',
+      '',
+      '## 质量标准',
+      '- 开场必须给出可行动的处境、至少 3 个可互动对象/线索，以及明确的眼前压力。',
+      '- 至少 3 名关键 NPC，各有欲望、秘密、可被玩家利用的弱点。',
+      '- 至少 2 个遭遇或挑战，包含非战斗解决路径；失败要能推进而不是卡死。',
+      '- 至少 3 条线索，能指向真相；关键线索要有冗余。',
+      '- 给出 2–3 种结局或阵营转向，不强制单一解法。',
+      '- 标出适合 1→2→3 级的里程碑或进度时钟。',
+      '- 避免“DM 可以随意编”的空泛内容；给具体名字、地点、DC、代价。'
+    ].join('\n');
+  }
+
+  function preferencesBlock(input) {
+    const o = input || {};
+    return [
+      `- 语言：${oneLine(o.language, 40) || '中文'}`,
+      `- 目标等级：${DnD.clamp(DnD.intOr(o.levelMin, 1), 1, 20)}–${DnD.clamp(DnD.intOr(o.levelMax, 3), 1, 20)}`,
+      `- 队伍规模：${oneLine(o.players, 40) || '3–5'} 人`,
+      `- 预计 session：${oneLine(o.sessions, 40) || '2–4'}`,
+      o.tone ? `- 基调：${oneLine(o.tone, 300)}` : '',
+      o.notes ? `- 额外要求：${str(o.notes, 2000)}` : ''
+    ].filter(Boolean).join('\n');
+  }
+
+  function generationPrompt(input) {
+    const o = input || {};
+    const mode = o.mode === 'file' ? 'file' : o.mode === 'research' ? 'research' : 'create';
+    if (mode === 'create') {
+      return [
+        '# 任务：原创剧本',
+        '',
+        `标题方向：${oneLine(o.title, 160) || '由你决定'}`,
+        `主题/前提：${str(o.premise, 4000) || '由你决定一个适合 D&D 5e 的原创冒险'}`,
+        '',
+        '偏好：',
+        preferencesBlock(o),
+        '',
+        '要求：',
+        '- 写成一个完整的、可直接开团的剧本包，而不是梗概。',
+        '- 不要使用现成商业模组的专有剧情、专有名词或长段原文。',
+        '- 所有关键内容必须落到 files 里，不要只写在 premise。',
+        '',
+        '现在输出 <scenario_json>...</scenario_json>。'
+      ].join('\n');
+    }
+    if (mode === 'file') {
+      const material = str(o.sourceText, MAX_SOURCE_CHARS);
+      return [
+        '# 任务：把用户提供的材料改编成可运行剧本',
+        '',
+        `材料文件名：${oneLine(o.fileName, 200) || '未命名'}`,
+        `改编方式：${o.adaptMode === 'rewrite' ? '大幅改写，保留核心冲突与主题' : '忠实改编，保留人物、地点与关键事件'}`,
+        '',
+        '偏好：',
+        preferencesBlock(o),
+        '',
+        '要求：',
+        '- 从材料中提取：前提、冲突、关键人物、地点、线索、真相、高潮、结局。',
+        '- 补齐 D&D 5e 可运行结构：开场钩子、调查/探索路径、至少 2 个遭遇、失败推进、奖励与升级节点。',
+        '- 如果材料是小说/设定集而非模组，把它改写成“可玩的场景与决策”，不要只做摘要。',
+        '- 如果材料缺少规则数值，给出合理的 DC、HP、AC、伤害与检定建议。',
+        '- 不要照抄长段原文；用自己的话重写。',
+        '- 在 origin.notes 或 author 里注明“改编自用户提供材料”。',
+        '',
+        '用户材料开始：',
+        '<source_material>',
+        material,
+        '</source_material>',
+        '用户材料结束。',
+        '',
+        '现在输出 <scenario_json>...</scenario_json>。'
+      ].join('\n');
+    }
+    return [
+      '# 任务：联网研究并改编公开剧本',
+      '',
+      `研究主题：${str(o.query, 2000) || str(o.premise, 2000)}`,
+      '',
+      '偏好：',
+      preferencesBlock(o),
+      '',
+      '研究规则：',
+      '- 先调用 web_search 搜索 2–4 组关键词（中文和英文各试一次）。',
+      '- 从结果中选择 2–5 个公开可访问、允许改编或属于公共领域的页面，用 fetch_page 阅读。',
+      '- 优先：SRD/CC 授权冒险、公共领域神话与传说、免费试玩模组、开放授权设定。',
+      '- 不要复制商业模组的原文、专有名词、地图或完整剧情链。把它们当作结构参考，重新创作。',
+      '- 记录你实际访问过的 URL 到 origin.sourceUrls；不要编造来源。',
+      '- 如果搜索不可用或资料不足，明确说明，并基于公开知识创作原创剧本。',
+      '',
+      '工具：',
+      '- web_search({query})：返回标题、URL、摘要。',
+      '- fetch_page({url})：读取公开 http(s) 页面的正文。',
+      '',
+      '完成研究后，输出 <scenario_json>...</scenario_json>。'
+    ].join('\n');
+  }
+
+  function repairPrompt(problems) {
+    return [
+      '你刚才输出的剧本 JSON 没有通过校验：',
+      ...(problems || []).map((p) => `- ${p}`),
+      '',
+      '请只输出修正后的完整 <scenario_json>...</scenario_json>。不要解释。'
+    ].join('\n');
+  }
+
+  function revisionPrompt(current, feedback) {
+    const s = normalize(current);
+    return [
+      '# 任务：按用户意见修改剧本',
+      '',
+      '用户不满意当前版本。只修改下面明确提出的部分；不要顺手重写未被提到的设定、NPC、线索、文件或格式。',
+      '仍然遵守：不创建玩家角色、不预设玩家阵容、不输出解释、不使用 API Key。',
+      '',
+      '修改意见：',
+      str(feedback, 4000),
+      '',
+      '当前剧本完整 JSON：',
+      '<current_scenario>',
+      JSON.stringify(s, null, 2),
+      '</current_scenario>',
+      '',
+      '修改要求：',
+      '- 输出修改后的完整剧本，不是 diff，也不是修改说明。',
+      '- 保留原 id；保留 origin 的来源、许可和模型信息；不要编造来源。',
+      '- 保留用户没有要求删除的文件；更新 dm/adventure.md 以及受影响的其他文件。',
+      '- 如果用户要求“更短/更长/更黑暗/增加线索/增加 NPC”，要落实到具体文字，而不只是改摘要。',
+      '- 仍必须通过剧本 schema 校验。',
+      '',
+      '现在只输出 <scenario_json>...</scenario_json>。'
+    ].join('\n');
+  }
+
+  const RESEARCH_TOOLS = [
+    {
+      type: 'function',
+      function: {
+        name: 'web_search',
+        description: '搜索公开网页，返回标题、URL 和摘要。用于寻找开放授权的冒险、SRD 资料、神话与公共领域素材。',
+        parameters: {
+          type: 'object',
+          properties: {
+            query: { type: 'string', description: '搜索关键词，中英文都可以' }
+          },
+          required: ['query']
+        }
+      }
+    },
+    {
+      type: 'function',
+      function: {
+        name: 'fetch_page',
+        description: '读取一个公开 http(s) 网页的正文。不要访问内网、localhost、配置文件或需要登录的页面。',
+        parameters: {
+          type: 'object',
+          properties: {
+            url: { type: 'string', description: '公开页面的完整 URL' }
+          },
+          required: ['url']
+        }
+      }
+    }
+  ];
+
+  /* ------------------------------------------------------------------ */
+  /* PDF text extraction (best effort)                                  */
+  /* ------------------------------------------------------------------ */
+
+  function latin1(bytes) {
+    let out = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      out += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return out;
+  }
+
+  function hexToUnicode(hex) {
+    const clean = String(hex || '').replace(/[^0-9a-fA-F]/g, '');
+    let out = '';
+    for (let i = 0; i + 3 < clean.length; i += 4) {
+      out += String.fromCharCode(parseInt(clean.slice(i, i + 4), 16));
+    }
+    if (!out && clean.length <= 2) out = String.fromCharCode(parseInt(clean, 16));
+    return out;
+  }
+
+  async function inflateBytes(bytes) {
+    if (typeof global.DecompressionStream !== 'function') return null;
+    try {
+      const ds = new global.DecompressionStream('deflate');
+      const stream = new global.Blob([bytes]).stream().pipeThrough(ds);
+      const buf = await new global.Response(stream).arrayBuffer();
+      return new Uint8Array(buf);
+    } catch {
+      return null;
+    }
+  }
+
+  function collectPdfStreams(bytes) {
+    const raw = latin1(bytes);
+    const out = [];
+    const re = /stream(\r\n|\r|\n)/g;
+    let match;
+    while ((match = re.exec(raw))) {
+      const start = match.index + match[0].length;
+      const end = raw.indexOf('endstream', start);
+      if (end < 0) break;
+      const dict = raw.slice(Math.max(0, match.index - 2000), match.index);
+      out.push({
+        dict,
+        bytes: bytes.subarray(start, end),
+        compressed: /\/FlateDecode|\/Fl\b/.test(dict)
+      });
+      if (out.length >= 2000) break;
+    }
+    return out;
+  }
+
+  function parseCMap(text, map) {
+    const bfchar = /beginbfchar([\s\S]*?)endbfchar/g;
+    let block;
+    while ((block = bfchar.exec(text))) {
+      const pair = /<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>/g;
+      let m;
+      while ((m = pair.exec(block[1]))) map[m[1].toUpperCase()] = hexToUnicode(m[2]);
+    }
+    const bfrange = /beginbfrange([\s\S]*?)endbfrange/g;
+    while ((block = bfrange.exec(text))) {
+      const triple = /<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>\s*(<[0-9a-fA-F]+>|\[[^\]]*\])/g;
+      let m;
+      while ((m = triple.exec(block[1]))) {
+        const start = parseInt(m[1], 16);
+        const end = parseInt(m[2], 16);
+        if (!Number.isFinite(start) || !Number.isFinite(end) || end < start || end - start > 65535) continue;
+        const width = Math.max(2, m[1].length);
+        if (m[3].startsWith('[')) {
+          const dests = [...m[3].matchAll(/<([0-9a-fA-F]+)>/g)].map((x) => hexToUnicode(x[1]));
+          for (let code = start; code <= end && dests.length; code++) {
+            map[code.toString(16).toUpperCase().padStart(width, '0')] = dests[code - start] || '';
+          }
+        } else {
+          const dest = hexToUnicode(m[3].slice(1, -1));
+          const base = dest ? dest.charCodeAt(dest.length - 1) : 0;
+          for (let code = start; code <= end; code++) {
+            map[code.toString(16).toUpperCase().padStart(width, '0')] = String.fromCharCode(base + (code - start));
+          }
+        }
+      }
+    }
+    return map;
+  }
+
+  function bytesFromHex(hex) {
+    const clean = String(hex || '').replace(/[^0-9a-fA-F]/g, '');
+    const pairs = clean.match(/../g) || [];
+    return new Uint8Array(pairs.map((x) => parseInt(x, 16)));
+  }
+
+  function decodeHexString(hex, cmap) {
+    const clean = String(hex || '').replace(/[^0-9a-fA-F]/g, '').toUpperCase();
+    if (!clean) return '';
+    if (cmap[clean] != null) return cmap[clean];
+    const keyWidths = new Set(Object.keys(cmap).map((k) => k.length));
+    const width = keyWidths.has(4) && clean.length % 4 === 0 ? 4 : 2;
+    let out = '';
+    let allMapped = true;
+    let codeCount = 0;
+    for (let i = 0; i + width - 1 < clean.length; i += width) {
+      const code = clean.slice(i, i + width);
+      if (cmap[code] != null) {
+        out += cmap[code];
+        codeCount++;
+      } else {
+        allMapped = false;
+        break;
+      }
+    }
+    if (allMapped && codeCount) return out;
+    const bytes = bytesFromHex(clean);
+    // Some PDFs write UTF-16BE without a ToUnicode CMap.
+    if (bytes.length >= 4 && bytes[0] === 0 && bytes[2] === 0) {
+      let wide = '';
+      for (let i = 0; i + 1 < bytes.length; i += 2) {
+        wide += String.fromCharCode((bytes[i] << 8) | bytes[i + 1]);
+      }
+      if (wide) return wide;
+    }
+    return latin1(bytes);
+  }
+
+  function decodeLiteral(raw, cmap) {
+    let out = '';
+    let bytes = [];
+    const hasCmap = Object.keys(cmap).length > 0;
+    const flush = () => {
+      if (!bytes.length) return;
+      const hex = bytes.map((b) => b.toString(16).padStart(2, '0')).join('');
+      out += hasCmap ? decodeHexString(hex, cmap) : latin1(new Uint8Array(bytes));
+      bytes = [];
+    };
+    for (let i = 0; i < raw.length; i++) {
+      const ch = raw[i];
+      if (ch !== '\\') {
+        bytes.push(raw.charCodeAt(i) & 0xff);
+        continue;
+      }
+      const next = raw[++i];
+      if (next === undefined) break;
+      if (next === 'n') bytes.push(10);
+      else if (next === 'r') bytes.push(13);
+      else if (next === 't') bytes.push(9);
+      else if (next === 'b') bytes.push(8);
+      else if (next === 'f') bytes.push(12);
+      else if (next === '(' || next === ')' || next === '\\') bytes.push(next.charCodeAt(0));
+      else if (next === '\n') continue;
+      else if (next === '\r') {
+        if (raw[i + 1] === '\n') i++;
+      } else if (/[0-7]/.test(next)) {
+        let oct = next;
+        for (let k = 0; k < 2 && /[0-7]/.test(raw[i + 1]); k++) oct += raw[++i];
+        bytes.push(parseInt(oct, 8) & 0xff);
+      } else {
+        bytes.push(next.charCodeAt(0) & 0xff);
+      }
+    }
+    flush();
+    return out;
+  }
+
+  function extractTextOperators(content, cmap) {
+    const out = [];
+    const pending = [];
+    let arrayDepth = 0;
+    let arrayParts = [];
+    let i = 0;
+    const pushText = (text) => {
+      if (text) out.push(text);
+    };
+    const newline = () => {
+      if (out.length && !/\n$/.test(out[out.length - 1])) out.push('\n');
+    };
+    const emit = (op) => {
+      if (op === 'Tj') {
+        const last = pending[pending.length - 1];
+        if (typeof last === 'string') pushText(last);
+      } else if (op === 'TJ') {
+        const arr = pending[pending.length - 1];
+        if (Array.isArray(arr)) {
+          for (const part of arr) {
+            if (typeof part === 'string') pushText(part);
+            else if (typeof part === 'number' && part < -120) pushText(' ');
+          }
+        }
+      } else if (op === "'") {
+        newline();
+        const last = pending[pending.length - 1];
+        if (typeof last === 'string') pushText(last);
+      } else if (op === '"') {
+        newline();
+        const last = pending[pending.length - 1];
+        if (typeof last === 'string') pushText(last);
+      } else if (op === 'Td' || op === 'TD' || op === 'T*' || op === 'Tm' || op === 'ET') {
+        newline();
+      }
+      pending.length = 0;
+    };
+
+    while (i < content.length) {
+      const ch = content[i];
+      if (ch === '(') {
+        let depth = 1;
+        let j = i + 1;
+        let raw = '';
+        while (j < content.length && depth > 0) {
+          const c = content[j];
+          if (c === '\\') {
+            raw += c + (content[j + 1] || '');
+            j += 2;
+            continue;
+          }
+          if (c === '(') depth++;
+          else if (c === ')') {
+            depth--;
+            if (depth === 0) break;
+          }
+          raw += c;
+          j++;
+        }
+        const text = decodeLiteral(raw, cmap);
+        if (arrayDepth) arrayParts.push(text);
+        else pending.push(text);
+        i = j + 1;
+        continue;
+      }
+      if (ch === '<' && content[i + 1] !== '<') {
+        const j = content.indexOf('>', i + 1);
+        if (j < 0) break;
+        const text = decodeHexString(content.slice(i + 1, j), cmap);
+        if (arrayDepth) arrayParts.push(text);
+        else pending.push(text);
+        i = j + 1;
+        continue;
+      }
+      if (ch === '[') {
+        arrayDepth++;
+        arrayParts = [];
+        i++;
+        continue;
+      }
+      if (ch === ']') {
+        arrayDepth = Math.max(0, arrayDepth - 1);
+        pending.push(arrayParts);
+        arrayParts = [];
+        i++;
+        continue;
+      }
+      if (ch === '%') {
+        while (i < content.length && content[i] !== '\n' && content[i] !== '\r') i++;
+        continue;
+      }
+      if (ch === '/') {
+        i++;
+        while (i < content.length && !/[\s/<>\[\]()]/.test(content[i])) i++;
+        continue;
+      }
+      if (/[A-Za-z*'"]/.test(ch)) {
+        let j = i + 1;
+        while (j < content.length && /[A-Za-z*'"]/.test(content[j])) j++;
+        const word = content.slice(i, j);
+        if (['Tj', 'TJ', "'", '"', 'Td', 'TD', 'T*', 'Tm', 'ET'].includes(word)) emit(word);
+        i = j;
+        continue;
+      }
+      if (/[-+0-9.]/.test(ch)) {
+        let j = i + 1;
+        while (j < content.length && /[-+0-9.]/.test(content[j])) j++;
+        const num = Number(content.slice(i, j));
+        if (arrayDepth && Number.isFinite(num)) arrayParts.push(num);
+        i = j;
+        continue;
+      }
+      i++;
+    }
+    let text = out.join('');
+    text = text.replace(/\r/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n');
+    text = text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
+    return text.trim();
+  }
+
+  async function extractPdfText(arrayBuffer) {
+    const bytes = new Uint8Array(arrayBuffer);
+    if (!bytes.length) return '';
+    const streams = collectPdfStreams(bytes);
+    const decoded = [];
+    const cmap = {};
+    for (const stream of streams) {
+      const body = stream.compressed ? await inflateBytes(stream.bytes) : stream.bytes;
+      if (!body || !body.length) continue;
+      decoded.push(body);
+      if (/beginbfchar|beginbfrange/.test(latin1(body))) parseCMap(latin1(body), cmap);
+    }
+    let text = '';
+    for (const body of decoded) {
+      const chunk = extractTextOperators(latin1(body), cmap);
+      if (chunk) text += `${chunk}\n`;
+    }
+    return text.replace(/\n{3,}/g, '\n\n').trim();
+  }
+
+  async function readUpload(file) {
+    if (!file) throw new Error('没有选择文件');
+    const name = String(file.name || 'upload');
+    const size = Number(file.size || 0);
+    if (size > 8 * 1024 * 1024) throw new Error('文件超过 8 MB；请拆分或先转成 Markdown。');
+    const isPdf = /\.pdf$/i.test(name) || file.type === 'application/pdf';
+    if (isPdf) {
+      const text = await extractPdfText(await file.arrayBuffer());
+      if (text.trim().length < 20) {
+        throw new Error('这个 PDF 没有提取到足够的文字（可能是扫描件、图片型 PDF 或特殊字体）。请先转成 .md / .txt，或粘贴正文。');
+      }
+      return { name, kind: 'pdf', text: text.slice(0, MAX_SOURCE_CHARS), truncated: text.length > MAX_SOURCE_CHARS };
+    }
+    if (!/\.(md|markdown|txt|text)$/i.test(name)) throw new Error('只支持 .md、.txt、.pdf。');
+    const buffer = await file.arrayBuffer();
+    let text;
+    try {
+      text = new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+    } catch {
+      try {
+        text = new TextDecoder('gb18030').decode(buffer);
+      } catch {
+        text = new TextDecoder('utf-8').decode(buffer);
+      }
+    }
+    return { name, kind: /\.(md|markdown)$/i.test(name) ? 'md' : 'text', text: text.slice(0, MAX_SOURCE_CHARS), truncated: text.length > MAX_SOURCE_CHARS };
+  }
+
+  DnD.Scenario = {
+    FORMAT,
+    VERSION,
+    RESEARCH_TOOLS,
+    init,
+    info,
+    reload,
+    list,
+    get,
+    save,
+    remove,
+    duplicate,
+    expand,
+    metadata,
+    normalize,
+    validate,
+    parseJson,
+    importJson,
+    exportJson,
+    exportable,
+    createState,
+    toGame,
+    contentForGame,
+    scenarioLabel,
+    systemPrompt,
+    generationPrompt,
+    repairPrompt,
+    revisionPrompt,
+    extractPdfText,
+    readUpload,
+    MAX_SOURCE_CHARS,
+    MAX_WORLD_SEED_PER_KIND,
+    MAX_WORLD_SEED_TOTAL,
+    MAX_WORLD_SEED_BODY,
+    DEFAULT_SCENARIO_CONTEXT_BUDGET_TOKENS,
+    normalizeWorldSeed
+  };
+})(typeof globalThis !== 'undefined' ? globalThis : this);

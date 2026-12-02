@@ -1,0 +1,137 @@
+// Slice: DM_TOOLS_CORE 工具 schema（掷骰、状态读写、时间推进与会话备份）. Part of the concatenated core bundle; shared IIFE scope. Rules: docs/rules/tools-and-prompts.md
+  const DM_TOOLS_CORE = [
+    {
+      type: 'function',
+      function: {
+        name: 'roll_dice',
+        description: '掷骰。所有随机性都必须通过这个工具：先攻、攻击、伤害、豁免、技能、随机表、天气、NPC 反应。支持 1d20+5、2d6+3、1d8+1d6+3、4d6dl1；优势/劣势只能用于单个 d20。公开检定会写入审计日志并显示给玩家；玩家不可感知的幕后判定必须用 secret: true，只把结果给你。掷骰属于当前线；角色离场后先用 thread split/move 分线，不能把支线检定掷在主线。不要心算或编造骰子。',
+        parameters: {
+          type: 'object',
+          properties: {
+            expression: { type: 'string', description: '骰子表达式，例如 1d20+5、2d6+3、4d6dl1' },
+            reason: { type: 'string', description: '这次掷骰的用途，例如 "Torvald 的隐匿检定"' },
+            dc: { type: 'integer', minimum: 1, maximum: 40, description: '可选 DC；系统会显示成功/失败，未传时从 reason 中解析 DC' },
+            secret: { type: 'boolean', description: '幕后判定：只记录骰子和结果给你，不显示在玩家聊天。用于人数、随机表、隐藏 NPC 反应、埋伏、暗门、天气、幕后事件等玩家不可感知的随机性。' },
+            mode: { type: 'string', enum: ['normal', 'advantage', 'disadvantage'], description: '优势/劣势；默认 normal' },
+            count: { type: 'integer', minimum: 1, maximum: 20, description: '重复次数，默认 1；多只怪物先攻可用' }
+          },
+          required: ['expression', 'reason']
+        }
+      }
+    },
+    {
+      type: 'function',
+      function: {
+        name: 'get_state',
+        description: '读取战役状态。省略 path 时返回世界、任务、NPC、时钟、flags 的完整快照。路径用点号，例如 world.currentLocation、flags.cultExposed。',
+        parameters: {
+          type: 'object',
+          properties: { path: { type: 'string', description: '可选的点号路径' } }
+        }
+      }
+    },
+    {
+      type: 'function',
+      function: {
+        name: 'set_state',
+        description: '写入战役状态。所有持久变化必须用工具写入，不要只靠聊天记忆。角色 HP/法术位请用 character 工具；这里用于 flags、clocks、world.currentLocation 等。world 的 day/minute/beat/weather 由 tick 和 DM2 维护，不能直接写。',
+        parameters: {
+          type: 'object',
+          properties: {
+            path: { type: 'string', description: '点号路径，例如 world.currentLocation 或 flags.cultExposed' },
+            value: { description: '新值，可以是字符串、数字、布尔、对象或数组' }
+          },
+          required: ['path', 'value']
+        }
+      }
+    },
+    {
+      type: 'function',
+      function: {
+        name: 'log_event',
+        description: '写一条结构化世界日志，同时写入当前 session 日志。每个关键 beat、战斗结束、场景切换、玩家重大决定后使用；摘要 1–3 句，不要复制整段叙述。',
+        parameters: {
+          type: 'object',
+          properties: {
+            text: { type: 'string', description: '1–3 句摘要，包含结果和玩家发现' },
+            kind: { type: 'string', enum: ['scene', 'decision', 'combat', 'travel', 'npc', 'discovery', 'world', 'other'] },
+            actors: { type: 'array', items: { type: 'string' }, description: '涉及的角色 id' },
+            tags: { type: 'array', items: { type: 'string' }, description: '关键词，便于世界引擎检索' },
+            secret: { type: 'boolean', description: '是否是玩家尚未发现的秘密' }
+          },
+          required: ['text']
+        }
+      }
+    },
+    {
+      type: 'function',
+      function: {
+        name: 'tick',
+        description: '推进当前线时钟。用于场景内几分钟到几小时的时间流逝；会自动更新 day/minute、beat，并在跨日或达到阈值时安排世界回合。主线超过 24 小时的跳跃必须得到玩家同意后改用 request_time_skip。支线落后时可以在一次 tick 内追到主线前沿（主线 wait 时取 wait.until）；到达前沿后，单次最多推进 60 分钟，并且最多领先前沿 60 分钟；更长的休息/阅读/赶路用 thread wait，不要连续 tick。',
+        parameters: {
+          type: 'object',
+          properties: {
+            advance_minutes: { type: 'integer', minimum: 1, description: '向前推进多少分钟' },
+            to_day: { type: 'integer', minimum: 1, description: '推进到第几天；可与 to_minute 搭配' },
+            to_minute: { type: 'integer', minimum: 0, maximum: 1439, description: '推进到当天第几分钟（0–1439）' },
+            in_world_date: { type: 'string', description: '可选：同步更新世界日期显示文本' },
+            reason: { type: 'string', description: '为什么时间流逝，例如“搜索房间”“短休”' },
+            summary: { type: 'string', description: '写入世界日志的 1 句摘要' }
+          },
+          required: ['reason']
+        }
+      }
+    },
+    {
+      type: 'function',
+      function: {
+        name: 'request_time_skip',
+        description: '请求世界引擎处理 24 小时以上的长时间跳跃，仅限主线。必须先由玩家明确提出并同意；你不能自行决定。DM2 会批准、修改或拒绝，并返回可见结果。支线的长休/阅读/赶路用 thread wait，不要用 request_time_skip。',
+        parameters: {
+          type: 'object',
+          properties: {
+            to_day: { type: 'integer', minimum: 1, description: '跳跃结束于第几天' },
+            to_minute: { type: 'integer', minimum: 0, maximum: 1439, description: '跳跃结束于当天第几分钟' },
+            reason: { type: 'string', description: '玩家为什么要跳跃这段时间' },
+            activities: {
+              type: 'array',
+              description: '各角色在这段时间的安排',
+              items: {
+                type: 'object',
+                properties: {
+                  character_id: { type: 'string' },
+                  activity: { type: 'string' }
+                },
+                required: ['character_id', 'activity']
+              }
+            },
+            conditions: { type: 'array', items: { type: 'string' }, description: '需要世界引擎注意的条件，例如补给、毒发、被通缉' }
+          },
+          required: ['to_day', 'to_minute', 'reason']
+        }
+      }
+    },
+    {
+      type: 'function',
+      function: {
+        name: 'new_session',
+        description: '开始新的 session：标题、编号和日志文件路径会自动更新。',
+        parameters: {
+          type: 'object',
+          properties: { title: { type: 'string', description: '新 session 标题' } },
+          required: ['title']
+        }
+      }
+    },
+    {
+      type: 'function',
+      function: {
+        name: 'backup',
+        description: '创建当前战役、角色、骰子日志和对话的快照。session 结束或重大分支前使用。',
+        parameters: {
+          type: 'object',
+          properties: { label: { type: 'string', description: '备份标签' } }
+        }
+      }
+    },
+  ];
