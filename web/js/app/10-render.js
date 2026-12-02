@@ -338,6 +338,20 @@
     const sideText = sideLines.length
       ? `其他线：${sideLines.map((entry) => `${entry.name}（${DnD.worldClockText(entry.clock)}${APP.headless === entry.id ? '，推进中' : ''}）`).join('、')}`
       : '';
+    const human = roundHumanEntry(round);
+    const editing = !!roundRuntime(round.threadId)?.editing;
+    const humanPending = !!human && (!['submitted', 'declared', 'timeout', 'resolved', 'excluded'].includes(human.status) || editing);
+    const humanTurn = !battle || (!!current && current.controller === 'human' && (!human || current.id === human.id));
+    const question = String(round.question || '').trim();
+    const options = Array.isArray(round.options) ? round.options.filter(Boolean) : [];
+    const showPrompt = round.phase === 'declare' && humanTurn && humanPending && (question || options.length);
+    const promptHtml = showPrompt
+      ? `<div class="round-question">
+          ${question ? `<div class="round-question-text">${esc(question)}</div>` : ''}
+          ${options.length ? `<div class="round-options">${options.map((option, index) => `<button type="button" class="round-option" data-action="round-option" data-index="${index}"><span class="round-option-key">${String.fromCharCode(65 + index)}</span>${esc(option)}</button>`).join('')}</div>` : ''}
+          ${options.length ? '<div class="round-question-hint">点选项只填入输入框，不会自动发送。</div>' : ''}
+        </div>`
+      : '';
     return `
       <div class="round-strip-head">
         <div>
@@ -350,6 +364,7 @@
       <div class="round-chips">${chips}</div>
       <div class="round-progress"><span style="width:${pct}%"></span></div>
       <div class="round-pending">${esc(pendingText)}</div>
+      ${promptHtml}
       ${sideText ? `<div class="round-pending round-side">${esc(sideText)}</div>` : ''}`;
   }
 

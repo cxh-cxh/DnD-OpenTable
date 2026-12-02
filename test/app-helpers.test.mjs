@@ -77,6 +77,20 @@ test('app helpers: wait interruption offers a continue button', () => {
   assert.match(files['20-actions.js'], /case 'continue-wait'/);
 });
 
+test('app helpers: round strip shows question/options and only pre-fills the composer', () => {
+  const render = files['10-render.js'];
+  assert.match(render, /round\.question/);
+  assert.match(render, /round\.options/);
+  assert.match(render, /data-action="round-option"/);
+  assert.match(render, /点选项只填入输入框/);
+  const actions = files['20-actions.js'];
+  assert.match(actions, /case 'round-option'/);
+  assert.match(actions, /prefillComposer\(option\)/);
+  assert.doesNotMatch(actions, /case 'round-option'[\s\S]{0,400}sendHumanMessage/);
+  assert.match(files['33-party-turn.js'], /scene\/question\/options\/mode\/handoff/);
+  assert.match(files['33-party-turn.js'], /question\/options 写 2–3 个具体行动选项/);
+});
+
 test('app helpers: round manager owns async declarations and auto resolve', () => {
   const source = files['31-round.js'];
   assert.ok(source, '31-round.js is missing');

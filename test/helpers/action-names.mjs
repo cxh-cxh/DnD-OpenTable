@@ -129,6 +129,7 @@ export const ACTION_OWNERS = Object.freeze({
   'reveal-spoiler': 'generic',
   'round-adjust': 'generic',
   'round-confirm': 'generic',
+  'round-option': 'generic',
   'round-retry-ai': 'generic',
   'save-now': 'save',
   'save-refresh': 'save',

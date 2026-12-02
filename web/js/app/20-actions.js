@@ -79,7 +79,7 @@
     console.warn('Unknown action', action);
   }
 
-  const GENERIC_ACTIONS = new Set(['modal-close', 'open-settings', 'open-history', 'reveal-spoiler', 'tab', 'copy-message', 'retry-dm', 'round-confirm', 'round-adjust', 'round-retry-ai', 'kickoff', 'continue-wait', 'travel-fill']);
+  const GENERIC_ACTIONS = new Set(['modal-close', 'open-settings', 'open-history', 'reveal-spoiler', 'tab', 'copy-message', 'retry-dm', 'round-confirm', 'round-adjust', 'round-retry-ai', 'round-option', 'kickoff', 'continue-wait', 'travel-fill']);
 
   async function handleGenericAction(action, el, event) {
     switch (action) {
@@ -176,6 +176,18 @@
           mode: round.mode,
           ids: round.participants.map((entry) => entry.id)
         });
+        return;
+      }
+      case 'round-option': {
+        const round = activeRoundForUi();
+        if (!round) return toast('当前没有可用的行动提示', 'bad');
+        const index = DnD.intOr(el.dataset.index, -1);
+        const option = Array.isArray(round.options) ? round.options[index] : '';
+        if (!option) return;
+        APP.composerMode = 'action';
+        renderRoundUi();
+        prefillComposer(option);
+        toast('已填入行动提示；可以修改后再提交');
         return;
       }
       case 'continue-wait': {
