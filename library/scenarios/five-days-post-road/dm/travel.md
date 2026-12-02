@@ -1,6 +1,6 @@
 # 五日驿路 — 旅行操作卡
 
-> 这份文件只给 DM。按顺序照抄 'travel' / 'thread' 调用；不要用 'tick' 推进旅途。
+> 这份文件只给 DM。按顺序照抄 'travel' / 'round' 调用；不要用 'tick' 或 'thread wait' 推进旅途。
 
 ## 标准出发
 
@@ -10,21 +10,24 @@
 travel start to="灰桅驿站" route_id="copper-anvil-grey-sail"
 ```
 
-- 路线自带 600 分钟、unsafe、encounterChance 10、checkinMinutes 360、waypoint 360。
+- 路线自带 600 参考分钟、unsafe、encounterChance 10、legMinutes 120、waypoint 360。
 - 不要传 'duration_minutes'；只有路线文件缺失时才用下面的 fallback。
-- 系统会为参与者创建 travel wait；不要再用普通 'thread wait' 赶路。
+- 系统不会创建 travel wait，也不会自动暂停或掷遭遇；旅途由 60 分钟旅行轮推进。
 
-## 决策点流程
+## 旅行轮流程
 
-1. 系统在 'nextCheckpointAt' 暂停，清掉 travel waits，状态变为 paused/checkpoint。
-2. 先用 'narrate' 写可感知的沿途情况（水声、烟、脚印、队伍疲劳），不要报 encounterChance 或隐藏掷骰。
-3. 用 'round open'，mode 设为 'travel'；scene 写清时间、地点、已知事实和眼前选择。
-4. 每个 'round resolve(duration_minutes: ...)' 后，在 resolved 边界选：
-   - 'travel resume'：继续走；
-   - 'travel stop'：就地扎营/停留；
-   - 'thread split/move'：派人守车/绕路；
-   - 继续 'round open'：还有事没处理完。
-5. 不要在 declare/review 阶段调用 'travel resume/stop' 或 'thread wait'；系统会拒绝。
+1. 每次下一轮开场，先决定本轮是：继续旅行、事件延续，还是新遭遇/探索。
+2. 继续旅行时用 'round open'（普通 explore 轮，不要传 mode:"travel"），然后：
+   ```
+   round resolve(duration_minutes: 60, travel_minutes: ...)
+   ```
+   - 'travel_minutes' 是路线参考分钟，不是时钟分钟。
+   - 正常脚程：'travel_minutes' = 'duration_minutes'（通常 60）。
+   - 急行：'travel_minutes' 可以高于 60，最多 120；资源消耗同步加快。
+   - 慢行或事件/探索轮：'travel_minutes: 0'。
+3. 没有事件时，写“无事发生”或一两句简短沿途；不要硬塞遭遇。
+4. 想安排随机遭遇时，在开场用 'roll_dice(secret)' 按 encounterChance 10–15 / legMinutes 120 或 dm/screen.md 的表判断；系统不掷。遭遇/探索是非旅行轮，'travel_minutes: 0'，可以跨多个 round；事件结束后下一轮恢复 60 分钟旅行。
+5. 低补给和 waypoint 只是系统 notice，不会自动暂停 journey；收到后由你决定是否把它当事件轮处理。
 
 ## 三段的具体调用
 
@@ -34,8 +37,9 @@ travel start to="灰桅驿站" route_id="copper-anvil-grey-sail"
 travel start to="灰桅驿站" route_id="copper-anvil-grey-sail"
 ```
 
-- 360 分钟：checkin + waypoint「白蜡溪浅滩」合并暂停。跑浅滩场景（dm/adventure.md）。
-- resolved 后 'travel resume'；600 分钟到达灰桅驿站。
+- 正常 6 个 60 分钟旅行轮；第 6 轮在 360 分钟触发「白蜡溪浅滩」waypoint notice。
+- 把浅滩当事件轮处理（'travel_minutes: 0'），跑 dm/adventure.md 的浅滩场景：水声、死骡、信筒和货运单残片。
+- 事件结束后下一轮恢复 60 分钟旅行，走完余下 240 分钟到达灰桅驿站。
 - 到达后系统更新 location；用 'set_scene' 描述驿站内部。
 - 夜间：全队 'thread wait' 到次日 06:00（all_present:true，activity:“在灰桅驿站过夜”）。按生存规则恢复；不要手动改 location。
 
@@ -45,10 +49,11 @@ travel start to="灰桅驿站" route_id="copper-anvil-grey-sail"
 travel start to="断牙隘口" route_id="grey-sail-broken-tooth"
 ```
 
-- 360 分钟：纯 checkin。跑“被盯上”场景；resume。
-- 480 分钟：waypoint「矿工神龛」单独暂停。跑神龛/观察/潜行选择；resume。
+- 本段没有 360 分钟 checkin。第 8 个 60 分钟旅行轮（480 分钟）触发「矿工神龛」waypoint notice，把它当事件轮处理。
+- 在 360 分钟前后，可以用 'roll_dice(secret)' 安排强盗斥候远远跟上来，或让队伍发现被做了记号；这是你按 encounterChance 15 决定的，不是系统自动触发。
+- 神龛处不要直接开战，先给观察、谈判或绕路的选择；事件结束后恢复 60 分钟旅行。
 - 600 分钟到达断牙隘口。地点是隘口，不是堡内；如果队伍进堡，用 'set_scene' 描述堡内。
-- 夜宿/离开按队伍选择；如果继续赶夜路，20:00 后应出现 night 决策点（系统会处理）。
+- 夜宿/离开按队伍选择；如果继续赶夜路，在下一轮开场按路线提示决定是否安排夜间遭遇。
 
 ### 第三段：断牙隘口 → 银炉城
 
@@ -56,8 +61,9 @@ travel start to="断牙隘口" route_id="grey-sail-broken-tooth"
 travel start to="银炉城" route_id="broken-tooth-silverforge"
 ```
 
-- 480 分钟：checkin + waypoint「旧引水渠」合并暂停。跑伏击/环境/线索场景；resume。
-- 600 分钟到达银炉城。系统更新 location；用 'set_scene' 描述城门/分会。
+- 第 8 个 60 分钟旅行轮（480 分钟）触发「旧引水渠」waypoint notice，把它当事件轮处理。
+- 跑伏击/环境/线索场景；如果要让断牙众的“接货人”出现，用 'roll_dice(secret)' 按 encounterChance 12 决定；事件轮 'travel_minutes: 0'，可跨多轮。
+- 事件结束后恢复 60 分钟旅行；600 分钟到达银炉城。系统更新 location；用 'set_scene' 描述城门/分会。
 - 进入交付：见 dm/adventure.md。
 
 ## 日期更新
@@ -89,16 +95,17 @@ travel start to="银炉城" route_id="broken-tooth-silverforge"
 如果 'worldFindRoute' 找不到路线（旧存档/手动导入），用显式参数：
 
 ```
-travel start to="灰桅驿站" duration_minutes=600 danger="unsafe" encounter_chance=10 checkin_minutes=360 waypoints=[{"atTravelMinute":360,"name":"白蜡溪浅滩","type":"ford","stop":true}]
+travel start to="灰桅驿站" duration_minutes=600 danger="unsafe" encounter_chance=10 leg_minutes=120 waypoints=[{"atTravelMinute":360,"name":"白蜡溪浅滩","type":"ford","stop":true}]
 ```
 
-第二段：'duration_minutes=600'，'encounter_chance=15'，'checkin_minutes=360'，waypoint 480「矿工神龛」。
+第二段：'duration_minutes=600'，'encounter_chance=15'，'leg_minutes=120'，waypoint 480「矿工神龛」。
 
-第三段：'duration_minutes=600'，'encounter_chance=12'，'checkin_minutes=480'，waypoint 480「旧引水渠」。
+第三段：'duration_minutes=600'，'encounter_chance=12'，'leg_minutes=120'，waypoint 480「旧引水渠」。
 
 ## 随机遭遇插入
 
-- 隐藏检查触发 encounter 时，先 'narrate' 可感知的威胁，再开 travel 决策轮。
-- 用 dm/screen.md 的遭遇表；遭遇解决后 'travel resume'。
+- 在下一轮开场决定是否插入遭遇；需要时用 'roll_dice(secret)' 按路线提示判断，系统不掷。
+- 遭遇出现时，先 'narrate' 可感知的威胁，再开一个非旅行轮（'travel_minutes: 0'）；不要切成 mode:"travel"。
+- 遭遇可能跨多个 round；解决后下一轮恢复 60 分钟旅行。
 - 如果随机遭遇在 waypoint 之前触发，waypoint 仍在后面；不要跳过它。
 - 不要泄露 encounterChance、隐藏掷骰或路线秘密。

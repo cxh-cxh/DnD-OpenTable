@@ -1,19 +1,17 @@
 # 旅行系统规则
 
-> **何时读我**：新增/修改旅行、路线、旅途决策点、遭遇检查、旅途扎营/守夜或 `travel` 工具时。
-> **关联源码切片**：`web/js/core/18-travel.js`、`19-tool-travel.js`、`35-scheduler.js`、`54-tool-thread.js`、`30-turn.js`、`10-render.js`。
+> **何时读我**：新增/修改旅行、路线、旅途遭遇、旅途扎营/守夜、`travel` 工具或旅行 prompt 时。
+> **关联源码切片**：`web/js/core/18-travel.js`、`19-tool-travel.js`、`20-campaign-state.js`、`33-round.js`、`61-tool-scene.js`、`71-schema-social.js`、`73-schema-scene.js`、`83-prompt-dm.js`、`web/js/app/33-party-turn.js`。
 
 ## 1. 定位
 
-旅行是队伍级的 `journey` 状态，不是普通 wait，也不是 `set_scene` 的字符串切换。它负责：
+旅行是队伍级的 `journey` 状态，不是普通 wait，也不是 round 的一种 mode。它只保存：
 
-- 从 A 到 B 的时长、剩余路程、ETA；
-- 2 小时隐藏遭遇检查；
-- 每 6 小时**累计旅行时间**的全员决策点；
-- 途中扎营/守夜/补给后的暂停与恢复；
-- 到达时的地点、世界地点、`lastWakes` 和日志。
+- 从 A 到 B 的参考分钟、已走、剩余、百分比和 ETA；
+- 危险度、路点、补给提示；
+- 暂停/恢复/到达，以及一条受上限约束的旅途事件记录。
 
-DM 负责路线是否可行、危险度、遭遇内容、天气、NPC 反应和叙述；系统负责时间、检查点、到达、资源暂停和审计。
+DM 负责路线是否可行、危险度、遭遇内容、天气、NPC 反应和叙述；系统负责路线进度、waypoint/低补给 notice、到达、生存结算和审计。**遭遇不是系统行为**：系统不掷遭遇、不自动中断旅途。
 
 ## 2. 数据
 
@@ -21,94 +19,108 @@ DM 负责路线是否可行、危险度、遭遇内容、天气、NPC 反应和�
 game.journeys[threadId] = {
   id, threadId, participantIds, from, to, routeId,
   startedAt, lastProgressAt, eta,
-  remainingMinutes, legMinutes, legIndex, nextCheckpointAt,
-  checkinMinutes, travelElapsedMinutes, travelMinutesSinceDecision,
-  campAtNight, autoContinue, waypoints, waypointIndex,
-  checkpoint: { mode, reasons, roundCount, at, createdAt } | null,
-  danger: 'safe' | 'unsafe', encounterChance,
+  remainingMinutes, totalMinutes, travelElapsedMinutes,
+  legMinutes, danger, encounterChance, encounterIntervalMinutes,
   selfSufficient, supplies,
+  waypoints, waypointIndex, lastTravelMinutes,
   status: 'traveling' | 'paused' | 'arrived' | 'cancelled',
-  pauseReason, pausedAt, events
+  pauseReason, pausedAt, events,
+  // 旧存档兼容字段，不再驱动新流程：
+  legIndex, nextCheckpointAt, checkinMinutes,
+  travelMinutesSinceDecision, campAtNight, autoContinue, checkpoint
 }
 ```
 
-- `remainingMinutes` 只含旅行时间，不含扎营/休息。
-- `checkinMinutes` 默认 360；按累计旅行时间，扎营不累计；任何决策点重置。
-- `participantIds` 在出发时等于 `thread.present`；部分移动会更新，整队移动会转移 journey。
-- `checkpoint` 是旅行决策上下文，不是回应列表；参与者/宣言/结算都在 `thread.round`（`mode:"travel"`）。一个 checkpoint 可以跨多个 round。`checkpoint` 非空时，`travel start/stop/resume/cancel` 只在 `declare`/`review` 被锁；`resolved` 边界由 DM 决定继续开轮、分线或 resume/stop。守车/守营角色用 `thread wait` 或分线排除，不再有 `awaiting` gate。
+- `remainingMinutes` / `totalMinutes` / `travelElapsedMinutes` 只含**路线参考分钟**，不含扎营、休息或事件时间。
+- `legMinutes` / `encounterIntervalMinutes` 与 `encounterChance` 只是给 DM 的遭遇密度提示；系统不会按它们掷骰。
+- `participantIds` 在出发时等于 `thread.present`；部分移动、分线或合线会更新；没有参与者时 journey 会被取消（`normalizeJourneys`）。
+- 旧存档里的 `nextCheckpointAt`、`checkinMinutes`、`travelMinutesSinceDecision`、`autoContinue`、`campAtNight`、`checkpoint` 仍可被 `normalizeJourney` 读入并保存，但新 travel 流程不创建也不使用它们；读取旧档后不需要手工清理。
 
-## 3. 安全 vs 不安全
+## 3. 旅行轮与 `travel_minutes`
 
-- `danger:'safe'`：必须 `self_sufficient:true`；无 2 小时遭遇检查，资源暂停衰减；24 小时以上主线走时间跳跃，少于 24 小时用 travel wait。
-- `danger:'unsafe'`：每 `leg_minutes`（默认 120）隐藏检查一次；资源正常衰减；低补给暂停；每 6 小时旅行时间出现决策点。
-- 安全旅行是直达承诺；想中途休息/探索，用不安全旅行或拆成多段。
+旅行使用普通 explore 轮，没有 `mode:"travel"`。审查回合统一调用：
 
-## 4. 检查点与决策点
+```js
+round resolve { action: 'resolve', duration_minutes: 60, travel_minutes: 60 }
+```
 
-- **遭遇检查**每 2 小时一次，系统隐藏掷 `1d100`；触发才中断。无事发生可以静默推进。
-- **决策点**每累计 6 小时旅行时间、路线 waypoint、跨夜间时必定暂停，即使无事发生。
-- 决策点暂停后：
-  1. 清除 travel waits；所有参与者 active；
-  2. 创建 `checkpoint`（`reasons` + `roundCount`；不存 awaiting/responses）；
-  3. 主线触发非 headless 的 `runTravelCheckpointTurn`；支线走 headless heartbeat；
-  4. DM 先 `narrate` 广播沿途/队伍状态，再用 `round open`（mode:"travel"）让当前线所有可行动角色表态；守车/守营角色先 `thread wait` 或分线。每个 round 用 `round resolve` 结算；一个 checkpoint 可以跨多个 round，DM 在任意 resolved 边界决定继续开轮、分线或 `travel resume/stop`。
-  5. 没有“所有回应到齐” gate：每个 round 独立结算；DM 在任意 `resolved` 边界用 `round resolve(duration_minutes)` 结算决策时间（通常很短），再决定继续 `round open`、`thread split/move` 留下守车者，或 `travel resume`/`stop`。`round` 的 `declare` / `review` 期间不能 `travel start/stop/resume/cancel`。
+- `duration_minutes` 是**时钟分钟**，旅行/探索轮上限 60；正常旅行轮默认 60。
+- `travel_minutes` 是**路线参考分钟**，不是时钟分钟。路线进度只由它推进。
+- 有 `status:'traveling'` 的 journey 时，`round resolve` 必须给 `travel_minutes`，否则拒绝。
+- 语义：
+  - `0`：非旅行场景（遭遇、探索、休息、社交、战斗外事件）。路线进度不变；`lastProgressAt` 会跟到结算后的时钟，避免事件时间被算成赶路。
+  - `= duration_minutes`：正常脚程。
+  - `> duration_minutes`：急行，最多 `2x duration_minutes`；生存消耗按 `travel_minutes / duration_minutes` 放大（上限 2x）。
+  - `< duration_minutes`：慢行。
+- 没有 journey、或 journey 已 `paused` / `arrived` / `cancelled` 时，`travel_minutes` 必须是 0 或省略；暂停的 journey 要先 `travel resume`。
+- battle 轮固定 `travel_minutes:0`，并会暂停正在进行的 journey（`pauseReason:'combat'`）。
 
-AI 只看到自己的精确 HP/饱腹/精力；广播用可感知状态（受伤、疲惫、脸色）。不要泄露 `encounterChance`、隐藏掷骰或路线秘密。
+## 4. 遭遇与事件调度
 
-## 5. 中途扎营/守夜
+- **系统绝不掷遭遇。** 遭遇由 DM 在下一轮开场用 `roll_dice(secret)` 按路线 `encounterChance` / `legMinutes`、预设事件或随机表判断；结果只回到 DM，不生成玩家可见的 roll 卡。
+- 每次下一轮开场，DM 先决定本轮是：
+  1. 继续旅行（正常 60 分钟旅行轮）；
+  2. 事件延续（非旅行轮，`travel_minutes:0`）；
+  3. 新遭遇/探索（非旅行轮，`travel_minutes:0`，可以跨多个 round）。
+- 没有事件就写“无事发生”或简短沿途；事件轮的 `duration_minutes` 由 DM 决定，通常短于 60。事件结束后，下一轮恢复 60 分钟旅行轮。
+- 遭遇/探索轮可以跨多个 round；系统不设“到齐”gate，也不要求一次收齐所有人。
+- **安全旅行**（`danger:'safe'`）不排随机遭遇，生存消耗暂停；事件轮仍然按实际时间消耗资源。
+- **不安全旅行**（`danger:'unsafe'`）正常消耗资源，遭遇由 DM 安排。
+- 系统只发 **waypoint notice** 和 **低补给 notice**，不会自动暂停 journey、不会自动开场景、不会自动创建 round 或 wait。收到 notice 后由 DM 决定是否把它当事件轮处理。
+- AI 只看到自己的精确 HP/饱腹/精力；广播用可感知状态（受伤、疲惫、脸色）。不要泄露 `encounterChance`、`encounterIntervalMinutes`、隐藏掷骰或路线秘密。
+
+## 5. 出发、暂停与恢复
+
+- `travel start`：需要 `to` + (`duration_minutes` 或带 `minutes` 的 `route_id`)。出发线必须有在场角色，且这些角色不能处于 wait。它只创建 journey，**不创建 travel wait**。
+- `danger:'safe'` 必须显式 `self_sufficient:true`。主线安全旅行达到 24 小时（`LONG_SKIP_MINUTES`）时走 `request_time_skip`，由世界引擎批准/修改/拒绝；未批准前不推进。
+- `travel stop`：就地停止，保留剩余参考分钟；状态 `paused`。适合玩家说“扎营/休息/探索这里”。
+- `travel resume`：要求参与者都已 active（没有 wait）；从当前时钟重新锚定 `lastProgressAt`，按剩余分钟继续。安全长旅行同样可能转成时间跳跃。低资源恢复是否需要 `force` 由 DM 按当前状态裁决。
+- `travel cancel`：放弃行程，不移动地点，不改时钟。
+- 开 battle 轮会自动 `pauseJourney`（`reason:'combat'`）；战斗结束后用 `travel resume` 继续。
+- 到达由系统结算：`completeJourneyArrival` 更新 `thread.location`、主线 `world.currentLocation`、world pin、`lastWakes`（`travel-arrive`）、世界日志和一条系统消息。
+
+## 6. 中途扎营/守夜
 
 1. 玩家说“扎营/守夜/休息”时，DM 先 `travel stop`。
-2. `travel stop` 按 `lastProgressAt` 扣掉已走路程，保留 `remainingMinutes`；清除 travel waits；状态 `paused`。
-3. 此时允许 `set_scene` 到路旁营地/驿站。
-4. 睡觉者 `thread wait`（`rest:'long'`），守夜者保持 active；夜间事件用 `thread wake`。
-5. 休息期间剩余路程不消耗。
-6. 所有参与者 active 后 `travel resume`；ETA 顺延，剩余不变。
-7. `travel resume` 会拒绝仍有 wait 的角色；先 `thread wake`。
-
-## 6. 工具
-
-`travel`：
-
-- `start`：`to` + (`duration_minutes` 或 `route_id`)；`danger`、`leg_minutes`、`encounter_chance`、`checkin_minutes`、`camp_at_night`、`auto_continue`、`waypoints`、`self_sufficient`、`supplies`。
-- `status`：当前线旅行状态、剩余、ETA、下一检查、决策点等待。
-- `stop`：就地扎营/停留；保留剩余路程。
-- `resume`：所有参与者 active 后继续；可覆盖 `checkin_minutes`/`camp_at_night`/`auto_continue`；低资源需要 `force:true` + `note`。
-- `cancel`：放弃行程，不移动地点。
-
-`thread`：
-
-- 赶路中不能普通 `wait`；先 `travel stop`。
-- 决策点暂停时可以 `thread wait`（例如守车/守营）；但 `thread wait/wake/continue` 在 `declare`/`review` 期间被锁，必须在 `resolved` 边界做。
-- `travel resume` 要求出发线没有仍在 wait 的角色；要留下守车者，先在边界 `thread split/move` 到支线。`thread wake` 打断 travel wait 会暂停 journey。
+2. 此时允许 `set_scene` 到路旁营地/驿站。
+3. 睡觉者 `thread wait`（`rest:'long'`），守夜者保持 active；夜间事件用 `thread wake`。
+4. 休息期间剩余路程不消耗，因为 journey 已暂停。
+5. 所有参与者 active 后 `travel resume`；剩余参考分钟不变，ETA 顺延。
+6. 不要在没有 `travel stop` 时给赶路角色挂普通 `thread wait`；系统仍会提示先 stop。
 
 ## 7. 路线文件
 
 - `world/routes/<id>.md`，`kind:'route'`。
-- `meta`：`from`、`to`、`minutes`、`danger`、`terrain`、`encounterChance`、`supplies`、可选 `waypoints`。
-- 剧本 `worldSeed.routes` 可预置；`worldFindRoute` 匹配 id/title/alias/from/to。
-- waypoint 只在每个 `leg_minutes`（默认 120）的旅行检查点结算；`atTravelMinute` 不在检查点网格上时，会推到下一个检查点。需要精确在该分钟暂停时，把 waypoint 放在检查点上，或把 `checkin_minutes` 设为同一分钟。
-- `travel start` 的显式参数覆盖 route 字段；`route.from` 必须匹配当前地点，否则用 `duration_minutes` 自由路线。
+- `meta`：`from`、`to`、`minutes`、`danger`、`terrain`、`legMinutes`、`encounterChance`、`supplies`、可选 `waypoints`。
+- `travel start` 的 `route_id` 会读取 `meta.minutes`；`route.from` 必须匹配当前地点，否则改用 `duration_minutes` 自由路线。
+- 显式参数覆盖 route 字段（`duration_minutes`、`danger`、`leg_minutes`、`encounter_chance`、`supplies`、`waypoints`）。
+- `waypoints[].atTravelMinute` 使用**路线参考分钟**，不是时钟分钟。`stop:true` 的 waypoint 在推进跨过它时把本轮实际进度截到该分钟，并返回 waypoint notice；`stop:false` 的 waypoint 直接跳过。
+- `legMinutes` / `encounterChance` 只用于 DM 判断遭遇，不驱动系统掷骰。
+- 剧本 `worldSeed.routes` 可预置；`worldFindRoute` 匹配 id/title/alias/from/to。路线元数据不要再写 `checkinMinutes`。
 
-## 8. 调度与到达
+## 8. 可见性与上下文
 
-- `nextLineEvent` 在 `nextCheckpointAt` 产生 `kind:'travel'` 事件。
-- 无事件检查点由 `settleTravelCheckpoint` 自动创建下一段 travel wait；不跑 DM 回合。
-- 暂停/决策点：主线触发 `runTravelCheckpointTurn`，支线 heartbeat。
-- 到达：`completeJourneyArrival` 更新 `thread.location` / `world.currentLocation`（主线）、world pin、`lastWakes` reason `travel-arrive`；主线触发 `runTravelArrivalTurn`。
-- 安全长旅行由 `applyTimeSkipOutcome` 的 `kind='travel'` 分支处理：批准到达，修改暂停，拒绝取消。
+- 只显示当前线；其他线的 journey 不进入当前线 prompt。
+- 玩家 prompt 只显示 from/to/status/剩余/补给，绝不包含 `encounterChance`、`encounterIntervalMinutes`、隐藏掷骰或路线秘密。
+- DM prompt 的 `travelPromptLines` 显示路线进度、60 分钟旅行轮、`travel_minutes` 语义、DM 遭遇调度和 DM-only 遭遇参考。
+- `[下一轮开场 — 只开轮]` 消息在有活跃 journey 时附带 `travelTurnHint`，提醒 DM 先决定旅行还是事件轮。
+- `stateDigest` 的 journey 投影只保留 from/to/status/remaining/total/elapsed/eta/danger/selfSufficient/pauseReason；旧 checkpoint 字段不再进入 DM prompt。
 
-## 9. 可见性与上限
+## 9. 迁移与兼容
 
-- 只显示当前线；其他线 journey 不进入当前线 prompt。
-- `MAX_JOURNEYS=8` 只计 active；`MAX_JOURNEY_RECORDS=24` 含历史。
-- `MAX_JOURNEY_EVENTS=20`、`MAX_TRAVEL_CHECKPOINT_RESPONSES=24`。
+- 旧存档可能仍有 travel wait、`nextCheckpointAt`、`checkinMinutes`、`checkpoint` 或 `mode:"travel"` 的 round。`ensureGame` 会规范化 journey；`round open` 会清掉遗留的 travel wait，让角色能正常行动。
+- `settleTravelCheckpoint`、`settleTravelDue`、`startTravelWait`、`runTravelCheckpointTurn` 等旧函数仅为旧存档/旧调用路径保留，新 travel 工具不再调用它们。
+- 安全长旅行的 `applyTravelTimeSkipOutcome`（`kind:'travel'`）仍用于时间跳跃：批准到达、修改为暂停、拒绝取消。
+- 读档时不要因为 journey 里有旧字段就重新启用 checkin 或系统遭遇检查。
+
+## 10. 上限与测试
+
+- `MAX_JOURNEYS=8` 只计 active；`MAX_JOURNEY_RECORDS=24` 含历史；`MAX_JOURNEY_EVENTS=20`。
 - 不把遭遇概率、隐藏掷骰、AI 私密回应放进玩家/AI prompt。
-
-## 10. 测试
+- 相关测试：
 
 ```powershell
-node --test test/travel.test.mjs
+node --test test/core/travel-round.test.mjs test/core/journey-state.test.mjs test/travel.test.mjs test/core/prompts.test.mjs
 npm.cmd test
 npm.cmd run check
 node build.mjs

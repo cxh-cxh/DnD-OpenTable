@@ -301,19 +301,12 @@
           to: journey.to,
           status: journey.status,
           remainingMinutes: journey.remainingMinutes,
+          totalMinutes: journey.totalMinutes,
+          travelElapsedMinutes: journey.travelElapsedMinutes,
           eta: journey.eta,
           danger: journey.danger,
           selfSufficient: journey.selfSufficient,
-          pauseReason: journey.pauseReason,
-          nextCheckpointAt: journey.nextCheckpointAt,
-          checkinMinutes: journey.checkinMinutes,
-          travelMinutesSinceDecision: journey.travelMinutesSinceDecision,
-          checkpoint: journey.checkpoint
-            ? {
-                reasons: journey.checkpoint.reasons,
-                roundCount: journey.checkpoint.roundCount || 0
-              }
-            : null
+          pauseReason: journey.pauseReason
         };
       })(),
       quests: c.quests.filter((q) => inFocusThread(q.threadId) && (q.status === 'active' || q.status === 'offered' || q.pendingMerge)).map((q) => {

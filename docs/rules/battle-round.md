@@ -5,7 +5,7 @@
 
 ## 1. 定位
 
-`round.mode:"battle"` 与 `explore` / `travel` 并列。系统只负责**回合顺序、当前行动者和时间边界**；先攻、命中、伤害、豁免、敌人战术、行动经济和战斗结束判断仍由 DM 裁决。
+`round.mode:"battle"` 与 `explore` 并列。旅行不是轮类型，而是跑在普通 explore 轮上的 journey 状态。系统只负责**回合顺序、当前行动者和时间边界**；先攻、命中、伤害、豁免、敌人战术、行动经济和战斗结束判断仍由 DM 裁决。
 
 - 一个 battle round 是**所有参战者各行动一次**。
 - 同一时刻只有一个当前行动者（current actor）可以行动；其他角色只能桌边交谈。
@@ -13,6 +13,7 @@
 - 每场战斗第一次开轮时，app 显示“战斗开始”全屏提示，列出地点、敌方和先攻顺序。提示在 DM 调用 `round open(mode:"battle")` 时立即触发，不等到 DM 回合结束；聊天里的“战斗开始”卡片排在 round scene 之前，先于 DM 的开场叙述。提示只挡住玩家的 UI 点击/输入，AI/DM 仍照常结算；玩家点“确定”或等 10 秒后恢复操作。同一场战斗的后续轮次不重复显示：去重标记持久化在 `round.battle.introShown`，后续 battle 轮从上一轮继承；刷新页面不会重新出现，`round close` 后的新遭遇才会重新显示。
 - 一个完整 battle round 固定推进 **2 分钟**。
 - battle 轮不进入 `review`，`roundCanAutoResolve` 对 battle 永远返回 `false`；`round reference` / `conflict` / `reject` / `warn` 在 battle 中被拒绝。
+- 战斗会暂停活跃 journey（`pauseReason:'combat'`），battle 轮固定 `travel_minutes:0`；战斗结束后用 `travel resume` 继续。开战前的那段路属于上一轮旅行轮，不补算进战斗轮。
 
 ## 2. 边界
 
@@ -180,7 +181,7 @@ round close { action: 'close', reason: 'The goblin flees into the sewers.' }
   - party 或 enemy 至少一侧有 order 条目、且该侧 `usable` 为 0 时给出提示（`no usable enemy actors` / `no usable party actors`）；两侧 `total` 都是 0 且没有停手提示时不给结束提示。
   - 所有 `usable` actor（包括 neutral）都 `standDown` 时给出 `all usable actors stand down` / `ceasefire:true` 提示；`skipped` / `left` / 昏迷 / 濒死 / 失能等不可用者不计入。
   - 自由文本状态（如 `knocked out`、`dying`）不会触发提示；DM 可以直接按叙事判断结束。目标完成、谈判成功、撤退成功也可以结束，不受提示限制。
-- 战斗结束后先发布结束叙述并结束本回合；系统调度到该线后，再在 boundary / 下一轮开场回合开 explore / travel / battle 下一轮。
+- 战斗结束后先发布结束叙述并结束本回合；系统调度到该线后，再在 boundary / 下一轮开场回合开 explore 或 battle 下一轮（旅行继续时开 60 分钟旅行轮）。
 
 ## 10. 非目标
 
@@ -191,7 +192,7 @@ battle mode **不**做完整战斗引擎：
 - 不自动处理死亡豁免；0 HP 角色不进入 battle turn 循环，死亡豁免仍由 DM 在回合外处理。
 - 不把战斗轮改成 6 秒；每个完整 battle round 固定 2 分钟。
 - 不引入网格、距离、掩体自动计算。
-- 不改变 explore / travel 的并行宣言和统一审查流程。
+- 不改变 explore（含旅行轮）的并行宣言和统一审查流程。
 
 ## 11. 工具速查
 

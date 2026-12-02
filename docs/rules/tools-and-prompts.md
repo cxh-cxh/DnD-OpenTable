@@ -6,6 +6,7 @@
 > 来源：原 `AGENTS.md` 第 4 节 工具/提示词改动检查；规则正文与迁出前的 bullet 一致，路径按 allowlist 更新。
 
 - 新工具：`web/js/core/50-tool-dispatch.js` 的 `executeTool` + `web/js/core/70-schema-core.js`–`76-schema-index.js` 的 `DM_TOOLS` schema + test。物品/背包改动只走 `inventory` 工具；跨地点转移必须由 DM 拒绝。旅行走 `travel` 工具（schema 在 `71-schema-social.js` 的 `DM_TOOLS_TRAVEL`，18/19 切片实现）；不要用 `set_scene`/`tick` 代替旅程状态机。
+- `round open` 没有 `mode:"travel"`；旅行使用普通 explore 轮。`round resolve(duration_minutes, travel_minutes)` 中 `duration_minutes` 是时钟分钟（上限 60），`travel_minutes` 是路线参考分钟：`0`=非旅行场景，`=duration_minutes` 正常，`>duration_minutes` 急行（最多 2x），`<duration_minutes` 慢行；活跃 journey 缺少 `travel_minutes` 会被拒绝。遭遇由 DM 在下一轮开场用 `roll_dice(secret)` 安排，系统不掷；事件轮 `travel_minutes:0` 可以跨多轮，结束后下一轮恢复 60 分钟旅行轮。
 - 掷骰结果的成功/失败/大成功/大失败由 core 的 `rollOutcome` 硬编码计算，UI 不得依赖 DM 复述；`roll_dice` 可传 `dc`，未传时从 reason 解析 `DC n`。自然 20/1 只是桌面提示，正式自动效果仍按规则和 DM 裁决。
 - 掷骰前声明的失败后果必须在同一线叙述中兑现（水声、暴露、损坏、时间流逝、警报等）；`roll_dice` 失败时会在工具结果里附加 DM-only 提醒，不能只写 NPC 的后续反应而跳过失败本身。该提醒不进入玩家 UI。
 - `narrate` 是 DM1 的 mid-turn 可见叙述工具：检定结果出来后、AI 玩家反应之前，用它把可感知的直接后果发到当前线，再 `round open`。每回合最多 3 条，只写当前线、只写世界/NPC，不写 AI 的决定或台词；世界 DM 不使用此工具。

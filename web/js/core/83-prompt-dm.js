@@ -527,9 +527,6 @@
         dynamic.push('');
         dynamic.push('## 旅行');
         dynamic.push(...travelLines);
-        if (currentThread && journeyForThread(game, currentThread.id)?.checkpoint) {
-          dynamic.push(buildTravelCheckpointBrief(game, journeyForThread(game, currentThread.id)));
-        }
       }
       const recentWakes = options?.heartbeat || options?.waitHeartbeat ? [] : currentThread.present
         .map((id) => ({ id, wake: game.lastWakes?.[id] }))

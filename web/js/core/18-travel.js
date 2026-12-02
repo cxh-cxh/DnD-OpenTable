@@ -423,17 +423,22 @@
   function travelPromptLines(game, thread) {
     const journey = thread ? journeyForThread(game, thread.id) : null;
     if (!journey) return [];
-    const lines = [];
-    lines.push(`- 当前旅行：${journey.from} → ${journey.to} · ${journey.status}${journey.pauseReason ? `（${journey.pauseReason}）` : ''} · 已走 ${survivalDurationText(journey.travelElapsedMinutes)} / 剩余 ${survivalDurationText(journey.remainingMinutes)} · 危险 ${journey.danger}${journey.supplies ? ` · 补给 ${journey.supplies}` : ''}。`);
-    if (journey.status === 'traveling') {
-      lines.push(`- 下一遭遇检查：${journey.nextCheckpointAt ? worldClockText(journey.nextCheckpointAt) : '—'}；6h 决策点倒计时：${journey.autoContinue || !journey.checkinMinutes ? '自动' : survivalDurationText(Math.max(0, journey.checkinMinutes - journey.travelMinutesSinceDecision))}。`);
-      lines.push('- 赶路中所有参与者处于 travel wait；要休息/守夜先 travel stop，再 thread wait。到达由系统结算；不要用 tick 推进旅途。');
-    } else if (journey.status === 'paused' && journey.checkpoint) {
-      lines.push(`- 旅行决策点：已进行 ${journey.checkpoint.roundCount || 0} 个决策轮；按当前能行动的角色开轮，可跨多轮。`);
-      lines.push('- 本回合先 narrate 广播，再用 round open（mode:"travel"）让当前线所有可行动角色表态；每个 round 用 round resolve 结算。resolved 边界可 thread split/move 留下守车者，或 travel resume/stop；不要在一次轮里等待所有人。');
-    } else if (journey.status === 'paused') {
-      lines.push('- 旅行已暂停；所有参与者 active 后可 travel resume；要扎营/守夜用 thread wait。');
+    const progress = journeyProgress(journey);
+    const lines = [
+      `- 当前旅行：${journey.from} → ${journey.to} · ${journey.status}${journey.pauseReason ? `（${journey.pauseReason}）` : ''} · 已走 ${survivalDurationText(progress.elapsed)} / 总 ${survivalDurationText(progress.total)}（${progress.percent}%）· 剩余 ${survivalDurationText(progress.remaining)} 参考分钟 · 危险 ${journey.danger}${journey.supplies ? ` · 补给 ${journey.supplies}` : ''}。`
+    ];
+    if (journey.status === 'paused') {
+      lines.push('- 旅行已暂停；处理完当前场景后用 `travel resume` 继续。要扎营/守夜先保持停止，再 `thread wait`，起身后 `travel resume`。');
+      return lines;
     }
+    if (journey.status !== 'traveling') return lines;
+    lines.push('- 每次非战斗 round resolve 必须给 travel_minutes：0=非旅行场景；=duration_minutes 正常；>duration_minutes 急行（最多 2x）；<duration_minutes 慢行。');
+    lines.push('- 旅行轮默认 60 分钟；遭遇/探索是独立的非旅行轮，可跨多轮，travel_minutes:0；事件结束后下一轮恢复 60 分钟旅行。');
+    lines.push('- 在下一轮开场决定本轮是旅行、事件延续，还是新遭遇；用 roll_dice(secret) 按路线提示/随机表判断，系统不掷。');
+    lines.push('- 没有事件就写“无事发生”或简短沿途；事件轮 duration 由你定，通常短于 60。');
+    lines.push('- 安全旅行不排随机遭遇、暂停生存；不安全旅行正常扣资源；急行时生存消耗随 travel_minutes 加快（最多 2x）。');
+    lines.push('- 系统只给 waypoint/低补给 notice，不自动暂停/开场景。');
+    lines.push(`- DM-only 遭遇参考：约每 ${journey.encounterIntervalMinutes} 参考分钟一次，单次约 ${journey.encounterChance}%；只用来决定是否 roll_dice(secret)，不要写进玩家可见叙述或玩家 prompt。`);
     return lines;
   }
 

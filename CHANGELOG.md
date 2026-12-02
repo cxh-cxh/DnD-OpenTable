@@ -40,6 +40,7 @@ All notable changes to DnD Open Table.
 
 ### Changed
 
+- **Travel is a 60-minute montage, not a round mode.** Journeys now use ordinary explore rounds: each non-battle `round resolve` supplies `travel_minutes` (route reference minutes; `0` for encounter/exploration rounds, `= duration_minutes` for normal pace, more for fast travel), and the clock advances by `duration_minutes` (capped at 60). The DM decides at each next-round opening whether the round is travel, a continuing event, or a new encounter, and rolls any encounter with `roll_dice(secret)` using the route guidance; the system never rolls encounters and only sends waypoint/low-supplies notices. Encounter and exploration rounds can span multiple rounds with `travel_minutes:0`, then travel resumes at 60 minutes. The old 6-hour checkins, travel waits and `mode:"travel"` rounds are gone; the status bar keeps showing route/progress.
 - **Round questions are chat cards.** `round open` posts a question card after the handoff, with the round's question and option buttons; clicking an option only pre-fills the composer. Options disappear after the human submits an action or the round ends. Existing open rounds get a card on load.
 - **Composer controls share one row.** 桌边交谈 / 行动, 以…行动 and OOC now sit on the same row; the separate mode row is removed.
 - **Round strip is more compact.** The “公开宣言 · 桌边交谈与行动分开” subline and the progress bar under the participant chips are removed; the round title, clock, participants, pending state, question/options remain.

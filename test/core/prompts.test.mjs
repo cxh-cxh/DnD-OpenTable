@@ -336,6 +336,27 @@ test('prompts: pending merges and arrivals are surfaced to the DM', () => {
   assert.match(prompt, /Mira/);
 });
 
+test('prompts: travel is a 60-minute montage with DM-scheduled encounters', () => {
+  const game = threadGame();
+  DnD.worldWrite(game, {
+    path: 'world/routes/orlane-hookhill.md', kind: 'route', title: 'Orlane Road',
+    summary: 'Mud road', body: 'A day of mud.',
+    meta: { id: 'orlane-hookhill', from: 'Stonebridge', to: 'Hookhill', minutes: 600, danger: 'unsafe', encounterChance: 10, legMinutes: 120 }
+  }, { actor: 'dm1', threadId: 'main' });
+  const main = DnD.mainThreadOf(game);
+  main.location = 'Stonebridge';
+  DnD.executeTool(game, 'travel', { action: 'start', to: 'Hookhill', duration_minutes: 600, danger: 'unsafe' });
+  const dm = DnD.buildDMSystemPrompt({ game, content: {}, settings: {} });
+  assert.match(dm, /60 分钟/);
+  assert.match(dm, /travel_minutes/);
+  assert.match(dm, /遭遇/);
+  assert.match(dm, /roll_dice/);
+  const player = DnD.buildPlayerUserMessage({
+    game, char: game.characters.kael, scene: 'The road.', characterId: 'kael'
+  });
+  assert.doesNotMatch(player, /encounterChance|encounterIntervalMinutes/);
+});
+
 test('prompts: DM keeps event clocks internal but time/location public', () => {
   const game = threadGame();
   const prompt = DnD.buildDMSystemPrompt({ game, content: CONTENT, settings: {} });
