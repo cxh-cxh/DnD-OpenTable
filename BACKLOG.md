@@ -1,6 +1,6 @@
 # Backlog
 
-Last updated: 2026-11-27 · version 0.35.0
+Last updated: 2026-12-03 · version 0.35.0
 
 The first three context optimizations are implemented:
 
@@ -64,6 +64,20 @@ The quest UI depends on the DM calling the existing `quest` tool. If playtesting
 - Real-model test the icon agent’s JSON adherence, emoji validity, batching and fallback when the DM model is unavailable or reasoning-heavy.
 - Add optional disable / separate model binding if icon calls become noisy or costly.
 - Replace emoji with an open-source RPG icon library: store `icon` as an icon id/source (or add `iconSet`), render SVG/CSS, and migrate existing emoji. Keep it purely visual and outside DM prompts/tool results.
+
+### Scene background images (optional, server-proxied)
+
+**Idea:** after each `round open` scene, optionally generate one wide background image from the player-visible scene and show it behind the chat, with a dark scrim for readability. Candidate providers: Seedream / Volcengine, an OpenAI-compatible image endpoint, or a local Stable Diffusion server.
+
+- Trigger only when the round scene changes. Cache by `roundId + scene hash + style + model + aspect ratio`; do not regenerate on every message or for side-line heartbeats unless explicitly enabled.
+- Send only player-visible data: `round.scene`, `handoff`, `thread.location`, public time/weather and a style preset. Never send DM secrets, hidden quests, NPC agendas, character sheets, API keys or other lines.
+- Generate scene-only art: no canonical PC faces/gear, no on-image text/UI. Use a 16:9 or 21:9 canvas with a safe lower-third; keep the current CSS gradient as the fallback.
+- Server proxy only: add an image adapter to `server.mjs` and `config/providers.json`; the key stays server-side. No CDN or runtime dependency; the feature is off by default and offline play must keep working.
+- Store generated WebP/PNG in user data (for example `library/backgrounds/<hash>.webp`) or IndexedDB; never commit images or put them in `dist/`. Enforce size, count, retention and path sandbox, and add a “clear backgrounds” action.
+- Cost/performance: generate asynchronously after the text turn, with timeout, retry, fallback, a per-session budget and a settings toggle; never block text or tool calls. Show a stable placeholder while loading.
+- UI: settings toggle, provider/model/style preset, aspect ratio, regenerate/delete, reduced-motion and contrast controls. The background is decorative only and must never change scene state.
+- Tests: mock image API, cache key/hit, failure fallback, path traversal/SSRF, size/count caps, no-key/offline behavior; manual check at 16:9 and narrow mobile widths.
+- Open questions: Seedream vs OpenAI-compatible vs local; image storage location; content-safety filter; whether side lines/battles get backgrounds; licensing of generated images.
 
 ### Mainline quest sequencing
 
