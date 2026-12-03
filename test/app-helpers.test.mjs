@@ -330,6 +330,12 @@ test('app helpers: AI player calls are serialized per character', () => {
   assert.match(files['30-turn.js'], /ask_players 只在桌边交谈回合可用/);
 });
 
+test('app helpers: battle prompts require a tool call to end the turn', () => {
+  assert.match(files['36-battle-round.js'], /本回合必须用工具结束/);
+  assert.match(files['36-battle-round.js'], /不会推进战斗游标/);
+  assert.match(files['30-turn.js'], /战斗结算尚未成功推进/);
+});
+
 test('app helpers: AI player replies are not capped at 420 tokens', () => {
   const turn = files['30-turn.js'];
   assert.match(turn, /maxTokens: profile\.maxTokens \|\| 0/);

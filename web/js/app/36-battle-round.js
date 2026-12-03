@@ -400,7 +400,8 @@ ${talk}
 3. 如果有新参战者在本回合加入（召唤物等），调用 \`round join\` 并传 \`position\`：first 立即切换当前行动者并结束本回合；next 排在当前行动者之后（默认），last 排最后，这两种不切换当前行动者，继续结算当前行动者后用 round next 推进。不要用 thread move/merge 把别处角色拉进战斗。
 4. 若所有行动者都已结束（round_end），调用 \`round resolve(2)\` 结算本轮战斗，然后只发布结算信息和叙述并结束本回合；不要在同一回合 \`round open\` 下一轮或 \`round close\`。系统会按拍/时序调度，轮到该线时再由 boundary 回合决定继续战斗、回到探索或结束场景。
 5. 不要 tick / request_time_skip，不要用 round reference/conflict/reject/warn，也不要用 thread wait/wake/continue；战斗的时间只由 round resolve(2) 推进。
-6. 桌边交谈只是建议，不是战斗行动，不能代替 round next。`;
+6. 桌边交谈只是建议，不是战斗行动，不能代替 round next。
+7. 本回合必须用工具结束：叙述里写“轮到 X / 下一位”不会推进战斗游标。最终文本之前必须成功调用 round next（或 round_end 的 round resolve(2) / round close）；如果还没推进，停止叙述并调用工具。closing 文本不要宣布下一个行动者。`;
   }
 
   // Reconciler hook for battle rounds. It resumes one actor at a time through

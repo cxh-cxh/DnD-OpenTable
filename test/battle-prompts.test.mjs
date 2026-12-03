@@ -41,6 +41,7 @@ test('battle: DM prompt contains battle rules and current order', () => {
   });
   assert.match(prompt, /battle/i);
   assert.match(prompt, /round next/);
+  assert.match(prompt, /文字不能结束战斗回合/);
   assert.match(prompt, /current actor/i);
   assert.match(prompt, /Goblin/);
   assert.doesNotMatch(prompt, /系统会在全员确认后叫你审查/);
