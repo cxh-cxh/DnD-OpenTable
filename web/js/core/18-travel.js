@@ -99,13 +99,33 @@
     };
   }
 
+  function travelNextWaypoint(journey) {
+    const waypoint = journey?.waypoints?.[journey.waypointIndex];
+    if (!waypoint) return null;
+    const elapsed = Math.max(0, intOr(journey.travelElapsedMinutes, 0));
+    const at = Math.max(0, intOr(waypoint.atTravelMinute, 0));
+    if (at <= elapsed) return null;
+    return {
+      name: oneLine(waypoint.name, 80) || '下一路点',
+      at,
+      remaining: at - elapsed
+    };
+  }
+
+  function travelNextWaypointHint(journey) {
+    const waypoint = travelNextWaypoint(journey);
+    if (!waypoint) return '';
+    return `下一路点：${waypoint.name}（路线第 ${waypoint.at} 参考分钟，还需 ${survivalDurationText(waypoint.remaining)}）；到达前不要写已经抵达或看见它。`;
+  }
+
   function travelTurnHint(journey) {
     if (!journey) return '';
     if (journey.status === 'traveling') {
-      return '60 分钟旅行轮：先决定本轮是旅行还是遭遇/探索；旅行轮 duration 60、travel_minutes 按脚程；没有事件就写简短沿途或无事发生；事件可以跨多轮，结束后下一轮恢复 60 分钟旅行轮。';
+      const next = travelNextWaypointHint(journey);
+      return `60 分钟旅行轮：开场必须停在当前地点和当前时间，只写出发前/当前路段的可感知画面；不要写“走了半个时辰/大半个时辰/一个时辰”等已经走过的路，也不要写到达下一地点。若要继续旅行，玩家宣言后用 round resolve(duration_minutes:60, travel_minutes:60) 结算；遭遇/事件用 travel_minutes:0，事件可跨多轮，结束后恢复 60 分钟旅行轮。${next ? ` ${next}` : ''}`;
     }
     if (journey.status === 'paused') {
-      return '旅行暂停；处理完当前场景后 travel resume。';
+      return '旅行暂停；开场停在当前地点和当前时间，处理完当前场景后 travel resume。';
     }
     return '';
   }
@@ -269,6 +289,8 @@
     const lines = [
       `- 当前旅行：${journey.from} → ${journey.to} · ${journey.status}${journey.pauseReason ? `（${journey.pauseReason}）` : ''} · 已走 ${survivalDurationText(progress.elapsed)} / 总 ${survivalDurationText(progress.total)}（${progress.percent}%）· 剩余 ${survivalDurationText(progress.remaining)} 参考分钟 · 危险 ${journey.danger}${journey.supplies ? ` · 补给 ${journey.supplies}` : ''}。`
     ];
+    const nextHint = travelNextWaypointHint(journey);
+    if (nextHint) lines.push(`- ${nextHint}`);
     if (journey.status === 'paused') {
       lines.push('- 旅行已暂停；处理完当前场景后用 `travel resume` 继续。要扎营/守夜先保持停止，再 `thread wait`，起身后 `travel resume`。');
       return lines;
@@ -276,8 +298,8 @@
     if (journey.status !== 'traveling') return lines;
     lines.push('- 每次非战斗 round resolve 必须给 travel_minutes：0=非旅行场景；=duration_minutes 正常；>duration_minutes 急行（最多 2x）；<duration_minutes 慢行。');
     lines.push('- 旅行轮默认 60 分钟；遭遇/探索是独立的非旅行轮，可跨多轮，travel_minutes:0；事件结束后下一轮恢复 60 分钟旅行。');
-    lines.push('- 在下一轮开场决定本轮是旅行、事件延续，还是新遭遇；用 roll_dice(secret) 按路线提示/随机表判断，系统不掷。');
-    lines.push('- 没有事件就写“无事发生”或简短沿途；事件轮 duration 由你定，通常短于 60。');
+    lines.push('- 在下一轮开场决定本轮是旅行、事件延续，还是新遭遇；决定旅行时开场仍停在当前地点/当前时间，只写出发前画面；用 roll_dice(secret) 按路线提示/随机表判断，系统不掷。');
+    lines.push('- 没有事件就在结算叙述里写“无事发生”或简短沿途；不要在 round open 的 scene/handoff 预写这段路程；事件轮 duration 由你定，通常短于 60。');
     lines.push('- 时间和路程只在 round resolve 结算；不要在 scene/handoff/closing 里写“走了半个时辰/一个时辰”等未结算时间。');
     lines.push('- round resolve 的 duration_minutes 就是当前线时钟实际推进的分钟数；叙事时间跨度必须与它一致。');
     lines.push('- 安全旅行不排随机遭遇、暂停生存；不安全旅行正常扣资源；急行时生存消耗随 travel_minutes 加快（最多 2x）。');

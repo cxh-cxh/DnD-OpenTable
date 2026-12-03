@@ -44,7 +44,8 @@ round resolve { action: 'resolve', duration_minutes: 60, travel_minutes: 60 }
 
 - `duration_minutes` 是**时钟分钟**，也是当前线世界时钟实际推进的分钟数；结算后线程时钟（主线同步 `world`）精确前进这么多，叙事里的时间跨度必须与它一致。旅行/探索轮上限 60；正常旅行轮默认 60。
 - `travel_minutes` 是**路线参考分钟**，不是时钟分钟。路线进度只由它推进。
-- 时间和路程只在 `round resolve` 结算；不要在 `round open` 的 scene/handoff 或 closing 叙述里写“走了半个时辰/一个时辰”等未结算时间。下一轮从结算后的时钟和位置开始。
+- 时间和路程只在 `round resolve` 结算；不要在 `round open` 的 scene/handoff 或 closing 叙述里写“走了半个时辰/大半个时辰/一个时辰”等未结算时间。下一轮从结算后的时钟和位置开始。**活跃 journey 的下一轮开场必须停在当前地点和当前时间**，只写出发前/当前路段的画面；不能先写已经走了一段或到达下一地点。
+- `travelPromptLines` 会给出下一路点的名字、路线分钟和还需时间；未到路点前不要写已经抵达或看见它。下一路点距离以系统数据为准，不要自行缩短路程。
 - 有 `status:'traveling'` 的 journey 时，`round resolve` 必须给 `travel_minutes`，否则拒绝。
 - 语义：
   - `0`：非旅行场景（遭遇、探索、休息、社交、战斗外事件）。路线进度不变；`lastProgressAt` 会跟到结算后的时钟，避免事件时间被算成赶路。
@@ -59,10 +60,10 @@ round resolve { action: 'resolve', duration_minutes: 60, travel_minutes: 60 }
 
 - **新 journey 流程中系统绝不掷遭遇。** 遭遇由 DM 在下一轮开场用 `roll_dice(secret)` 按路线 `encounterChance` / `legMinutes`、预设事件或随机表判断；结果只回到 DM，不生成玩家可见的 roll 卡。旧存档迁移只结算并清除遗留 travel wait，不重新启用系统遭遇检查。
 - 每次下一轮开场，DM 先决定本轮是：
-  1. 继续旅行（正常 60 分钟旅行轮）；
+  1. 继续旅行（正常 60 分钟旅行轮；开场仍停在当前地点/当前时间，只写出发前画面）；
   2. 事件延续（非旅行轮，`travel_minutes:0`）；
   3. 新遭遇/探索（非旅行轮，`travel_minutes:0`，可以跨多个 round）。
-- 没有事件就写“无事发生”或简短沿途；事件轮的 `duration_minutes` 由 DM 决定，通常短于 60。事件结束后，下一轮恢复 60 分钟旅行轮。
+- 没有事件就在 `round resolve` 的结算叙述里写“无事发生”或简短沿途；不要在 `round open` 的 scene/handoff 预写这段路程。事件轮的 `duration_minutes` 由 DM 决定，通常短于 60。事件结束后，下一轮恢复 60 分钟旅行轮。
 - 遭遇/探索轮可以跨多个 round；系统不设“到齐”gate，也不要求一次收齐所有人。
 - **安全旅行**（`danger:'safe'`）不排随机遭遇，生存消耗暂停；事件轮仍然按实际时间消耗资源。
 - **不安全旅行**（`danger:'unsafe'`）正常消耗资源，遭遇由 DM 安排。
@@ -102,8 +103,8 @@ round resolve { action: 'resolve', duration_minutes: 60, travel_minutes: 60 }
 
 - 只显示当前线；其他线的 journey 不进入当前线 prompt。
 - 玩家 prompt 只显示 from/to/status/剩余/补给，绝不包含 `encounterChance`、`encounterIntervalMinutes`、隐藏掷骰或路线秘密。
-- DM prompt 的 `travelPromptLines` 显示路线进度、60 分钟旅行轮、`travel_minutes` 语义、DM 遭遇调度和 DM-only 遭遇参考。
-- `[下一轮开场 — 只开轮]` 消息在有活跃 journey 时附带 `travelTurnHint`，提醒 DM 先决定旅行还是事件轮。
+- DM prompt 的 `travelPromptLines` 显示路线进度、下一路点距离、60 分钟旅行轮、`travel_minutes` 语义、DM 遭遇调度和 DM-only 遭遇参考。
+- `[下一轮开场 — 只开轮]` 消息在有活跃 journey 时附带 `travelTurnHint`，提醒 DM 先决定旅行还是事件轮；旅行轮开场必须停在当前地点/时间，不能预写已经走过的路。
 - `stateDigest` 的 journey 投影只保留 from/to/status/remaining/total/elapsed/eta/danger/selfSufficient/pauseReason；旧 checkpoint 字段不再进入 DM prompt。
 
 ## 9. 迁移与兼容

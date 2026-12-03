@@ -281,11 +281,12 @@
 上一轮已经结算。当前调度到玩家线「${thread.name}」，时间 ${DnD.worldClockText(thread.clock)}，地点 ${thread.location || '未知'}。
 ${travelHint ? `- ${travelHint}\n` : ''}请写下一轮的开场 scene + 1–3 句 handoff，并直接调用 round open（scene/question/options/mode/handoff）让玩家进入新场景。
 要求：
+- 本轮 scene 必须发生在当前地点「${thread.location || '未知'}」和当前时间 ${DnD.worldClockText(thread.clock)}；不要写队伍已经走了一段、到达下一地点、时间流逝或“走了半个时辰/大半个时辰/一个时辰”。旅行时间/路程只能在玩家宣言后的 round resolve 结算。
 - scene 是完整开场：要有新的可感知画面，承接上一轮结算后的时间、地点和在场状态；不要只重复上一轮的 resolve 文本。
-- handoff 只写 scene 没有的新信息、NPC 新动作/台词或时间压力；不要复述 scene。
+- handoff 只写 scene 没有的新信息、NPC 新动作/台词或时间压力；不要复述 scene，也不要写已经走过的时间或到达下一地点。
 - question/options 写 2–3 个具体行动选项；玩家对话里会显示行动提示卡，点击只会预填输入框，不会自动发送。
 - 只写角色能感知的信息，不写系统字段、HP 或进度数字。
-- 不要推进时间（不要 tick / request_time_skip），不要调用 round resolve、round reject、round reference 或 round conflict。
+- 不要推进时间（不要 tick / request_time_skip，也不要在 scene/handoff 里写已经走过的时间），不要调用 round resolve、round reject、round reference 或 round conflict。
 - 直接调用 round open；调用后本回合结束，不要再写最终叙述，也不要用 narrate 重复同一段开场。
 - 如果这条线已经结束，调用 round close。`;
     const result = await runDMTurn({

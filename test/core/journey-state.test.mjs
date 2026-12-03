@@ -55,13 +55,40 @@ test('journey: progress clamps odd or legacy totals', () => {
   assert.equal(p.total, 0);
 });
 
-test('journey: turn hint separates travel montage from paused journey', () => {
-  const traveling = DnD.travelTurnHint(journey());
+test('journey: turn hint keeps the opening at the current spot and names the next waypoint', () => {
+  const traveling = DnD.travelTurnHint(journey({
+    waypoints: [{ atTravelMinute: 360, name: '白蜡溪浅滩', stop: true }],
+    travelElapsedMinutes: 120,
+    remainingMinutes: 480
+  }));
   assert.match(traveling, /60/);
   assert.match(traveling, /遭遇/);
   assert.match(traveling, /事件/);
+  assert.match(traveling, /当前地点和当前时间/);
+  assert.match(traveling, /不要写.*走了/);
+  assert.match(traveling, /大半个时辰/);
+  assert.match(traveling, /白蜡溪浅滩/);
+  assert.match(traveling, /路线第 360 参考分钟/);
+  assert.match(traveling, /4 小时/);
+  assert.doesNotMatch(traveling, /没有事件就写|简短沿途/);
   const paused = DnD.travelTurnHint(journey({ status: 'paused', pauseReason: 'manual' }));
   assert.match(paused, /resume/i);
+  assert.match(paused, /当前地点和当前时间/);
+});
+
+test('journey: prompt lines show the next waypoint instead of inviting an opening montage', () => {
+  const j = journey({
+    waypoints: [{ atTravelMinute: 360, name: '白蜡溪浅滩', stop: true }],
+    travelElapsedMinutes: 120,
+    remainingMinutes: 480
+  });
+  const lines = DnD.travelPromptLines({ journeys: { main: j } }, { id: 'main' }).join('\n');
+  assert.match(lines, /白蜡溪浅滩/);
+  assert.match(lines, /路线第 360 参考分钟/);
+  assert.match(lines, /还需 4 小时/);
+  assert.match(lines, /决定旅行时开场仍停在当前地点\/当前时间/);
+  assert.match(lines, /没有事件就在结算叙述里写/);
+  assert.doesNotMatch(lines, /没有事件就写/);
 });
 
 test('journey: combat pause reason survives normalization', () => {
