@@ -468,7 +468,23 @@
       || myRejection
       || myWarning
     );
-    if (needsHuman) APP.composerMode = 'action';
+    // Force the action composer only once per new request. A rejected action
+    // still needs a replacement, but the player must be able to switch to
+    // table talk without the next render pulling them back into action mode.
+    const forceKey = needsHuman ? [
+      round.id,
+      human?.id || '',
+      myRejection ? `${myRejection.at || ''}:${myRejection.text || ''}` : '',
+      ref && ref.to === human?.id ? `${ref.from}:${ref.text || ''}` : '',
+      conflict && round.conflictTarget === human?.id ? conflict : '',
+      myWarning ? `${myWarning.at || ''}:${myWarning.text || ''}` : ''
+    ].join('|') : '';
+    if (needsHuman && APP.forcedActionKey !== forceKey) {
+      APP.composerMode = 'action';
+      APP.forcedActionKey = forceKey;
+    } else if (!needsHuman) {
+      APP.forcedActionKey = '';
+    }
     setComposerModeUi(round);
     if (canActRound && ref && human && ref.to === human.id) {
       notice.className = 'round-notice';

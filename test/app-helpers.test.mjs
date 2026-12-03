@@ -375,6 +375,9 @@ test('app helpers: round reject returns invalid actions to pending/re-poll', () 
   assert.match(render, /DM 退回了你的行动/);
   assert.match(render, /myRejection/);
   assert.match(render, /roundRejectNotice|rejections\.length/);
+  assert.match(render, /const forceKey = needsHuman/);
+  assert.match(render, /APP\.forcedActionKey !== forceKey/);
+  assert.match(round, /if \(!already\) \{\s+APP\.composerMode = 'action';/);
 });
 
 test('app helpers: danger warnings can be confirmed or adjusted', () => {

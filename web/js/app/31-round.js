@@ -919,13 +919,18 @@
       const runtime = roundRuntime(threadId);
       runtime.editing = false;
       runtime.running = false;
-      APP.composerMode = 'action';
-      const input = $('#input');
-      if (input) {
-        input.value = '';
-        input.focus();
+      // Do not reset the composer every time the reconciler sees the same
+      // rejection: that would wipe a table-talk draft and pull the player back
+      // to action mode after they deliberately switched.
+      if (!already) {
+        APP.composerMode = 'action';
+        const input = $('#input');
+        if (input) {
+          input.value = '';
+          input.focus();
+        }
+        clearComposerDraft('action');
       }
-      clearComposerDraft('action');
     }
 
     const aiRejections = valid.filter((rejection) => {
