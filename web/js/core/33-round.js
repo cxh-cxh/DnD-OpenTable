@@ -844,19 +844,17 @@
   }
 
   const ROUND_EQUIPMENT_ITEM_LIMIT = 24;
+  const ROUND_INFO_TAG_PATTERN = /信息|情报|info|information|文件|票据|线索|笔记|手札|密码|信件|文书|日志/i;
 
   // The review summary is where the DM verifies that an action only uses items
   // the character actually carries. A silent 12-item cap hid the 15th item
-  // (Maro's 柜印提单), so the DM added a second copy. Keep the list bounded but
-  // rank items named in the action first, then information items, then equipped
-  // gear; mark the truncation explicitly instead of hiding entries.
+  // (Maro's 柜印提单), so the DM added a second copy. Information items are the
+  // ones that get annotated or duplicated, so they are always listed in full;
+  // only ordinary items are capped, and the cap is always stated explicitly.
   function roundEquipmentItemNames(ch, entry) {
     const items = (ch.inventory || []).filter((item) => item && item.name);
     const actionText = `${entry.action || ''}\n${entry.intent || ''}`.toLowerCase();
-    const isInfo = (item) => (item.tags || []).some((tag) => {
-      const value = String(tag || '').toLowerCase();
-      return value === '信息' || value === 'info' || value === 'information';
-    });
+    const isInfo = (item) => (item.tags || []).some((tag) => ROUND_INFO_TAG_PATTERN.test(String(tag || '')));
     const coreName = (item) => String(item.name || '')
       .replace(/\s*[（(][^（）()]*[）)]\s*$/u, '')
       .trim()
@@ -867,28 +865,31 @@
       return (full.length >= 2 && actionText.includes(full))
         || (core.length >= 2 && actionText.includes(core));
     };
-    const rank = (item) => {
-      if (mentioned(item)) return 0;
-      if (isInfo(item)) return 1;
-      if (item.equipped) return 2;
-      return 3;
+    const namesOf = (list, limit) => {
+      const names = [];
+      const seen = new Set();
+      for (const item of list) {
+        const name = oneLine(item.name, 80);
+        const key = name.toLowerCase();
+        if (!name || seen.has(key)) continue;
+        seen.add(key);
+        names.push(name);
+        if (limit && names.length >= limit) break;
+      }
+      return names;
     };
-    const sorted = items
+    const infoItems = [];
+    const otherItems = [];
+    for (const item of items) (isInfo(item) ? infoItems : otherItems).push(item);
+    const rank = (item) => mentioned(item) ? 0 : item.equipped ? 1 : 2;
+    const otherSorted = otherItems
       .map((item, index) => ({ item, index }))
       .sort((a, b) => rank(a.item) - rank(b.item) || a.index - b.index)
       .map((row) => row.item);
-    const names = [];
-    const seen = new Set();
-    for (const item of sorted) {
-      const name = oneLine(item.name, 80);
-      const key = name.toLowerCase();
-      if (!name || seen.has(key)) continue;
-      seen.add(key);
-      names.push(name);
-      if (names.length >= ROUND_EQUIPMENT_ITEM_LIMIT) break;
-    }
-    const total = new Set(items.map((item) => oneLine(item.name, 80).toLowerCase()).filter(Boolean)).size;
-    return { names, total };
+    const infoNames = namesOf(infoItems);
+    const otherNames = namesOf(otherSorted, ROUND_EQUIPMENT_ITEM_LIMIT);
+    const otherTotal = new Set(otherItems.map((item) => oneLine(item.name, 80).toLowerCase()).filter(Boolean)).size;
+    return { infoNames, otherNames, otherTotal };
   }
 
   function roundEquipmentSummary(game, threadId) {
@@ -899,11 +900,11 @@
       const ch = game.characters?.[entry.id];
       if (!ch) continue;
       const attacks = uniqueStrings((ch.attacks || []).map((attack) => attack?.name), 8, 80);
-      const { names: inventory, total } = roundEquipmentItemNames(ch, entry);
-      const truncated = total > inventory.length
-        ? `…（共 ${total} 件，完整清单用 character show）`
+      const { infoNames, otherNames, otherTotal } = roundEquipmentItemNames(ch, entry);
+      const otherTruncated = otherTotal > otherNames.length
+        ? `…（另有 ${otherTotal - otherNames.length} 件其他物品，完整清单用 character show）`
         : '';
-      lines.push(`- ${ch.name || entry.id}（${entry.controller} / ${entry.id}）攻击：${attacks.join('、') || '无'}；背包：${inventory.join('、') || '无'}${truncated}`);
+      lines.push(`- ${ch.name || entry.id}（${entry.controller} / ${entry.id}）攻击：${attacks.join('、') || '无'}；信息物品：${infoNames.join('、') || '无'}；其他物品：${otherNames.join('、') || '无'}${otherTruncated}`);
     }
     return lines.join('\n');
   }

@@ -225,18 +225,38 @@ test('round: equipment summary keeps an item named in the action past the old ca
   assert.match(line, /柜印提单/);
 });
 
-test('round: equipment summary prioritizes information items and marks truncation', () => {
+test('round: equipment summary keeps a mentioned ordinary item past the cap', () => {
   const game = threadGame();
   const maro = addAi(game, 'maro', 'Maro Vey', 'Bard');
   maro.attacks = [];
   maro.inventory = Array.from({ length: 30 }, (_, index) => ({ name: `杂物${index + 1}` }));
-  maro.inventory[29] = { name: '柜印提单', tags: ['信息'] };
+  DnD.roundOpen(game, 'main', { scene: 'A stone.' });
+  DnD.roundDeclare(game, 'main', 'maro', {
+    status: 'declared',
+    action: '把杂物30 从背包里取出来。'
+  });
+
+  const line = DnD.roundEquipmentSummary(game, 'main')
+    .split('\n').find((row) => row.includes('Maro Vey'));
+  assert.match(line, /杂物30/);
+  assert.match(line, /另有 6 件其他物品/);
+});
+
+test('round: equipment summary never truncates information items', () => {
+  const game = threadGame();
+  const maro = addAi(game, 'maro', 'Maro Vey', 'Bard');
+  maro.attacks = [];
+  maro.inventory = [
+    ...Array.from({ length: 30 }, (_, index) => ({ name: `情报${index + 1}`, tags: ['信息'] })),
+    ...Array.from({ length: 30 }, (_, index) => ({ name: `杂物${index + 1}` }))
+  ];
   DnD.roundOpen(game, 'main', { scene: 'A stone.' });
 
   const line = DnD.roundEquipmentSummary(game, 'main')
     .split('\n').find((row) => row.includes('Maro Vey'));
-  assert.match(line, /柜印提单/);
-  assert.match(line, /共 30 件/);
+  assert.match(line, /情报1/);
+  assert.match(line, /情报30/);
+  assert.match(line, /另有 6 件其他物品/);
   assert.match(line, /character show/);
 });
 
