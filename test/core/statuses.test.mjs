@@ -25,6 +25,7 @@ test('statuses: add/list/remove arbitrary character statuses', () => {
   assert.equal(ch.combat.statusDetails.Bless.description, '攻击与豁免 +1d4');
   assert.equal(ch.combat.statusDetails.Bless.source, 'spell:bless');
   assert.equal(ch.combat.statusDetails.Bless.expiresAt.minute, 490);
+  assert.ok(game.chat.some((m) => m.role === 'system' && /状态获得/.test(m.text) && /Bless/.test(m.text)));
 
   res = DnD.executeTool(game, 'character', {
     action: 'status', status_action: 'list', id: 'kael'
@@ -59,6 +60,35 @@ test('statuses: timed statuses expire on explore tick and are announced', () => 
   assert.equal(game.characters.kael.combat.statusDetails['中毒'], undefined);
   assert.ok(res.expiredStatuses.some((entry) => entry.name === '中毒'));
   assert.ok(game.chat.some((m) => m.role === 'system' && /状态结束/.test(m.text) && /中毒/.test(m.text)));
+});
+
+test('statuses: re-adding without a duration clears a stale expiry', () => {
+  const game = threadGame();
+  const ch = game.characters.kael;
+  ch.combat.conditions = ['湿透受寒'];
+  ch.combat.statusDetails = {
+    '湿透受寒': {
+      description: '衣裤全湿',
+      source: 'dm',
+      startedAt: { day: 1, minute: 480 },
+      expiresAt: { day: 1, minute: 480 }
+    }
+  };
+
+  const res = DnD.executeTool(game, 'character', {
+    action: 'status',
+    status_action: 'add',
+    id: 'kael',
+    status_name: '湿透受寒',
+    status_description: '衣裤全湿，夜雾里发冷'
+  }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(ch.combat.statusDetails['湿透受寒'].expiresAt, null);
+  assert.match(res.result, /直到手动移除/);
+  assert.ok(game.chat.some((m) => m.role === 'system' && /状态更新/.test(m.text) && /湿透受寒/.test(m.text)));
+
+  DnD.executeTool(game, 'tick', { advance_minutes: 120, reason: '夜雾里继续走' }, { content: CONTENT });
+  assert.ok(ch.combat.conditions.includes('湿透受寒'));
 });
 
 test('statuses: indefinite statuses stay until removed', () => {

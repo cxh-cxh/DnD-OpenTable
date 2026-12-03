@@ -121,21 +121,22 @@
     const source = oneLine(args?.source, 120) || prior?.source || 'dm';
     const minutes = intOr(args?.duration_minutes, 0);
     if (minutes < 0) throw new Error('status duration_minutes cannot be negative');
-    const expiresAt = minutes > 0
-      ? addWorldMinutes(atClock, minutes)
-      : (prior?.expiresAt || null);
+    // A re-add without a duration means "until manually removed", so it must
+    // clear any old expiry instead of inheriting a past timer.
+    const startedAt = normalizeStatusClock(atClock);
+    const expiresAt = minutes > 0 ? addWorldMinutes(atClock, minutes) : null;
     ch.combat.conditions = uniqueStrings([...(ch.combat.conditions || []), name], MAX_CHARACTER_STATUSES, 80);
     ch.combat.statusDetails = {
       ...(ch.combat.statusDetails || {}),
       [name]: {
         description,
         source,
-        startedAt: prior?.startedAt || normalizeStatusClock(atClock),
+        startedAt,
         expiresAt
       }
     };
     ch.updatedAt = nowIso();
-    return { name, description, expiresAt, minutes };
+    return { name, description, expiresAt, minutes, refreshed: !!prior || !!existing };
   }
 
   function removeCharacterStatus(ch, name) {

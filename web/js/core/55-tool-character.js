@@ -254,6 +254,13 @@
         reconcileBattle();
         touchGame(game);
         const expires = added.expiresAt ? `，至 ${worldClockText(added.expiresAt)}` : '，直到手动移除';
+        const statusThreadId = thread?.id || characterThread(game, ch.id)?.id || game.state.activeThreadId || 'main';
+        pushChat(game, {
+          role: 'system',
+          threadId: statusThreadId,
+          text: `${added.refreshed ? '状态更新' : '状态获得'}：${ch.name} — ${added.name}${added.description ? `（${added.description}）` : ''}${expires}`,
+          meta: { includeInHistory: true, statusAdded: true }
+        });
         return toolResult(true, `${ch.name}: 状态 ${added.name}${added.description ? ` — ${added.description}` : ''}${expires}`);
       }
       if (op === 'remove') {
