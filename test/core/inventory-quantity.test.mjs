@@ -125,6 +125,21 @@ test('inventory: same-name information items need an explicit duplicate', () => 
   assert.equal(game.characters.kael.inventory.length, 2);
 });
 
+test('inventory: parenthetical information variants count as the same item', () => {
+  const game = sampleGame();
+  game.characters.kael.inventory = [];
+
+  assert.equal(add(game, '柜印提单', 1, { tags: ['信息'], description: '柜台开出的提单' }).ok, true);
+  const rejected = add(game, '柜印提单（驮骡）', 1, { tags: ['信息', '票据'], description: '同一张提单的骡马附页' });
+  assert.equal(rejected.ok, false);
+  assert.match(rejected.result, /already has the information item/);
+  assert.equal(game.characters.kael.inventory.length, 1);
+
+  const copy = add(game, '柜印提单（驮骡）', 1, { tags: ['信息'], description: '另一份实体副本', duplicate: true });
+  assert.equal(copy.ok, true);
+  assert.equal(game.characters.kael.inventory.length, 2);
+});
+
 test('inventory: consume decrements a stack and only removes it at zero', () => {
   const game = sampleGame();
   game.characters.kael.inventory = [];

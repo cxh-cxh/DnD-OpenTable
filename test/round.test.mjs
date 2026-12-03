@@ -208,6 +208,38 @@ test('round: equipment summary gives the DM each participant attacks and invento
   assert.match(torvaldLine, /Light crossbow/);
 });
 
+test('round: equipment summary keeps an item named in the action past the old cap', () => {
+  const game = threadGame();
+  const maro = addAi(game, 'maro', 'Maro Vey', 'Bard');
+  maro.attacks = [];
+  maro.inventory = Array.from({ length: 16 }, (_, index) => ({ name: `杂物${index + 1}` }));
+  maro.inventory.push({ name: '柜印提单', tags: ['信息'] });
+  DnD.roundOpen(game, 'main', { scene: 'A stone.' });
+  DnD.roundDeclare(game, 'main', 'maro', {
+    status: 'declared',
+    action: '从怀里取出柜印提单，举到石缘高度。'
+  });
+
+  const line = DnD.roundEquipmentSummary(game, 'main')
+    .split('\n').find((row) => row.includes('Maro Vey'));
+  assert.match(line, /柜印提单/);
+});
+
+test('round: equipment summary prioritizes information items and marks truncation', () => {
+  const game = threadGame();
+  const maro = addAi(game, 'maro', 'Maro Vey', 'Bard');
+  maro.attacks = [];
+  maro.inventory = Array.from({ length: 30 }, (_, index) => ({ name: `杂物${index + 1}` }));
+  maro.inventory[29] = { name: '柜印提单', tags: ['信息'] };
+  DnD.roundOpen(game, 'main', { scene: 'A stone.' });
+
+  const line = DnD.roundEquipmentSummary(game, 'main')
+    .split('\n').find((row) => row.includes('Maro Vey'));
+  assert.match(line, /柜印提单/);
+  assert.match(line, /共 30 件/);
+  assert.match(line, /character show/);
+});
+
 test('round: only the scheduled line may open, and resolve re-schedules', () => {
   const game = threadGame();
   const main = mainThread(game);

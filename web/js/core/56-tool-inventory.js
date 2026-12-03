@@ -4,6 +4,19 @@
     return /信息|地图|笔记|手札|密码|线索|信件|文书|日志/.test(tags) || /\n/.test(item.description || '');
   }
 
+  // "柜印提单" and "柜印提单（驮骡）" are the same physical information item
+  // unless the DM explicitly asks for a separate copy. Stripping trailing
+  // parentheticals catches the near-duplicate that the exact-name guard missed.
+  function inventoryInfoBaseName(name) {
+    let out = String(name == null ? '' : name).trim().toLowerCase();
+    let previous;
+    do {
+      previous = out;
+      out = out.replace(/\s*[（(][^（）()]*[）)]\s*$/u, '').trim();
+    } while (out && out !== previous);
+    return out;
+  }
+
   function inventoryLine(item, options) {
     const slot = item.slot ? ` [${ITEM_SLOT_LABELS[item.slot] || item.slot}]` : '';
     const tags = (item.tags || []).length ? ` [${item.tags.join(', ')}]` : '';
@@ -163,10 +176,14 @@
       const existing = findStack(ch.inventory, item);
       if (!existing && args.duplicate !== true) {
         const infoItem = (entry) => (entry.tags || []).some((tag) => String(tag).toLowerCase() === '信息');
-        const sameNameInfo = (ch.inventory || []).find((entry) => (
-          String(entry.name).toLowerCase() === item.name.toLowerCase()
-          && (infoItem(entry) || infoItem(item))
-        ));
+        const itemName = String(item.name).toLowerCase();
+        const itemBase = inventoryInfoBaseName(item.name);
+        const sameNameInfo = (ch.inventory || []).find((entry) => {
+          if (!(infoItem(entry) || infoItem(item))) return false;
+          const entryName = String(entry.name || '').toLowerCase();
+          return entryName === itemName
+            || (itemBase && inventoryInfoBaseName(entry.name) === itemBase);
+        });
         if (sameNameInfo) {
           throw new Error(`${ch.name} already has the information item "${sameNameInfo.name}" (${sameNameInfo.id}); use inventory update/annotate for new information, or pass duplicate:true for a separate physical copy`);
         }

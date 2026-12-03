@@ -843,6 +843,54 @@
     ));
   }
 
+  const ROUND_EQUIPMENT_ITEM_LIMIT = 24;
+
+  // The review summary is where the DM verifies that an action only uses items
+  // the character actually carries. A silent 12-item cap hid the 15th item
+  // (Maro's 柜印提单), so the DM added a second copy. Keep the list bounded but
+  // rank items named in the action first, then information items, then equipped
+  // gear; mark the truncation explicitly instead of hiding entries.
+  function roundEquipmentItemNames(ch, entry) {
+    const items = (ch.inventory || []).filter((item) => item && item.name);
+    const actionText = `${entry.action || ''}\n${entry.intent || ''}`.toLowerCase();
+    const isInfo = (item) => (item.tags || []).some((tag) => {
+      const value = String(tag || '').toLowerCase();
+      return value === '信息' || value === 'info' || value === 'information';
+    });
+    const coreName = (item) => String(item.name || '')
+      .replace(/\s*[（(][^（）()]*[）)]\s*$/u, '')
+      .trim()
+      .toLowerCase();
+    const mentioned = (item) => {
+      const full = String(item.name || '').toLowerCase();
+      const core = coreName(item);
+      return (full.length >= 2 && actionText.includes(full))
+        || (core.length >= 2 && actionText.includes(core));
+    };
+    const rank = (item) => {
+      if (mentioned(item)) return 0;
+      if (isInfo(item)) return 1;
+      if (item.equipped) return 2;
+      return 3;
+    };
+    const sorted = items
+      .map((item, index) => ({ item, index }))
+      .sort((a, b) => rank(a.item) - rank(b.item) || a.index - b.index)
+      .map((row) => row.item);
+    const names = [];
+    const seen = new Set();
+    for (const item of sorted) {
+      const name = oneLine(item.name, 80);
+      const key = name.toLowerCase();
+      if (!name || seen.has(key)) continue;
+      seen.add(key);
+      names.push(name);
+      if (names.length >= ROUND_EQUIPMENT_ITEM_LIMIT) break;
+    }
+    const total = new Set(items.map((item) => oneLine(item.name, 80).toLowerCase()).filter(Boolean)).size;
+    return { names, total };
+  }
+
   function roundEquipmentSummary(game, threadId) {
     const round = roundForThread(game, threadId);
     if (!round) return '';
@@ -851,8 +899,11 @@
       const ch = game.characters?.[entry.id];
       if (!ch) continue;
       const attacks = uniqueStrings((ch.attacks || []).map((attack) => attack?.name), 8, 80);
-      const inventory = uniqueStrings((ch.inventory || []).map((item) => item?.name), 12, 80);
-      lines.push(`- ${ch.name || entry.id}（${entry.controller} / ${entry.id}）攻击：${attacks.join('、') || '无'}；背包：${inventory.join('、') || '无'}`);
+      const { names: inventory, total } = roundEquipmentItemNames(ch, entry);
+      const truncated = total > inventory.length
+        ? `…（共 ${total} 件，完整清单用 character show）`
+        : '';
+      lines.push(`- ${ch.name || entry.id}（${entry.controller} / ${entry.id}）攻击：${attacks.join('、') || '无'}；背包：${inventory.join('、') || '无'}${truncated}`);
     }
     return lines.join('\n');
   }
