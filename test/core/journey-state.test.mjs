@@ -60,7 +60,7 @@ test('journey: turn hint keeps the opening at the current spot and names the nex
     waypoints: [{ atTravelMinute: 360, name: '白蜡溪浅滩', stop: true }],
     travelElapsedMinutes: 120,
     remainingMinutes: 480
-  }));
+  }), { id: 'main', clock: { day: 1, minute: 480 } });
   assert.match(traveling, /60/);
   assert.match(traveling, /遭遇/);
   assert.match(traveling, /事件/);
@@ -70,6 +70,7 @@ test('journey: turn hint keeps the opening at the current spot and names the nex
   assert.match(traveling, /白蜡溪浅滩/);
   assert.match(traveling, /路线第 360 参考分钟/);
   assert.match(traveling, /4 小时/);
+  assert.match(traveling, /12:00/);
   assert.doesNotMatch(traveling, /没有事件就写|简短沿途/);
   const paused = DnD.travelTurnHint(journey({ status: 'paused', pauseReason: 'manual' }));
   assert.match(paused, /resume/i);
@@ -82,10 +83,13 @@ test('journey: prompt lines show the next waypoint instead of inviting an openin
     travelElapsedMinutes: 120,
     remainingMinutes: 480
   });
-  const lines = DnD.travelPromptLines({ journeys: { main: j } }, { id: 'main' }).join('\n');
+  const lines = DnD.travelPromptLines({ journeys: { main: j } }, { id: 'main', clock: { day: 1, minute: 480 } }).join('\n');
   assert.match(lines, /白蜡溪浅滩/);
   assert.match(lines, /路线第 360 参考分钟/);
   assert.match(lines, /还需 4 小时/);
+  assert.match(lines, /12:00/);
+  assert.match(lines, /16:00/);
+  assert.match(lines, /不要为了剧本里的固定到达时间压缩路程或提前天黑/);
   assert.match(lines, /决定旅行时开场仍停在当前地点\/当前时间/);
   assert.match(lines, /没有事件就在结算叙述里写/);
   assert.doesNotMatch(lines, /没有事件就写/);

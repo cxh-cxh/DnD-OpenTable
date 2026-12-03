@@ -112,16 +112,23 @@
     };
   }
 
-  function travelNextWaypointHint(journey) {
-    const waypoint = travelNextWaypoint(journey);
-    if (!waypoint) return '';
-    return `下一路点：${waypoint.name}（路线第 ${waypoint.at} 参考分钟，还需 ${survivalDurationText(waypoint.remaining)}）；到达前不要写已经抵达或看见它。`;
+  function travelEtaText(thread, journey, atTravelMinute) {
+    if (!thread?.clock || !journey) return '';
+    const remaining = Math.max(0, intOr(atTravelMinute, 0) - intOr(journey.travelElapsedMinutes, 0));
+    return worldClockText(addWorldMinutes(thread.clock, remaining));
   }
 
-  function travelTurnHint(journey) {
+  function travelNextWaypointHint(journey, thread) {
+    const waypoint = travelNextWaypoint(journey);
+    if (!waypoint) return '';
+    const eta = travelEtaText(thread, journey, waypoint.at);
+    return `下一路点：${waypoint.name}（路线第 ${waypoint.at} 参考分钟，还需 ${survivalDurationText(waypoint.remaining)}${eta ? `，约 ${eta}` : ''}）；到达前不要写已经抵达或看见它。`;
+  }
+
+  function travelTurnHint(journey, thread) {
     if (!journey) return '';
     if (journey.status === 'traveling') {
-      const next = travelNextWaypointHint(journey);
+      const next = travelNextWaypointHint(journey, thread);
       return `60 分钟旅行轮：开场必须停在当前地点和当前时间，只写出发前/当前路段的可感知画面；不要写“走了半个时辰/大半个时辰/一个时辰”等已经走过的路，也不要写到达下一地点。若要继续旅行，玩家宣言后用 round resolve(duration_minutes:60, travel_minutes:60) 结算；遭遇/事件用 travel_minutes:0，事件可跨多轮，结束后恢复 60 分钟旅行轮。${next ? ` ${next}` : ''}`;
     }
     if (journey.status === 'paused') {
@@ -289,8 +296,10 @@
     const lines = [
       `- 当前旅行：${journey.from} → ${journey.to} · ${journey.status}${journey.pauseReason ? `（${journey.pauseReason}）` : ''} · 已走 ${survivalDurationText(progress.elapsed)} / 总 ${survivalDurationText(progress.total)}（${progress.percent}%）· 剩余 ${survivalDurationText(progress.remaining)} 参考分钟 · 危险 ${journey.danger}${journey.supplies ? ` · 补给 ${journey.supplies}` : ''}。`
     ];
-    const nextHint = travelNextWaypointHint(journey);
+    const nextHint = travelNextWaypointHint(journey, thread);
     if (nextHint) lines.push(`- ${nextHint}`);
+    const destinationEta = travelEtaText(thread, journey, journey.totalMinutes);
+    if (destinationEta) lines.push(`- 按当前时钟和正常脚程，到 ${journey.to} 约 ${destinationEta}；不要为了剧本里的固定到达时间压缩路程或提前天黑。`);
     if (journey.status === 'paused') {
       lines.push('- 旅行已暂停；处理完当前场景后用 `travel resume` 继续。要扎营/守夜先保持停止，再 `thread wait`，起身后 `travel resume`。');
       return lines;

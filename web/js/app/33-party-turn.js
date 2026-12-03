@@ -276,7 +276,7 @@
     if (!game || !thread || !resolvedRound) return false;
     if (resolvedRound.mode === 'battle') return startBattleBoundaryTurn(thread.id);
     if (!dmReady()) return maybeOpenNextRound(thread.id, resolvedRound);
-    const travelHint = DnD.travelTurnHint(DnD.journeyForThread(game, thread.id));
+    const travelHint = DnD.travelTurnHint(DnD.journeyForThread(game, thread.id), thread);
     const message = `[下一轮开场 — 只开轮]
 上一轮已经结算。当前调度到玩家线「${thread.name}」，时间 ${DnD.worldClockText(thread.clock)}，地点 ${thread.location || '未知'}。
 ${travelHint ? `- ${travelHint}\n` : ''}请写下一轮的开场 scene + 1–3 句 handoff，并直接调用 round open（scene/question/options/mode/handoff）让玩家进入新场景。

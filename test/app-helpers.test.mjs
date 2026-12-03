@@ -299,7 +299,7 @@ test('app helpers: side-line progress and stuck review recovery are visible', ()
   assert.match(party, /openingNext/);
   assert.match(party, /openNextRound: true/);
   assert.match(party, /下一轮开场 — 只开轮/);
-  assert.match(party, /DnD\.travelTurnHint\(DnD\.journeyForThread\(game, thread\.id\)\)/);
+  assert.match(party, /DnD\.travelTurnHint\(DnD\.journeyForThread\(game, thread\.id\), thread\)/);
   assert.match(party, /travelHint \? `- \$\{travelHint\}/);
   assert.match(party, /本轮 scene 必须发生在当前地点/);
   assert.match(party, /旅行时间\/路程只能在玩家宣言后的 round resolve 结算/);
