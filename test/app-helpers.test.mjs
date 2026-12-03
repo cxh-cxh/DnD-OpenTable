@@ -72,31 +72,23 @@ test('app helpers: journey card exists without travel-round orchestration', () =
   assert.doesNotMatch(files['31-round.js'], /markTravelCheckpoint/);
 });
 
-test('app helpers: topbar shows the player-view journey progress', () => {
-  assert.match(files['10-render.js'], /pill-journey/);
-  assert.match(files['10-render.js'], /journey-meter/);
-  assert.match(files['10-render.js'], /journeyProgress\(/);
-  assert.match(files['10-render.js'], /playerViewThreadId\(game\)/);
+test('app helpers: topbar no longer duplicates journey progress', () => {
+  assert.doesNotMatch(files['10-render.js'], /pill-journey/);
   const css = fs.readFileSync(path.join(ROOT, 'web', 'css', 'app.css'), 'utf8');
-  assert.match(css, /\.pill-journey/);
-  assert.match(css, /\.journey-meter/);
+  assert.doesNotMatch(css, /\.pill-journey/);
+});
 
-  const narrow = css.slice(css.indexOf('@media (max-width: 960px)'), css.indexOf('@media (max-width: 900px)'));
-  assert.match(narrow, /\.topbar-meta \.pill:not\(\.pill-location\) \{ display: none; \}/);
-  assert.match(narrow, /\.topbar-meta \.pill\.pill-journey \{ display: inline-flex; \}/);
-
-  const compact = css.slice(css.indexOf('@media (max-width: 720px)'), css.indexOf('@media (max-width: 640px)'));
-  assert.match(compact, /\.journey-route \{ display: none; \}/);
-  assert.doesNotMatch(compact, /\.topbar-meta \.pill\.pill-journey[^{]*\{[^}]*display:\s*none/);
-
-  // Phones keep the journey pill: the 760px block may hide the other pills but
-  // must not remove .topbar-meta (meter + percent) entirely.
-  const phoneStart = css.indexOf('@media (max-width: 760px)', css.indexOf('@media (max-width: 760px)') + 1);
-  const phone = css.slice(phoneStart, css.indexOf('@media (prefers-reduced-motion', phoneStart));
-  assert.doesNotMatch(phone, /\.topbar-meta\s*\{[^}]*display:\s*none/);
-  assert.match(phone, /\.topbar-meta\s*\{[^}]*display:\s*flex/);
-  assert.match(phone, /\.topbar-meta \.pill:not\(\.pill-journey\)\s*\{[^}]*display:\s*none/);
-  assert.doesNotMatch(phone, /\.pill-journey\s*\{[^}]*display:\s*none/);
+test('app helpers: round strip shows journey progress from route start to end', () => {
+  const render = files['10-render.js'];
+  assert.match(render, /round-strip-journey/);
+  assert.match(render, /round-strip-journey-endpoint/);
+  assert.match(render, /round-strip-journey-track/);
+  assert.match(render, /journeyForThread\(game, thread\.id\)/);
+  assert.match(render, /journeyProgress\(journey\)/);
+  const css = fs.readFileSync(path.join(ROOT, 'web', 'css', 'app.css'), 'utf8');
+  assert.match(css, /\.round-strip-journey/);
+  assert.match(css, /\.round-strip-journey-endpoint/);
+  assert.match(css, /\.round-strip-journey-track/);
 });
 
 test('app helpers: wait interruption offers a continue button', () => {

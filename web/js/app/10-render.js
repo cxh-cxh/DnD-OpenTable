@@ -7,14 +7,9 @@
   function renderTopbar() {
     const game = APP.game;
     if (!game) return;
-    const viewThread = DnD.threadById(game, playerViewThreadId(game));
-    const journey = viewThread ? DnD.journeyForThread(game, viewThread.id) : null;
-    const jp = journey && ['traveling', 'paused'].includes(journey.status) ? DnD.journeyProgress(journey) : null;
-    const journeyPill = jp ? `<span class="pill pill-journey" title="${attr(jp.label)} · ${jp.percent}% · 剩余 ${DnD.survivalDurationText(jp.remaining)} 参考分钟${journey.status === 'paused' ? ` · 暂停：${journey.pauseReason || 'manual'}` : ''}"><span class="journey-route">${esc(jp.label)}</span><span class="journey-meter"><span style="width:${jp.percent}%"></span></span><span class="journey-pct">${jp.percent}%</span></span>` : '';
     $('#topbarMeta').innerHTML = `
       <span class="pill"><strong>${esc(game.title)}</strong></span>
       <span class="pill pill-location"><span class="pill-dot"></span><strong>${esc(game.state.world.currentLocation)}</strong><span class="sep">·</span>${esc(DnD.formatWorldDate(game.state.world))}<span class="sep">·</span>${esc(DnD.formatWorldClock(game.state.world))}<span class="sep">·</span>${esc(game.state.world.weather)}</span>
-      ${journeyPill}
       <span id="saveStatus" class="faint tiny">${APP.savedAt ? '已保存' : ''}</span>
     `;
   }
@@ -312,6 +307,20 @@
         ? '战斗轮已结算'
         : '按先攻顺序逐个行动 · 桌边交谈可随时进行'
       : '';
+    const journey = DnD.journeyForThread(game, thread.id);
+    const jp = journey && ['traveling', 'paused'].includes(journey.status) ? DnD.journeyProgress(journey) : null;
+    const journeyText = jp
+      ? `<div class="round-strip-journey" title="${attr(jp.label)} · ${jp.percent}% · 剩余 ${DnD.survivalDurationText(jp.remaining)} 参考分钟${journey.status === 'paused' ? ` · 暂停：${attr(journey.pauseReason || 'manual')}` : ''}">
+          <span class="round-strip-journey-state">${journey.status === 'paused' ? '旅行暂停' : '旅行中'}</span>
+          <span class="round-strip-journey-endpoint from">${esc(journey.from || '')}</span>
+          <span class="round-strip-journey-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${jp.percent}">
+            <span class="round-strip-journey-fill" style="width:${jp.percent}%"></span>
+            <span class="round-strip-journey-marker" style="left:${jp.percent}%"></span>
+          </span>
+          <span class="round-strip-journey-endpoint to">${esc(journey.to || '')}</span>
+          <span class="journey-pct">${jp.percent}%</span>
+        </div>`
+      : '';
     const participants = round.participants.filter((entry) => entry.status !== 'excluded');
     const pending = round.participants.filter((entry) => !['declared', 'submitted', 'timeout', 'resolved', 'excluded'].includes(entry.status));
     const chips = battle && order.length
@@ -351,6 +360,7 @@
         </div>
         <div class="round-strip-clock">${esc(DnD.worldClockText(thread.clock))}</div>
       </div>
+      ${journeyText}
       <div class="round-chips">${chips}</div>
       <div class="round-pending">${esc(pendingText)}</div>
       ${sideText ? `<div class="round-pending round-side">${esc(sideText)}</div>` : ''}`;

@@ -231,14 +231,11 @@ input[type="checkbox"] { accent-color: var(--gold); }
 .pill strong { color: var(--ink-2); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 .pill-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--moss); flex: 0 0 auto; box-shadow: 0 0 8px rgba(127, 154, 106, 0.7); }
 .pill-dot.bad { background: var(--blood); box-shadow: 0 0 8px rgba(177, 74, 63, 0.7); }
-.pill-journey { gap: 8px; }
-.journey-route { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .journey-row { display: flex; align-items: center; gap: 8px; }
 .journey-meter { width: 72px; height: 6px; border-radius: 999px; background: rgba(255, 255, 255, .16); overflow: hidden; }
 .journey-meter > span { display: block; height: 100%; background: var(--accent, #d6b36a); }
 .journey-pct { font-variant-numeric: tabular-nums; font-size: 11px; opacity: .85; }
 @media (max-width: 720px) {
-  .journey-route { display: none; }
   .journey-meter { width: 52px; }
 }
 .topbar-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
@@ -437,6 +434,14 @@ input[type="checkbox"] { accent-color: var(--gold); }
 .round-strip-title { font-family: var(--serif); font-size: 16px; color: var(--ink); }
 .round-strip-sub { color: var(--muted); font-size: 11px; margin-top: 1px; }
 .round-strip-clock { font-family: var(--mono); font-size: 10px; color: var(--faint); white-space: nowrap; text-align: right; }
+.round-strip-journey { display: flex; align-items: center; gap: 8px; margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+.round-strip-journey-state { flex: 0 0 auto; font-family: var(--mono); font-size: 9px; letter-spacing: 1px; text-transform: uppercase; color: var(--faint); }
+.round-strip-journey-endpoint { flex: 0 1 auto; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+.round-strip-journey-endpoint.to { text-align: right; }
+.round-strip-journey-track { position: relative; flex: 1 1 120px; min-width: 70px; height: 8px; border-radius: 999px; background: rgba(255, 255, 255, .16); overflow: hidden; }
+.round-strip-journey-fill { display: block; height: 100%; border-radius: 999px; background: var(--accent, #d6b36a); }
+.round-strip-journey-marker { position: absolute; top: 50%; width: 10px; height: 10px; border-radius: 50%; background: var(--gold-2, #d6b36a); border: 2px solid var(--panel); transform: translate(-50%, -50%); box-shadow: 0 0 0 1px rgba(0, 0, 0, .25); }
+.round-strip-journey .journey-pct { flex: 0 0 auto; }
 .round-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
 .round-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); background: var(--bg-2); }
 .round-chip .round-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--faint); }
@@ -1506,7 +1511,6 @@ details[open] > summary { margin-bottom: 9px; }
   .layout { grid-template-columns: 260px minmax(0, 1fr); }
   .brand-sub { display: none; }
   .topbar-meta .pill:not(.pill-location) { display: none; }
-  .topbar-meta .pill.pill-journey { display: inline-flex; }
   .api-layout { grid-template-columns: 1fr; }
   .api-side { position: static; }
   .api-provider-list { max-height: 30vh; }
@@ -1547,11 +1551,7 @@ details[open] > summary { margin-bottom: 9px; }
   body { font-size: 13px; }
   .topbar { height: 56px; padding: 0 10px; gap: 8px; }
   .brand-mark { width: 31px; height: 31px; font-size: 16px; }
-  .brand-name { display: none; }
-  .topbar-meta { display: flex; }
-  .topbar-meta .pill:not(.pill-journey) { display: none; }
-  #saveStatus { display: none; }
-  .journey-meter { width: 40px; }
+  .topbar-meta { display: none; }
   .mobile-only { display: inline-flex !important; }
   .layout { grid-template-columns: 1fr; height: calc(100vh - 56px); }
   .sidebar { position: fixed; z-index: 35; top: 56px; bottom: 0; left: 0; width: min(86vw, 330px); transform: translateX(-102%); transition: transform 0.2s ease; box-shadow: var(--shadow); }
