@@ -530,6 +530,9 @@ test('app helpers: review requires round resolve and leaves a boundary', () => {
   assert.match(source, /result\?\.busy/);
   assert.match(source, /round\.phase === 'review' && round\.reference/);
   assert.match(source, /roundReviewNotice/);
+
+  const actions = files['20-actions.js'];
+  assert.match(actions, /round\?\.phase === 'review'[\s\S]*!limits\.roundResolved[\s\S]*!limits\.roundReviewHandled[\s\S]*!limits\.tableTalk[\s\S]*!limits\.meta/);
 });
 
 test('app helpers: round messages are chat rows with an action badge', () => {
