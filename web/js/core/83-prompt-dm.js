@@ -334,6 +334,8 @@
     }
     if (!lines.length) return [];
     lines.push('- 升级用 `character levelup`（XP 达到阈值后）；XP 用 `character xp` 或 `round resolve` 的 xp_awards 发放。');
+    const boundary = partyLevelUpBoundaryHint(game);
+    if (boundary) lines.push(`- ${boundary}`);
     return ['# 队伍 XP', ...lines];
   }
 

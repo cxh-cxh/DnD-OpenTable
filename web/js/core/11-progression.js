@@ -25,6 +25,33 @@
     return Math.max(0, intOr(ch.xp, 0)) >= nextLevelXp(level);
   }
 
+  function pendingLevelUpRecords(game) {
+    return (game?.levelUps || []).filter((record) => record?.status === 'pending');
+  }
+
+  function levelUpReadyCharacters(game) {
+    const party = Array.isArray(game?.state?.party) && game.state.party.length
+      ? game.state.party
+      : Object.keys(game?.characters || {});
+    const pending = new Set(pendingLevelUpRecords(game).map((record) => record.characterId));
+    return party
+      .map((id) => game?.characters?.[id])
+      .filter((ch) => ch && canLevelUp(ch) && !pending.has(ch.id));
+  }
+
+  function partyLevelUpBoundaryHint(game) {
+    const ready = levelUpReadyCharacters(game);
+    const pending = pendingLevelUpRecords(game);
+    const parts = [];
+    if (ready.length) {
+      parts.push(`升级边界：${ready.map((ch) => ch.name || ch.id).join('、')} 的 XP 已达标且没有待确认升级卡。先逐个调用 character levelup，再 round open；人类玩家会在升级卡上确认。`);
+    }
+    if (pending.length) {
+      parts.push(`已有待确认升级卡：${pending.map((record) => game?.characters?.[record.characterId]?.name || record.characterId).join('、')}；不要重复创建，等确认后再开下一轮。`);
+    }
+    return parts.join(' ');
+  }
+
   function characterHitDie(ch) {
     return CLASS_HIT_DICE[String(ch?.class || '').toLowerCase()] || 8;
   }

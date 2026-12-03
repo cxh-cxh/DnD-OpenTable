@@ -58,6 +58,28 @@ test('progression: basic progression gives a route without inventing content', (
   assert.equal(DnD.progressionEntryFor(hero, 6), null);
 });
 
+test('progression: boundary hint names ready characters and pending cards', () => {
+  const game = {
+    state: { party: ['a', 'b', 'c'] },
+    characters: {
+      a: { id: 'a', name: 'Aelira', level: 1, xp: 300 },
+      b: { id: 'b', name: 'Torvald', level: 1, xp: 335 },
+      c: { id: 'c', name: 'Maro', level: 1, xp: 290 }
+    },
+    levelUps: []
+  };
+  const hint = DnD.partyLevelUpBoundaryHint(game);
+  assert.match(hint, /升级边界/);
+  assert.match(hint, /Aelira、Torvald/);
+  assert.doesNotMatch(hint, /Maro/);
+
+  game.levelUps.push({ characterId: 'a', status: 'pending' });
+  const pending = DnD.partyLevelUpBoundaryHint(game);
+  assert.match(pending, /已有待确认升级卡：Aelira/);
+  assert.match(pending, /升级边界：Torvald/);
+  assert.doesNotMatch(pending, /升级边界：Aelira/);
+});
+
 test('progression: level helpers clamp bad input and cap at 20', () => {
   assert.equal(DnD.levelForXp(-5), 1);
   assert.equal(DnD.levelForXp(354999), 19);

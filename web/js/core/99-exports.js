@@ -155,6 +155,7 @@
     xpForLevel,
     nextLevelXp,
     canLevelUp,
+    partyLevelUpBoundaryHint,
     characterHitDie,
     levelUpBoundaryKey,
     levelUpCharacter,

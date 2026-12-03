@@ -277,9 +277,10 @@
     if (resolvedRound.mode === 'battle') return startBattleBoundaryTurn(thread.id);
     if (!dmReady()) return maybeOpenNextRound(thread.id, resolvedRound);
     const travelHint = DnD.travelTurnHint(DnD.journeyForThread(game, thread.id), thread);
+    const levelUpHint = DnD.partyLevelUpBoundaryHint(game);
     const message = `[下一轮开场 — 只开轮]
 上一轮已经结算。当前调度到玩家线「${thread.name}」，时间 ${DnD.worldClockText(thread.clock)}，地点 ${thread.location || '未知'}。
-${travelHint ? `- ${travelHint}\n` : ''}请写下一轮的开场 scene + 1–3 句 handoff，并直接调用 round open（scene/question/options/mode/handoff）让玩家进入新场景。
+${travelHint ? `- ${travelHint}\n` : ''}${levelUpHint ? `- ${levelUpHint}\n` : ''}请写下一轮的开场 scene + 1–3 句 handoff，并直接调用 round open（scene/question/options/mode/handoff）让玩家进入新场景。
 要求：
 - 本轮 scene 必须发生在当前地点「${thread.location || '未知'}」和当前时间 ${DnD.worldClockText(thread.clock)}；不要写队伍已经走了一段、到达下一地点、时间流逝或“走了半个时辰/大半个时辰/一个时辰”。旅行时间/路程只能在玩家宣言后的 round resolve 结算。
 - scene 是完整开场：要有新的可感知画面，承接上一轮结算后的时间、地点和在场状态；不要只重复上一轮的 resolve 文本。

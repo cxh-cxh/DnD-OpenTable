@@ -763,6 +763,17 @@ test('prompts: current session exposes events, checks and attached enemies', () 
   assert.doesNotMatch(prompt, /整本 sessionPlan/);
 });
 
+test('prompts: XP section names level-up-ready characters and the boundary action', () => {
+  const game = sampleGame();
+  const id = (game.state.party && game.state.party[0]) || Object.keys(game.characters)[0];
+  game.characters[id].xp = 300;
+  game.state.party = [id];
+  const prompt = DnD.buildDMSystemPrompt({ game, content: CONTENT, settings: { contextMode: 'standard' } });
+  assert.match(prompt, /# 队伍 XP/);
+  assert.match(prompt, /升级边界：/);
+  assert.match(prompt, /先逐个调用 character levelup，再 round open/);
+});
+
 test('prompts: old saves without a session plan say they cannot advance', () => {
   const game = sampleGame();
   assert.ok(!game.scenario);
