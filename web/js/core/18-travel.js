@@ -115,7 +115,8 @@
   function travelEtaText(thread, journey, atTravelMinute) {
     if (!thread?.clock || !journey) return '';
     const remaining = Math.max(0, intOr(atTravelMinute, 0) - intOr(journey.travelElapsedMinutes, 0));
-    return worldClockText(addWorldMinutes(thread.clock, remaining));
+    const at = addWorldMinutes(thread.clock, remaining);
+    return `第 ${Math.max(1, intOr(at.day, 1))} 天 ${formatClockMinutes(at.minute)}`;
   }
 
   function travelNextWaypointHint(journey, thread) {
@@ -299,7 +300,7 @@
     const nextHint = travelNextWaypointHint(journey, thread);
     if (nextHint) lines.push(`- ${nextHint}`);
     const destinationEta = travelEtaText(thread, journey, journey.totalMinutes);
-    if (destinationEta) lines.push(`- 按当前时钟和正常脚程，到 ${journey.to} 约 ${destinationEta}；不要为了剧本里的固定到达时间压缩路程或提前天黑。`);
+    if (destinationEta) lines.push(`- 按当前时钟和正常脚程，到 ${journey.to} 约 ${destinationEta}；不要为了剧本里的固定到达时间压缩路程，按当前时钟和剩余参考分钟推进。`);
     if (journey.status === 'paused') {
       lines.push('- 旅行已暂停；处理完当前场景后用 `travel resume` 继续。要扎营/守夜先保持停止，再 `thread wait`，起身后 `travel resume`。');
       return lines;

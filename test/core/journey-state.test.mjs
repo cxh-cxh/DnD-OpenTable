@@ -89,7 +89,7 @@ test('journey: prompt lines show the next waypoint instead of inviting an openin
   assert.match(lines, /还需 4 小时/);
   assert.match(lines, /12:00/);
   assert.match(lines, /16:00/);
-  assert.match(lines, /不要为了剧本里的固定到达时间压缩路程或提前天黑/);
+  assert.match(lines, /不要为了剧本里的固定到达时间压缩路程/);
   assert.match(lines, /决定旅行时开场仍停在当前地点\/当前时间/);
   assert.match(lines, /没有事件就在结算叙述里写/);
   assert.doesNotMatch(lines, /没有事件就写/);

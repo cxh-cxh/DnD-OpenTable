@@ -604,13 +604,14 @@ test('prompts: stable content precedes the cache marker and dynamic state follow
   assert.equal('updatedAt' in digest.threads[0], false);
 });
 
-test('prompts: an afternoon clock explicitly blocks dusk narration', () => {
+test('prompts: the world clock is factual and environment must match time and season', () => {
   const game = sampleGame();
   game.state.world.minute = 899;
   game.state.world.timeOfDay = 'afternoon';
   const prompt = DnD.buildDMSystemPrompt({ game, content: CONTENT, settings: { contextMode: 'standard' } });
-  assert.match(prompt, /对外时间感：下午，天还亮着（黄昏约 17:00 后）/);
-  assert.match(prompt, /下午天还亮，不要写“最后一点天光\/全暗\/天黑”/);
+  assert.match(prompt, /世界时钟是事实信息/);
+  assert.match(prompt, /环境的描述（光照、NPC 日常行动等）需要与当前所处的时间、季节相符/);
+  assert.doesNotMatch(prompt, /天还亮着（黄昏约/);
 });
 
 test('content brief: injects scene-relevant sections and leaves the rest on demand', () => {

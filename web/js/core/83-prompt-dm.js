@@ -468,7 +468,7 @@
     const w = game.state.world;
     dynamic.push('# 世界时钟（时间/日期/地点/天气公开；事件时钟内部）');
     dynamic.push(`当前：${worldClockText(w)} · ${formatWorldDate(w)} · 天气 ${w.weather} · 地点 ${w.currentLocation}`);
-    dynamic.push(`对外时间感：${timeOfDayLightText(w)}；时间地点可正常叙述，但光线/天色必须与当前时段一致：下午天还亮，不要写“最后一点天光/全暗/天黑”；黄昏才日落，夜晚才天黑。事件/进度时钟只可用可感知的迹象暗示。`);
+    dynamic.push('世界时钟是事实信息；DM 对环境的描述（光照、NPC 日常行动等）需要与当前所处的时间、季节相符。时间地点可正常叙述，事件/进度时钟只可用可感知的迹象暗示。');
     dynamic.push(`内部：beat ${w.beat}；上次世界回合 beat ${w.lastWorldTurnBeat}（第 ${w.lastWorldTurnDay} 天）。正常探索/社交用 \`round resolve(duration_minutes)\` 推进桌面时间；downtime/短场景过渡才用 \`tick\`。24 小时以上的跳跃必须先得到玩家同意，再调用 \`request_time_skip\`。`);
     if (game.worldTurnDue?.due) {
       dynamic.push(`世界回合已到期：${game.worldTurnDue.reasons.join('、') || '阈值到达'}。本回合结束后世界引擎会推进。`);

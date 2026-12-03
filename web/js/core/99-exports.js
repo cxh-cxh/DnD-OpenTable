@@ -110,7 +110,6 @@
     deriveTimeOfDay,
     formatWorldClock,
     formatWorldDate,
-    timeOfDayLightText,
     worldClockText,
     worldClockSnapshot,
     clockToAbsolute,

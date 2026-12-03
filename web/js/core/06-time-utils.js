@@ -40,21 +40,6 @@
     return `${formatClockMinutes(m)} ${label}`.trim();
   }
 
-  function timeOfDayLightText(world) {
-    const minute = normalizeMinute(world?.minute, 480);
-    const key = world?.timeOfDay || deriveTimeOfDay(minute);
-    switch (key) {
-      case 'dawn': return '黎明，天刚亮';
-      case 'morning': return '上午，天光大亮';
-      case 'midday': return '正午，日光最强';
-      case 'afternoon': return `下午，天还亮着（黄昏约 ${formatClockMinutes(1020)} 后）`;
-      case 'dusk': return '黄昏，日落前后';
-      case 'evening': return '傍晚，天色已暗';
-      case 'night': return '夜晚，天黑';
-      default: return '';
-    }
-  }
-
   function formatWorldDate(world) {
     return String(world?.inWorldDate || `第 ${Math.max(1, intOr(world?.day, 1))} 天`);
   }
