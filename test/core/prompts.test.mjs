@@ -354,6 +354,7 @@ test('prompts: travel is a 60-minute montage with DM-scheduled encounters', () =
   assert.match(dm, /60 分钟/);
   assert.match(dm, /travel_minutes/);
   assert.match(dm, /roll_dice/);
+  assert.match(dm, /时间和路程只在 round resolve 结算/);
   const player = DnD.buildPlayerUserMessage({
     game, char: game.characters.kael, scene: 'The road.', characterId: 'kael'
   });
