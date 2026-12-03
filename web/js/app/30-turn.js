@@ -1021,7 +1021,7 @@
       const result = await DnD.API.chat(profile, messages, {
         tools: null,
         signal: ask?.signal || APP.abort?.signal,
-        maxTokens: profile.maxTokens || 420
+        maxTokens: profile.maxTokens || 0
       });
       DnD.addApiUsage(game, 'player', result.usage);
       lastRaw = String(result.content || '').trim();

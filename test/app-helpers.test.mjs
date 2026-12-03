@@ -330,6 +330,12 @@ test('app helpers: AI player calls are serialized per character', () => {
   assert.match(files['30-turn.js'], /ask_players 只在桌边交谈回合可用/);
 });
 
+test('app helpers: AI player replies are not capped at 420 tokens', () => {
+  const turn = files['30-turn.js'];
+  assert.match(turn, /maxTokens: profile\.maxTokens \|\| 0/);
+  assert.doesNotMatch(turn, /maxTokens: profile\.maxTokens \|\| 420/);
+});
+
 test('app helpers: meta text in action mode is rerouted to table talk, not a round action', () => {
   const actions = files['20-actions.js'];
   assert.match(actions, /DnD\.isMetaQuestion\(text, \{\}, \{ explicit: true \}\)/);
