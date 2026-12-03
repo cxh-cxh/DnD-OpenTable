@@ -3,7 +3,7 @@
 **一个自带 AI 的浏览器 D&D 5e 跑团桌。**  
 规则、骰子、角色卡、背包、存档和 AI 队友全部在浏览器里运行；剧本专家、角色专家、适配专家、DM、玩家默认和每个 AI 角色都可以自由绑定不同供应商与模型。没有 coding harness，没有第三方依赖；核心是单文件 HTML，另带一个可选的零依赖本地服务，用来把 API 密钥留在磁盘上、并启用本地文件库与文件存档。
 
-> 这是 `DnD/` 原版工程的**独立开源副本**。原版继续作为内容与规则的上游；本目录只读上游，通过同步脚本镜像规则、冒险与示例存档。
+> 单文件、离线优先的浏览器跑团桌；规则、示例冒险和内容随本仓库发布。
 
 ---
 
@@ -215,8 +215,8 @@ DM prompt 分为稳定块（协议、规则、内容索引）和动态块（状�
 1. **开始新战役**：选择剧本、从角色库组队、指定唯一主控角色；适配专家检查契合度后创建战役。开始页、剧本预览、侧栏和存档弹窗都进入这个页面。
 2. **导入存档**：
    - 本应用的完整存档 JSON
-   - 原版兼容 JSON（`campaign.json` + 角色卡 + session 日志）
-   - 多选原版文件夹里的 `campaign.json`、`characters/*.json`、`sessions/*.md`
+   - 兼容存档 JSON（`campaign.json` + 角色卡 + session 日志）
+   - 多选一个兼容存档文件夹里的 `campaign.json`、`characters/*.json`、`sessions/*.md`
 
 进入游戏后：
 
@@ -252,12 +252,12 @@ DM prompt 分为稳定块（协议、规则、内容索引）和动态块（状�
 
 - **立即保存 / 创建备份**：最多 12 份快照。
 - **导出完整存档 JSON**：包含世界、世界日志/事件/简报、长时间跳跃记录、角色、剧本包、骰子审计、session 日志、桌面记录；可重新导入。
-- **导出原版兼容存档**：包含 `campaign / characters / rolls / sessions`。
+- **导出兼容存档**：包含 `campaign / characters / rolls / sessions`。
 - **导出 Markdown 日志**、**导出 rolls.jsonl**。
 
 世界资料保存在 `game.worldFs`：DM 可以把自创的地点、地图、NPC 全文、书籍、派系和事件写入 `world/` 文件，prompt 只注入索引和当前场景摘要，正文按需读取。完整存档、备份和导入/导出都会带上这些文件。玩家在世界资料面板中只能看到战役笔记、campaign card 和 handouts。剧本包可以用可选的 `worldSeed` 在开局预填关键地点、NPC、派系、书籍、lore 和手札。
 
-把原版兼容存档还原成原版目录结构：
+把兼容存档还原成兼容目录结构：
 
 ```powershell
 node tools/convert-save.mjs dnd-cli-....json --out ..\MyOrlaneSave
@@ -266,7 +266,7 @@ node tools/convert-save.mjs dnd-cli-....json --out ..\MyOrlaneSave
 然后：
 
 ```powershell
-# 在原版 DnD/ 里备份后，把文件复制进 saves/
+# 先备份目标 saves/，再把文件复制进去
 Copy-Item ..\MyOrlaneSave\campaign.json .\saves\campaign.json -Force
 Copy-Item ..\MyOrlaneSave\characters\* .\saves\characters\ -Force
 Copy-Item ..\MyOrlaneSave\rolls.jsonl .\saves\rolls.jsonl -Force
@@ -275,41 +275,13 @@ node tools/save.mjs validate
 
 `convert-save.mjs` 拒绝写入 web 工程内部，避免误覆盖。
 
-把一个原版存档目录完整导入 DnD-Open，包括角色、世界状态、任务、NPC、flags、时钟、session 日志、rolls、AI 记忆和剧本包：
+把一个兼容存档目录完整导入 DnD-Open，包括角色、世界状态、任务、NPC、flags、时钟、session 日志、rolls、AI 记忆和剧本包：
 
 ```powershell
-node tools/import-original.mjs ..\DnD\saves --out saves\imports\orlane.json
+node tools/import-original.mjs .\path\to\saves --out saves\imports\orlane.json
 ```
 
-生成的 `dnd-open-save` JSON 可以直接从应用的「导入存档」载入；导入后会出现在「所有战役 / 切换战役」列表里。`--scenario five-days-post-road` 可以显式绑定 `library/scenarios/` 里的剧本，`--no-scenario` 则不绑定。原版 `DnD/` 只读，工具不会写入该目录。
-
----
-
-## 从原版同步内容
-
-本项目的 `content/source/` 保存运行时规则、DM 屏风、表格和玩家规则；它们来自上游 `DnD/` 的逐字镜像。示例 seed 默认不再嵌入，需要时用 `--seed` 显式同步。同步脚本只读上游，不写上游：
-
-```powershell
-cd DnD-Open
-node tools/sync.mjs --from ..\DnD
-```
-
-常用选项：
-
-```powershell
-node tools/sync.mjs --from ..\DnD --check   # 只检查漂移，不写入
-node tools/sync.mjs --from ..\DnD --seed    # 可选：同步示例 seed 到 content/seed
-node tools/sync.mjs --from ..\DnD --no-build
-```
-
-会同步：
-
-- `rules/**`、`dm/screen.md`、`tables/**`、`players/**`（排除 `players/README.md`、`players/scene.md` 和示例记忆 `memory/aelira.md`、`memory/maro.md`）
-- 传入 `--seed` 时：`saves/campaign.json`、`saves/characters/*.json`、`saves/rolls.jsonl`、`sessions/*.md`
-
-不会同步：`AGENTS.md`、`README.md`、`players/README.md`、`players/scene.md`、`tools/*.mjs`（这些是上游 coding-agent / CLI 参考，移植时直接读 `../DnD/`）；`saves/archive/`、`saves/backups/`、`tmp/`、浏览器里的实际存档。
-
-详细信息与「哪些 feature 能自动同步、哪些要手动移植」见 **[SYNCING.md](SYNCING.md)**。
+生成的 `dnd-open-save` JSON 可以直接从应用的「导入存档」载入；导入后会出现在「所有战役 / 切换战役」列表里。`--scenario five-days-post-road` 可以显式绑定 `library/scenarios/` 里的剧本，`--no-scenario` 则不绑定。
 
 ---
 
@@ -320,11 +292,11 @@ node tools/sync.mjs --from ..\DnD --no-build
 ```text
 DnD-Open/
 ├─ web/            # index.html + css + js（core 引擎、API/配置、app UI）
-├─ content/        # 上游同步的规则、DM 屏风、玩家规则和 manifest
+├─ content/        # 运行时规则、DM 屏风、玩家规则和 manifest
 ├─ library/        # server 模式角色库与剧本库（用户数据）
 ├─ saves/          # server 模式存档（gitignore）
 ├─ config/         # providers.example.json；providers.json 本地密钥（gitignore）
-├─ tools/          # 同步、文件存储、存档转换、mock API
+├─ tools/          # 文件存储、存档转换、mock API
 ├─ test/           # node:test
 ├─ build.mjs       # 内容 + UI → dist/index.html
 ├─ server.mjs      # 静态服务 + API 转发 + 文件库/存档
@@ -334,10 +306,10 @@ DnD-Open/
 ### 设计原则
 
 1. **文件/状态是真相**：所有持久变化通过工具写入；聊天不是记忆。
-2. **随机性可审计**：每个骰子记录表达式、逐颗结果、用途、总数；格式与原版 `dice.mjs` 一致。
+2. **随机性可审计**：每个骰子记录表达式、逐颗结果、用途、总数；格式固定且可复核。
 3. **玩家 agency**：DM 不能替玩家行动；AI 玩家之间信息隔离。
-4. **可移植**：HTML + IndexedDB（或本地文件）+ 自定义 API；存档可导出，也可回灌原版。
-5. **内容与引擎分离**：上游内容自动同步；引擎是独立的 MIT 代码。
+4. **可移植**：HTML + IndexedDB（或本地文件）+ 自定义 API；存档可导出为兼容格式。
+5. **内容与引擎分离**：规则与冒险内容独立存放；引擎是独立的 MIT 代码。
 
 ---
 
@@ -390,14 +362,14 @@ node tools/mock-server.mjs 8899   # 可选：端到端 mock API
 - **代码**：MIT，见 [LICENSE](LICENSE)。
 - **规则/冒险文本与示例战役**：CC-BY-4.0，见 [NOTICE.md](NOTICE.md)。
 - **D&D 5e SRD**：本工程使用/改编 SRD 5.1 内容，归 Wizards of the Coast，依 CC-BY-4.0 使用。不是 Wizards 官方产品，不包含官方 logo 或非 SRD 文本。
-- 示例冒险《The Reptile God of Orlane》是上游工程的原创 5e 改编，灵感来自 N1 *Against the Cult of the Reptile God* 的结构；不包含原模组文本。
+- 示例冒险《The Reptile God of Orlane》是原创 5e 改编，灵感来自 N1 *Against the Cult of the Reptile God* 的结构；不包含原模组文本。
 
 ---
 
 ## FAQ
 
 **Q：必须用 Node 吗？**  
-只打开 `dist/index.html` 不需要；剧本库、原创/文件改编、游玩都能在静态 HTML 里运行。Node 只用于构建、可选的本地服务（密钥隔离 / CORS 转发 / 剧本联网研究）和同步上游内容。
+只打开 `dist/index.html` 不需要；剧本库、原创/文件改编、游玩都能在静态 HTML 里运行。Node 只用于构建、可选的本地服务（密钥隔离 / CORS 转发 / 剧本联网研究）和本地文件存储。
 
 **Q：能用本地模型吗？**  
 可以。Ollama / LM Studio / vLLM 用 OpenAI-compatible endpoint，Base URL 填 `http://localhost:11434/v1` 之类，Key 留空。
@@ -411,22 +383,18 @@ node tools/mock-server.mjs 8899   # 可选：端到端 mock API
 **Q：能多人真人同桌吗？**  
 当前是单浏览器界面，可以把多个角色设为「人类玩家」并切换行动身份；真正的多浏览器同步不在 0.1 范围。
 
-**Q：原版更新了，我要怎么同步？**  
-内容用 `npm run sync -- --from ../DnD`。引擎/工具变更需要按 [SYNCING.md](SYNCING.md) 的清单移植；直接对照 `../DnD/tools/*.mjs`。
-
-**Q：存档能回到原版吗？**  
-可以。导出「原版兼容存档」，用 `tools/convert-save.mjs` 还原成 `campaign.json / characters / rolls.jsonl / sessions`，再复制进原版 `saves/` 并 `validate`。
+**Q：存档能导出成兼容格式吗？**  
+可以。导出「兼容存档」，用 `tools/convert-save.mjs` 还原成 `campaign.json / characters / rolls.jsonl / sessions`。
 
 ---
 
 ## English summary
 
-**DnD Open Table** is a standalone, dependency-free browser D&D 5e table. It uses a three-layer setup: a **scenario library** (character-free adventure packages, with an optional scenario-expert agent that can write, adapt files, or research public sources), a **character layer**, and the **DM**. Bring your own provider library — any number of OpenAI-compatible or Anthropic-compatible endpoints — and bind different providers/models to the scenario expert, the character expert, the adaptation expert, the DM, the player default, and each AI character. Character cards are standalone, stored locally, and usable in any scenario; the character expert can build them through option-driven conversation, free-form answers, random decisions, or validate a manually filled sheet. The third-level **party builder** combines a scenario and selected cards, enforces exactly one player-controlled character, lets the adaptation expert score setting/level/class fit, and can create a new adapted character card without overwriting the original. A local secret file mode keeps keys on disk; a browser vault mode works from a single HTML file. The DM gets auditable dice, campaign state, character/quest/NPC/clock tools, and handouts; AI players get isolated character packets and scene prompts. Campaign state lives in IndexedDB, with JSON backup/export and a converter back to the original file-based project; in local server mode the character and scenario libraries are backed by files under `library/`, and campaign saves live under `saves/` (browser mode keeps IndexedDB).
+**DnD Open Table** is a standalone, dependency-free browser D&D 5e table. It uses a three-layer setup: a **scenario library** (character-free adventure packages, with an optional scenario-expert agent that can write, adapt files, or research public sources), a **character layer**, and the **DM**. Bring your own provider library — any number of OpenAI-compatible or Anthropic-compatible endpoints — and bind different providers/models to the scenario expert, the character expert, the adaptation expert, the DM, the player default, and each AI character. Character cards are standalone, stored locally, and usable in any scenario; the character expert can build them through option-driven conversation, free-form answers, random decisions, or validate a manually filled sheet. The third-level **party builder** combines a scenario and selected cards, enforces exactly one player-controlled character, lets the adaptation expert score setting/level/class fit, and can create a new adapted character card without overwriting the original. A local secret file mode keeps keys on disk; a browser vault mode works from a single HTML file. The DM gets auditable dice, campaign state, character/quest/NPC/clock tools, and handouts; AI players get isolated character packets and scene prompts. Campaign state lives in IndexedDB, with JSON backup/export and a converter to the compatible file layout; in local server mode the character and scenario libraries are backed by files under `library/`, and campaign saves live under `saves/` (browser mode keeps IndexedDB).
 
 ```powershell
 npm start          # http://127.0.0.1:8787/
 npm test
-node tools/sync.mjs --from ..\DnD
 ```
 
 Code: MIT. Content: CC-BY-4.0. D&D 5e SRD attribution in [NOTICE.md](NOTICE.md).
