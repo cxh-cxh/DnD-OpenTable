@@ -6,6 +6,7 @@ All notable changes to DnD Open Table.
 
 ### Added
 
+- **Departure rounds seed the journey.** If the party leaves a settlement in a round with no active journey, `round resolve` accepts `departure_to` plus `departure_route_id`/`departure_minutes` and creates the journey before advancing the clock; the round's `travel_minutes` is credited as the first leg. This prevents the previous “travelled an hour, progress still 0%” failure caused by starting the journey only after the travel round.
 - **Travel progress appears in the round status panel.** When a journey is active, the “本轮状态” card shows the start point → progress track → destination, plus percent; the top bar no longer duplicates it, and the sidebar travel card keeps the full journey view.
 - **Character statuses are a generic timed ledger.** `character status add/remove/list` stores an arbitrary status name plus a short description, optional `status_minutes`, and source. Timed statuses expire on any line-clock advance (explore tick, round resolve, wait, travel, merge) and are announced with “状态结束”; statuses are not tied to battle rounds. The system does not interpret status semantics or auto-change AC/attack/saves; use `character set` for those numbers.
 - **Chat keeps the last three rounds, with a round-based history browser.** The conversation now renders only the three most recent round groups and shows a “查看历史” link for older records. The new “📜 历史” button opens a modal with a round selector and the full messages for any round. This is rendering-only: chat history is never deleted or rewritten.

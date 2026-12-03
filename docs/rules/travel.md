@@ -51,6 +51,7 @@ round resolve { action: 'resolve', duration_minutes: 60, travel_minutes: 60 }
   - `> duration_minutes`：急行，最多 `2x duration_minutes`；生存消耗按 `travel_minutes / duration_minutes` 放大（上限 2x）。
   - `< duration_minutes`：慢行。
 - 没有 journey、或 journey 已 `paused` / `arrived` / `cancelled` 时，`travel_minutes` 必须是 0 或省略；暂停的 journey 要先 `travel resume`。
+- **出发回合**：如果本轮开始时还没有 journey，而队伍在本轮真正离开聚落/路线起点，`round resolve` 要带 `departure_to`，以及 `departure_route_id`（有预置路线时）或 `departure_minutes`（总路线参考分钟）；`travel_minutes` 可省略，默认等于本轮时长。系统会在结算前创建 journey，并把本轮前进记为已走，下一轮开场直接显示正确进度。不要先叙述完 60 分钟路程，再 `travel start`。
 - battle 轮固定 `travel_minutes:0`，并会暂停正在进行的 journey（`pauseReason:'combat'`）。
 
 ## 4. 遭遇与事件调度

@@ -334,29 +334,64 @@
         throw new Error('round resolve requires clearing the open reference/conflict/rejection/warning first');
       }
       const minutes = battle ? BATTLE_ROUND_MINUTES : clamp(intOr(a.duration_minutes, 1), 1, 60);
-      const journey = journeyForThread(game, threadId);
+      let journey = journeyForThread(game, threadId);
+      const departureTo = battle ? '' : oneLine(a.departure_to, 160);
+      const departureRouteId = battle ? '' : oneLine(a.departure_route_id, 120);
+      const departureMinutes = battle ? 0 : intOr(a.departure_minutes, 0);
       const travelSupplied = hasArg(a, 'travel_minutes');
       const travelIsNumber = travelSupplied && Number.isFinite(Number(a.travel_minutes));
-      const travelMinutes = battle ? 0 : clamp(intOr(a.travel_minutes, 0), 0, 120);
+      let travelMinutes = battle ? 0 : clamp(intOr(a.travel_minutes, 0), 0, 120);
       if (!battle) {
-        if (journey && journey.status === 'traveling' && !travelIsNumber) {
-          throw new Error('active journey: round resolve requires travel_minutes (0 = non-travel scene; 60 = normal travel; >60 = fast)');
+        if (departureTo) {
+          if (journey && ['traveling', 'paused'].includes(journey.status)) {
+            throw new Error('this line already has an active journey; use travel_minutes instead of departure_to');
+          }
+          if (travelSupplied && !travelIsNumber) {
+            throw new Error('travel_minutes must be numeric; omit it to use the round duration for a departure');
+          }
+          if (!travelSupplied) travelMinutes = minutes;
+          if (travelMinutes > minutes * 2 && minutes > 0) {
+            throw new Error('travel_minutes cannot exceed 2x duration_minutes');
+          }
+        } else {
+          if (journey && journey.status === 'traveling' && !travelIsNumber) {
+            throw new Error('active journey: round resolve requires travel_minutes (0 = non-travel scene; 60 = normal travel; >60 = fast)');
+          }
+          if (journey && ['paused', 'arrived', 'cancelled'].includes(journey.status) && travelMinutes > 0) {
+            if (journey.status === 'paused') throw new Error('journey is paused; travel resume first');
+            throw new Error('no active journey; travel_minutes must be 0 or omitted');
+          }
+          if (!journey && travelMinutes > 0) {
+            throw new Error('no active journey; travel_minutes must be 0 or omitted');
+          }
+          if (travelMinutes > minutes * 2 && minutes > 0) {
+            throw new Error('travel_minutes cannot exceed 2x duration_minutes');
+          }
         }
-        if (journey && ['paused', 'arrived', 'cancelled'].includes(journey.status) && travelMinutes > 0) {
-          if (journey.status === 'paused') throw new Error('journey is paused; travel resume first');
-          throw new Error('no active journey; travel_minutes must be 0 or omitted');
+      }
+      const summary = oneLine(`第 ${round.number} 轮结算（耗时 ${minutes} 分钟）${a.note ? `：${a.note}` : ''}`, 500);
+      const xpResolved = validateXpAwards(game, { threadId, round, awards: a.xp_awards });
+      if (departureTo) {
+        const route = departureRouteId ? worldFindRoute(game, departureRouteId, threadId) : null;
+        const totalMinutes = departureMinutes || intOr(route?.meta?.minutes, 0);
+        if (!totalMinutes) {
+          throw new Error('departure_to requires departure_route_id or departure_minutes');
         }
-        if (!journey && travelMinutes > 0) {
-          throw new Error('no active journey; travel_minutes must be 0 or omitted');
+        const departureDanger = route?.meta?.danger === 'safe' ? 'safe' : 'unsafe';
+        if (departureDanger === 'safe' && totalMinutes >= LONG_SKIP_MINUTES && threadById(game, threadId)?.kind === 'main') {
+          throw new Error('departure cannot start a long safe time-skip journey; use travel start separately');
         }
-        if (travelMinutes > minutes * 2 && minutes > 0) {
-          throw new Error('travel_minutes cannot exceed 2x duration_minutes');
-        }
+        travelStart(game, {
+          action: 'start',
+          thread_id: threadId,
+          to: departureTo,
+          ...(departureRouteId ? { route_id: departureRouteId } : {}),
+          ...(departureMinutes ? { duration_minutes: departureMinutes } : {})
+        }, ctx);
+        journey = journeyForThread(game, threadId);
       }
       const survivalMode = travelMinutes > 0 && journey?.danger === 'safe' ? 'paused' : 'normal';
       const survivalMultiplier = travelMinutes > 0 && minutes > 0 ? clamp(travelMinutes / minutes, 1, 2) : 1;
-      const summary = oneLine(`第 ${round.number} 轮结算（耗时 ${minutes} 分钟）${a.note ? `：${a.note}` : ''}`, 500);
-      const xpResolved = validateXpAwards(game, { threadId, round, awards: a.xp_awards });
       let tickResult;
       try {
         tickResult = toolTick(game, {

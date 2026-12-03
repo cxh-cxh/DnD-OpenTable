@@ -4,15 +4,18 @@
 
 ## 标准出发
 
-第 1 天 06:00，主线 location = 铜砧镇。队伍全部在场且没有 wait。
+第 1 天 06:00，主线 location = 铜砧镇。队伍全部在场且没有 wait、没有 journey。
+
+第一段旅行的第一个 round 直接在 resolve 里出发：
 
 ```
-travel start to="灰桅驿站" route_id="copper-anvil-grey-sail"
+round resolve(duration_minutes: 60, travel_minutes: 60, departure_to: "灰桅驿站", departure_route_id: "copper-anvil-grey-sail")
 ```
 
 - 路线自带 600 参考分钟、unsafe、encounterChance 10、legMinutes 120、waypoint 360。
-- 不要传 'duration_minutes'；只有路线文件缺失时才用下面的 fallback。
-- 系统不会创建赶路等待，也不会自动暂停或掷遭遇；旅途由 60 分钟旅行轮推进。
+- 系统会在结算前创建 journey，并把这一轮 60 分钟记为已走；下一轮开场就是 10%。
+- 不要先把 60 分钟路程叙述完，再 `travel start`。如果已经提前 `travel start`，后续轮次用普通 `travel_minutes` 即可。
+- 没有路线文件时才用 `departure_minutes`，例如 `departure_minutes: 600`。
 
 ## 旅行轮流程
 
@@ -34,7 +37,7 @@ travel start to="灰桅驿站" route_id="copper-anvil-grey-sail"
 ### 第一段：铜砧镇 → 灰桅驿站
 
 ```
-travel start to="灰桅驿站" route_id="copper-anvil-grey-sail"
+round resolve(duration_minutes: 60, travel_minutes: 60, departure_to: "灰桅驿站", departure_route_id: "copper-anvil-grey-sail")
 ```
 
 - 正常 6 个 60 分钟旅行轮；第 6 轮在 360 分钟触发「白蜡溪浅滩」waypoint notice。
@@ -46,7 +49,7 @@ travel start to="灰桅驿站" route_id="copper-anvil-grey-sail"
 ### 第二段：灰桅驿站 → 断牙隘口
 
 ```
-travel start to="断牙隘口" route_id="grey-sail-broken-tooth"
+round resolve(duration_minutes: 60, travel_minutes: 60, departure_to: "断牙隘口", departure_route_id: "grey-sail-broken-tooth")
 ```
 
 - 本段没有额外的自动事件。第 8 个 60 分钟旅行轮（480 分钟）触发「矿工神龛」waypoint notice，把它当事件轮处理。
@@ -58,7 +61,7 @@ travel start to="断牙隘口" route_id="grey-sail-broken-tooth"
 ### 第三段：断牙隘口 → 银炉城
 
 ```
-travel start to="银炉城" route_id="broken-tooth-silverforge"
+round resolve(duration_minutes: 60, travel_minutes: 60, departure_to: "银炉城", departure_route_id: "broken-tooth-silverforge")
 ```
 
 - 第 8 个 60 分钟旅行轮（480 分钟）触发「旧引水渠」waypoint notice，把它当事件轮处理。

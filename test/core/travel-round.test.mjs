@@ -99,6 +99,94 @@ test('travel round: tick is rejected while a journey is traveling', () => {
   assert.match(res.result, /active journey|round resolve/i);
 });
 
+test('travel round: departure starts the journey and credits the first leg', () => {
+  const game = routeGame();
+  openReview(game);
+  const res = DnD.executeTool(game, 'round', {
+    action: 'resolve', duration_minutes: 60, travel_minutes: 60,
+    departure_to: 'Hookhill', departure_route_id: 'orlane-hookhill'
+  }, { threadId: 'main' });
+  assert.equal(res.ok, true, res.result);
+  const j = DnD.journeyForThread(game, 'main');
+  const main = DnD.mainThreadOf(game);
+  assert.equal(j.status, 'traveling');
+  assert.equal(j.from, 'Orlane');
+  assert.equal(j.to, 'Hookhill');
+  assert.equal(j.travelElapsedMinutes, 60);
+  assert.equal(j.remainingMinutes, 540);
+  assert.equal(j.lastTravelMinutes, 60);
+  assert.equal(DnD.diffWorldClock(j.startedAt, main.clock), 60);
+  assert.equal(DnD.journeyProgress(j).percent, 10);
+
+  openReview(game);
+  const next = DnD.executeTool(game, 'round', {
+    action: 'resolve', duration_minutes: 60, travel_minutes: 60
+  }, { threadId: 'main' });
+  assert.equal(next.ok, true, next.result);
+  assert.equal(DnD.journeyForThread(game, 'main').remainingMinutes, 480);
+});
+
+test('travel round: departure defaults the first leg to the round duration', () => {
+  const game = routeGame();
+  openReview(game);
+  const res = DnD.executeTool(game, 'round', {
+    action: 'resolve', duration_minutes: 30,
+    departure_to: 'Hookhill', departure_route_id: 'orlane-hookhill'
+  }, { threadId: 'main' });
+  assert.equal(res.ok, true, res.result);
+  const j = DnD.journeyForThread(game, 'main');
+  assert.equal(j.travelElapsedMinutes, 30);
+  assert.equal(j.remainingMinutes, 570);
+});
+
+test('travel round: departure can replace an arrived journey for the next leg', () => {
+  const game = routeGame();
+  openReview(game);
+  const first = DnD.executeTool(game, 'round', {
+    action: 'resolve', duration_minutes: 60, travel_minutes: 60,
+    departure_to: 'Hookhill', departure_route_id: 'orlane-hookhill'
+  }, { threadId: 'main' });
+  assert.equal(first.ok, true, first.result);
+  DnD.advanceJourneyOnRoundResolve(game, DnD.mainThreadOf(game), 540);
+  assert.equal(DnD.journeyForThread(game, 'main').status, 'arrived');
+
+  openReview(game);
+  const second = DnD.executeTool(game, 'round', {
+    action: 'resolve', duration_minutes: 60, travel_minutes: 60,
+    departure_to: 'Next Stop', departure_minutes: 300
+  }, { threadId: 'main' });
+  assert.equal(second.ok, true, second.result);
+  const j = DnD.journeyForThread(game, 'main');
+  assert.equal(j.status, 'traveling');
+  assert.equal(j.from, 'Hookhill');
+  assert.equal(j.to, 'Next Stop');
+  assert.equal(j.travelElapsedMinutes, 60);
+  assert.equal(j.remainingMinutes, 240);
+});
+
+test('travel round: departure with an existing journey is rejected', () => {
+  const game = routeGame();
+  start(game);
+  openReview(game);
+  const res = DnD.executeTool(game, 'round', {
+    action: 'resolve', duration_minutes: 60, travel_minutes: 60,
+    departure_to: 'Hookhill', departure_route_id: 'orlane-hookhill'
+  }, { threadId: 'main' });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /already.*journey|active journey/i);
+});
+
+test('travel round: departure without a route or total is rejected', () => {
+  const game = routeGame();
+  openReview(game);
+  const res = DnD.executeTool(game, 'round', {
+    action: 'resolve', duration_minutes: 60, travel_minutes: 60,
+    departure_to: 'Hookhill'
+  }, { threadId: 'main' });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /duration_minutes|route/i);
+});
+
 test('travel round: normal pace advances 60 reference minutes', () => {
   const game = routeGame();
   start(game);
