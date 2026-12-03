@@ -99,7 +99,7 @@
             handoff: { type: 'string', description: 'open：scene 之后的短收束，1–3 句；只写 scene 没有的新信息、NPC 新动作/台词或时间压力，不要复述 scene。会作为第二条 DM 消息显示，并和 scene 一起发给 AI 玩家。' },
             question: { type: 'string', description: '本轮要回答的问题（可选；当前线有人类玩家时建议写清行动问题，玩家 UI 会显示）' },
             options: { type: 'array', items: { type: 'string' }, description: '行动建议选项（可选，最多 8 个；当前线有人类玩家时建议 2–3 个，玩家 UI 会显示为可点击预填的选项；选项只是建议，玩家/AI 可以选择选项之外的行动）' },
-            duration_minutes: { type: 'integer', minimum: 1, maximum: 60, description: 'resolve：本轮实际经过的时钟分钟。非战斗轮最多 60；旅行轮默认 60。battle 固定 2 分钟。更长的休息/阅读/赶路用 tick 或 thread wait。' },
+            duration_minutes: { type: 'integer', minimum: 1, maximum: 60, description: 'resolve：本轮实际经过的时钟分钟；结算后当前线时钟精确推进该分钟数，叙事时间跨度必须与它一致。非战斗轮最多 60；旅行轮默认 60。battle 固定 2 分钟。更长的休息/阅读/赶路用 tick 或 thread wait。' },
             travel_minutes: { type: 'integer', minimum: 0, maximum: 120, description: 'resolve：本轮推进的路线参考分钟（默认速度所需时间），不是时钟分钟。0=非旅行场景（遭遇/探索/休息/社交）；=duration_minutes 正常；>duration_minutes 急行（最多 2x）。旅行中必填；departure_to 时可省略，默认等于 duration_minutes。' },
             departure_to: { type: 'string', description: 'resolve：本轮是真正离开聚落/路线起点的出发回合且还没有 journey 时，目的地。系统会在结算前创建 journey，并把本轮 travel_minutes 记为首段进度；不要结算后再 travel start。' },
             departure_route_id: { type: 'string', description: 'departure_to：预置路线 id；省略时用 departure_minutes 作为总路线参考分钟。' },

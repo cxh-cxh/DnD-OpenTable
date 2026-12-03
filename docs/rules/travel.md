@@ -42,7 +42,7 @@ game.journeys[threadId] = {
 round resolve { action: 'resolve', duration_minutes: 60, travel_minutes: 60 }
 ```
 
-- `duration_minutes` 是**时钟分钟**，旅行/探索轮上限 60；正常旅行轮默认 60。
+- `duration_minutes` 是**时钟分钟**，也是当前线世界时钟实际推进的分钟数；结算后线程时钟（主线同步 `world`）精确前进这么多，叙事里的时间跨度必须与它一致。旅行/探索轮上限 60；正常旅行轮默认 60。
 - `travel_minutes` 是**路线参考分钟**，不是时钟分钟。路线进度只由它推进。
 - 时间和路程只在 `round resolve` 结算；不要在 `round open` 的 scene/handoff 或 closing 叙述里写“走了半个时辰/一个时辰”等未结算时间。下一轮从结算后的时钟和位置开始。
 - 有 `status:'traveling'` 的 journey 时，`round resolve` 必须给 `travel_minutes`，否则拒绝。

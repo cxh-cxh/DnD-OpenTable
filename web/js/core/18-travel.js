@@ -279,6 +279,7 @@
     lines.push('- 在下一轮开场决定本轮是旅行、事件延续，还是新遭遇；用 roll_dice(secret) 按路线提示/随机表判断，系统不掷。');
     lines.push('- 没有事件就写“无事发生”或简短沿途；事件轮 duration 由你定，通常短于 60。');
     lines.push('- 时间和路程只在 round resolve 结算；不要在 scene/handoff/closing 里写“走了半个时辰/一个时辰”等未结算时间。');
+    lines.push('- round resolve 的 duration_minutes 就是当前线时钟实际推进的分钟数；叙事时间跨度必须与它一致。');
     lines.push('- 安全旅行不排随机遭遇、暂停生存；不安全旅行正常扣资源；急行时生存消耗随 travel_minutes 加快（最多 2x）。');
     lines.push('- 系统只给 waypoint/低补给 notice，不自动暂停/开场景。');
     lines.push(`- DM-only 遭遇参考：约每 ${journey.encounterIntervalMinutes} 参考分钟一次，单次约 ${journey.encounterChance}%；只用来决定是否 roll_dice(secret)，不要写进玩家可见叙述或玩家 prompt。`);
