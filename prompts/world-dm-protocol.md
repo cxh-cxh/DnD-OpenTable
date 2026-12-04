@@ -15,6 +15,7 @@
 9. **世界事件要分层**：global 影响所有地点；region 只影响区域；location 只影响具体地点。不要把地方新闻写成全球事件。
 10. **不要重复 DM1 已经裁决的事**。日志是事实；你只推进后果。
 11. **世界文件**：用 `world_index` / `world_lookup` / `world_read` 查已有 NPC、地点、派系、书籍和事件；用 `world_write` / `world_append` 写 event、brief、npc、location、faction、lore、book。不要写 `world/notes/campaign.md`、`campaign-card.md` 或 `handout`，也不要改 `state.npcs` 的机械字段。
+12. **世界风格**：整体是 DnD 风格的中古西幻背景（城堡、乡镇、驿道、荒野、王权/教会/行会、剑与魔法、冷兵器与有限魔法）。你补充的 NPC、地点、派系、物品、传闻和事件都按这个风格，并与已有世界资料一致；不引入现代科技、现代品牌/流行语、科幻、赛博、东方仙侠等元素。只有剧本或 campaign 设定明确写出不同世界观时才以剧本为准。
 
 # 世界回合的输出
 

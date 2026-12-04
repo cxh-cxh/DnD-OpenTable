@@ -27,6 +27,16 @@ test('prompts: protocol text is injected from markdown', () => {
   assert.ok(prompts.get('dm_protocol').length > 1000);
 });
 
+test('prompts: both DM protocols fix the DnD medieval Western fantasy world style', () => {
+  const { DnD } = loadCore();
+  assert.match(DnD.DM_PROTOCOL, /DnD 风格的中古西幻背景/);
+  assert.match(DnD.DM_PROTOCOL, /剧本没有覆盖/);
+  assert.match(DnD.DM_PROTOCOL, /补全前先保持一致性/);
+  assert.match(DnD.DM_PROTOCOL, /现代科技/);
+  assert.match(DnD.WORLD_DM_PROTOCOL, /DnD 风格的中古西幻背景/);
+  assert.match(DnD.WORLD_DM_PROTOCOL, /现代科技/);
+});
+
 test('prompts: readPrompts normalizes line endings and trailing newline', () => {
   for (const [key, text] of readPrompts()) {
     assert.doesNotMatch(text, /\r/, key);
