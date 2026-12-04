@@ -4,12 +4,12 @@
 
 | NPC | 位置 | 想要 | 可观察的秘密 |
 |---|---|---|---|
-| Oren Vask | 铜砧镇公会 | 升职、保住职位 | 不敢碰匣子；新蜡下有旧矿号 |
+| Oren Vask | 铜砧镇公会 | 晋升、保住职务 | 不敢碰匣子；新蜡下有旧矿号 |
 | Nella Fenn | 灰桅驿站 | 保住驿站和 Tamsin | 酒窖里藏着失踪信使 |
 | Tamsin Vale | 驿站酒窖 | 活下来、洗清自己 | 货单被改过；日志有空白页 |
 | Kara Flint | 断牙隘口 | 钱、货、让公会疼 | 手下戴名字布条；知道买家是 Cassian |
 | Halden Rook | 银炉城分会 | 城市稳定、仪式成功 | 知道匣子不是灯；压下裂缝报告 |
-| Maera Voss | 分会办公室 | 自保、被看见 | 抄了工程附件 |
+| Maera Voss | 分会公事房 | 自保、被看见 | 抄了工事图 |
 | Ysolde | 旧档案室 | 名字别被忘掉 | 保留原始矿工名册 |
 | Cassian Vell | 银泪仓库 | 水权、扳倒 Rook | 雇了断牙众；银泪铜牌 |
 
@@ -49,7 +49,7 @@
 | 治疗 Tamsin | Medicine | 12 |
 | 观察断牙众盯梢 | Perception/Survival | 12 / 13 |
 | 断牙众的名字布条 | Insight | 12 |
-| 见证人回执上的“记忆校正”条款 | Insight | 12 |
+| 见证人回执上的“记忆抚平”条款 | Insight | 12 |
 | 纪念广场空白铜牌 / 旧矿口无字碑 | History/Investigation | 10 / 12 |
 | 山羊道潜行 | 全队 Stealth | 15 |
 | 藏匣子过搜车 | Deception / Sleight of Hand | 15 / 14 |
@@ -59,7 +59,7 @@
 | 躲落石 | Dex save | 13 |
 | 旧档案室找名册 | Investigation | 13 |
 | 说服 Ysolde | Persuasion | 13 |
-| 拿 Maera 附件 | Investigation / Persuasion / Intimidation | 14 / 13 / 15 |
+| 拿 Maera 抄件 | Investigation / Persuasion / Intimidation | 14 / 13 / 15 |
 | 银泪仓库找账本 | Investigation | 13 |
 | 第七池感知记忆 | Arcana | 14 |
 | 最终仪式说服 | Persuasion | 15 |
@@ -73,7 +73,7 @@
 - **Dorn（Thug）**：AC 11，HP 32，mace +4（1d6+2），Pack Tactics。
 - **Kara Flint（Bandit Captain 轻量版）**：AC 15，HP 45，2 次 scimitar +4（1d6+2）；Parry +2；短弩 +5（1d8+2）。Half HP 或 Dorn 倒下时考虑撤退，不为货送命。
 - **公会护卫 Guard**：AC 16，HP 11，spear +3（1d6+1）。
-- **公会稽查 Spy**：AC 12，HP 27，shortsword +4（1d6+2），hand crossbow +4（1d6+2），Sneak Attack 2d6。
+- **公会巡察 Spy**：AC 12，HP 27，shortsword +4（1d6+2），hand crossbow +4（1d6+2），Sneak Attack 2d6。
 - **Cassian 的 Thug / Guard**：用上面 Thug/Guard；Cassian 本人 AC 12，HP 18，短剑 +2（1d6），优先逃跑/谈判。
 - **驮马 / 骡**：AC 10，HP 11；受惊时 Dex save DC 12 控制。
 
@@ -84,7 +84,7 @@
 2. 死骡与信筒（线索）。
 3. 一辆翻倒的商车，车夫需要帮忙（社交，可能给驿站消息）。
 4. 1d4 只狼（饥饿，非主动）。
-5. Cassian 的两名稽查远远跟着（Spy/Guard，夜间偷匣）。
+5. Cassian 的两名巡察远远跟着（Spy/Guard，夜间偷匣）。
 6. 无 encounter；只给河声和冷雾。
 
 ### 第二段
@@ -106,7 +106,7 @@
 ## 最终仪式追踪
 
 - 先到 3 者结束：第 3 次成功立刻进入结局选择；第 3 次失败立刻由 Rook 完成仪式或晶体失控。
-- 每个有效行动计 1 次；硬证据/证人可自动成功一次。
+- 每个有效行动计 1 次；确凿证据/证人可自动成功一次。
 - 3 成功：队伍选择结局方向（公开/改革/毁掉/交易）；DM 按 dm/secrets.md 后果收尾。
 - 战斗中每轮会消耗仪式时间；如果队伍全员参战，让 1 名 NPC/证人拖住仪式或给一次“仪式推进”提示。
 
@@ -114,5 +114,5 @@
 
 - 交付：120 gp；封蜡完整时 +20 gp 准时；30 gp 已预付。
 - 公开/改革：公会酬谢 100 gp 或等价物资；Ysolde 的矿工铜牌（对矿难/公会历史检定有优势，DM 裁定）。
-- 打碎晶体：无公会尾款；遗属可能凑 50 gp 和一枚旧矿牌。
+- 打碎晶体：无公会余款；遗属可能凑 50 gp 和一枚旧矿牌。
 - 交易：Cassian 给 150 gp，但公会通缉/水权易手。

@@ -89,7 +89,7 @@ round resolve(duration_minutes: 60, travel_minutes: 60, departure_to: "银炉城
 
 ## 逾期
 
-- 第 5 天 18:00 前未交付：标记 'deadlineMissed'（flag/笔记），取消准时奖金；Rook 仍会举行仪式。
+- 第 5 天 18:00 前未交付：标记 'deadlineMissed'（flag/笔记），取消准时加赏；Rook 仍会举行仪式。
 - 逾期不结束剧本：队伍可以在仪式前/仪式上阻止，或选择调查后再行动。城市守卫更警惕，suspicion +1。
 - 如果第 5 天 18:00 时队伍还在路上，系统不会自动失败；DM 用旁白推进到抵达/仪式。
 
