@@ -71,6 +71,18 @@
           journey.status = 'cancelled';
           journey.eta = null;
         }
+        // A location already at the destination means the arrival happened even
+        // if the old save never advanced the route to its final minute.
+        const thread = threadById(game, journey.threadId);
+        const extras = thread ? thread.present.filter((id) => !journey.participantIds.includes(id)) : [];
+        if (thread && !extras.length && ['traveling', 'paused'].includes(journey.status) && routeEndpointMatches(thread.location, journey.to)) {
+          journey.status = 'arrived';
+          journey.remainingMinutes = 0;
+          journey.travelElapsedMinutes = journey.totalMinutes;
+          journey.eta = null;
+          journey.pauseReason = '';
+          journey.pausedAt = null;
+        }
         return journey;
       })
       .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));

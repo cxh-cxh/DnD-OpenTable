@@ -26,7 +26,7 @@
     }
     const to = oneLine(args.to, 160);
     if (!to) throw new Error('travel requires a destination (to)');
-    if (String(thread.location || '').trim().toLowerCase() === to.toLowerCase()) {
+    if (routeEndpointMatches(thread.location, to)) {
       throw new Error('the destination is already the current location');
     }
     for (const id of present) delete game.pausedWaits?.[id];

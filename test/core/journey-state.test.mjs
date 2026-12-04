@@ -255,6 +255,60 @@ test('journey migration: old unsafe travel wait charges survival before removal'
   assert.equal(game.waits.pc, undefined);
 });
 
+test('journey scene: set_scene to the destination completes the arrival', () => {
+  const game = routeGame();
+  DnD.executeTool(game, 'travel', { action: 'start', to: 'Hookhill', duration_minutes: 600, danger: 'unsafe' });
+  const main = DnD.mainThreadOf(game);
+  DnD.advanceJourneyOnRoundResolve(game, main, 511);
+  assert.equal(DnD.journeyForThread(game, main.id).remainingMinutes, 89);
+
+  const res = DnD.executeTool(game, 'set_scene', { location: 'Hookhill · gate' });
+  assert.equal(res.ok, true);
+  const j = DnD.journeyForThread(game, main.id);
+  assert.equal(j.status, 'arrived');
+  assert.equal(j.remainingMinutes, 0);
+  assert.equal(j.travelElapsedMinutes, 600);
+  assert.equal(main.location, 'Hookhill · gate');
+  assert.equal(game.state.world.currentLocation, 'Hookhill · gate');
+});
+
+test('journey scene: set_scene away from the route is rejected while traveling', () => {
+  const game = routeGame();
+  DnD.executeTool(game, 'travel', { action: 'start', to: 'Hookhill', duration_minutes: 600, danger: 'unsafe' });
+  const main = DnD.mainThreadOf(game);
+
+  const res = DnD.executeTool(game, 'set_scene', { location: 'Roadside Inn' });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /travel stop/);
+  assert.equal(main.location, 'Orlane');
+});
+
+test('journey scene: set_scene away from the route is allowed after travel stop', () => {
+  const game = routeGame();
+  DnD.executeTool(game, 'travel', { action: 'start', to: 'Hookhill', duration_minutes: 600, danger: 'unsafe' });
+  const main = DnD.mainThreadOf(game);
+  DnD.executeTool(game, 'travel', { action: 'stop' });
+
+  const res = DnD.executeTool(game, 'set_scene', { location: 'Roadside Inn' });
+  assert.equal(res.ok, true);
+  assert.equal(main.location, 'Roadside Inn');
+});
+
+test('journey: loading repairs an active journey already at its destination', () => {
+  const game = routeGame();
+  DnD.executeTool(game, 'travel', { action: 'start', to: 'Hookhill', duration_minutes: 600, danger: 'unsafe' });
+  const main = DnD.mainThreadOf(game);
+  DnD.advanceJourneyOnRoundResolve(game, main, 511);
+  main.location = 'Hookhill · gate';
+  game.state.world.currentLocation = 'Hookhill · gate';
+
+  const reloaded = DnD.ensureGame(game);
+  const j = DnD.journeyForThread(reloaded, reloaded.state.threads.find((t) => t.kind === 'main').id);
+  assert.equal(j.status, 'arrived');
+  assert.equal(j.remainingMinutes, 0);
+  assert.equal(j.travelElapsedMinutes, 600);
+});
+
 test('journey migration: legacy checkpoint/checkin fields are dropped', () => {
   const j = DnD.normalizeJourney({
     threadId: 'main', participantIds: ['pc'], from: 'A', to: 'B',
