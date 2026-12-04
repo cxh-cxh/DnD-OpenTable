@@ -67,6 +67,8 @@ test('journey: turn hint keeps the opening at the current spot and names the nex
   assert.match(traveling, /当前地点和当前时间/);
   assert.match(traveling, /不要写.*走了/);
   assert.match(traveling, /大半个时辰/);
+  assert.match(traveling, /旅行进度就是队伍的真实位置/);
+  assert.match(traveling, /不能为了发事件提前写成已接近\/到达/);
   assert.match(traveling, /白蜡溪浅滩/);
   assert.match(traveling, /路线第 360 参考分钟/);
   assert.match(traveling, /4 小时/);
@@ -90,6 +92,9 @@ test('journey: prompt lines show the next waypoint instead of inviting an openin
   assert.match(lines, /12:00/);
   assert.match(lines, /16:00/);
   assert.match(lines, /不要为了剧本里的固定到达时间压缩路程/);
+  assert.match(lines, /旅行进度是队伍的真实位置/);
+  assert.match(lines, /不要为了派发事件提前推进地点/);
+  assert.match(lines, /无事发生/);
   assert.match(lines, /决定旅行时开场仍停在当前地点\/当前时间/);
   assert.match(lines, /没有事件就在结算叙述里写/);
   assert.doesNotMatch(lines, /没有事件就写/);

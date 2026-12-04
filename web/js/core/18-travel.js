@@ -142,7 +142,7 @@
     if (!journey) return '';
     if (journey.status === 'traveling') {
       const next = travelNextWaypointHint(journey, thread);
-      return `60 分钟旅行轮：开场必须停在当前地点和当前时间，只写出发前/当前路段的可感知画面；不要写“走了半个时辰/大半个时辰/一个时辰”等已经走过的路，也不要写到达下一地点。若要继续旅行，玩家宣言后用 round resolve(duration_minutes:60, travel_minutes:60) 结算；遭遇/事件用 travel_minutes:0，事件可跨多轮，结束后恢复 60 分钟旅行轮。${next ? ` ${next}` : ''}`;
+      return `60 分钟旅行轮：开场必须停在当前地点和当前时间，只写出发前/当前路段的可感知画面；不要写“走了半个时辰/大半个时辰/一个时辰”等已经走过的路，也不要写到达下一地点。旅行进度就是队伍的真实位置；地点和距终点远近必须与剩余参考分钟相符，不能为了发事件提前写成已接近/到达。若要继续旅行，玩家宣言后用 round resolve(duration_minutes:60, travel_minutes:60) 结算；遭遇/事件用 travel_minutes:0，事件可跨多轮，结束后恢复 60 分钟旅行轮。${next ? ` ${next}` : ''}`;
     }
     if (journey.status === 'paused') {
       return '旅行暂停；开场停在当前地点和当前时间，处理完当前场景后 travel resume。';
@@ -307,7 +307,8 @@
     if (!journey) return [];
     const progress = journeyProgress(journey);
     const lines = [
-      `- 当前旅行：${journey.from} → ${journey.to} · ${journey.status}${journey.pauseReason ? `（${journey.pauseReason}）` : ''} · 已走 ${survivalDurationText(progress.elapsed)} / 总 ${survivalDurationText(progress.total)}（${progress.percent}%）· 剩余 ${survivalDurationText(progress.remaining)} 参考分钟 · 危险 ${journey.danger}${journey.supplies ? ` · 补给 ${journey.supplies}` : ''}。`
+      `- 当前旅行：${journey.from} → ${journey.to} · ${journey.status}${journey.pauseReason ? `（${journey.pauseReason}）` : ''} · 已走 ${survivalDurationText(progress.elapsed)} / 总 ${survivalDurationText(progress.total)}（${progress.percent}%）· 剩余 ${survivalDurationText(progress.remaining)} 参考分钟 · 危险 ${journey.danger}${journey.supplies ? ` · 补给 ${journey.supplies}` : ''}。`,
+      '- 旅行进度是队伍的真实位置：已走/剩余分钟对应距起点/终点的相对距离。地点、可见地标和距终点的远近必须与它一致；不要为了派发事件提前推进地点、缩短剩余路程或把队伍写进目的地。空缺用“无事发生”、沿途细节或按路线提示安排的随机事件填充。'
     ];
     const nextHint = travelNextWaypointHint(journey, thread);
     if (nextHint) lines.push(`- ${nextHint}`);
