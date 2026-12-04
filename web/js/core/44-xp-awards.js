@@ -91,6 +91,14 @@
         if (isSessionEventClaimed(game, sessionNumber, event)) {
           throw new Error(`event XP already claimed this session: ${eventId}`);
         }
+        const journey = journeyForThread(game, threadId);
+        if (journey && ['traveling', 'paused'].includes(journey.status) && journey.remainingMinutes > 0) {
+          const destination = oneLine(journey.to, 160);
+          const eventText = [event?.label, event?.description, eventTriggerText(planSession, event)].filter(Boolean).join(' ');
+          if (destination && /抵达|到达|进城|进站|arrive/i.test(eventText) && eventText.includes(destination)) {
+            throw new Error(`event ${eventId} is an arrival event for ${destination}, but the journey still has ${survivalDurationText(journey.remainingMinutes)} left; resolve travel_minutes before awarding it`);
+          }
+        }
         if (seenEvents.has(eventId)) throw new Error(`duplicate event XP award in this resolve: ${eventId}`);
         seenEvents.add(eventId);
         resolved = {

@@ -79,8 +79,8 @@ round resolve { action: 'resolve', duration_minutes: 60, travel_minutes: 60 }
 - `travel cancel`：放弃行程，不移动地点，不改时钟。
 - 开 battle 轮会自动 `pauseJourney`（`reason:'combat'`）；战斗结束后用 `travel resume` 继续。
 - 到达由系统结算：`completeJourneyArrival` 更新 `thread.location`、主线 `world.currentLocation`、world pin、`lastWakes`（`travel-arrive`）、世界日志和一条系统消息。
-- **`set_scene` 不能绕过活跃旅程。** `status:'traveling'` 时把地点改到非目的地会被拒绝，必须先 `round resolve(travel_minutes:0)` 再 `travel stop`；改到目的地（含 `目的地 · 子地点`）会直接调用 `completeJourneyArrival` 补记到达。`paused` 时允许改到路旁营地/驿站。
-- 读档时若活跃旅程的线程地点已经在目的地（同样支持 `目的地 · 子地点`），`normalizeJourneys` 会把旅程规范化为 `arrived`、剩余 0，修复旧存档中“人已进驿站、旅程卡还差 1.5 小时”的状态。
+- **`set_scene` 不能绕过未走完的路程。** `status:'traveling'` 或 `paused` 时，如果 `remainingMinutes > 0`，把地点改到目的地（含 `目的地 · 子地点`）会被拒绝；必须先用 `round resolve(travel_minutes)` 走完剩余参考分钟，或显式 `travel cancel` 放弃路线。剩余为 0 时改到目的地会调用 `completeJourneyArrival` 补记到达。沿路细化地点（例如 `Orlane Road · ford`）不受影响；要扎营/进路旁旅店仍应先 `travel stop`。
+- 读档时若活跃旅程的线程地点已经在目的地（同样支持 `目的地 · 子地点`），`normalizeJourneys` 会把旅程规范化为 `arrived`、剩余 0；这是对旧存档的一次性修复。新回合仍按上面的 `set_scene` 规则阻止提前到站。
 
 ## 6. 中途扎营/守夜
 

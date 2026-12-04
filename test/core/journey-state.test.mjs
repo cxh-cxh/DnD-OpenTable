@@ -255,7 +255,7 @@ test('journey migration: old unsafe travel wait charges survival before removal'
   assert.equal(game.waits.pc, undefined);
 });
 
-test('journey scene: set_scene to the destination completes the arrival', () => {
+test('journey scene: set_scene to the destination is rejected while time remains', () => {
   const game = routeGame();
   DnD.executeTool(game, 'travel', { action: 'start', to: 'Hookhill', duration_minutes: 600, danger: 'unsafe' });
   const main = DnD.mainThreadOf(game);
@@ -263,8 +263,27 @@ test('journey scene: set_scene to the destination completes the arrival', () => 
   assert.equal(DnD.journeyForThread(game, main.id).remainingMinutes, 89);
 
   const res = DnD.executeTool(game, 'set_scene', { location: 'Hookhill · gate' });
-  assert.equal(res.ok, true);
+  assert.equal(res.ok, false);
+  assert.match(res.result, /still has/);
+  assert.match(res.result, /travel_minutes/);
   const j = DnD.journeyForThread(game, main.id);
+  assert.equal(j.status, 'traveling');
+  assert.equal(j.remainingMinutes, 89);
+  assert.equal(main.location, 'Orlane');
+});
+
+test('journey scene: set_scene to the destination completes a finished journey', () => {
+  const game = routeGame();
+  DnD.executeTool(game, 'travel', { action: 'start', to: 'Hookhill', duration_minutes: 600, danger: 'unsafe' });
+  const main = DnD.mainThreadOf(game);
+  DnD.advanceJourneyOnRoundResolve(game, main, 511);
+  const j = DnD.journeyForThread(game, main.id);
+  j.remainingMinutes = 0;
+  j.status = 'paused';
+  j.pauseReason = 'manual';
+
+  const res = DnD.executeTool(game, 'set_scene', { location: 'Hookhill · gate' });
+  assert.equal(res.ok, true);
   assert.equal(j.status, 'arrived');
   assert.equal(j.remainingMinutes, 0);
   assert.equal(j.travelElapsedMinutes, 600);
@@ -272,15 +291,15 @@ test('journey scene: set_scene to the destination completes the arrival', () => 
   assert.equal(game.state.world.currentLocation, 'Hookhill · gate');
 });
 
-test('journey scene: set_scene away from the route is rejected while traveling', () => {
+test('journey scene: set_scene can refine a road location while traveling', () => {
   const game = routeGame();
   DnD.executeTool(game, 'travel', { action: 'start', to: 'Hookhill', duration_minutes: 600, danger: 'unsafe' });
   const main = DnD.mainThreadOf(game);
 
-  const res = DnD.executeTool(game, 'set_scene', { location: 'Roadside Inn' });
-  assert.equal(res.ok, false);
-  assert.match(res.result, /travel stop/);
-  assert.equal(main.location, 'Orlane');
+  const res = DnD.executeTool(game, 'set_scene', { location: 'Orlane Road · ford' });
+  assert.equal(res.ok, true);
+  assert.equal(main.location, 'Orlane Road · ford');
+  assert.equal(DnD.journeyForThread(game, main.id).status, 'traveling');
 });
 
 test('journey scene: set_scene away from the route is allowed after travel stop', () => {

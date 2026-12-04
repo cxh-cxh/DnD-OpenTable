@@ -62,6 +62,38 @@ test('session: skipped key events do not warn or block', () => {
   assert.equal(game.sessionEventClaims['1'], undefined);
 });
 
+test('session: an active journey keeps arrival events marked as not yet triggered', () => {
+  const game = planGame();
+  game.scenario.sessionPlan[0].keyEvents = [{
+    id: 'grey-sail', label: 'Grey Sail', description: 'Arrive at the post.', xp: 25,
+    trigger: '第一段驿路抵达灰桅驿站时'
+  }];
+  DnD.executeTool(game, 'travel', { action: 'start', to: 'Grey Sail', duration_minutes: 600, danger: 'unsafe' });
+  const card = DnD.sessionCardLines(game).join('\n');
+  assert.match(card, /当前旅程仍有/);
+  assert.match(card, /尚未触发/);
+  assert.match(card, /不要为了发放事件提前把队伍写进目的地/);
+});
+
+test('session: an arrival event cannot be awarded before the journey arrives', () => {
+  const game = planGame();
+  game.scenario.sessionPlan[0].keyEvents = [{
+    id: 'grey-sail', label: 'Grey Sail', description: '抵达 Grey Sail。', trigger: '抵达 Grey Sail 时',
+    kind: 'social', xp: 25
+  }];
+  DnD.executeTool(game, 'travel', { action: 'start', to: 'Grey Sail', duration_minutes: 600, danger: 'unsafe' });
+  assert.throws(
+    () => DnD.validateXpAwards(game, { threadId: 'main', awards: [{ event_id: 'grey-sail' }] }),
+    /still has.*left/
+  );
+
+  const journey = DnD.journeyForThread(game, 'main');
+  journey.status = 'arrived';
+  journey.remainingMinutes = 0;
+  const resolved = DnD.validateXpAwards(game, { threadId: 'main', awards: [{ event_id: 'grey-sail' }] });
+  assert.equal(resolved.awards[0].eventId, 'grey-sail');
+});
+
 test('session: the prompt card caps descriptions, lines and total characters', () => {
   const game = planGame();
   const long = '渐暗的南门与盘问的卫兵。'.repeat(300);

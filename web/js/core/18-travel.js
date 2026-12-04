@@ -313,6 +313,7 @@
     if (nextHint) lines.push(`- ${nextHint}`);
     const destinationEta = travelEtaText(thread, journey, journey.totalMinutes);
     if (destinationEta) lines.push(`- 按当前时钟和正常脚程，到 ${journey.to} 约 ${destinationEta}；不要为了剧本里的固定到达时间压缩路程，按当前时钟和剩余参考分钟推进。`);
+    if (progress.remaining > 0) lines.push('- 旅程未走完前，所有“抵达目的地/进驿站/到城门”类剧本事件都尚未触发；不要为了发放事件或 XP 提前把队伍写进目的地。');
     if (journey.status === 'paused') {
       lines.push('- 旅行已暂停；处理完当前场景后用 `travel resume` 继续。要扎营/守夜先保持停止，再 `thread wait`，起身后 `travel resume`。');
       return lines;

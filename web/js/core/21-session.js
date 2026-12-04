@@ -194,6 +194,10 @@
         lines.push(`- … 事件索引已截断（还有 ${events.length - rendered} 个）；用 world_index kind=event 查看。`);
       }
     }
+    const currentJourney = activeThread(game) ? journeyForThread(game, activeThread(game).id) : null;
+    if (currentJourney && ['traveling', 'paused'].includes(currentJourney.status) && currentJourney.remainingMinutes > 0) {
+      lines.push(`- 当前旅程仍有 ${survivalDurationText(currentJourney.remainingMinutes)} 参考分钟；任何“抵达/到达/进城/进站”类关键事件都尚未触发，不要为了发放事件提前把队伍写进目的地。`);
+    }
     const fallback = isPlainObject(s.fallback) ? s.fallback : {};
     if (isPlainObject(fallback.xp) && Object.keys(fallback.xp).length) {
       lines.push(`即兴事件 XP fallback：${Object.entries(fallback.xp).map(([key, value]) => `${key} ${intOr(value, 0)}`).join(' / ')}`);

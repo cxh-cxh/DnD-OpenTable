@@ -28,16 +28,16 @@
         ? String(args.location)
         : beforeLocation;
       const journey = journeyForThread(game, thread.id);
-      if (nextLocation !== beforeLocation && journey && ['traveling', 'paused'].includes(journey.status)) {
-        if (routeEndpointMatches(nextLocation, journey.to)) {
-          const extras = thread.present.filter((id) => !journey.participantIds.includes(id));
-          if (extras.length) {
-            throw new Error(`cannot finish the journey at ${journey.to}: present characters are not journey participants (${extras.join(', ')}); update the journey first`);
-          }
-          completeJourneyArrival(game, journey, thread.clock);
-        } else if (journey.status === 'traveling') {
-          throw new Error(`active journey ${journey.from} → ${journey.to} (${survivalDurationText(journey.remainingMinutes)} left): resolve the round with travel_minutes:0, then travel stop, before moving to ${nextLocation}`);
+      if (nextLocation !== beforeLocation && journey && ['traveling', 'paused'].includes(journey.status)
+        && routeEndpointMatches(nextLocation, journey.to)) {
+        if (journey.remainingMinutes > 0) {
+          throw new Error(`journey to ${journey.to} still has ${survivalDurationText(journey.remainingMinutes)} left; resolve travel_minutes before entering the destination (or travel cancel to abandon the route)`);
         }
+        const extras = thread.present.filter((id) => !journey.participantIds.includes(id));
+        if (extras.length) {
+          throw new Error(`cannot finish the journey at ${journey.to}: present characters are not journey participants (${extras.join(', ')}); update the journey first`);
+        }
+        completeJourneyArrival(game, journey, thread.clock);
       }
       if (nextLocation !== beforeLocation) thread.location = nextLocation;
       if (args.region !== undefined && args.region !== null && args.region !== '') thread.region = String(args.region);

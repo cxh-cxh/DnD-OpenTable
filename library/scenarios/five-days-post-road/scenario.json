@@ -920,11 +920,11 @@
         {
           "id": "s1-grey-sail",
           "label": "灰桅驿站",
-          "description": "起因：队伍在 16:00 抵达灰桅驿站。后果：Nella 提供热汤、马料和“上一名信使的靴子还在楼上”，队伍得到 Tamsin 可能还活着的线索；地点在灰桅驿站。",
+          "description": "起因：第一段驿路的参考分钟走完、队伍真正抵达灰桅驿站。后果：Nella 提供热汤、马料和“上一名信使的靴子还在楼上”，队伍得到 Tamsin 可能还活着的线索；地点在灰桅驿站。",
           "kind": "social",
           "xp": 50,
           "once": true,
-          "trigger": "第一段驿路在 16:00 抵达灰桅驿站、队伍进门歇脚时；Nella Fenn 在柜台后照看客人、马料与货账。"
+          "trigger": "第一段驿路旅程走完、系统到达灰桅驿站后，队伍进门歇脚时；Nella Fenn 在柜台后照看客人、马料与货账。"
         },
         {
           "id": "s1-cellar",
@@ -2149,7 +2149,7 @@
     "notes": "Repository sample scenario."
   },
   "createdAt": "2026-11-25T00:00:00.000Z",
-  "updatedAt": "2026-12-04T14:57:13.709Z",
+  "updatedAt": "2026-12-04T16:05:56.954Z",
   "fileList": [
     "dm/adventure.md",
     "dm/screen.md",
