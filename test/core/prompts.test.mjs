@@ -351,6 +351,7 @@ test('prompts: travel is a 60-minute montage with DM-scheduled encounters', () =
   assert.match(dm, /当前旅行：/);
   assert.match(dm, /已走 .*参考分钟/);
   assert.match(dm, /旅行进度是队伍的真实位置/);
+  assert.match(dm, /事件重复自检/);
   assert.match(dm, /DM-only 遭遇参考/);
   assert.match(dm, /60 分钟/);
   assert.match(dm, /travel_minutes/);
