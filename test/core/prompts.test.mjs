@@ -302,6 +302,23 @@ test('prompts: AI player only uses equipment on the character sheet', () => {
   assert.match(prompt, /如果 scene 或 DM 叙述提到你拿着角色卡上没有的装备/);
 });
 
+test('prompts: AI players may observe and stay brief', () => {
+  const game = threadGame();
+  const prompt = DnD.buildPlayerSystemPrompt({
+    game,
+    char: game.characters.mira,
+    content: CONTENT,
+    characterId: 'mira'
+  });
+  assert.match(prompt, /可以旁观/);
+  assert.match(prompt, /观察、等待、按兵不动/);
+  assert.match(prompt, /不需要 PASS 之类的特殊格式/);
+  const user = DnD.buildPlayerUserMessage({
+    game, char: game.characters.mira, characterId: 'mira', scene: 'The road waits.'
+  });
+  assert.match(user, /如果你选择旁观\/等待/);
+});
+
 test('prompts: DM does not assign human equipment to AI players', () => {
   const game = threadGame();
   const prompt = DnD.buildDMSystemPrompt({ game, content: CONTENT, settings: {} });

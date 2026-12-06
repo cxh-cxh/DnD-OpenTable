@@ -35,6 +35,9 @@ test('prompts: both DM protocols fix the DnD medieval Western fantasy world styl
   assert.match(DnD.DM_PROTOCOL, /现代科技/);
   assert.match(DnD.DM_PROTOCOL, /事件重复自检/);
   assert.match(DnD.DM_PROTOCOL, /相似不等于同题材/);
+  assert.match(DnD.DM_PROTOCOL, /障碍来源要多样/);
+  assert.match(DnD.DM_PROTOCOL, /关键 NPC\/反派的目的/);
+  assert.match(DnD.DM_PROTOCOL, /明确选择旁观\/等待/);
   assert.match(DnD.WORLD_DM_PROTOCOL, /DnD 风格的中古西幻背景/);
   assert.match(DnD.WORLD_DM_PROTOCOL, /现代科技/);
 });

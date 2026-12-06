@@ -268,6 +268,9 @@ test('scenario: the expert schema example shows a complete fallback', () => {
   }
   for (const key of ['very_easy', 'very_hard']) assert.match(prompt, new RegExp(`"${key}"`), key);
   for (const role of ['"minion"', '"standard"', '"elite"', '"boss"']) assert.ok(prompt.includes(role), role);
+  assert.match(prompt, /中心戏剧冲突必须明确/);
+  assert.match(prompt, /避免同功能重复/);
+  assert.match(prompt, /障碍来源要多样/);
 });
 
 test('scenario: a scenario with a sessionPlan wires planId and title into state and log', () => {
