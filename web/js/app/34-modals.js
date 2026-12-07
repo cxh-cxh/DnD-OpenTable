@@ -59,7 +59,7 @@
   function historyRoundHtml(group) {
     const detail = historyRoundDetail(group);
     const head = `<div class="history-round-title">${esc(group.label)}${detail ? `<span class="tiny faint"> · ${esc(detail)}</span>` : ''}</div>`;
-    return `${head}${group.messages.map((message) => messageHtml(APP.game, message)).join('')}`;
+    return `${head}${group.messages.map((message) => messageHtml(APP.game, message, { historical: true })).join('')}`;
   }
 
   function historyThreadLabel(thread, currentThreadId) {

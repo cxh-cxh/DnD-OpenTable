@@ -366,6 +366,11 @@
     const currentId = oneLine(currentThreadId, 80) || playerThreadId(game);
     const groups = new Map();
     const chat = Array.isArray(game.chat) ? game.chat : [];
+    // Quest and dispatch cards can be copied to a character because they know
+    // about the content, not because they stood in that line. They may appear
+    // inside a visited line's history, but cannot be the only reason to list
+    // a line the character never physically entered.
+    const presenceRoles = new Set(['dm', 'player', 'ai-player', 'round-question', 'battle-start', 'handout', 'reading']);
     for (let index = 0; index < chat.length; index += 1) {
       const message = chat[index];
       const threadId = oneLine(message?.threadId, 80);
@@ -384,18 +389,22 @@
             status: 'closed'
           },
           messages: [],
-          lastIndex: index
+          lastIndex: index,
+          presence: false
         };
         groups.set(threadId, group);
       }
       group.messages.push(message);
       group.lastIndex = index;
+      if (presenceRoles.has(message.role)) group.presence = true;
     }
-    return [...groups.values()].sort((a, b) => {
-      if (a.thread.id === currentId) return -1;
-      if (b.thread.id === currentId) return 1;
-      return b.lastIndex - a.lastIndex;
-    });
+    return [...groups.values()]
+      .filter((group) => group.thread.id === currentId || group.presence)
+      .sort((a, b) => {
+        if (a.thread.id === currentId) return -1;
+        if (b.thread.id === currentId) return 1;
+        return b.lastIndex - a.lastIndex;
+      });
   }
 
   function visiblePartyIds(game, threadId) {

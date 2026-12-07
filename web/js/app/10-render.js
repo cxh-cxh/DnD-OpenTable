@@ -700,9 +700,10 @@
       </div>`;
   }
 
-  function roundQuestionMessageHtml(game, m) {
+  function roundQuestionMessageHtml(game, m, options) {
     const threadId = m.threadId || 'main';
-    const round = DnD.roundForThread(game, threadId);
+    const historical = !!options?.historical;
+    const round = historical ? null : DnD.roundForThread(game, threadId);
     const sameRound = !!round && round.id === m.meta?.roundId;
     const human = sameRound ? roundHumanEntry(round) : null;
     const editing = sameRound ? !!roundRuntime(round.threadId)?.editing : false;
@@ -712,7 +713,7 @@
     const humanTurn = !battle || (!!current && current.controller === 'human' && (!human || current.id === human.id));
     const canChoose = sameRound && round.phase === 'declare' && humanTurn && humanPending;
     const question = String(m.meta?.question || m.text || '').trim() || '你做什么？';
-    const options = Array.isArray(m.meta?.options) ? m.meta.options.filter(Boolean) : [];
+    const roundOptions = Array.isArray(m.meta?.options) ? m.meta.options.filter(Boolean) : [];
     const state = !sameRound
       ? '这轮已经结束'
       : round.phase !== 'declare'
@@ -724,8 +725,8 @@
             : !humanTurn
               ? '等待你的回合'
               : '';
-    const optionButtons = canChoose && options.length
-      ? `<div class="round-options">${options.map((option, index) => `<button type="button" class="round-option" data-action="round-option" data-index="${index}" data-round-id="${attr(round.id)}" data-thread-id="${attr(threadId)}"><span class="round-option-key">${String.fromCharCode(65 + index)}</span>${esc(option)}</button>`).join('')}</div>
+    const optionButtons = canChoose && roundOptions.length
+      ? `<div class="round-options">${roundOptions.map((option, index) => `<button type="button" class="round-option" data-action="round-option" data-index="${index}" data-round-id="${attr(round.id)}" data-thread-id="${attr(threadId)}"><span class="round-option-key">${String.fromCharCode(65 + index)}</span>${esc(option)}</button>`).join('')}</div>
         <div class="round-question-hint">点选项只填入输入框，不会自动发送；也可以直接写选项之外的行动。</div>`
       : '';
     return `
@@ -742,9 +743,9 @@
       </div>`;
   }
 
-  function messageHtml(game, m) {
+  function messageHtml(game, m, options) {
     if (m.role === 'battle-start') return battleStartMessageHtml(m);
-    if (m.role === 'round-question') return roundQuestionMessageHtml(game, m);
+    if (m.role === 'round-question') return roundQuestionMessageHtml(game, m, options);
     if (m.role === 'system') {
       const waitAction = m.meta?.waitInterrupted
         ? `<div class="msg-actions"><button class="btn btn-xs btn-ghost" data-action="continue-wait" data-character-id="${attr(m.meta.characterId || '')}">继续等待</button></div>`
@@ -754,8 +755,8 @@
     if (m.role === 'inventory') return inventoryMessageHtml(m);
     if (m.role === 'reading') return readingMessageHtml(m);
     if (m.role === 'roll') return rollMessageHtml(m);
-    if (m.role === 'quest') return questMessageHtml(m);
-    if (m.role === 'dispatch') return dispatchMessageHtml(m);
+    if (m.role === 'quest') return questMessageHtml(m, options);
+    if (m.role === 'dispatch') return dispatchMessageHtml(m, options);
     if (m.role === 'handout') {
       return `
         <div class="msg msg-dm" data-msg-id="${attr(m.id)}">
@@ -887,16 +888,19 @@
       </div>`;
   }
 
-  function questMessageHtml(m) {
+  function questMessageHtml(m, options) {
+    const historical = !!options?.historical;
     const meta = m.meta || {};
     const snapshot = meta.quest || {};
-    const current = (APP.game?.state.quests || []).find((quest) => quest.id === meta.questId);
+    const current = historical ? null : (APP.game?.state.quests || []).find((quest) => quest.id === meta.questId);
     const event = meta.event || 'created';
     const isOffer = event === 'offered';
     const display = isOffer ? (current || snapshot) : snapshot;
-    const status = isOffer
-      ? (current?.status || snapshot.status || 'active')
-      : (snapshot.status || current?.status || 'active');
+    const status = historical
+      ? (snapshot.status || 'active')
+      : isOffer
+        ? (current?.status || snapshot.status || 'active')
+        : (snapshot.status || current?.status || 'active');
     const progress = DnD.questProgress(display);
     const giver = display.giver ? `委托人：${esc(display.giver)}` : '';
     const reward = display.reward ? `奖励：${esc(display.reward)}` : '';
@@ -904,11 +908,11 @@
     const title = display.title || m.title || '未命名任务';
     const stage = meta.stage;
     const added = Array.isArray(meta.added) ? meta.added : [];
-    const canRespond = isOffer && !!current && status === 'offered' && !!meta.questId;
+    const canRespond = !historical && isOffer && !!current && status === 'offered' && !!meta.questId;
     const objective = display.objective && (display.stages || []).length
       ? `<div class="quest-event-objective">${esc(display.objective)}</div>`
       : '';
-    const note = event === 'offered' && !canRespond
+    const note = !historical && event === 'offered' && !canRespond
       ? `<div class="quest-event-note">${status === 'declined' ? '已拒绝' : status === 'active' ? '已接受' : '已处理'}</div>`
       : '';
     const merge = meta.merge;
@@ -959,22 +963,26 @@
     return '待确认';
   }
 
-  function dispatchMessageHtml(m) {
+  function dispatchMessageHtml(m, options) {
+    const historical = !!options?.historical;
     const meta = m.meta || {};
-    const live = (APP.game?.state.dispatches || []).find((dispatch) => dispatch.id === meta.dispatchId);
+    const live = historical ? null : (APP.game?.state.dispatches || []).find((dispatch) => dispatch.id === meta.dispatchId);
     const direction = meta.direction || 'in';
     const snapshots = direction === 'in'
-      ? (live?.questSnapshots || meta.questSnapshots || [])
+      ? (historical ? (meta.questSnapshots || []) : (live?.questSnapshots || meta.questSnapshots || []))
       : (meta.questSnapshots || []);
     const fromName = direction === 'in' && meta.anonymous ? '匿名' : (meta.fromName || '未知');
     const toName = meta.toName || '未知';
     const channel = meta.kindLabel || '传讯';
     const sentAt = meta.sentAt || '';
-    const deliveredAt = direction === 'in' ? (live?.deliveredClock?.label || meta.deliveredAt || '') : '';
-    const body = String(live?.body ?? meta.body ?? '').trim();
+    const deliveredAt = direction === 'in'
+      ? (historical ? (meta.deliveredAt || '') : (live?.deliveredClock?.label || meta.deliveredAt || ''))
+      : '';
+    const body = String(historical ? (meta.body ?? '') : (live?.body ?? meta.body ?? '')).trim();
     const pending = snapshots.filter((snapshot) => snapshot.confirmation === 'pending');
     const activeHuman = APP.game?.activeCharacterId || '';
-    const canRespond = !!live
+    const canRespond = !historical
+      && !!live
       && direction === 'in'
       && activeHuman === meta.toCharacterId
       && pending.length > 0;

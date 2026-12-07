@@ -365,6 +365,42 @@ test('threads: player history lists only witnessed messages across lines', () =>
   assert.deepEqual(Array.from(currentMainEntry.messages, (message) => message.text), ['main mira', 'main global']);
 });
 
+test('threads: quest knowledge alone does not expose an unvisited line', () => {
+  const game = threadGame();
+  const main = game.state.threads.find((thread) => thread.kind === 'main');
+  const split = DnD.executeTool(game, 'thread', {
+    action: 'split',
+    name: '北巷',
+    character_ids: ['mira'],
+    location: 'North Alley'
+  }, { content: CONTENT });
+  assert.equal(split.ok, true);
+  const side = game.state.threads.find((thread) => thread.name === '北巷');
+
+  DnD.pushChat(game, {
+    role: 'quest',
+    threadId: side.id,
+    text: 'shared quest',
+    witnesses: ['kael'],
+    meta: { event: 'offered', questId: 'q1', quest: { id: 'q1', title: 'Shared quest' } }
+  });
+
+  let history = DnD.playerHistoryThreads(game, 'kael', main.id);
+  assert.equal(history.some((entry) => entry.thread.id === side.id), false);
+
+  DnD.pushChat(game, {
+    role: 'dm',
+    threadId: side.id,
+    text: 'kael was here',
+    witnesses: ['kael']
+  });
+
+  history = DnD.playerHistoryThreads(game, 'kael', main.id);
+  const sideEntry = history.find((entry) => entry.thread.id === side.id);
+  assert.ok(sideEntry);
+  assert.deepEqual(Array.from(sideEntry.messages, (message) => message.text), ['shared quest', 'kael was here']);
+});
+
 test('threads: only arrivals delivered at turn start are consumed', () => {
   const game = threadGame();
   const main = game.state.threads.find((thread) => thread.kind === 'main');

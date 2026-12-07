@@ -14,6 +14,19 @@ function loadRender() {
   const { context } = loadCore();
   context.APP = { game: null };
   context.$ = () => null;
+  context.esc = context.DnD.escapeHtml;
+  context.attr = context.DnD.escapeAttr;
+  context.initials = (name) => String(name || '').slice(0, 2);
+  context.formatMsgTime = () => '';
+  context.questCategoryLabel = (category) => String(category || '');
+  context.questCategoryClass = () => '';
+  context.questCategoryBadge = () => '';
+  context.questStatusLabel = (status) => String(status || '');
+  context.questStatusBadge = (status) => `<span>${context.DnD.escapeHtml(status || '')}</span>`;
+  context.questEventLabel = (event) => String(event || '');
+  context.questEventIcon = () => '';
+  context.questStageMark = () => '';
+  context.questEventStagesHtml = () => '';
   vm.runInContext(RENDER, context, { filename: '10-render.js' });
   vm.runInContext(MODALS, context, { filename: '34-modals.js' });
   return context;
@@ -87,6 +100,84 @@ test('chat history: thread labels show location and state', () => {
   assert.equal(historyThreadLabel({ id: 'main', name: '主线', location: '铜砧镇' }, 'main'), '主线 · 铜砧镇（当前）');
   assert.equal(historyThreadLabel({ id: 'side', name: '北巷', location: 'North Alley', status: 'closed' }, 'main'), '北巷 · North Alley（已结束）');
   assert.equal(historyThreadLabel({ id: 'side', name: '北巷', location: '', status: 'closed', mergedInto: 'main' }, 'main'), '北巷（已汇合）');
+});
+
+test('chat history: historical quest cards use their snapshot, not live state', () => {
+  const { APP, historyRoundHtml } = loadRender();
+  APP.game = {
+    state: {
+      quests: [{
+        id: 'q1',
+        title: 'Live title',
+        status: 'active',
+        category: 'main',
+        giver: 'Live giver',
+        stages: [{ text: 'live stage', status: 'done' }]
+      }],
+      dispatches: []
+    },
+    characters: {},
+    activeCharacterId: 'kael'
+  };
+  const message = {
+    id: 'qmsg',
+    role: 'quest',
+    ts: '2026-01-01T00:00:00Z',
+    text: '',
+    meta: {
+      event: 'offered',
+      questId: 'q1',
+      quest: {
+        id: 'q1',
+        title: 'Snapshot title',
+        status: 'offered',
+        category: 'main',
+        giver: 'Snapshot giver',
+        stages: [{ text: 'snapshot stage', status: 'open' }]
+      }
+    }
+  };
+  const html = historyRoundHtml({ label: '第 1 轮', scene: null, messages: [message] });
+  assert.match(html, /Snapshot title/);
+  assert.doesNotMatch(html, /Live title/);
+  assert.doesNotMatch(html, /已接受/);
+  assert.doesNotMatch(html, /quest-offer-fill/);
+});
+
+test('chat history: historical dispatch cards use their snapshot, not live state', () => {
+  const { APP, historyRoundHtml } = loadRender();
+  APP.game = {
+    state: {
+      quests: [],
+      dispatches: [{
+        id: 'd1',
+        body: 'live body',
+        questSnapshots: [{ title: 'Live quest', status: 'active', confirmation: 'accepted' }]
+      }]
+    },
+    characters: {},
+    activeCharacterId: 'kael'
+  };
+  const message = {
+    id: 'dmsg',
+    role: 'dispatch',
+    ts: '2026-01-01T00:00:00Z',
+    text: '',
+    meta: {
+      direction: 'in',
+      dispatchId: 'd1',
+      fromName: 'A',
+      toName: 'B',
+      body: 'snapshot body',
+      questSnapshots: [{ title: 'Snapshot quest', status: 'offered', confirmation: 'pending', stages: [] }]
+    }
+  };
+  const html = historyRoundHtml({ label: '第 1 轮', scene: null, messages: [message] });
+  assert.match(html, /snapshot body/);
+  assert.doesNotMatch(html, /live body/);
+  assert.match(html, /Snapshot quest/);
+  assert.doesNotMatch(html, /Live quest/);
+  assert.doesNotMatch(html, /contact-quest-fill/);
 });
 
 test('chat history: modal model prefers current line and its oldest hidden round', () => {
