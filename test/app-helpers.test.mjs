@@ -456,10 +456,14 @@ test('app helpers: opening rounds stop before a second narration', () => {
   assert.match(files['31-round.js'], /round\.handoff \? ''/);
 });
 
-test('app helpers: DM and subagent default to unlimited max tokens with reasoning effort', () => {
+test('app helpers: DM defaults to unlimited max tokens and a 100k context budget', () => {
   const base = files['00-base.js'];
   assert.match(base, /dm: \{[^}]*maxTokens: 0/);
   assert.match(base, /player: \{[^}]*maxTokens: 0/);
+  assert.match(base, /contextBudgetTokens: DnD\.DEFAULT_CONTEXT_BUDGET_TOKENS \|\| 100000/);
+  assert.match(base, /contextBudgetTokens = DnD\.clamp\(DnD\.intOr\(s\.contextBudgetTokens, 100000\)/);
+  const coreBase = fs.readFileSync(path.join(ROOT, 'web', 'js', 'core', '00-base.js'), 'utf8');
+  assert.match(coreBase, /DEFAULT_CONTEXT_BUDGET_TOKENS = 100000/);
   assert.match(base, /reasoningEffort: ''/);
   const api = files['70-api.js'];
   assert.match(api, /assign-\$\{prefix\}-reasoningEffort/);

@@ -24,6 +24,7 @@ All notable changes to DnD Open Table.
 
 ### Fixed
 
+- **DM defaults are unlimited output and a 100k context budget.** The DM assignment still defaults to `maxTokens: 0` (provider default/unlimited), and the context budget default is raised from 32k to 100k across the core constant, settings merge, turn budget and settings save path. Existing custom budgets are preserved.
 - **Scenario library selection now loads the selected preview.** Clicking another scenario card updates `APP.scenarioCurrent` with `DnD.Scenario.get(id)` before re-rendering; switching from one scenario to another no longer leaves the preview pane empty.
 - **Scenario content warnings are removed.** The “内容提示” block is gone from the scenario library and workflow previews, and `contentWarnings` is no longer written by scenario normalization, workflow briefs, summaries, character scenario context or the expert JSON example. The 《五日驿路》 brief also drops the mechanical “第一/二/三段” description in favor of a continuous route description.
 - **`thread move` now follows travel-priority merge.** Moving characters into a line with a traveling or paused journey no longer rejects; the target journey stays active and the moved characters join `participantIds`. If the moved characters bring a whole journey, the line keeps the journey with higher progress and preserves its `traveling`/`paused` state, with a world-log note for different routes. This closes the case where the DM had to cancel a paused journey before moving Torvald into Maro's line, which hid the route progress.

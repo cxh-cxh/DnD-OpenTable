@@ -122,7 +122,7 @@
     worldWorkingSetChars: DnD.DEFAULT_WORLD_WORKING_SET_CHARS || 3000,
     sessionTailChars: DnD.DEFAULT_SESSION_TAIL_CHARS || 1500,
     scenarioContextBudgetTokens: DnD.Scenario?.DEFAULT_SCENARIO_CONTEXT_BUDGET_TOKENS || 96000,
-    contextBudgetTokens: DnD.DEFAULT_CONTEXT_BUDGET_TOKENS || 32000,
+    contextBudgetTokens: DnD.DEFAULT_CONTEXT_BUDGET_TOKENS || 100000,
     showDiceBreakdown: true,
     spoilersUnlocked: false
   };
@@ -207,7 +207,7 @@
     s.worldWorkingSetChars = DnD.clamp(DnD.intOr(s.worldWorkingSetChars, 3000), 1000, 8000);
     s.sessionTailChars = DnD.clamp(DnD.intOr(s.sessionTailChars, 1500), 500, 4000);
     s.scenarioContextBudgetTokens = DnD.clamp(DnD.intOr(s.scenarioContextBudgetTokens, 96000), 32000, 200000);
-    s.contextBudgetTokens = DnD.clamp(DnD.intOr(s.contextBudgetTokens, 32000), 8000, 200000);
+    s.contextBudgetTokens = DnD.clamp(DnD.intOr(s.contextBudgetTokens, 100000), 8000, 200000);
     s.showDiceBreakdown = s.showDiceBreakdown !== false;
     return s;
   }

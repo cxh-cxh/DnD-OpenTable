@@ -149,7 +149,7 @@
     let budgetWarned = false;
     const makeTurnContext = (textMode) => {
       const base = { ...APP.settings };
-      const limit = DnD.clamp(DnD.intOr(base.contextBudgetTokens, 32000), 8000, 200000);
+      const limit = DnD.clamp(DnD.intOr(base.contextBudgetTokens, DnD.DEFAULT_CONTEXT_BUDGET_TOKENS), 8000, 200000);
       const tools = textMode ? null : DnD.dmToolsFor(APP.game);
       const toolTokens = tools ? DnD.API.estimateTokens(JSON.stringify(tools)) : 0;
       const extraTokens = (opts.extraUserMessage ? DnD.API.estimateTokens(opts.extraUserMessage) : 0)

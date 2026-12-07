@@ -245,7 +245,7 @@
     const briefChars = $('#setting-contentBriefChars')?.value;
     if (briefChars !== undefined && briefChars !== '') APP.settings.contentBriefChars = DnD.clamp(DnD.intOr(briefChars, 9000), 2000, 60000);
     const budgetTokens = $('#setting-contextBudgetTokens')?.value;
-    if (budgetTokens !== undefined && budgetTokens !== '') APP.settings.contextBudgetTokens = DnD.clamp(DnD.intOr(budgetTokens, 32000), 8000, 200000);
+    if (budgetTokens !== undefined && budgetTokens !== '') APP.settings.contextBudgetTokens = DnD.clamp(DnD.intOr(budgetTokens, DnD.DEFAULT_CONTEXT_BUDGET_TOKENS), 8000, 200000);
     const sideCycles = $('#setting-sideLineCycles');
     if (sideCycles) APP.settings.sideLineCycles = sideCycles.checked;
     const showDice = $('#setting-showDice');

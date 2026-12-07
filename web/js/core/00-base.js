@@ -170,7 +170,7 @@
   const MAX_SIDE_TICK_MINUTES = 60;
   const PROMPT_CACHE_MARKER = '\n<!-- DND-CACHE-BREAK -->\n';
   const DEFAULT_CONTENT_BRIEF_CHARS = 9000;
-  const DEFAULT_CONTEXT_BUDGET_TOKENS = 32000;
+  const DEFAULT_CONTEXT_BUDGET_TOKENS = 100000;
   const TIME_OF_DAY_LABELS = {
     dawn: '黎明',
     morning: '上午',
