@@ -593,25 +593,45 @@
       if (into.status === 'closed') throw new Error(`target thread is closed: ${into.id}`);
       const fromJourney = journeyForThread(game, from.id);
       const intoJourney = journeyForThread(game, into.id);
-      const fromActive = fromJourney && ['traveling', 'paused'].includes(fromJourney.status);
-      const intoActive = intoJourney && ['traveling', 'paused'].includes(intoJourney.status);
-      if (fromActive && intoActive) throw new Error('both lines have active journeys; finish or cancel one before merging');
-      if (intoActive) throw new Error('target line already has an active journey; finish or cancel it before merging');
-      if (fromActive) {
+      const activeJourney = (journey) => !!journey && ['traveling', 'paused'].includes(journey.status);
+      const fromActive = activeJourney(fromJourney);
+      const intoActive = activeJourney(intoJourney);
+      const chosenJourney = fromActive && intoActive
+        ? (journeyProgressScore(fromJourney) > journeyProgressScore(intoJourney) ? fromJourney : intoJourney)
+        : fromActive
+          ? fromJourney
+          : intoActive
+            ? intoJourney
+            : null;
+      const chosenLine = chosenJourney === fromJourney ? from : chosenJourney === intoJourney ? into : null;
+      const routeMismatch = fromActive && intoActive && !sameJourneyRoute(fromJourney, intoJourney);
+      const mergedPresent = uniqueStrings([...into.present, ...from.present], 24, 80);
+      if (chosenJourney) {
+        if (game.journeys[from.id]) delete game.journeys[from.id];
+        if (game.journeys[into.id]) delete game.journeys[into.id];
+        chosenJourney.threadId = into.id;
+        chosenJourney.participantIds = mergedPresent;
+        if (chosenJourney.status === 'traveling') {
+          chosenJourney.pauseReason = '';
+          chosenJourney.pausedAt = null;
+        }
+        chosenJourney.eta = null;
+        chosenJourney.updatedAt = nowIso();
+        game.journeys[into.id] = chosenJourney;
+        if (chosenLine === from) {
+          into.location = from.location;
+          into.region = from.region;
+        }
+      } else if (game.journeys[from.id]) {
         delete game.journeys[from.id];
-        fromJourney.threadId = into.id;
-        fromJourney.participantIds = uniqueStrings([...fromJourney.participantIds, ...from.present, ...into.present], 24, 80);
-        fromJourney.status = 'paused';
-        fromJourney.pauseReason = 'interrupt';
-        fromJourney.pausedAt = from.clock;
-        fromJourney.eta = null;
-        fromJourney.updatedAt = nowIso();
-        game.journeys[into.id] = fromJourney;
       }
+      const travelNote = chosenJourney
+        ? `旅行：${chosenJourney.from} → ${chosenJourney.to}（${chosenJourney.status}，已走 ${chosenJourney.travelElapsedMinutes}/${chosenJourney.totalMinutes}）`
+        : '';
       const arrivals = uniqueStrings(from.present, 24, 80);
       const arrivalNames = arrivals.map((id) => game.characters[id]?.name || id);
       for (const id of from.present) delete game.pausedWaits?.[id];
-      into.present = uniqueStrings([...into.present, ...from.present], 24, 80);
+      into.present = mergedPresent;
       into.pendingArrivals = uniqueStrings([...(into.pendingArrivals || []), ...arrivals], 24, 80);
       const later = diffWorldClock(into.clock, from.clock) >= 0 ? from.clock : into.clock;
       const fromBefore = { day: from.clock.day, minute: from.clock.minute };
@@ -691,7 +711,7 @@
       const gap = diffWorldClock(fromBefore, later);
       appendWorldLog(game, {
         kind: 'world',
-        summary: `汇合分线 ${from.name}（${from.id}）→ ${into.name}（${into.id}）${gap > 0 ? `；支线时钟 ${worldClockText(fromBefore)} → ${worldClockText(later)}` : ''}${wakeNotes.length ? `；等待打断：${wakeNotes.join('；')}` : ''}`,
+        summary: `汇合分线 ${from.name}（${from.id}）→ ${into.name}（${into.id}）${gap > 0 ? `；支线时钟 ${worldClockText(fromBefore)} → ${worldClockText(later)}` : ''}${wakeNotes.length ? `；等待打断：${wakeNotes.join('；')}` : ''}${travelNote ? `；${travelNote}` : ''}${routeMismatch ? '；路线不一致，按进度更多的 journey 合并' : ''}`,
         threadId: into.id,
         at: into.clock,
         location: into.location,
@@ -707,7 +727,7 @@
       }).join('\n');
       settleThreadSurvival(game, into, into.clock);
       const battleNote = battleClosed ? `\n战斗自动结束：${from.name}（所有角色离开战斗线）` : '';
-      return toolResult(true, `merged ${from.name} (${from.id}) into ${into.name} (${into.id}); 主线：${main.name} (${main.id})\n汇合到达：${arrivalNames.join('、') || '（无）'}\n汇合后在场状态：\n${threadPresenceStatus(game, into)}${wakeNotes.length ? `\n等待打断：${wakeNotes.join('；')}` : ''}${questNotes ? `\n${questNotes}` : ''}${battleNote}`);
+      return toolResult(true, `merged ${from.name} (${from.id}) into ${into.name} (${into.id}); 主线：${main.name} (${main.id})\n汇合到达：${arrivalNames.join('、') || '（无）'}\n汇合后在场状态：\n${threadPresenceStatus(game, into)}${travelNote ? `\n${travelNote}` : ''}${routeMismatch ? '\n路线不一致：已按进度更多的 journey 合并' : ''}${wakeNotes.length ? `\n等待打断：${wakeNotes.join('；')}` : ''}${questNotes ? `\n${questNotes}` : ''}${battleNote}`);
     }
 
     if (action === 'close') {

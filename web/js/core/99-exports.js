@@ -318,6 +318,8 @@
     normalizeJourneys,
     journeyForThread,
     journeyProgress,
+    journeyProgressScore,
+    sameJourneyRoute,
     travelTurnHint,
     advanceJourneyOnRoundResolve,
     pauseJourney,

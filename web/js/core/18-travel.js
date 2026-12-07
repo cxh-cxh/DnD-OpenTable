@@ -95,6 +95,17 @@
     return id ? game?.journeys?.[id] || null : null;
   }
 
+  function journeyProgressScore(journey) {
+    const total = Math.max(1, intOr(journey?.totalMinutes, 0));
+    return clamp(intOr(journey?.travelElapsedMinutes, 0), 0, total) / total;
+  }
+
+  function sameJourneyRoute(a, b) {
+    if (!a || !b) return false;
+    if (a.routeId && b.routeId) return a.routeId === b.routeId;
+    return a.from === b.from && a.to === b.to;
+  }
+
   function journeyProgress(journey) {
     if (!journey) return { percent: 0, elapsed: 0, total: 0, remaining: 0, statusText: '', label: '' };
     const elapsed = Math.max(0, intOr(journey.travelElapsedMinutes, 0));
