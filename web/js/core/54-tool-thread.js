@@ -606,11 +606,12 @@
       const chosenLine = chosenJourney === fromJourney ? from : chosenJourney === intoJourney ? into : null;
       const routeMismatch = fromActive && intoActive && !sameJourneyRoute(fromJourney, intoJourney);
       const mergedPresent = uniqueStrings([...into.present, ...from.present], 24, 80);
+      const targetWaiters = into.present.filter((id) => !!game.waits?.[id]);
       if (chosenJourney) {
         if (game.journeys[from.id]) delete game.journeys[from.id];
         if (game.journeys[into.id]) delete game.journeys[into.id];
         chosenJourney.threadId = into.id;
-        chosenJourney.participantIds = mergedPresent;
+        chosenJourney.participantIds = mergedPresent.slice();
         if (chosenJourney.status === 'traveling') {
           chosenJourney.pauseReason = '';
           chosenJourney.pausedAt = null;
@@ -625,9 +626,6 @@
       } else if (game.journeys[from.id]) {
         delete game.journeys[from.id];
       }
-      const travelNote = chosenJourney
-        ? `旅行：${chosenJourney.from} → ${chosenJourney.to}（${chosenJourney.status}，已走 ${chosenJourney.travelElapsedMinutes}/${chosenJourney.totalMinutes}）`
-        : '';
       const arrivals = uniqueStrings(from.present, 24, 80);
       const arrivalNames = arrivals.map((id) => game.characters[id]?.name || id);
       for (const id of from.present) delete game.pausedWaits?.[id];
@@ -636,6 +634,24 @@
       const later = diffWorldClock(into.clock, from.clock) >= 0 ? from.clock : into.clock;
       const fromBefore = { day: from.clock.day, minute: from.clock.minute };
       const wakeNotes = [];
+      if (chosenJourney?.status === 'traveling' && targetWaiters.length) {
+        try {
+          const targetWake = wakeCharacters(game, into.id, targetWaiters, {
+            reason: 'merge',
+            at: later,
+            note: `并入 ${into.name}，旅行继续`
+          });
+          if (targetWake) wakeNotes.push(`${into.name}：${targetWake.activity}`);
+        } catch (err) {
+          chosenJourney.status = 'paused';
+          chosenJourney.pauseReason = 'interrupt';
+          chosenJourney.pausedAt = later;
+          wakeNotes.push(`${into.name}：目标线等待未能打断，旅行改为暂停`);
+        }
+      }
+      const travelNote = chosenJourney
+        ? `旅行：${chosenJourney.from} → ${chosenJourney.to}（${chosenJourney.status}，已走 ${chosenJourney.travelElapsedMinutes}/${chosenJourney.totalMinutes}）`
+        : '';
       interruptReadingSessionsForCharacters(game, from.present, 'merge', from.clock, `merged into ${into.name}`);
       const mergeWake = wakeCharacters(game, from.id, from.present, {
         reason: 'merge',

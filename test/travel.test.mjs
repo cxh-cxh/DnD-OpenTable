@@ -266,6 +266,7 @@ test('thread ops: merging a traveling side keeps the journey traveling', () => {
   const split = DnD.executeTool(game, 'thread', { action: 'split', character_ids: ['ally'], name: 'Side' });
   assert.equal(split.ok, true);
   const side = DnD.characterThread(game, 'ally');
+  side.location = 'North Road';
   assert.equal(DnD.executeTool(game, 'travel', {
     action: 'start', thread_id: side.id, to: 'Hookhill', duration_minutes: 600, danger: 'unsafe'
   }).ok, true);
@@ -275,7 +276,7 @@ test('thread ops: merging a traveling side keeps the journey traveling', () => {
   const journey = DnD.journeyForThread(game, 'main');
   assert.equal(journey.status, 'traveling');
   assert.deepEqual(Array.from(journey.participantIds).sort(), ['ally', 'pc']);
-  assert.equal(DnD.threadById(game, 'main').location, side.location);
+  assert.equal(DnD.threadById(game, 'main').location, 'North Road');
 });
 
 test('thread ops: merging a non-travel side into a travel line keeps the journey', () => {
@@ -383,6 +384,7 @@ test('thread ops: equal progress prefers the target journey', () => {
   const merged = DnD.executeTool(game, 'thread', { action: 'merge', from_thread_id: side.id, into_thread_id: 'main' });
   assert.equal(merged.ok, true);
   assert.equal(DnD.journeyForThread(game, 'main').from, 'MainStart');
+  assert.equal(Object.keys(game.journeys).length, 1);
 });
 
 test('thread ops: paused travel stays paused after merging', () => {
@@ -399,6 +401,47 @@ test('thread ops: paused travel stays paused after merging', () => {
   const merged = DnD.executeTool(game, 'thread', { action: 'merge', from_thread_id: side.id, into_thread_id: 'main' });
   assert.equal(merged.ok, true);
   assert.equal(DnD.journeyForThread(game, 'main').status, 'paused');
+});
+
+test('thread ops: a paused source journey stays paused in a non-travel target', () => {
+  const game = survivalGame();
+  const ally = DnD.newCharacter('ally', { name: 'Ally', class: 'Rogue', level: 1 });
+  game.characters.ally = ally;
+  game.players.ally = { controller: 'ai', enabled: true, api: null };
+  game.state.party.push('ally');
+  DnD.ensureThreads(game);
+  DnD.executeTool(game, 'thread', { action: 'split', character_ids: ['ally'], name: 'Side' });
+  const side = DnD.characterThread(game, 'ally');
+  assert.equal(DnD.executeTool(game, 'travel', {
+    action: 'start', thread_id: side.id, to: 'Hookhill', duration_minutes: 600, danger: 'unsafe'
+  }).ok, true);
+  DnD.executeTool(game, 'travel', { action: 'stop', thread_id: side.id });
+  const merged = DnD.executeTool(game, 'thread', { action: 'merge', from_thread_id: side.id, into_thread_id: 'main' });
+  assert.equal(merged.ok, true);
+  assert.equal(DnD.journeyForThread(game, 'main').status, 'paused');
+  assert.equal(Object.keys(game.journeys).length, 1);
+});
+
+test('thread ops: merging a travel line wakes target waiters', () => {
+  const game = survivalGame();
+  const ally = DnD.newCharacter('ally', { name: 'Ally', class: 'Rogue', level: 1 });
+  game.characters.ally = ally;
+  game.players.ally = { controller: 'ai', enabled: true, api: null };
+  game.state.party.push('ally');
+  DnD.ensureThreads(game);
+  DnD.executeTool(game, 'thread', { action: 'split', character_ids: ['ally'], name: 'Side' });
+  const side = DnD.characterThread(game, 'ally');
+  assert.equal(DnD.executeTool(game, 'travel', {
+    action: 'start', thread_id: side.id, to: 'Hookhill', duration_minutes: 600, danger: 'unsafe'
+  }).ok, true);
+  assert.equal(DnD.executeTool(game, 'thread', {
+    action: 'wait', character_ids: ['pc'], activity: '休息', to_day: 1, to_minute: 900
+  }).ok, true);
+  const merged = DnD.executeTool(game, 'thread', { action: 'merge', from_thread_id: side.id, into_thread_id: 'main' });
+  assert.equal(merged.ok, true);
+  assert.equal(game.waits.pc, undefined);
+  assert.equal(DnD.journeyForThread(game, 'main').status, 'traveling');
+  assert.deepEqual(Array.from(DnD.journeyForThread(game, 'main').participantIds).sort(), ['ally', 'pc']);
 });
 
 test('thread ops: partial move pauses the journey and updates participants', () => {
