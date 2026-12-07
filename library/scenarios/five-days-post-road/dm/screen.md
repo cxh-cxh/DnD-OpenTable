@@ -7,11 +7,13 @@
 | Oren Vask | 铜砧镇公会 | 晋升、保住职务 | 不敢碰匣子；新蜡下有旧矿号 |
 | Nella Fenn | 灰桅驿站 | 保住驿站和 Tamsin | 酒窖里藏着失踪信使 |
 | Tamsin Vale | 驿站酒窖 | 活下来、洗清自己 | 货单被改过；日志有空白页 |
-| Kara Flint | 断牙隘口 | 钱、货、让公会疼 | 手下戴名字布条；知道买家是 Cassian |
+| Kara Flint | 断牙隘口 | 抢下匣子、让公会疼 | 手下戴名字布条；知道买家是 Cassian |
 | Halden Rook | 银炉城分会 | 城市稳定、仪式成功 | 知道匣子不是灯；压下裂缝报告 |
 | Maera Voss | 分会公事房 | 自保、被看见 | 抄了工事图 |
 | Ysolde | 旧档案室 | 名字别被忘掉 | 保留原始矿工名册 |
 | Cassian Vell | 银泪仓库 | 水权、扳倒 Rook | 雇了断牙众；银泪铜牌 |
+
+> 第一段没有验货/收费；断牙众要货，不要过路费。全程只有银炉城终点交货需要核验封蜡。
 
 ## 关键日期 / 截止
 
@@ -22,14 +24,15 @@
 
 ## 旅行速查
 
-| 段 | route_id | from → to | 参考分钟 | 系统 notice |
-|---|---|---|---|---|
-| 1 | 'copper-anvil-grey-sail' | 铜砧镇 → 灰桅驿站 | 600 | 360 白蜡溪浅滩 waypoint |
-| 2 | 'grey-sail-broken-tooth' | 灰桅驿站 → 断牙隘口 | 600 | 480 矿工神龛 waypoint |
-| 3 | 'broken-tooth-silverforge' | 断牙隘口 → 银炉城 | 600 | 480 旧引水渠 waypoint |
+| 段 | route_id | from → to | 参考分钟 | 紧张度 | 系统 notice |
+|---|---|---|---|---|---|
+| 1 | 'copper-anvil-grey-sail' | 铜砧镇 → 灰桅驿站 | 600 | 较安全：自然环境为主，NPC 少 | 360 白蜡溪浅滩 waypoint |
+| 2 | 'grey-sail-broken-tooth' | 灰桅驿站 → 断牙隘口 | 600 | 最危险：断牙众追货、设伏、拦路 | 480 矿工神龛与山路 waypoint |
+| 3 | 'broken-tooth-silverforge' | 断牙隘口 → 银炉城 | 600 | 较安全：官道/商路，不设伏 | 480 旧引水渠（安全路段）waypoint |
 
 - 旅行轮默认 60 分钟；'round resolve' 传 'travel_minutes'（0=事件/探索轮，=duration_minutes 正常，>duration_minutes 急行）。
-- 系统只发 waypoint/低补给 notice；遭遇由 DM 在下一轮开场用 'roll_dice(secret)' 按 encounterChance（10/15/12）与 legMinutes 120 或遭遇表判断，系统不掷。
+- 系统只发 waypoint/低补给 notice；遭遇由 DM 在下一轮开场用 'roll_dice(secret)' 按 encounterChance（5/30/5）与 legMinutes（180/90/180）或遭遇表判断，系统不掷。
+- **沿途没有验货站、收费关卡或登记；只有银炉城终点交货需要核验封蜡。**
 - 到达后 location 由系统更新；DM 只 'set_scene' 描述内部。
 - 休息用 'thread wait' 到次日 06:00；不要用 tick 赶路。
 
@@ -52,8 +55,8 @@
 | 见证人回执上的“记忆抚平”条款 | Insight | 12 |
 | 纪念广场空白铜牌 / 旧矿口无字碑 | History/Investigation | 10 / 12 |
 | 山羊道潜行 | 全队 Stealth | 15 |
-| 藏匣子过搜车 | Deception / Sleight of Hand | 15 / 14 |
-| 和 Kara 谈过路 | Persuasion | 16 |
+| 藏匣/假货骗过劫道者 | Deception / Sleight of Hand | 15 / 14 |
+| 和 Kara 谈条件（货/时间） | Persuasion | 16 |
 | 旧引水渠石拱线索 | Investigation | 13 |
 | 抬铁闸 | Athletics | 14 |
 | 躲落石 | Dex save | 13 |
@@ -79,29 +82,29 @@
 
 ## 遭遇表（d6，非必用）
 
-### 第一段
+### 第一段（较安全，环境为主）
 1. 浅滩涨水（环境，DC 13）。
 2. 死骡与信筒（线索）。
 3. 一辆翻倒的商车，车夫需要帮忙（社交，可能给驿站消息）。
 4. 1d4 只狼（饥饿，非主动）。
-5. Cassian 的两名巡察远远跟着（Spy/Guard，夜间偷匣）。
+5. 远处有人观察队伍，但不接触（不给战斗，只给被盯上的感觉）。
 6. 无 encounter；只给河声和冷雾。
 
-### 第二段
+### 第二段（最危险，断牙众抢货）
 1. 落石（Dex DC 13，2d6）。
 2. 断牙斥候（1 Scout，吹哨撤退）。
 3. 逃难矿工一家（给旧矿信息，怕公会）。
 4. 断轮货车堵路（Athletics/Animal Handling）。
 5. 废矿坑（Survival DC 13，掉下去 1d6）。
-6. Dorn 的巡逻（1 Thug + 2 Bandit，索“过路费”）。
+6. Dorn 的巡逻（1 Thug + 2 Bandit，拦路要匣子，不收费）。
 
-### 第三段
-1. 旧引水渠落石（Dex DC 13，1d8）。
-2. Cassian 的接货人（2 Spy + 2 Guard）。
-3. 进城难民/商贩（消息：旧城区裂缝）。
-4. 断牙众逃兵（1d3 Bandit，抢补给）。
-5. 城卫巡逻（Guard 2，查货）。
-6. 无 encounter；只给城市烟和彩旗。
+### 第三段（较安全，官道/商路）
+1. 旧引水渠松动石拱（可选环境风险，Dex DC 13，1d8；不安排敌人）。
+2. 进城难民/商贩（消息：旧城区裂缝）。
+3. 一辆坏在路边的货车，车夫需要帮忙（社交）。
+4. 城卫巡逻（Guard 2，维持秩序；不查货、不验封）。
+5. 无 encounter；只给城市烟和彩旗。
+6. 无 encounter；直接进入城门和交付准备。
 
 ## 最终仪式追踪
 

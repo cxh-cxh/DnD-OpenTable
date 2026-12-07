@@ -12,7 +12,7 @@
 round resolve(duration_minutes: 60, travel_minutes: 60, departure_to: "灰桅驿站", departure_route_id: "copper-anvil-grey-sail")
 ```
 
-- 路线自带 600 参考分钟、unsafe、encounterChance 10、legMinutes 120、waypoint 360。
+- 路线自带 600 参考分钟、unsafe、encounterChance 5、legMinutes 180、waypoint 360。第一段没有组织性劫道，遭遇主要是环境风险；不要安排收费或验货。
 - 系统会在结算前创建 journey，并把这一轮 60 分钟记为已走；下一轮开场就是 10%。
 - 不要先把 60 分钟路程叙述完，再 `travel start`。如果已经提前 `travel start`，后续轮次用普通 `travel_minutes` 即可。
 - 没有路线文件时才用 `departure_minutes`，例如 `departure_minutes: 600`。
@@ -29,7 +29,7 @@ round resolve(duration_minutes: 60, travel_minutes: 60, departure_to: "灰桅驿
    - 急行：'travel_minutes' 可以高于 60，最多 120；资源消耗同步加快。
    - 慢行或事件/探索轮：'travel_minutes: 0'。
 3. 没有事件时，写“无事发生”或一两句简短沿途；不要硬塞遭遇。
-4. 想安排随机遭遇时，在开场用 'roll_dice(secret)' 按 encounterChance 10–15 / legMinutes 120 或 dm/screen.md 的表判断；系统不掷。遭遇/探索是非旅行轮，'travel_minutes: 0'，可以跨多个 round；事件结束后下一轮恢复 60 分钟旅行。
+4. 想安排随机遭遇时，在开场用 'roll_dice(secret)' 按路线 encounterChance（第一段 5、第二段 30、第三段 5）与 legMinutes 或 dm/screen.md 的表判断；系统不掷。第一段只安排环境风险，第二段安排断牙众追货/拦路/伏击，第三段不安排组织性伏击。遭遇/探索是非旅行轮，'travel_minutes: 0'，可以跨多个 round；事件结束后下一轮恢复 60 分钟旅行。
 5. 低补给和 waypoint 只是系统 notice，不会自动暂停 journey；收到后由你决定是否把它当事件轮处理。
 
 ## 三段的具体调用
@@ -52,11 +52,11 @@ round resolve(duration_minutes: 60, travel_minutes: 60, departure_to: "灰桅驿
 round resolve(duration_minutes: 60, travel_minutes: 60, departure_to: "断牙隘口", departure_route_id: "grey-sail-broken-tooth")
 ```
 
-- 本段没有额外的自动事件。第 8 个 60 分钟旅行轮（480 分钟）触发「矿工神龛」waypoint notice，把它当事件轮处理。
-- 在 360 分钟前后，可以用 'roll_dice(secret)' 安排强盗斥候远远跟上来，或让队伍发现被做了记号；这是你按 encounterChance 15 决定的，不是系统自动触发。
-- 神龛处不要直接开战，先给观察、谈判或绕路的选择；事件结束后恢复 60 分钟旅行。
-- 600 分钟到达断牙隘口。地点是隘口，不是堡内；如果队伍进堡，用 'set_scene' 描述堡内。
-- 夜宿/离开按队伍选择；如果继续赶夜路，在下一轮开场按路线提示决定是否安排夜间遭遇。
+- 本段没有额外的自动事件。第 8 个 60 分钟旅行轮（480 分钟）触发「矿工神龛与山路阻断」waypoint notice，把它当事件轮处理。
+- 在 360 分钟前后，可以用 'roll_dice(secret)' 安排断牙众的斥候远远跟上来，或让队伍发现被做了记号；他们是在找货，不是收费。这是你按 encounterChance 30 决定的，不是系统自动触发。
+- 神龛处先给观察、清理、绕路或潜行的选择；不要在这里收过路费或开箱验货。事件结束后恢复 60 分钟旅行。
+- 600 分钟到达断牙隘口。地点是隘口，不是堡内；如果队伍进堡，用 'set_scene' 描述堡内。断牙众会拦路要货，不设收费站。
+- 夜宿/离开按队伍选择；如果继续赶夜路，在下一轮开场按路线提示决定是否安排夜间追兵/环境风险。
 
 ### 第三段：断牙隘口 → 银炉城
 
@@ -64,10 +64,10 @@ round resolve(duration_minutes: 60, travel_minutes: 60, departure_to: "断牙隘
 round resolve(duration_minutes: 60, travel_minutes: 60, departure_to: "银炉城", departure_route_id: "broken-tooth-silverforge")
 ```
 
-- 第 8 个 60 分钟旅行轮（480 分钟）触发「旧引水渠」waypoint notice，把它当事件轮处理。
-- 跑伏击/环境/线索场景；如果要让断牙众的“接货人”出现，用 'roll_dice(secret)' 按 encounterChance 12 决定；事件轮 'travel_minutes: 0'，可跨多轮。
+- 第 8 个 60 分钟旅行轮（480 分钟）触发「旧引水渠（安全路段）」waypoint notice，把它当事件轮处理。
+- 这一段是较安全的官道/商路：只跑环境/线索/气氛，不安排组织性伏击，也不要让断牙众或买家在这里设“接货点”。事件轮 'travel_minutes: 0'，可跨多轮。
 - 事件结束后恢复 60 分钟旅行；600 分钟到达银炉城。系统更新 location；用 'set_scene' 描述城门/分会。
-- 进入交付：见 dm/adventure.md。
+- 进入交付：见 dm/adventure.md。**全程只有这里需要核验封蜡/重量；沿途没有验货站、收费关卡或登记。**
 
 ## 日期更新
 
@@ -98,12 +98,12 @@ round resolve(duration_minutes: 60, travel_minutes: 60, departure_to: "银炉城
 如果 'worldFindRoute' 找不到路线（旧存档/手动导入），用显式参数：
 
 ```
-travel start to="灰桅驿站" duration_minutes=600 danger="unsafe" encounter_chance=10 leg_minutes=120 waypoints=[{"atTravelMinute":360,"name":"白蜡溪浅滩","type":"ford","stop":true}]
+travel start to="灰桅驿站" duration_minutes=600 danger="unsafe" encounter_chance=5 leg_minutes=180 waypoints=[{"atTravelMinute":360,"name":"白蜡溪浅滩","type":"ford","stop":true}]
 ```
 
-第二段：'duration_minutes=600'，'encounter_chance=15'，'leg_minutes=120'，waypoint 480「矿工神龛」。
+第二段：'duration_minutes=600'，'encounter_chance=30'，'leg_minutes=90'，waypoint 480「矿工神龛与山路阻断」。
 
-第三段：'duration_minutes=600'，'encounter_chance=12'，'leg_minutes=120'，waypoint 480「旧引水渠」。
+第三段：'duration_minutes=600'，'encounter_chance=5'，'leg_minutes=180'，waypoint 480「旧引水渠（安全路段）」。
 
 ## 随机遭遇插入
 

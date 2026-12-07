@@ -557,8 +557,8 @@ test('scenario: five-days-post-road route chain is coherent', async (t) => {
   assert.deepEqual(routes.map((route) => route.minutes), [600, 600, 600]);
   assert.deepEqual(routes.map((route) => route.danger), ['unsafe', 'unsafe', 'unsafe']);
   assert.deepEqual(routes.map((route) => route.waypoints[0].atTravelMinute), [360, 480, 480]);
-  assert.deepEqual(routes.map((route) => route.encounterChance), [10, 15, 12]);
-  assert.deepEqual(routes.map((route) => route.legMinutes), [120, 120, 120]);
+  assert.deepEqual(routes.map((route) => route.encounterChance), [5, 30, 5]);
+  assert.deepEqual(routes.map((route) => route.legMinutes), [180, 90, 180]);
   assert.deepEqual(routes.map((route) => route.checkinMinutes), [undefined, undefined, undefined]);
   assert.match(s.seed.quests[0].objective, /7 日 18:00/);
 
