@@ -656,6 +656,12 @@ test('app helpers: adaptation repair also demands a progression route', () => {
   assert.match(files['54-character-wizard.js'], /problemsFor/);
 });
 
+test('scenario library: selecting a scenario loads its preview', () => {
+  const action = bodyOf(files['40-scenario.js'], 'handleScenarioAction');
+  assert.match(action, /case 'scenario-select':/);
+  assert.match(action, /APP\.scenarioCurrent = id \? await DnD\.Scenario\.get\(id\) : null/);
+});
+
 test('scenario workflow: entry, state and stage 1 shell are wired', () => {
   assert.match(files['41-scenario-workflow.js'], /APP\.scenarioWorkflow/);
   assert.match(files['41-scenario-workflow.js'], /function openScenarioWorkflow/);

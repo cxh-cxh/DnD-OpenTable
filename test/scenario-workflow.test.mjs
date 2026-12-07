@@ -45,7 +45,6 @@ function sampleScenario() {
     language: '中文',
     tone: 'quiet mystery',
     premise: 'A bell rings under the old mill.',
-    contentWarnings: [],
     start: {
       currentLocation: 'Old Mill',
       region: 'Marsh',

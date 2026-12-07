@@ -1176,7 +1176,6 @@ details[open] > summary { margin-bottom: 9px; }
 .scenario-meta-grid > div { background: var(--panel); padding: 10px 12px; min-width: 0; }
 .scenario-meta-grid span { display: block; font-size: 10px; color: var(--faint); text-transform: uppercase; letter-spacing: 0.06em; }
 .scenario-meta-grid b { display: block; font-size: 12px; color: var(--ink-2); margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.scenario-warnings { margin-top: 14px; padding: 9px 11px; border: 1px solid rgba(177, 74, 63, 0.4); border-radius: 9px; background: rgba(177, 74, 63, 0.08); font-size: 11px; color: var(--ink-2); }
 .scenario-sources { margin-top: 14px; font-size: 11px; color: var(--muted); }
 .scenario-sources b { display: block; color: var(--ink-2); margin-bottom: 4px; }
 .scenario-sources a { color: var(--ice); text-decoration: none; word-break: break-all; }

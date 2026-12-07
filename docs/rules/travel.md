@@ -33,7 +33,7 @@ game.journeys[threadId] = {
 - `remainingMinutes` / `totalMinutes` / `travelElapsedMinutes` 只含**路线参考分钟**，不含扎营、休息或事件时间。
 - `encounterIntervalMinutes` 与 `encounterChance` 只是给 DM 的遭遇密度提示；新 journey 流程不会按它们掷骰。
 - `participantIds` 在出发时等于 `thread.present`；部分移动、分线或合线会更新；没有参与者时 journey 会被取消（`normalizeJourneys`）。
-- `thread merge` 以 travel 优先：非旅行线与旅行线合并时保留 active journey；两边都在旅行时选 `travelElapsedMinutes / totalMinutes` 更高的一条（同路线或不同路线；不同路线会在 world log 标记），并保留其 `traveling`/`paused` 状态。`thread move` 进入 active journey 线仍拒绝。
+- `thread merge` 与 `thread move` 都以 travel 优先：目标线有 active journey 时保留它，并把移入角色加入 `participantIds`；移动角色自带 journey 且其全部参与者一起移动时，两边都选 `travelElapsedMinutes / totalMinutes` 更高的一条（同路线或不同路线；不同路线会在 world log 标记），并保留其 `traveling`/`paused` 状态。`thread move` 不再拒绝进入 active journey 线。
 - 旧存档里的 `nextCheckpointAt`、`checkinMinutes`、`travelMinutesSinceDecision`、`autoContinue`、`campAtNight`、`legMinutes`、`legIndex`、`checkpoint` 由 `normalizeJourney` 直接丢弃，不再进入内存状态。
 - `legMinutes` 只是路线 meta 的输入别名，用来给新 journey 推算 `encounterIntervalMinutes`，不会保存在 journey 上。
 

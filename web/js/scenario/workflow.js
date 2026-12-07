@@ -547,8 +547,7 @@
       sessions: oneLine(m.sessions, 60),
       language: oneLine(m.language, 40),
       tone: oneLine(m.tone, 200),
-      premise: text(m.premise, MAX_BRIEF_TEXT),
-      contentWarnings: DnD.uniqueStrings(m.contentWarnings, 12, 80)
+      premise: text(m.premise, MAX_BRIEF_TEXT)
     };
   }
 
@@ -1422,8 +1421,7 @@
         sessions: sourceMeta.sessions,
         language: sourceMeta.language,
         tone: sourceMeta.tone,
-        premise: sourceMeta.premise,
-        contentWarnings: sourceMeta.contentWarnings
+        premise: sourceMeta.premise
       },
       sessions: plan.map((session) => ({
         id: session.id,
@@ -2912,11 +2910,6 @@
     summaryField(overview, '语言', meta.language, playerFields, 40);
     const tags = asList(meta.tags).map((tag) => oneLine(tag, 40)).filter(Boolean);
     if (tags.length) summaryField(overview, '标签', tags.join('、'), playerFields, 500);
-    const contentWarnings = asList(meta.contentWarnings).map((warning) => oneLine(warning, 80)).filter(Boolean);
-    if (contentWarnings.length) {
-      summaryField(overview, '内容提示', contentWarnings.join('、'), playerFields, 1000);
-    }
-
     const startSection = { id: 'start', title: '开场', lines: [] };
     summaryField(startSection, '地点', start.currentLocation, playerFields, 160);
     summaryField(startSection, '区域', start.region, playerFields, 200);
@@ -3309,7 +3302,7 @@
       'scenario_write_outline',
       '全量替换阶段 1 大纲。写入在克隆上执行，校验通过才提交；失败时草稿不变并返回问题。',
       {
-        meta: { type: 'object', description: '标题/副标题/前提/等级/人数/session 数/语言/基调/标签/内容提示' },
+        meta: { type: 'object', description: '标题/副标题/前提/等级/人数/session 数/语言/基调/标签' },
         arcs: { type: 'array', items: { type: 'object' }, description: '故事弧' },
         sessions: { type: 'array', items: { type: 'object' }, description: 'session；需要连续 number 和线性 nextId' },
         npcs: { type: 'array', items: { type: 'object' }, description: '主要 NPC' },

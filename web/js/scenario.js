@@ -472,7 +472,6 @@
       language: oneLine(s.language, 40) || '中文',
       tone: str(s.tone, 1000),
       premise: str(s.premise, 4000),
-      contentWarnings: uniqueStrings(s.contentWarnings, 20, 120),
       start: normalizeStart(s.start),
       seed: normalizeSeed(s.seed),
       worldSeed: normalizeWorldSeed(s.worldSeed),
@@ -736,7 +735,6 @@
       language: s.language,
       tone: s.tone,
       premise: s.premise,
-      contentWarnings: s.contentWarnings,
       start: s.start,
       origin: s.origin,
       fileCount: Object.keys(s.files).length,
@@ -990,7 +988,6 @@
         language: '中文',
         tone: '基调',
         premise: '2–4 句前提，玩家一开始能知道什么',
-        contentWarnings: ['暴力', '失踪'],
         start: {
           currentLocation: '开场地点',
           region: '区域',

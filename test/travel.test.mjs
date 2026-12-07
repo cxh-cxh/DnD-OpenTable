@@ -237,23 +237,125 @@ test('travel resume: a pending safe long time skip leaves the journey paused', (
   assert.equal(DnD.journeyForThread(game, 'main').status, 'paused');
 });
 
-test('thread ops: moving into a line with an active journey is rejected', () => {
+test('thread ops: moving into a traveling journey keeps it traveling', () => {
   const game = survivalGame();
   const ally = DnD.newCharacter('ally', { name: 'Ally', class: 'Rogue', level: 1 });
   game.characters.ally = ally;
   game.players.ally = { controller: 'ai', enabled: true, api: null };
   game.state.party.push('ally');
   DnD.ensureThreads(game);
-  const split = DnD.executeTool(game, 'thread', { action: 'split', character_ids: ['ally'], name: 'Side' });
-  assert.equal(split.ok, true);
+  assert.equal(DnD.executeTool(game, 'thread', {
+    action: 'split', character_ids: ['ally'], name: 'Side'
+  }).ok, true);
   const side = DnD.characterThread(game, 'ally');
-  const started = DnD.executeTool(game, 'travel', {
-    action: 'start', thread_id: side.id, to: 'Hookhill', duration_minutes: 600, danger: 'unsafe'
+  assert.equal(DnD.executeTool(game, 'travel', {
+    action: 'start', to: 'Hookhill', duration_minutes: 600, danger: 'unsafe'
+  }).ok, true);
+  const moved = DnD.executeTool(game, 'thread', {
+    action: 'move', thread_id: 'main', character_ids: ['ally']
   });
-  assert.equal(started.ok, true);
-  const moved = DnD.executeTool(game, 'thread', { action: 'move', thread_id: side.id, character_ids: ['pc'] });
-  assert.equal(moved.ok, false);
-  assert.match(moved.result, /active journey/);
+  assert.equal(moved.ok, true);
+  const journey = DnD.journeyForThread(game, 'main');
+  assert.equal(journey.status, 'traveling');
+  assert.deepEqual(Array.from(journey.participantIds).sort(), ['ally', 'pc']);
+  assert.equal(DnD.journeyForThread(game, side.id), null);
+});
+
+test('thread ops: moving a whole traveling side into a non-travel line keeps it traveling', () => {
+  const game = survivalGame();
+  const ally = DnD.newCharacter('ally', { name: 'Ally', class: 'Rogue', level: 1 });
+  game.characters.ally = ally;
+  game.players.ally = { controller: 'ai', enabled: true, api: null };
+  game.state.party.push('ally');
+  DnD.ensureThreads(game);
+  assert.equal(DnD.executeTool(game, 'thread', {
+    action: 'split', character_ids: ['ally'], name: 'Side'
+  }).ok, true);
+  const side = DnD.characterThread(game, 'ally');
+  side.location = 'North Road';
+  assert.equal(DnD.executeTool(game, 'travel', {
+    action: 'start', thread_id: side.id, to: 'Hookhill', duration_minutes: 600, danger: 'unsafe'
+  }).ok, true);
+  const moved = DnD.executeTool(game, 'thread', {
+    action: 'move', thread_id: 'main', character_ids: ['ally']
+  });
+  assert.equal(moved.ok, true);
+  const journey = DnD.journeyForThread(game, 'main');
+  assert.equal(journey.status, 'traveling');
+  assert.deepEqual(Array.from(journey.participantIds).sort(), ['ally', 'pc']);
+  assert.equal(DnD.threadById(game, 'main').location, 'North Road');
+  assert.equal(DnD.journeyForThread(game, side.id), null);
+});
+
+test('thread ops: moving into a paused journey keeps its progress', () => {
+  const game = survivalGame();
+  const ally = DnD.newCharacter('ally', { name: 'Ally', class: 'Rogue', level: 1 });
+  game.characters.ally = ally;
+  game.players.ally = { controller: 'ai', enabled: true, api: null };
+  game.state.party.push('ally');
+  DnD.ensureThreads(game);
+  assert.equal(DnD.executeTool(game, 'travel', {
+    action: 'start', to: 'Hookhill', duration_minutes: 600, danger: 'unsafe'
+  }).ok, true);
+  assert.equal(DnD.executeTool(game, 'travel', { action: 'stop' }).ok, true);
+  const paused = DnD.journeyForThread(game, 'main');
+  paused.travelElapsedMinutes = 95;
+  paused.remainingMinutes = 505;
+  assert.equal(DnD.executeTool(game, 'thread', {
+    action: 'split', character_ids: ['ally'], name: 'Side'
+  }).ok, true);
+  const side = DnD.characterThread(game, 'ally');
+  const moved = DnD.executeTool(game, 'thread', {
+    action: 'move', thread_id: 'main', character_ids: ['ally']
+  });
+  assert.equal(moved.ok, true);
+  const journey = DnD.journeyForThread(game, 'main');
+  assert.equal(journey.status, 'paused');
+  assert.equal(journey.travelElapsedMinutes, 95);
+  assert.equal(journey.remainingMinutes, 505);
+  assert.deepEqual(Array.from(journey.participantIds).sort(), ['ally', 'pc']);
+  const merged = DnD.executeTool(game, 'thread', {
+    action: 'merge', from_thread_id: side.id, into_thread_id: 'main'
+  });
+  assert.equal(merged.ok, true);
+  assert.equal(DnD.journeyForThread(game, 'main').status, 'paused');
+});
+
+test('thread ops: moving with a journey into a travel line keeps the more-progressed journey', () => {
+  const game = survivalGame();
+  const ally = DnD.newCharacter('ally', { name: 'Ally', class: 'Rogue', level: 1 });
+  game.characters.ally = ally;
+  game.players.ally = { controller: 'ai', enabled: true, api: null };
+  game.state.party.push('ally');
+  DnD.ensureThreads(game);
+  assert.equal(DnD.executeTool(game, 'travel', {
+    action: 'start', to: 'Hookhill', duration_minutes: 600, danger: 'unsafe', route_id: 'orlane-hookhill'
+  }).ok, true);
+  assert.equal(DnD.executeTool(game, 'thread', {
+    action: 'split', character_ids: ['ally'], name: 'Side'
+  }).ok, true);
+  const side = DnD.characterThread(game, 'ally');
+  assert.equal(DnD.executeTool(game, 'travel', {
+    action: 'start', thread_id: side.id, to: 'Hookhill', duration_minutes: 600, danger: 'unsafe', route_id: 'orlane-hookhill'
+  }).ok, true);
+  const mainJourney = DnD.journeyForThread(game, 'main');
+  mainJourney.travelElapsedMinutes = 120;
+  mainJourney.remainingMinutes = 480;
+  const sideJourney = DnD.journeyForThread(game, side.id);
+  sideJourney.travelElapsedMinutes = 300;
+  sideJourney.remainingMinutes = 300;
+  side.location = 'North Road';
+  const moved = DnD.executeTool(game, 'thread', {
+    action: 'move', thread_id: 'main', character_ids: ['ally']
+  });
+  assert.equal(moved.ok, true);
+  const journey = DnD.journeyForThread(game, 'main');
+  assert.equal(journey.status, 'traveling');
+  assert.equal(journey.travelElapsedMinutes, 300);
+  assert.equal(journey.remainingMinutes, 300);
+  assert.deepEqual(Array.from(journey.participantIds).sort(), ['ally', 'pc']);
+  assert.equal(DnD.threadById(game, 'main').location, 'North Road');
+  assert.equal(DnD.journeyForThread(game, side.id), null);
 });
 
 test('thread ops: merging a traveling side keeps the journey traveling', () => {

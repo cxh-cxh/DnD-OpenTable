@@ -118,9 +118,6 @@
         </div>`;
     }
     const origin = scenario.origin || {};
-    const warnings = (scenario.contentWarnings || []).length
-      ? `<div class="scenario-warnings"><b>内容提示</b>：${scenario.contentWarnings.map(esc).join(' · ')}</div>`
-      : '';
     const sourceUrls = (origin.sourceUrls || []).filter((u) => /^https?:\/\//i.test(u));
     const sources = sourceUrls.length
       ? `<div class="scenario-sources"><b>研究来源</b>${sourceUrls.map((u) => `<div><a href="${attr(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a></div>`).join('')}</div>`
@@ -156,7 +153,6 @@
         <div><span>作者</span><b>${esc(scenario.author || '—')}</b></div>
         <div><span>模型 / 来源</span><b>${esc(origin.model || scenario.sourceUrl || '—')}</b></div>
       </div>
-      ${warnings}
       ${sources}
       <details class="scenario-section" open>
         <summary>剧本文件 <span class="faint">(${Object.keys(scenario.files || {}).length})</span></summary>
@@ -910,10 +906,13 @@
       case 'scenario-back':
         closeScenarioScreen();
         return;
-      case 'scenario-select':
-        APP.scenarioSelectedId = el.dataset.id || '';
+      case 'scenario-select': {
+        const id = el.dataset.id || '';
+        APP.scenarioSelectedId = id;
+        APP.scenarioCurrent = id ? await DnD.Scenario.get(id) : null;
         renderScenarioScreen();
         return;
+      }
       case 'scenario-adapt':
         await openAdaptationScreen({ scenarioId: el.dataset.id || APP.scenarioSelectedId });
         return;

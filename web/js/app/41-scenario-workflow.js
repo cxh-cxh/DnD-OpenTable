@@ -345,7 +345,6 @@
         <div><span>Session 数</span><b>${esc(meta.sessions || draft.brief?.sessions || '—')}</b></div>
         <div><span>语言</span><b>${esc(meta.language || draft.brief?.language || '—')}</b></div>
       </div>
-      ${(meta.contentWarnings || []).length ? `<div class="scenario-warnings"><b>内容提示</b>：${(meta.contentWarnings || []).map(esc).join(' · ')}</div>` : ''}
       <section class="scenario-workflow-section">
         <h3>Session 时间线</h3>
         ${workflowSessionTimelineHtml(outline)}

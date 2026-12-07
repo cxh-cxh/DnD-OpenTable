@@ -912,7 +912,6 @@
       },
       players: oneLine(s.players, 60),
       sessions: oneLine(s.sessions, 60),
-      contentWarnings: uniqueStrings(s.contentWarnings, 20, 120),
       start: {
         currentLocation: oneLine(start.currentLocation || start.location, 160),
         region: oneLine(start.region, 200),

@@ -242,18 +242,22 @@
     if (!target || target.status === 'closed') throw new Error(`thread not found or closed: ${threadId}`);
     const ids = uniqueStrings(characterIds, 24, 80).filter((id) => game.characters[id]);
     const targetJourney = journeyForThread(game, target.id);
-    if (targetJourney && ['traveling', 'paused'].includes(targetJourney.status)) {
-      throw new Error(`target line already has an active journey; finish or cancel it before moving characters in`);
-    }
+    const activeJourney = (journey) => !!journey && ['traveling', 'paused'].includes(journey.status);
+    const targetActive = activeJourney(targetJourney);
     const sourceJourneys = Object.values(game.journeys || {}).filter((journey) => (
       journey.threadId !== target.id
-      && ['traveling', 'paused'].includes(journey.status)
+      && activeJourney(journey)
       && journey.participantIds.some((id) => ids.includes(id))
     ));
     const transfer = sourceJourneys.length === 1
       && sourceJourneys[0].participantIds.every((id) => ids.includes(id))
       ? sourceJourneys[0]
       : null;
+    const sourceThread = transfer ? threadById(game, transfer.threadId) : null;
+    const transferStatus = transfer?.status || '';
+    const transferPauseReason = transfer?.pauseReason || '';
+    const transferPausedAt = transfer?.pausedAt || null;
+    const routeMismatch = targetActive && !!transfer && !sameJourneyRoute(transfer, targetJourney);
     removeCharactersFromThreads(game, ids, {
       reason: options?.reason || 'move',
       at: options?.at || target.clock,
@@ -262,21 +266,58 @@
       location: target.location,
       skipReadingInterrupt: !!options?.skipReadingInterrupt
     });
-    if (transfer) {
-      delete game.journeys[transfer.threadId];
-      transfer.threadId = target.id;
-      transfer.participantIds = ids.slice();
-      transfer.status = 'paused';
-      transfer.pauseReason = 'interrupt';
-      transfer.pausedAt = target.clock;
-      transfer.eta = null;
-      transfer.updatedAt = nowIso();
-      game.journeys[target.id] = transfer;
+    const mergedPresent = uniqueStrings([...target.present, ...ids], 24, 80);
+    let chosenJourney = null;
+    let chosenFromSource = false;
+    if (targetActive && transfer) {
+      if (journeyProgressScore(transfer) > journeyProgressScore(targetJourney)) {
+        chosenJourney = transfer;
+        chosenFromSource = true;
+      } else {
+        chosenJourney = targetJourney;
+      }
+    } else if (targetActive) {
+      chosenJourney = targetJourney;
+    } else if (transfer) {
+      chosenJourney = transfer;
+      chosenFromSource = true;
+    }
+    if (chosenJourney) {
+      if (chosenFromSource) {
+        delete game.journeys[transfer.threadId];
+        if (targetJourney && targetJourney !== transfer) delete game.journeys[target.id];
+        transfer.threadId = target.id;
+        transfer.participantIds = mergedPresent;
+        transfer.status = transferStatus;
+        transfer.pauseReason = transferStatus === 'paused' ? transferPauseReason : '';
+        transfer.pausedAt = transferStatus === 'paused' ? transferPausedAt : null;
+        transfer.eta = null;
+        transfer.updatedAt = nowIso();
+        game.journeys[target.id] = transfer;
+        if (sourceThread) {
+          target.location = sourceThread.location;
+          target.region = sourceThread.region;
+        }
+      } else {
+        if (transfer) delete game.journeys[transfer.threadId];
+        targetJourney.participantIds = mergedPresent;
+        targetJourney.updatedAt = nowIso();
+      }
     }
     for (const id of ids) {
       if (!target.present.includes(id)) target.present.push(id);
     }
     target.pendingMergeInto = '';
     target.updatedAt = nowIso();
+    if (routeMismatch) {
+      appendWorldLog(game, {
+        kind: 'world',
+        summary: `移动汇合 ${target.name}（${target.id}）：路线不一致，按进度更多的 journey 合并`,
+        threadId: target.id,
+        at: target.clock,
+        location: target.location,
+        tags: ['thread', 'move', 'travel']
+      });
+    }
     return target;
   }
