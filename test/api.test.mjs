@@ -189,6 +189,34 @@ test('api: redacts secrets from error text', () => {
   DnD.API.setRedactor(null);
 });
 
+test('api: parses OpenAI reasoning fields and content tags', () => {
+  const result = DnD.API.parseOpenAIResponse({
+    choices: [{
+      message: {
+        content: '<thinking>first plan</thinking>Visible answer',
+        reasoning_content: 'second plan',
+        reasoning: [{ text: 'third plan' }]
+      },
+      finish_reason: 'stop'
+    }]
+  }, { provider: 'openai', model: 'mock' });
+  assert.deepEqual(Array.from(result.reasoning, (part) => part.text), ['second plan', 'third plan', 'first plan']);
+  assert.ok(Array.from(result.reasoning).every((part) => part.text));
+});
+
+test('api: parses Anthropic thinking blocks and redacted markers', () => {
+  const result = DnD.API.parseAnthropicResponse({
+    content: [
+      { type: 'thinking', thinking: 'step one' },
+      { type: 'redacted_thinking', data: 'encrypted' },
+      { type: 'text', text: 'Visible answer' }
+    ],
+    stop_reason: 'end_turn'
+  }, { provider: 'anthropic', model: 'mock' });
+  assert.deepEqual(Array.from(result.reasoning, (part) => part.kind), ['anthropic_thinking', 'redacted_thinking']);
+  assert.deepEqual(Array.from(result.reasoning, (part) => part.text), ['step one', '[redacted]']);
+});
+
 test('api: parseHeaders does not truncate long provider headers', () => {
   const key = 'k'.repeat(200);
   const value = 'v'.repeat(3000);

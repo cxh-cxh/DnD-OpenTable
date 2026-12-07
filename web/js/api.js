@@ -344,6 +344,39 @@
     return body;
   }
 
+  function reasoningSegments(value, kind) {
+    const out = [];
+    const walk = (node, label) => {
+      if (node == null) return;
+      if (typeof node === 'string') {
+        const text = node.trim();
+        if (text) out.push({ kind: label, text });
+        return;
+      }
+      if (Array.isArray(node)) {
+        for (const item of node) walk(item, label);
+        return;
+      }
+      if (typeof node === 'object') {
+        const text = node.text ?? node.thinking ?? node.content ?? node.summary;
+        if (typeof text === 'string' && text.trim()) out.push({ kind: label, text: text.trim() });
+      }
+    };
+    walk(value, kind);
+    return out;
+  }
+
+  function contentReasoningSegments(text) {
+    const out = [];
+    const re = /<think(?:ing)?>([\s\S]*?)<\/think(?:ing)?>/gi;
+    let match;
+    while ((match = re.exec(String(text || '')))) {
+      const value = match[1].trim();
+      if (value) out.push({ kind: 'content_tag', text: value });
+    }
+    return out;
+  }
+
   function parseOpenAIResponse(data, profile) {
     const choice = data?.choices?.[0];
     if (!choice) {
@@ -365,9 +398,17 @@
       }
     })).filter((tc) => tc.function.name);
     if (!toolCalls.length) toolCalls.push(...legacyFunctionCall(message));
+    const reasoning = [
+      ...reasoningSegments(message.reasoning_content, 'reasoning_content'),
+      ...reasoningSegments(message.reasoning, 'reasoning'),
+      ...reasoningSegments(message.thinking, 'thinking'),
+      ...reasoningSegments(message.analysis, 'analysis'),
+      ...contentReasoningSegments(content)
+    ];
     return {
       content,
       toolCalls,
+      reasoning,
       finishReason: choice.finish_reason || null,
       usage: data.usage || null,
       raw: data,
@@ -507,9 +548,18 @@
         arguments: JSON.stringify(b.input ?? {})
       }
     }));
+    const reasoning = [
+      ...blocks
+        .filter((block) => block.type === 'thinking' && block.thinking)
+        .map((block) => ({ kind: 'anthropic_thinking', text: String(block.thinking).trim() })),
+      ...blocks
+        .filter((block) => block.type === 'redacted_thinking')
+        .map(() => ({ kind: 'redacted_thinking', text: '[redacted]' }))
+    ];
     return {
       content,
       toolCalls,
+      reasoning,
       finishReason: data?.stop_reason || null,
       usage: data?.usage || null,
       raw: data,
