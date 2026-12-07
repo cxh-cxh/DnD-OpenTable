@@ -324,6 +324,47 @@ test('threads: merge carries the source line context into the destination', () =
   assert.ok(history.some((message) => /西街马厩/.test(message.content)));
 });
 
+test('threads: player history lists only witnessed messages across lines', () => {
+  const game = threadGame();
+  const main = game.state.threads.find((thread) => thread.kind === 'main');
+  DnD.pushChat(game, { role: 'dm', threadId: main.id, text: 'main kael', witnesses: ['kael'] });
+  DnD.pushChat(game, { role: 'dm', threadId: main.id, text: 'main mira', witnesses: ['mira'] });
+  DnD.pushChat(game, { role: 'dm', threadId: main.id, text: 'main global', witnesses: null });
+
+  const split = DnD.executeTool(game, 'thread', {
+    action: 'split',
+    name: '北巷',
+    character_ids: ['mira'],
+    location: 'North Alley'
+  }, { content: CONTENT });
+  assert.equal(split.ok, true);
+  const side = game.state.threads.find((thread) => thread.name === '北巷');
+
+  DnD.pushChat(game, { role: 'dm', threadId: side.id, text: 'side mira', witnesses: ['mira'] });
+  DnD.pushChat(game, { role: 'dm', threadId: side.id, text: 'side kael', witnesses: ['kael'] });
+  DnD.pushChat(game, { role: 'dm', threadId: side.id, text: 'side hidden', witnesses: ['mira'], meta: { hidden: true } });
+  DnD.pushChat(game, { role: 'dm', threadId: side.id, text: 'side global', witnesses: null });
+  DnD.pushChat(game, { role: 'dm', threadId: 'gone-line', text: 'gone mira', witnesses: ['mira'] });
+
+  const history = DnD.playerHistoryThreads(game, 'mira', side.id);
+  assert.deepEqual(Array.from(history, (entry) => entry.thread.id), [side.id, 'gone-line', main.id]);
+
+  const sideEntry = history.find((entry) => entry.thread.id === side.id);
+  assert.deepEqual(Array.from(sideEntry.messages, (message) => message.text), ['side mira', 'side global']);
+
+  const mainEntry = history.find((entry) => entry.thread.id === main.id);
+  assert.deepEqual(Array.from(mainEntry.messages, (message) => message.text), ['main mira']);
+
+  const goneEntry = history.find((entry) => entry.thread.id === 'gone-line');
+  assert.equal(goneEntry.thread.name, 'gone-line');
+  assert.equal(goneEntry.thread.status, 'closed');
+
+  const currentMain = DnD.playerHistoryThreads(game, 'mira', main.id);
+  const currentMainEntry = currentMain[0];
+  assert.equal(currentMainEntry.thread.id, main.id);
+  assert.deepEqual(Array.from(currentMainEntry.messages, (message) => message.text), ['main mira', 'main global']);
+});
+
 test('threads: only arrivals delivered at turn start are consumed', () => {
   const game = threadGame();
   const main = game.state.threads.find((thread) => thread.kind === 'main');

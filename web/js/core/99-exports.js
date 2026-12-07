@@ -340,6 +340,7 @@
     threadWaitSummary,
     chatVisibleTo,
     visibleChatMessages,
+    playerHistoryThreads,
     visiblePartyIds,
     visibleNpcs,
     visibleQuests,

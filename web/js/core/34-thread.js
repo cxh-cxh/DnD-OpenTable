@@ -361,6 +361,43 @@
     return (game.chat || []).filter((message) => chatVisibleTo(game, message, characterId, threadId));
   }
 
+  function playerHistoryThreads(game, characterId, currentThreadId) {
+    const id = oneLine(characterId, 80);
+    const currentId = oneLine(currentThreadId, 80) || playerThreadId(game);
+    const groups = new Map();
+    const chat = Array.isArray(game.chat) ? game.chat : [];
+    for (let index = 0; index < chat.length; index += 1) {
+      const message = chat[index];
+      const threadId = oneLine(message?.threadId, 80);
+      if (!id || !threadId) continue;
+      if (!chatVisibleTo(game, message, id, threadId)) continue;
+      // `witnesses: null` is a global system notice. It is safe in the live
+      // current-line view, but not in another line's historical view.
+      if (threadId !== currentId && !Array.isArray(message.witnesses)) continue;
+      let group = groups.get(threadId);
+      if (!group) {
+        group = {
+          thread: threadById(game, threadId) || {
+            id: threadId,
+            name: threadId,
+            location: '',
+            status: 'closed'
+          },
+          messages: [],
+          lastIndex: index
+        };
+        groups.set(threadId, group);
+      }
+      group.messages.push(message);
+      group.lastIndex = index;
+    }
+    return [...groups.values()].sort((a, b) => {
+      if (a.thread.id === currentId) return -1;
+      if (b.thread.id === currentId) return 1;
+      return b.lastIndex - a.lastIndex;
+    });
+  }
+
   function visiblePartyIds(game, threadId) {
     const thread = threadId ? threadById(game, threadId) : activeThread(game);
     const ids = game.state.party.length ? game.state.party : Object.keys(game.characters);
