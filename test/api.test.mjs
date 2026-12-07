@@ -204,6 +204,20 @@ test('api: parses OpenAI reasoning fields and content tags', () => {
   assert.ok(Array.from(result.reasoning).every((part) => part.text));
 });
 
+test('api: dedupes identical reasoning and recurses nested objects', () => {
+  const result = DnD.API.parseOpenAIResponse({
+    choices: [{
+      message: {
+        content: '<thinking>same</thinking>',
+        reasoning_content: 'same',
+        reasoning: { text: '', content: [{ text: 'nested' }] }
+      },
+      finish_reason: 'stop'
+    }]
+  }, { provider: 'openai', model: 'mock' });
+  assert.deepEqual(Array.from(result.reasoning, (part) => part.text), ['same', 'nested']);
+});
+
 test('api: parses Anthropic thinking blocks and redacted markers', () => {
   const result = DnD.API.parseAnthropicResponse({
     content: [

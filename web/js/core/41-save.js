@@ -228,13 +228,15 @@
       if (!isPlainObject(value)) continue;
       let budget = 60000;
       const calls = [];
-      for (const call of (Array.isArray(value.calls) ? value.calls : []).slice(0, 12)) {
+      for (const call of (Array.isArray(value.calls) ? value.calls : []).slice(-12)) {
         if (!isPlainObject(call)) continue;
         const reasoning = [];
+        const seen = new Set();
         for (const part of (Array.isArray(call.reasoning) ? call.reasoning : []).slice(0, 20)) {
           if (!isPlainObject(part) || budget <= 0) continue;
           const text = truncate(String(part.text || ''), Math.min(20000, budget));
-          if (!text) continue;
+          if (!text || seen.has(text)) continue;
+          seen.add(text);
           reasoning.push({ kind: oneLine(part.kind, 40) || 'reasoning', text });
           budget -= text.length;
         }

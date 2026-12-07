@@ -111,6 +111,26 @@ test('save-files: reasoning trace keeps only the newest ten turns and caps text'
   assert.equal(last.calls[0].reasoning[0].text.length, 20000);
 });
 
+test('save-files: reasoning trace keeps the closing call and dedupes text', () => {
+  const game = sampleGame();
+  const calls = Array.from({ length: 13 }, (_, index) => ({
+    phase: 'main',
+    reasoning: [{ kind: 'reasoning_content', text: `call ${index}` }]
+  }));
+  calls.push({ phase: 'closing', reasoning: [{ kind: 'reasoning_content', text: 'closing' }] });
+  DnD.recordReasoningTrace(game, { actor: 'dm1', calls });
+  const trace = game.meta.reasoningTrace.at(-1);
+  assert.equal(trace.calls.length, 12);
+  assert.equal(trace.calls[0].reasoning[0].text, 'call 2');
+  assert.equal(trace.calls.at(-1).phase, 'closing');
+  assert.equal(trace.calls.at(-1).reasoning[0].text, 'closing');
+
+  const deduped = DnD.normalizeReasoningTrace([{
+    calls: [{ phase: 'main', reasoning: [{ kind: 'reasoning_content', text: 'same' }, { kind: 'content_tag', text: 'same' }] }]
+  }]);
+  assert.equal(deduped[0].calls[0].reasoning.length, 1);
+});
+
 test('save-files: reasoning trace is local-only', () => {
   const game = sampleGame();
   DnD.recordReasoningTrace(game, {

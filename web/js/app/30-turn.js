@@ -14,7 +14,12 @@
 
   function recordTurnReasoning(game, options) {
     if (!options?.calls?.length) return null;
-    return DnD.recordReasoningTrace(game, options);
+    try {
+      return DnD.recordReasoningTrace(game, options);
+    } catch (err) {
+      console.warn('reasoning trace failed', err);
+      return null;
+    }
   }
 
   function setBusy(busy, label) {
@@ -1035,7 +1040,10 @@
     const profile = DnD.ApiConfig.resolve(DnD.playerProfile(game, characterId, APP.settings));
     if (!profile) throw new Error('玩家模型未配置：请检查供应商绑定');
     const reasoningCalls = [];
+    let reasoningRecorded = false;
     const recordPlayerReasoning = () => {
+      if (reasoningRecorded) return null;
+      reasoningRecorded = true;
       const recorded = recordTurnReasoning(game, {
         actor: 'ai',
         actorName: ch.name,
@@ -1065,6 +1073,7 @@
     let lastRaw = '';
     let parsed = { entries: [] };
     let planParsed = { plan: null };
+    try {
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const result = await DnD.API.chat(profile, messages, {
         tools: null,
@@ -1176,5 +1185,8 @@
     scheduleSave();
     renderLive();
     return ask?.returnParsed ? { text, reply } : text;
+    } finally {
+      recordPlayerReasoning();
+    }
   }
 

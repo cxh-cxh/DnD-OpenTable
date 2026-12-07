@@ -32,6 +32,27 @@
     const profile = DnD.ApiConfig.resolve(worldDmBinding());
     if (!profile) return { ok: false, error: '世界 DM 模型未配置' };
     const reasoningCalls = [];
+    let reasoningRecorded = false;
+    const recordWorldReasoning = (target) => {
+      if (reasoningRecorded) return null;
+      reasoningRecorded = true;
+      try {
+        return DnD.recordReasoningTrace(target, {
+          actor: 'dm2',
+          actorName: 'DM2',
+          threadId: target?.state?.activeThreadId || '',
+          roundId: '',
+          model: profile.model,
+          provider: profile.provider,
+          day: target?.state?.world?.day || 1,
+          minute: target?.state?.world?.minute || 0,
+          calls: reasoningCalls
+        });
+      } catch (err) {
+        console.warn('reasoning trace failed', err);
+        return null;
+      }
+    };
     const settings = APP.settings;
     const beforeClock = DnD.worldClockSnapshot(APP.game.state.world);
     const working = DnD.deepClone(APP.game);
@@ -217,32 +238,12 @@
       });
       DnD.touchGame(working);
       APP.game = working;
-      DnD.recordReasoningTrace(working, {
-        actor: 'dm2',
-        actorName: 'DM2',
-        threadId: working.state.activeThreadId || '',
-        roundId: '',
-        model: profile.model,
-        provider: profile.provider,
-        day: working.state.world.day,
-        minute: working.state.world.minute,
-        calls: reasoningCalls
-      });
+      recordWorldReasoning(working);
       scheduleSave();
       renderLive();
       return { ok: true, text: finalText || '', brief: APP.game.worldBrief?.text || '' };
     } catch (err) {
-      DnD.recordReasoningTrace(APP.game, {
-        actor: 'dm2',
-        actorName: 'DM2',
-        threadId: APP.game?.state?.activeThreadId || '',
-        roundId: '',
-        model: profile.model,
-        provider: profile.provider,
-        day: APP.game?.state?.world?.day || 1,
-        minute: APP.game?.state?.world?.minute || 0,
-        calls: reasoningCalls
-      });
+      recordWorldReasoning(APP.game);
       if (reasoningCalls.length) scheduleSave();
       if (err?.kind === 'aborted' || err?.name === 'AbortError') {
         return { ok: false, error: 'aborted', aborted: true };

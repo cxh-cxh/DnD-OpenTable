@@ -358,12 +358,26 @@
         return;
       }
       if (typeof node === 'object') {
-        const text = node.text ?? node.thinking ?? node.content ?? node.summary;
-        if (typeof text === 'string' && text.trim()) out.push({ kind: label, text: text.trim() });
+        for (const key of ['text', 'thinking', 'content', 'summary']) {
+          const child = node[key];
+          if (typeof child === 'string' && child.trim()) out.push({ kind: label, text: child.trim() });
+          else if (child && typeof child === 'object') walk(child, label);
+        }
       }
     };
     walk(value, kind);
     return out;
+  }
+
+  function dedupeReasoning(parts) {
+    const seen = new Set();
+    return parts.filter((part) => {
+      const text = String(part?.text || '').trim();
+      if (!text || seen.has(text)) return false;
+      seen.add(text);
+      part.text = text;
+      return true;
+    });
   }
 
   function contentReasoningSegments(text) {
@@ -398,13 +412,13 @@
       }
     })).filter((tc) => tc.function.name);
     if (!toolCalls.length) toolCalls.push(...legacyFunctionCall(message));
-    const reasoning = [
+    const reasoning = dedupeReasoning([
       ...reasoningSegments(message.reasoning_content, 'reasoning_content'),
       ...reasoningSegments(message.reasoning, 'reasoning'),
       ...reasoningSegments(message.thinking, 'thinking'),
       ...reasoningSegments(message.analysis, 'analysis'),
       ...contentReasoningSegments(content)
-    ];
+    ]);
     return {
       content,
       toolCalls,
@@ -548,14 +562,14 @@
         arguments: JSON.stringify(b.input ?? {})
       }
     }));
-    const reasoning = [
+    const reasoning = dedupeReasoning([
       ...blocks
         .filter((block) => block.type === 'thinking' && block.thinking)
         .map((block) => ({ kind: 'anthropic_thinking', text: String(block.thinking).trim() })),
       ...blocks
         .filter((block) => block.type === 'redacted_thinking')
         .map(() => ({ kind: 'redacted_thinking', text: '[redacted]' }))
-    ];
+    ]);
     return {
       content,
       toolCalls,

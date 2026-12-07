@@ -98,3 +98,71 @@ test('world turn: a brief on the last tool round skips the closing call', async 
   assert.ok(calls[1].tools !== null, 'the last tool round still offers the world tools');
   assert.equal(context.APP.game.worldBrief?.text, '雨停后北门重开。');
 });
+
+test('world turn: records DM2 reasoning on success', async () => {
+  const { DnD } = loadCore();
+  const { sampleGame } = createFixtures(DnD);
+  const game = sampleGame();
+  game.state.world.lastWorldTurnBeat = 0;
+  game.state.world.beat = 4;
+  const { context } = loadWorldTurnApp(game, async () => ({
+    content: '世界简报：北门重开。',
+    reasoning: [{ kind: 'reasoning_content', text: 'world plan' }],
+    toolCalls: [],
+    usage: null
+  }));
+
+  const result = await context.runWorldTurn({ reason: 'reasoning test' });
+
+  assert.equal(result.ok, true);
+  assert.equal(context.APP.game.meta.reasoningTrace.length, 1);
+  assert.equal(context.APP.game.meta.reasoningTrace[0].actor, 'dm2');
+  assert.equal(context.APP.game.meta.reasoningTrace[0].calls[0].reasoning[0].text, 'world plan');
+});
+
+test('world turn: records partial DM2 reasoning before a failure', async () => {
+  const { DnD } = loadCore();
+  const { sampleGame } = createFixtures(DnD);
+  const game = sampleGame();
+  game.state.world.lastWorldTurnBeat = 0;
+  game.state.world.beat = 4;
+  let calls = 0;
+  const { context } = loadWorldTurnApp(game, async () => {
+    calls += 1;
+    if (calls === 1) {
+      return {
+        content: '',
+        reasoning: [{ kind: 'reasoning_content', text: 'partial world plan' }],
+        toolCalls: [toolCall('set_weather', { weather: 'rain' })],
+        usage: null
+      };
+    }
+    throw new Error('network down');
+  });
+
+  const result = await context.runWorldTurn({ reason: 'failure test' });
+
+  assert.equal(result.ok, false);
+  assert.equal(game.meta.reasoningTrace.length, 1);
+  assert.equal(game.meta.reasoningTrace[0].actor, 'dm2');
+  assert.equal(game.meta.reasoningTrace[0].calls[0].reasoning[0].text, 'partial world plan');
+});
+
+test('world turn: a post-commit failure does not record the same turn twice', async () => {
+  const { DnD } = loadCore();
+  const { sampleGame } = createFixtures(DnD);
+  const game = sampleGame();
+  game.state.world.lastWorldTurnBeat = 0;
+  game.state.world.beat = 4;
+  const { context } = loadWorldTurnApp(game, async () => ({
+    content: '世界简报：北门重开。',
+    reasoning: [{ kind: 'reasoning_content', text: 'world plan' }],
+    toolCalls: [],
+    usage: null
+  }));
+  context.renderLive = () => { throw new Error('render failed'); };
+
+  await context.runWorldTurn({ reason: 'double record test' });
+
+  assert.equal(context.APP.game.meta.reasoningTrace.length, 1);
+});
