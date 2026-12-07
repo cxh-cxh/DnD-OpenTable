@@ -23,10 +23,6 @@ This project uses and adapts material from the **Dungeons & Dragons 5th Edition 
 
 D&D, Dungeons & Dragons, and Wizards of the Coast are trademarks of Wizards of the Coast LLC. This project is **not** affiliated with, endorsed, sponsored, or approved by Wizards of the Coast. It does not include Wizards of the Coast logos or non-SRD text.
 
-## Example adventure
-
-《The Reptile God of Orlane》 is an original 5e adaptation created for the upstream project, structurally inspired by the classic module *N1: Against the Cult of the Reptile God* (1982). It does not reproduce the original module's text, maps, or art. It is included as example content for personal tabletop use.
-
 ## Third-party software
 
 None. The application has no runtime dependencies, no CDN assets, no web fonts, and no tracking scripts. It uses only browser platform APIs and, for optional tooling, Node.js built-ins.

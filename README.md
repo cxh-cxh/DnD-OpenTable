@@ -362,7 +362,6 @@ node tools/mock-server.mjs 8899   # 可选：端到端 mock API
 - **代码**：MIT，见 [LICENSE](LICENSE)。
 - **规则/冒险文本与示例战役**：CC-BY-4.0，见 [NOTICE.md](NOTICE.md)。
 - **D&D 5e SRD**：本工程使用/改编 SRD 5.1 内容，归 Wizards of the Coast，依 CC-BY-4.0 使用。不是 Wizards 官方产品，不包含官方 logo 或非 SRD 文本。
-- 示例冒险《The Reptile God of Orlane》是原创 5e 改编，灵感来自 N1 *Against the Cult of the Reptile God* 的结构；不包含原模组文本。
 
 ---
 
