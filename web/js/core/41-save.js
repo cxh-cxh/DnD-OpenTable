@@ -222,9 +222,65 @@
     return walk(value);
   }
 
+  function normalizeReasoningTrace(raw) {
+    const entries = [];
+    for (const value of Array.isArray(raw) ? raw.slice(-10) : []) {
+      if (!isPlainObject(value)) continue;
+      let budget = 60000;
+      const calls = [];
+      for (const call of (Array.isArray(value.calls) ? value.calls : []).slice(0, 12)) {
+        if (!isPlainObject(call)) continue;
+        const reasoning = [];
+        for (const part of (Array.isArray(call.reasoning) ? call.reasoning : []).slice(0, 20)) {
+          if (!isPlainObject(part) || budget <= 0) continue;
+          const text = truncate(String(part.text || ''), Math.min(20000, budget));
+          if (!text) continue;
+          reasoning.push({ kind: oneLine(part.kind, 40) || 'reasoning', text });
+          budget -= text.length;
+        }
+        if (reasoning.length) {
+          calls.push({
+            phase: oneLine(call.phase, 20) || 'main',
+            finishReason: oneLine(call.finishReason, 60),
+            reasoning
+          });
+        }
+      }
+      if (!calls.length) continue;
+      entries.push({
+        id: oneLine(value.id, 80) || uid('reason'),
+        at: oneLine(value.at, 40) || nowIso(),
+        day: Math.max(1, intOr(value.day, 1)),
+        minute: clamp(intOr(value.minute, 0), 0, 1439),
+        actor: ['dm1', 'dm2', 'ai'].includes(value.actor) ? value.actor : 'dm1',
+        characterId: oneLine(value.characterId, 80),
+        actorName: oneLine(value.actorName, 120),
+        threadId: oneLine(value.threadId, 80),
+        roundId: oneLine(value.roundId, 80),
+        model: oneLine(value.model, 120),
+        provider: oneLine(value.provider, 40),
+        calls
+      });
+    }
+    return entries.slice(-10);
+  }
+
+  function recordReasoningTrace(game, entry) {
+    if (!game) return null;
+    const normalizedEntry = normalizeReasoningTrace([entry])[0];
+    if (!normalizedEntry) return null;
+    game.meta = isPlainObject(game.meta) ? game.meta : {};
+    const list = normalizeReasoningTrace(game.meta.reasoningTrace);
+    list.push(normalizedEntry);
+    game.meta.reasoningTrace = list.slice(-10);
+    touchGame(game);
+    return normalizedEntry;
+  }
+
   function stripSecrets(game, secrets) {
     const clean = deepClone(game);
     clean.backups = [];
+    if (isPlainObject(clean.meta)) delete clean.meta.reasoningTrace;
     scrubSecretFields(clean);
     scrubSecretValues(clean, secrets);
     if (clean.players) {

@@ -77,3 +77,49 @@ test('save-files: importSave clears meta.savePath', () => {
   assert.equal(imported.meta?.savePath, undefined);
   assert.equal(imported.meta.source, 'import');
 });
+
+test('save-files: reasoning trace keeps only the newest ten turns and caps text', () => {
+  const game = sampleGame();
+  for (let i = 0; i < 12; i += 1) {
+    DnD.recordReasoningTrace(game, {
+      actor: 'dm1',
+      actorName: 'DM1',
+      threadId: 'main',
+      model: 'mock',
+      provider: 'openai',
+      calls: [{
+        phase: 'main',
+        reasoning: [{ kind: 'reasoning_content', text: `step ${i}` }]
+      }]
+    });
+  }
+  const trace = game.meta.reasoningTrace;
+  assert.equal(trace.length, 10);
+  assert.equal(trace[0].calls[0].reasoning[0].text, 'step 2');
+  assert.equal(trace.at(-1).calls[0].reasoning[0].text, 'step 11');
+  assert.equal(DnD.readSaveGame(DnD.exportLocalSave(game)).meta.reasoningTrace.length, 10);
+
+  const huge = 'x'.repeat(25000);
+  DnD.recordReasoningTrace(game, {
+    actor: 'ai',
+    actorName: 'Mira',
+    characterId: 'mira',
+    threadId: 'main',
+    calls: [{ phase: 'main', reasoning: [{ kind: 'reasoning_content', text: huge }] }]
+  });
+  const last = game.meta.reasoningTrace.at(-1);
+  assert.equal(last.calls[0].reasoning[0].text.length, 20000);
+});
+
+test('save-files: reasoning trace is local-only', () => {
+  const game = sampleGame();
+  DnD.recordReasoningTrace(game, {
+    actor: 'dm2',
+    actorName: 'DM2',
+    calls: [{ phase: 'main', reasoning: [{ kind: 'reasoning_content', text: 'world plan' }] }]
+  });
+  const local = DnD.exportLocalSave(game);
+  assert.equal(local.game.meta.reasoningTrace.length, 1);
+  const shared = DnD.exportSave(game);
+  assert.equal(shared.game.meta.reasoningTrace, undefined);
+});

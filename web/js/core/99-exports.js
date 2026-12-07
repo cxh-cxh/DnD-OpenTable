@@ -449,6 +449,8 @@
     // import/export
     exportSave,
     exportLocalSave,
+    normalizeReasoningTrace,
+    recordReasoningTrace,
     readSaveGame,
     importSave,
     exportForCli,

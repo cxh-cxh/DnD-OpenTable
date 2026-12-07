@@ -622,6 +622,7 @@
       ? scrubSecretFields(deepClone(game.scenario))
       : null;
     g.meta = isPlainObject(g.meta) ? g.meta : { source: 'imported' };
+    if (g.meta.reasoningTrace) g.meta.reasoningTrace = normalizeReasoningTrace(g.meta.reasoningTrace);
     ensureWorldFs(g);
     const humans = Object.entries(g.players).filter(([, p]) => p.controller === 'human').map(([id]) => id);
     if (!g.activeCharacterId || !g.characters[g.activeCharacterId]) {
