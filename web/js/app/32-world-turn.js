@@ -31,6 +31,7 @@
     if (!APP.game) return { ok: false, error: '没有正在进行的战役' };
     const profile = DnD.ApiConfig.resolve(worldDmBinding());
     if (!profile) return { ok: false, error: '世界 DM 模型未配置' };
+    const reasoningCalls = [];
     const settings = APP.settings;
     const beforeClock = DnD.worldClockSnapshot(APP.game.state.world);
     const working = DnD.deepClone(APP.game);
@@ -88,6 +89,9 @@
           throw err;
         }
         DnD.addApiUsage(APP.game, 'worldDm', result.usage);
+        if (Array.isArray(result.reasoning) && result.reasoning.length) {
+          reasoningCalls.push({ phase: 'main', finishReason: result.finishReason || '', reasoning: result.reasoning });
+        }
 
         if (mode === 'native') {
           if (result.toolCalls?.length) {
@@ -167,6 +171,9 @@
             }
           ], { tools: null, signal, maxTokens: profile.maxTokens || 2200 });
           DnD.addApiUsage(APP.game, 'worldDm', closing.usage);
+          if (Array.isArray(closing.reasoning) && closing.reasoning.length) {
+            reasoningCalls.push({ phase: 'closing', finishReason: closing.finishReason || '', reasoning: closing.reasoning });
+          }
           finalText = DnD.stripReasoningText(closing.content || '')
             .replace(/```(?:dnd-tool|tool)\s*\n[\s\S]*?```/gi, '')
             .replace(/<dnd-tool>[\s\S]*?<\/dnd-tool>/gi, '')
@@ -210,10 +217,33 @@
       });
       DnD.touchGame(working);
       APP.game = working;
+      DnD.recordReasoningTrace(working, {
+        actor: 'dm2',
+        actorName: 'DM2',
+        threadId: working.state.activeThreadId || '',
+        roundId: '',
+        model: profile.model,
+        provider: profile.provider,
+        day: working.state.world.day,
+        minute: working.state.world.minute,
+        calls: reasoningCalls
+      });
       scheduleSave();
       renderLive();
       return { ok: true, text: finalText || '', brief: APP.game.worldBrief?.text || '' };
     } catch (err) {
+      DnD.recordReasoningTrace(APP.game, {
+        actor: 'dm2',
+        actorName: 'DM2',
+        threadId: APP.game?.state?.activeThreadId || '',
+        roundId: '',
+        model: profile.model,
+        provider: profile.provider,
+        day: APP.game?.state?.world?.day || 1,
+        minute: APP.game?.state?.world?.minute || 0,
+        calls: reasoningCalls
+      });
+      if (reasoningCalls.length) scheduleSave();
       if (err?.kind === 'aborted' || err?.name === 'AbortError') {
         return { ok: false, error: 'aborted', aborted: true };
       }

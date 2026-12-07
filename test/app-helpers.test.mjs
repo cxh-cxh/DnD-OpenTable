@@ -37,6 +37,16 @@ function bodyOf(source, name) {
   return '';
 }
 
+test('app helpers: reasoning traces are wired for DM1, DM2 and AI players', () => {
+  assert.match(files['30-turn.js'], /DnD\.recordReasoningTrace\(/);
+  assert.match(files['30-turn.js'], /reasoningCalls/);
+  assert.match(files['30-turn.js'], /actor:\s*'ai'/);
+  assert.match(files['30-turn.js'], /actor:\s*'dm1'/);
+  assert.match(files['32-world-turn.js'], /DnD\.recordReasoningTrace\(/);
+  assert.match(files['32-world-turn.js'], /actor:\s*'dm2'/);
+  assert.match(files['99-boot.js'], /reasoning:\s*\(\)\s*=>/);
+});
+
 test('app helpers: shared expert workshop helpers live in 25-expert-workshop.js', () => {
   assert.ok(files['25-expert-workshop.js'], '25-expert-workshop.js is missing');
 

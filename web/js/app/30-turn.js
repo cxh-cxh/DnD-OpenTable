@@ -2,6 +2,21 @@
   /* DM turn orchestration                                              */
   /* ------------------------------------------------------------------ */
 
+  function pushReasoningCall(calls, result, phase) {
+    const reasoning = Array.isArray(result?.reasoning) ? result.reasoning : [];
+    if (!reasoning.length) return;
+    calls.push({
+      phase,
+      finishReason: result?.finishReason || '',
+      reasoning
+    });
+  }
+
+  function recordTurnReasoning(game, options) {
+    if (!options?.calls?.length) return null;
+    return DnD.recordReasoningTrace(game, options);
+  }
+
   function setBusy(busy, label) {
     APP.busy = !!busy;
     APP.busyLabel = label || '';
@@ -87,6 +102,7 @@
       toast('DM 绑定的供应商不存在，请重新选择', 'bad');
       return { ok: false, reason: 'no-profile' };
     }
+    const reasoningCalls = [];
     let mode = tableTalkReply || profile.toolMode === 'text' ? 'text' : 'native';
     const limits = {
       worldTurns: 0,
@@ -267,6 +283,7 @@
           throw err;
         }
         DnD.addApiUsage(APP.game, 'dm', result.usage);
+        pushReasoningCall(reasoningCalls, result, 'main');
 
         if (mode === 'native') {
           if (result.toolCalls?.length) {
@@ -328,6 +345,7 @@
             }
           ], { tools: null, signal: controller.signal });
           DnD.addApiUsage(APP.game, 'dm', closing.usage);
+          pushReasoningCall(reasoningCalls, closing, 'closing');
           finalText = DnD.stripReasoningText(closing.content || '')
             .replace(/```(?:dnd-tool|tool)\s*\n[\s\S]*?```/gi, '')
             .replace(/<dnd-tool>[\s\S]*?<\/dnd-tool>/gi, '')
@@ -444,6 +462,17 @@
         for (const id of turnThread.present) delete APP.game.lastWakes[id];
       }
       if (!opts.keepBusy) setBusy(false);
+      recordTurnReasoning(APP.game, {
+        actor: 'dm1',
+        actorName: 'DM1',
+        threadId: turnThreadId,
+        roundId: DnD.roundForThread(APP.game, turnThreadId)?.id || '',
+        model: profile.model,
+        provider: profile.provider,
+        day: APP.game.state.world.day,
+        minute: APP.game.state.world.minute,
+        calls: reasoningCalls
+      });
       renderLive({ forceScroll: true });
       await saveGameNow().catch((e) => toast(`保存失败：${e.message}`, 'bad'));
       if (!opts.headless) flushItemIconQueue();
@@ -1005,6 +1034,23 @@
     }
     const profile = DnD.ApiConfig.resolve(DnD.playerProfile(game, characterId, APP.settings));
     if (!profile) throw new Error('玩家模型未配置：请检查供应商绑定');
+    const reasoningCalls = [];
+    const recordPlayerReasoning = () => {
+      const recorded = recordTurnReasoning(game, {
+        actor: 'ai',
+        actorName: ch.name,
+        characterId,
+        threadId: lineId,
+        roundId: DnD.roundForThread(game, lineId)?.id || '',
+        model: profile.model,
+        provider: profile.provider,
+        day: game.state.world.day,
+        minute: game.state.world.minute,
+        calls: reasoningCalls
+      });
+      if (recorded) scheduleSave();
+      return recorded;
+    };
     const system = DnD.buildPlayerSystemPrompt({ game, char: ch, content: contentForGame(game), characterId, threadId: lineId });
     const user = DnD.buildPlayerUserMessage({ game, char: ch, scene, characterId, threadId: lineId, ask });
     const messages = [
@@ -1026,6 +1072,7 @@
         maxTokens: profile.maxTokens || 0
       });
       DnD.addApiUsage(game, 'player', result.usage);
+      pushReasoningCall(reasoningCalls, result, attempt === 0 ? 'main' : 'retry');
       lastRaw = String(result.content || '').trim();
       let candidate = DnD.stripReasoningText(lastRaw);
       candidate = candidate.replace(/^```(?:[a-zA-Z-]+)?\s*\n([\s\S]*?)```$/m, '$1').trim();
@@ -1050,9 +1097,13 @@
     }
     if (!text) {
       const fallback = DnD.stripReasoningText(lastRaw).trim();
-      if (!fallback) throw new Error('玩家模型没有返回可读的 SAY/DO');
+      if (!fallback) {
+        recordPlayerReasoning();
+        throw new Error('玩家模型没有返回可读的 SAY/DO');
+      }
       const fallbackReply = DnD.parsePlayerReply(fallback, { mode: ask?.mode });
       if (!fallbackReply.say && !fallbackReply.do && ask?.mode !== 'decision') {
+        recordPlayerReasoning();
         throw new Error('玩家模型只返回了 INTENT/TARGET，没有可显示的 SAY/DO');
       }
       console.warn(`player ${characterId}: showing raw output after ${maxAttempts} attempts`);
@@ -1075,12 +1126,14 @@
           parseFailed: true
         }
       });
+      recordPlayerReasoning();
       scheduleSave();
       renderLive();
       return ask?.returnParsed ? { text: fallback, reply: fallbackReply } : fallback;
     }
     const reply = DnD.parsePlayerReply(text, { mode: ask?.mode });
     if (!reply.say && !reply.do && ask?.mode !== 'decision') {
+      recordPlayerReasoning();
       throw new Error('玩家模型只返回了 INTENT/TARGET，没有可显示的 SAY/DO');
     }
     const displayText = (reply.say || reply.do)
@@ -1119,6 +1172,7 @@
         reason: reply.reason || ''
       }
     });
+    recordPlayerReasoning();
     scheduleSave();
     renderLive();
     return ask?.returnParsed ? { text, reply } : text;
