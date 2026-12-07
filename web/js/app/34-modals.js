@@ -62,33 +62,96 @@
     return `${head}${group.messages.map((message) => messageHtml(APP.game, message)).join('')}`;
   }
 
+  function historyThreadLabel(thread, currentThreadId) {
+    const name = String(thread?.name || thread?.id || '未命名线');
+    const location = String(thread?.location || '').trim();
+    const where = location ? ` · ${location}` : '';
+    const suffix = thread?.id === currentThreadId
+      ? '（当前）'
+      : thread?.status === 'closed'
+        ? (thread?.mergedInto ? '（已汇合）' : '（已结束）')
+        : '';
+    return `${name}${where}${suffix}`;
+  }
+
+  function historyModalModel(game, characterId, currentThreadId, recentRounds = CHAT_RECENT_ROUNDS) {
+    const entries = DnD.playerHistoryThreads(game, characterId, currentThreadId);
+    const threads = entries.map((entry) => {
+      const groups = groupChatRounds(entry.messages);
+      const current = entry.thread.id === currentThreadId;
+      const defaultRound = current && groups.length > recentRounds
+        ? groups.length - recentRounds - 1
+        : Math.max(0, groups.length - 1);
+      return {
+        thread: entry.thread,
+        messages: entry.messages,
+        label: historyThreadLabel(entry.thread, currentThreadId),
+        groups,
+        defaultRound
+      };
+    });
+    const current = threads.find((entry) => entry.thread.id === currentThreadId);
+    return {
+      currentThreadId,
+      defaultThreadId: (current || threads[0])?.thread.id || '',
+      threads
+    };
+  }
+
   function openHistoryModal() {
     const game = APP.game;
     if (!game) return;
-    const groups = groupChatRounds(DnD.visibleChatMessages(game, game.activeCharacterId, playerViewThreadId(game)));
-    if (!groups.length) {
+    const currentThreadId = playerViewThreadId(game);
+    const model = historyModalModel(game, game.activeCharacterId, currentThreadId);
+    if (!model.threads.length) {
       openModal({ title: '历史记录', body: '<p class="muted">还没有可查看的记录。</p>', footer: '<button class="btn btn-ghost" type="button" data-action="modal-close">关闭</button>' });
       return;
     }
-    const defaultIndex = groups.length > CHAT_RECENT_ROUNDS ? groups.length - CHAT_RECENT_ROUNDS - 1 : groups.length - 1;
-    const options = groups.map((group, index) => `<option value="${index}"${index === defaultIndex ? ' selected' : ''}>${esc(group.label)}</option>`).join('');
+    const byId = new Map(model.threads.map((entry) => [entry.thread.id, entry]));
+    const defaultEntry = byId.get(model.defaultThreadId) || model.threads[0];
+    const threadOptions = model.threads
+      .map((entry) => `<option value="${attr(entry.thread.id)}"${entry === defaultEntry ? ' selected' : ''}>${esc(entry.label)}</option>`)
+      .join('');
     openModal({
       title: '历史记录',
-      subtitle: `聊天区显示最近 ${CHAT_RECENT_ROUNDS} 轮；这里可以查看全部轮次。`,
+      subtitle: '聊天区只显示当前线最近 3 轮；这里可以查看你亲历的各线记录。',
       size: 'modal-lg',
       flush: true,
-      body: `<div class="history-shell"><div class="history-toolbar"><label for="historyRoundSelect">跳转到 <select id="historyRoundSelect" class="input">${options}</select></label><span class="tiny faint">共 ${groups.length} 段记录</span></div><div class="history-messages" id="historyMessages"></div></div>`,
+      body: `<div class="history-shell">
+        <div class="history-toolbar">
+          <label for="historyThreadSelect">线 <select id="historyThreadSelect" class="input">${threadOptions}</select></label>
+          <label for="historyRoundSelect">跳转到 <select id="historyRoundSelect" class="input"></select></label>
+          <span class="tiny faint" id="historyCount"></span>
+        </div>
+        <div class="history-thread-title" id="historyThreadTitle"></div>
+        <div class="history-messages" id="historyMessages"></div>
+      </div>`,
       footer: '<button class="btn btn-ghost" type="button" data-action="modal-close">关闭</button>',
       onMount: (modal) => {
-        const select = modal.querySelector('#historyRoundSelect');
+        const threadSelect = modal.querySelector('#historyThreadSelect');
+        const roundSelect = modal.querySelector('#historyRoundSelect');
+        const title = modal.querySelector('#historyThreadTitle');
+        const count = modal.querySelector('#historyCount');
         const target = modal.querySelector('#historyMessages');
-        const render = (index) => {
-          const group = groups[Number(index)] || groups[0];
-          target.innerHTML = historyRoundHtml(group);
-          target.scrollTop = 0;
+
+        const renderThread = (threadId) => {
+          const entry = byId.get(threadId) || defaultEntry;
+          title.textContent = entry.label;
+          count.textContent = `共 ${entry.groups.length} 段记录`;
+          roundSelect.innerHTML = entry.groups
+            .map((group, index) => `<option value="${index}"${index === entry.defaultRound ? ' selected' : ''}>${esc(group.label)}</option>`)
+            .join('');
+          const renderRound = (index) => {
+            const group = entry.groups[Number(index)] || entry.groups[0];
+            target.innerHTML = group ? historyRoundHtml(group) : '';
+            target.scrollTop = 0;
+          };
+          roundSelect.onchange = () => renderRound(roundSelect.value);
+          renderRound(entry.defaultRound);
         };
-        select?.addEventListener('change', () => render(select.value));
-        render(defaultIndex);
+
+        threadSelect.onchange = () => renderThread(threadSelect.value);
+        renderThread(defaultEntry.thread.id);
       }
     });
   }

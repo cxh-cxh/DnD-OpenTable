@@ -8,12 +8,14 @@ import { loadCore } from './helpers/core-harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const RENDER = fs.readFileSync(path.join(ROOT, 'web', 'js', 'app', '10-render.js'), 'utf8');
+const MODALS = fs.readFileSync(path.join(ROOT, 'web', 'js', 'app', '34-modals.js'), 'utf8');
 
 function loadRender() {
   const { context } = loadCore();
   context.APP = { game: null };
   context.$ = () => null;
   vm.runInContext(RENDER, context, { filename: '10-render.js' });
+  vm.runInContext(MODALS, context, { filename: '34-modals.js' });
   return context;
 }
 
@@ -78,4 +80,49 @@ test('chat history: a game without rounds stays one prelude group', () => {
   assert.equal(result.visible.length, 1);
   assert.equal(result.hidden, 0);
   assert.equal(result.visible[0].label, '开场');
+});
+
+test('chat history: thread labels show location and state', () => {
+  const { historyThreadLabel } = loadRender();
+  assert.equal(historyThreadLabel({ id: 'main', name: '主线', location: '铜砧镇' }, 'main'), '主线 · 铜砧镇（当前）');
+  assert.equal(historyThreadLabel({ id: 'side', name: '北巷', location: 'North Alley', status: 'closed' }, 'main'), '北巷 · North Alley（已结束）');
+  assert.equal(historyThreadLabel({ id: 'side', name: '北巷', location: '', status: 'closed', mergedInto: 'main' }, 'main'), '北巷（已汇合）');
+});
+
+test('chat history: modal model prefers current line and its oldest hidden round', () => {
+  const { historyModalModel } = loadRender();
+  const threads = [
+    { id: 'main', name: '主线', location: '铜砧镇', status: 'open' },
+    { id: 'side', name: '北巷', location: 'North Alley', status: 'closed' }
+  ];
+  const chat = [];
+  for (let i = 1; i <= 5; i += 1) {
+    chat.push({
+      id: `m${i}`,
+      role: 'dm',
+      text: `main ${i}`,
+      threadId: 'main',
+      witnesses: ['kael'],
+      ts: `2026-01-01T00:0${i}:00Z`,
+      meta: { roundId: `r${i}`, roundScene: true }
+    });
+  }
+  chat.push({
+    id: 's1',
+    role: 'dm',
+    text: 'side 1',
+    threadId: 'side',
+    witnesses: ['kael'],
+    ts: '2026-01-01T00:06:00Z',
+    meta: { roundId: 's1', roundScene: true }
+  });
+  const game = { chat, state: { threads }, activeCharacterId: 'kael' };
+
+  const model = historyModalModel(game, 'kael', 'main', 3);
+  assert.equal(model.defaultThreadId, 'main');
+  assert.equal(model.threads.length, 2);
+  assert.equal(model.threads[0].thread.id, 'main');
+  assert.equal(model.threads[0].groups.length, 5);
+  assert.equal(model.threads[0].defaultRound, 1);
+  assert.equal(model.threads[1].label, '北巷 · North Alley（已结束）');
 });
