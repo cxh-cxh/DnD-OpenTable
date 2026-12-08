@@ -42,6 +42,10 @@
     APP.adaptSelectedScenarioId = scenarios.some((s) => s.id === wanted) ? wanted : (scenarios[0]?.id || '');
     APP.adaptScenario = APP.adaptSelectedScenarioId ? await DnD.Scenario.get(APP.adaptSelectedScenarioId) : null;
     if (opts.keepTeam === false) APP.adaptTeam = [];
+    if (APP.adaptScenario) {
+      const scenarioRuleset = DnD.Ruleset.normalizeId(APP.adaptScenario.rulesetId);
+      APP.adaptTeam = APP.adaptTeam.filter((entry) => DnD.Ruleset.normalizeId(entry.card?.rulesetId) === scenarioRuleset);
+    }
     $('#adaptScreen')?.classList.remove('hidden');
     renderAdaptationScreen();
     const screen = $('#adaptScreen');
@@ -82,6 +86,12 @@
     if (!id || id === APP.adaptSelectedScenarioId) return;
     APP.adaptSelectedScenarioId = id;
     APP.adaptScenario = await DnD.Scenario.get(id);
+    const scenarioRuleset = DnD.Ruleset.normalizeId(APP.adaptScenario?.rulesetId);
+    const before = APP.adaptTeam.length;
+    APP.adaptTeam = APP.adaptTeam.filter((entry) => DnD.Ruleset.normalizeId(entry.card?.rulesetId) === scenarioRuleset);
+    if (APP.adaptTeam.length !== before) {
+      toast(`已移除 ${before - APP.adaptTeam.length} 张规则包与剧本不符的角色`, 'bad');
+    }
     APP.adaptEvaluation = null;
     APP.adaptError = '';
     renderAdaptationScreen();
@@ -102,7 +112,11 @@
   }
 
   function adaptIssuesFor(id) {
-    return (APP.adaptEvaluation?.issues || []).filter((i) => i.characterId === id);
+    const evaluation = (APP.adaptEvaluation?.issues || []).filter((i) => i.characterId === id);
+    if (!APP.adaptScenario || !APP.adaptTeam.length) return evaluation;
+    const local = DnD.Adapt.localAdvice(APP.adaptScenario, APP.adaptTeam)
+      .issues.filter((i) => i.characterId === id);
+    return [...evaluation, ...local];
   }
 
   function adaptTeamHtml() {
@@ -381,17 +395,19 @@
       });
       return;
     }
+    const scenarioRuleset = DnD.Ruleset.normalizeId(APP.adaptScenario?.rulesetId);
     const rows = cards.map((c) => {
       const taken = selected.has(c.id);
+      const mismatch = DnD.Ruleset.normalizeId(c.rulesetId) !== scenarioRuleset;
       return characterPickRowHtml(c, {
         action: 'adapt-pick-character',
-        disabled: taken,
-        badge: taken ? '已加入' : '加入'
+        disabled: taken || mismatch,
+        badge: taken ? '已加入' : mismatch ? '规则包不符' : '加入'
       });
     }).join('');
     openModal({
       title: '从角色库加入队伍',
-      subtitle: '没有主控角色时，第一个加入的角色默认为玩家控制；之后默认 AI 队友。',
+      subtitle: '没有主控角色时，第一个加入的角色默认为玩家控制；之后默认 AI 队友。规则包不符的角色会标记为阻塞，需先用适配专家转换。',
       size: 'modal-lg',
       body: `<div class="character-pick-list">${rows}</div>`,
       footer: `<button class="btn btn-ghost" type="button" data-action="modal-close">完成</button>`
@@ -406,6 +422,11 @@
     }
     if (APP.adaptTeam.length >= DnD.Adapt.MAX_TEAM) {
       toast(`队伍最多 ${DnD.Adapt.MAX_TEAM} 人`, 'bad');
+      return null;
+    }
+    const scenarioRuleset = DnD.Ruleset.normalizeId(APP.adaptScenario?.rulesetId);
+    if (APP.adaptScenario && DnD.Ruleset.normalizeId(normalized.rulesetId) !== scenarioRuleset) {
+      toast(`《${normalized.name}》使用 ${rulesetName(normalized.rulesetId)}，剧本使用 ${rulesetName(scenarioRuleset)}；请先创建同规则包角色`, 'bad');
       return null;
     }
     const status = DnD.Adapt.controllerStatus(APP.adaptTeam);

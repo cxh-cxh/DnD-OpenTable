@@ -928,6 +928,8 @@
     });
     game.title = s.title;
     game.scenario = DnD.deepClone(s);
+    const pack = DnD.Ruleset.forGame(game);
+    game.meta.ruleset = { id: pack.id, name: pack.name, version: pack.version || 1 };
     if (firstPlan) {
       game.sessions[0].planId = firstPlan.id;
     }

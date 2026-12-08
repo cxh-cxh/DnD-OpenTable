@@ -74,6 +74,7 @@ DM 工具 `roll_check` 是它的入口；`roll_dice` 保留给伤害、随机表
 - `scenario.rulesetId`、`character.rulesetId`、`game.rulesetId` 缺省都是 `dnd5e`。
 - `game.rulesetId` 从剧本或存档状态解析；`ensureGame()` 会把缺失的角色/战役字段补成当前规则包。
 - `DnD.Character.attachToGame()` 拒绝显式跨规则角色，并提示先做适配转换。
+- 开始新战役时，适配页只允许加入与剧本同规则包的角色；切换剧本会移除不匹配的队伍成员，`Adapt.readiness` / `Adapt.toGame` 会再次校验，创建出的 game 记录 `meta.ruleset` 快照。
 - 跨规则转换只生成目标规则的新卡，不原地改卡。
 - 角色卡的通用字段：`attributes`（规则包声明的属性键）、`resources`（HP/SAN/MP/LUCK 等资源池）、`skills`（数值技能 map）。`dnd5e` 同时维护 `abilities`、`combat.hp`、`proficiency.skills`，并在 normalize、`character set`、damage/heal、levelup 时同步。
 

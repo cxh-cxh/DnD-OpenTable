@@ -620,6 +620,44 @@ test('rulesets: 5e compatibility mirrors attributes and hp resources', () => {
   assert.equal(ch.combat.hp.max, 11);
 });
 
+test('rulesets: adaptation readiness and game creation require matching packs', () => {
+  const generic = DnD.Character.normalize({
+    id: 'ivy',
+    name: 'Ivy',
+    rulesetId: 'test-generic',
+    attributes: { str: 60, sanity: 70 },
+    resources: { hp: { current: 5, max: 5 } },
+    skills: { spot_hidden: 60 }
+  });
+  const dnd = DnD.newCharacter('kael', {
+    name: 'Kael',
+    class: 'Fighter',
+    level: 1,
+    abilities: { str: 16, dex: 14, con: 14, int: 10, wis: 12, cha: 8 }
+  });
+  const scenario = {
+    id: 'ruleset-flow',
+    title: 'Ruleset Flow',
+    premise: 'A test.',
+    rulesetId: 'test-generic',
+    sessionPlan: [{ id: 's1', number: 1, title: 'S1' }]
+  };
+  const mismatchAdvice = DnD.Adapt.localAdvice(scenario, [{ card: dnd, controller: 'human' }]);
+  assert.ok(mismatchAdvice.issues.some((issue) => issue.severity === 'blocker' && /规则包/.test(issue.title)));
+  const readiness = DnD.Adapt.readiness(scenario, [{ card: dnd, controller: 'human' }]);
+  assert.equal(readiness.ok, false);
+  assert.ok(readiness.problems.some((problem) => /规则包/.test(problem) || /适配/.test(problem)));
+  assert.throws(
+    () => DnD.Adapt.toGame(scenario, [{ card: dnd, controller: 'human' }]),
+    /规则包/
+  );
+
+  const game = DnD.Adapt.toGame(scenario, [{ card: generic, controller: 'human' }]);
+  assert.equal(game.rulesetId, 'test-generic');
+  assert.equal(game.meta.ruleset.id, 'test-generic');
+  assert.equal(game.characters.ivy.rulesetId, 'test-generic');
+});
+
 test('rulesets: attaching a cross-ruleset character is rejected', () => {
   const game = DnD.createGame({
     state: DnD.createCampaign({ name: 'Table' }),

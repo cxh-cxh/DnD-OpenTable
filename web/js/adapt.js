@@ -83,9 +83,15 @@
 
   function characterBrief(raw) {
     const c = DnD.Character.normalize(raw);
+    const pack = DnD.Ruleset.get(c.rulesetId) || DnD.Ruleset.default();
     return {
       id: c.id,
       name: c.name,
+      rulesetId: pack.id,
+      rulesetName: pack.name,
+      attributes: c.attributes,
+      resources: c.resources,
+      skillValues: c.skills,
       race: c.race,
       class: c.class,
       subclass: c.subclass,
@@ -169,9 +175,20 @@
     }
     const min = DnD.clamp(DnD.intOr(scenario.level?.min, 1), 1, 20);
     const max = DnD.clamp(DnD.intOr(scenario.level?.max, min), min, 20);
+    const scenarioRuleset = DnD.Ruleset.get(scenario.rulesetId) || DnD.Ruleset.default();
+    const usesLevels = (scenarioRuleset.progression?.mode || (scenarioRuleset.id === 'dnd5e' ? 'xp_levels' : 'none')) === 'xp_levels';
     for (const entry of list) {
       const card = DnD.Character.normalize(entry.card);
-      if (card.level < min || card.level > max) {
+      const cardRuleset = DnD.Ruleset.get(card.rulesetId) || DnD.Ruleset.default();
+      if (cardRuleset.id !== scenarioRuleset.id) {
+        issues.push({
+          characterId: card.id,
+          severity: 'blocker',
+          title: '规则包不匹配',
+          detail: `${card.name} 使用「${cardRuleset.name}」，剧本使用「${scenarioRuleset.name}」。`,
+          fixHint: '让适配专家创建目标规则包的适配版，或换一张同规则包角色卡。'
+        });
+      } else if (usesLevels && (card.level < min || card.level > max)) {
         issues.push({
           characterId: card.id,
           severity: 'warning',
@@ -254,7 +271,7 @@
       '## 硬性规则',
       '1. 队伍必须有且仅有 1 名玩家控制（human）角色；AI 和 DM 同伴可以有 0 到多名。这个规则由应用强制执行，你只评估，不要试图改变。',
       '2. 评估时代入剧本的世界观、时代、社会规范和基调。现代/科幻角色不应直接出现在中古奇幻剧本；如果角色核心概念可以改写，给 warning + 适配建议，不能改写则给 blocker。',
-      '3. 检查等级范围、职业/定位平衡、队伍人数、调查与治疗能力、控制者构成、角色动机与剧本钩子的冲突。',
+      '3. 检查等级范围、职业/定位平衡、队伍人数、调查与治疗能力、控制者构成、角色动机与剧本钩子的冲突。先看剧本的 `rulesetId` 和规则包属性/资源；不要假设所有剧本都是 D&D 5e。',
       '4. 不要因为“玩家想玩”而隐瞒 blocker；但要区分硬冲突（blocker）和可调整的偏差（warning/info）。',
       '5. 只输出要求的 JSON 块，不要解释、不要 Markdown 代码围栏、不要第二个 JSON。',
       '',
@@ -285,7 +302,8 @@
       '- forceStartRisk 只在存在 warning/blocker 时填写。',
       '',
       '## 角色适配输出：<character_json>',
-      '当玩家要求“让 agent 适配这个角色”时，基于原卡创建一个新的、适配当前剧本的完整 D&D 5e 角色卡。原卡不会被覆盖；你输出的是新卡。',
+      '当玩家要求“让 agent 适配这个角色”时，基于原卡创建一个新的、适配当前剧本的完整角色卡。原卡不会被覆盖；你输出的是新卡。',
+      '如果剧本规则包不是 dnd5e，不要生成下面的六项 abilities/level/spells/proficiency；改用 attributes/resources/skills，并遵循 <ruleset> 的字段。',
       '- 保留角色的核心身份、性格和玩家选择；只改与剧本冲突的部分。',
       '- 如果时代/文化冲突，优先重新解释（例如把“黑客”改写成“宫廷密探/符文抄写员”），不要照搬现代科技。',
       '- 尽量把等级调整到剧本建议范围；调整背景、语言、背包物品、动机、名字/头衔和剧情钩子。',
@@ -329,10 +347,21 @@
   function evaluationPrompt(input) {
     const o = input || {};
     const team = teamBrief(o.team);
+    const pack = DnD.Ruleset.get(o.scenario?.rulesetId) || DnD.Ruleset.default();
     return [
       '# 任务：评估剧本与队伍适配度',
       '',
       scenarioBlock(o.scenario),
+      '',
+      '<ruleset>',
+      JSON.stringify({
+        id: pack.id,
+        name: pack.name,
+        attributes: pack.attributes,
+        resources: pack.resources,
+        skills: Object.keys(pack.skills || {})
+      }, null, 2),
+      '</ruleset>',
       '',
       '队伍（控制者 + 角色卡摘要）：',
       '<team>',
@@ -432,12 +461,19 @@
 
   function readiness(rawScenario, team) {
     const scenario = DnD.Scenario.normalize(rawScenario);
+    const scenarioRuleset = DnD.Ruleset.get(scenario.rulesetId) || DnD.Ruleset.default();
     const problems = [];
     if (!scenario.sessionPlan.length) {
       problems.push(`剧本《${scenario.title}》缺少 sessionPlan；请让剧本专家补充分场计划（sessionPlan）。`);
     }
     for (const entry of (Array.isArray(team) ? team : [])) {
-      const problem = progressionProblem(entry?.card);
+      const card = DnD.Character.normalize(entry?.card);
+      const cardRuleset = DnD.Ruleset.get(card.rulesetId) || DnD.Ruleset.default();
+      if (cardRuleset.id !== scenarioRuleset.id) {
+        problems.push(`角色《${card.name}》使用「${cardRuleset.name}」，剧本使用「${scenarioRuleset.name}」；请先做适配转换。`);
+        continue;
+      }
+      const problem = progressionProblem(card);
       if (problem) problems.push(problem);
     }
     return { ok: problems.length === 0, problems };
@@ -446,7 +482,17 @@
   function toGame(rawScenario, team, options) {
     const opts = options || {};
     const scenario = DnD.Scenario.normalize(rawScenario);
+    const scenarioRulesetId = DnD.Ruleset.normalizeId(scenario.rulesetId);
+    for (const entry of (Array.isArray(team) ? team : []).slice(0, MAX_TEAM)) {
+      const card = DnD.Character.normalize(entry?.card);
+      if (DnD.Ruleset.normalizeId(card.rulesetId) !== scenarioRulesetId) {
+        throw new Error(`角色《${card.name}》的规则包与剧本不一致；请先做适配转换。`);
+      }
+    }
     const game = DnD.Scenario.toGame(scenario);
+    if (game.rulesetId !== scenarioRulesetId) {
+      throw new Error(`游戏规则包 ${game.rulesetId} 与剧本 ${scenarioRulesetId} 不一致`);
+    }
     const attached = [];
     for (const entry of (Array.isArray(team) ? team : []).slice(0, MAX_TEAM)) {
       const controller = ['human', 'ai', 'dm'].includes(entry?.controller) ? entry.controller : 'ai';
