@@ -577,6 +577,7 @@
     for (const id of Object.keys(g.players)) {
       if (!g.characters[id]) delete g.players[id];
     }
+    g.offstageCharacters = normalizeOffstageCharacters(game?.offstageCharacters, g);
     g.waits = normalizeWaits(game?.waits);
     g.pausedWaits = normalizePausedWaits(game?.pausedWaits, g);
     g.journeys = normalizeJourneys(game?.journeys, g);

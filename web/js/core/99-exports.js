@@ -152,6 +152,11 @@
     // characters
     newCharacter,
     normalizeCharacter,
+    COMPANION_LOYALTIES,
+    COMPANION_HISTORY_KINDS,
+    normalizeCompanionMeta,
+    normalizeOffstageCharacters,
+    companionLoyaltyLabel,
     normalizeProgression,
     normalizeProgressionEntry,
     basicProgression,

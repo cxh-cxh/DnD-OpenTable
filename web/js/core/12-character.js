@@ -457,6 +457,7 @@
     ch.createdAt = ch.createdAt || nowIso();
     ch.updatedAt = ch.updatedAt || nowIso();
     ch.progression = normalizeProgression(ch.progression);
+    if (ch.companion !== undefined) ch.companion = normalizeCompanionMeta(ch.companion);
     return ch;
   }
 
