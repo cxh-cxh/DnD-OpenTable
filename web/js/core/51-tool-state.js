@@ -63,19 +63,7 @@
     return parts.join(' · ');
   }
 
-  function toolRollDice(game, args, ctx) {
-    const expression = args.expression || args.expr || '1d20';
-    const thread = (ctx?.headlessThreadId && threadById(game, ctx.headlessThreadId))
-      || (ctx?.threadId && threadById(game, ctx.threadId))
-      || activeThread(game);
-    const rollCharacterId = oneLine(args.character_id, 80);
-    if (rollCharacterId && thread) {
-      const rollCharacter = characterById(game, rollCharacterId);
-      if (!thread.present.includes(rollCharacter.id)) {
-        throw new Error(`${rollCharacter.name} is not in the current line (${thread.name}); roll in that character's scene`);
-      }
-    }
-    const mode = args.mode || (args.adv ? 'advantage' : args.dis ? 'disadvantage' : 'normal');
+  function resolveRollDifficulty(game, args) {
     const provided = ['check_id', 'dc_tier', 'dc'].filter((key) => hasArg(args, key));
     if (provided.length > 1) {
       throw new Error('check_id、dc_tier、dc 只能三选一；请只提供其中一个。');
@@ -101,6 +89,31 @@
       dc = Number(value);
       checkNote = `DC 档位 ${tier} → DC ${Math.trunc(dc)}`;
     }
+    return { dc, checkNote };
+  }
+
+  function currentRollThread(game, ctx) {
+    return (ctx?.headlessThreadId && threadById(game, ctx.headlessThreadId))
+      || (ctx?.threadId && threadById(game, ctx.threadId))
+      || activeThread(game);
+  }
+
+  function assertRollCharacterPresent(game, thread, id) {
+    if (!id || !thread) return null;
+    const ch = characterById(game, id);
+    if (!thread.present.includes(ch.id)) {
+      throw new Error(`${ch.name} is not in the current line (${thread.name}); roll in that character's scene`);
+    }
+    return ch;
+  }
+
+  function toolRollDice(game, args, ctx) {
+    const expression = args.expression || args.expr || '1d20';
+    const thread = currentRollThread(game, ctx);
+    const rollCharacterId = oneLine(args.character_id, 80);
+    assertRollCharacterPresent(game, thread, rollCharacterId);
+    const mode = args.mode || (args.adv ? 'advantage' : args.dis ? 'disadvantage' : 'normal');
+    const { dc, checkNote } = resolveRollDifficulty(game, args);
     const ammo = findRollAmmo(game, args);
     const record = rollDice(expression, {
       reason: args.reason || 'unspecified roll',
@@ -129,6 +142,36 @@
       + (record.secret ? '\n（幕后判定：结果只给你，没有显示在玩家聊天。不要把具体数值直接说给玩家，只叙述角色能感知到的结果。）' : '')
       + (failed ? '\n[提醒] 这次检定失败。掷骰前声明的失败后果必须在本回合叙述中兑现（水声、暴露、损坏、时间流逝、警报等）；如果接下来还要让 AI 玩家反应，先调用 narrate 写出可感知的直接后果，再 `round open`。不要只写 NPC 的反应而跳过失败本身。' : '');
     return toolResult(true, message, { roll: record, secret: record.secret });
+  }
+
+  function toolRollCheck(game, args, ctx) {
+    const thread = currentRollThread(game, ctx);
+    const characterId = oneLine(args.character_id, 80);
+    const ch = characterId ? assertRollCharacterPresent(game, thread, characterId) : null;
+    const { dc, checkNote } = resolveRollDifficulty(game, args);
+    const check = resolveCheck(game, ch, {
+      attribute: args.attribute,
+      skill: args.skill,
+      save: args.save,
+      target: args.target,
+      dc,
+      difficulty: args.difficulty,
+      mode: args.mode || (args.adv ? 'advantage' : args.dis ? 'disadvantage' : 'normal'),
+      reason: args.reason || 'check',
+      secret: args.secret,
+      rng: ctx?.rng
+    });
+    pushRoll(game, check.record, { secret: check.record.secret });
+    const detail = check.kind === 'd100_under'
+      ? `\n${checkResultText(check)}`
+      : (check.dc != null ? `\nDC ${check.dc}` : '');
+    const failed = check.success === false;
+    const message = formatRollRecord(check.record)
+      + detail
+      + (checkNote ? `\n${checkNote}` : '')
+      + (check.record.secret ? '\n（幕后判定：结果只给你，没有显示在玩家聊天。不要把具体数值直接说给玩家，只叙述角色能感知到的结果。）' : '')
+      + (failed ? '\n[提醒] 这次检定失败。掷骰前声明的失败后果必须在本回合叙述中兑现（水声、暴露、损坏、时间流逝、警报等）；如果接下来还要让 AI 玩家反应，先调用 narrate 写出可感知的直接后果，再 `round open`。不要只写 NPC 的反应而跳过失败本身。' : '');
+    return toolResult(true, message, { roll: check.record, check, secret: check.record.secret });
   }
 
   function toolGetState(game, args) {

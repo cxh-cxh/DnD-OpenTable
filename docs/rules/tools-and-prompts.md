@@ -1,14 +1,14 @@
 # 工具与提示词规则
 
 > **何时读我**：新增/修改工具 schema 或 `executeTool`、DM prompt、内容检索、上下文预算、Markdown 渲染时。
-> **关联源码切片**：`web/js/core/00-base.js`、`10-dice.js`、`20-campaign-state.js`、`42-content.js`、`50-tool-dispatch.js`、`51-tool-state.js`、`62-tool-world.js`、`70`–`76` schema 切片、`80-protocols.js`、`81-content-brief.js`、`82-prompt-world.js`、`83-prompt-dm.js`、`85-prompt-history.js`、`90-markdown.js`、`99-exports.js`（均在 `web/js/core/`）。
+> **关联源码切片**：`web/js/core/00-base.js`、`01-rulesets.js`、`02-checks.js`、`10-dice.js`、`20-campaign-state.js`、`42-content.js`、`50-tool-dispatch.js`、`51-tool-state.js`、`62-tool-world.js`、`70`–`76` schema 切片、`80-protocols.js`、`81-content-brief.js`、`82-prompt-world.js`、`83-prompt-dm.js`、`85-prompt-history.js`、`90-markdown.js`、`99-exports.js`（均在 `web/js/core/`）。
 > **Prompt 源文件**：`DM_PROTOCOL` 的正文在 `library/rulesets/dnd5e/prompts/dm.md`（由 `tools/rulesets.mjs` 注入），`WORLD_DM_PROTOCOL` 的正文在 `prompts/world-dm-protocol.md`；编辑后跑 `node --test test/prompt-externalization.test.mjs`。
 > 来源：原 `AGENTS.md` 第 4 节 工具/提示词改动检查；规则正文与迁出前的 bullet 一致，路径按 allowlist 更新。
 
 - 新工具：`web/js/core/50-tool-dispatch.js` 的 `executeTool` + `web/js/core/70-schema-core.js`–`76-schema-index.js` 的 `DM_TOOLS` schema + test。物品/背包改动只走 `inventory` 工具；跨地点转移必须由 DM 拒绝。旅行走 `travel` 工具（schema 在 `71-schema-social.js` 的 `DM_TOOLS_TRAVEL`，18/19 切片实现）；不要用 `set_scene`/`tick` 代替旅程状态机。
 - `round open` 没有 `mode:"travel"`；旅行使用普通 explore 轮。`round resolve(duration_minutes, travel_minutes)` 中 `duration_minutes` 是时钟分钟（上限 60），`travel_minutes` 是路线参考分钟：`0`=非旅行场景，`=duration_minutes` 正常，`>duration_minutes` 急行（最多 2x），`<duration_minutes` 慢行；活跃 journey 缺少 `travel_minutes` 会被拒绝。遭遇由 DM 在下一轮开场用 `roll_dice(secret)` 安排，系统不掷；事件轮 `travel_minutes:0` 可以跨多轮，结束后下一轮恢复 60 分钟旅行轮。
-- 掷骰结果的成功/失败/大成功/大失败由 core 的 `rollOutcome` 硬编码计算，UI 不得依赖 DM 复述；`roll_dice` 可传 `dc`，未传时从 reason 解析 `DC n`。自然 20/1 只是桌面提示，正式自动效果仍按规则和 DM 裁决。
-- 掷骰前声明的失败后果必须在同一线叙述中兑现（水声、暴露、损坏、时间流逝、警报等）；`roll_dice` 失败时会在工具结果里附加 DM-only 提醒，不能只写 NPC 的后续反应而跳过失败本身。该提醒不进入玩家 UI。
+- 规则检定优先走 `roll_check`：`02-checks.js` 的 `resolveCheck` 按当前规则包的 `check.kind` 计算 d20-vs-DC 或 d100 roll-under；技能/属性/豁免加值由 core 读取，DM 不手算。`roll_dice` 保留给伤害、随机表和原始骰，也可传 `dc` 做简单对比。自然 20/1 只是桌面提示，正式自动效果仍按规则和 DM 裁决。
+- 掷骰前声明的失败后果必须在同一线叙述中兑现（水声、暴露、损坏、时间流逝、警报等）；`roll_check` / `roll_dice` 失败时会在工具结果里附加 DM-only 提醒，不能只写 NPC 的后续反应而跳过失败本身。该提醒不进入玩家 UI。
 - `narrate` 是 DM1 的 mid-turn 可见叙述工具：检定结果出来后、AI 玩家反应之前，用它把可感知的直接后果发到当前线，再 `round open`。每回合最多 3 条，只写当前线、只写世界/NPC，不写 AI 的决定或台词；世界 DM 不使用此工具。
 - 玩家不可感知的随机判定必须用 `roll_dice` 的 `secret: true`：人数、随机表、隐藏 NPC 的反应、埋伏、暗门、天气、幕后事件等。`secret` 不生成聊天 roll 卡，只写入审计数据并把结果返回给 DM；骰子弹窗、公开掷骰计数和 `rolls.jsonl` 导出都必须过滤 `secret`。公开的是角色主动做的检定，不是幕后生成的事实。**玩家侧栏暂不显示“骰子记录”入口**；恢复前必须按人类当前线和 witnesses 过滤，不能列出支线公开掷骰或全局计数。
 - 保持骰子记录结构兼容（见 `SYNCING.md`）。

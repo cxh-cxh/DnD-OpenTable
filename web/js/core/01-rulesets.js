@@ -38,6 +38,21 @@
     return normalizeRulesetId(a) === normalizeRulesetId(b);
   }
 
+  // Runtime registration is for tests and future pack loading; built-in packs
+  // are injected at build time. It never executes pack code.
+  function rulesetRegister(raw) {
+    if (!raw || typeof raw !== 'object' || !raw.id) throw new Error('ruleset register requires an id');
+    if (!Array.isArray(raw.attributes) || !raw.attributes.length) {
+      throw new Error(`ruleset ${raw.id} needs attributes[]`);
+    }
+    const pack = { ...raw, id: normalizeRulesetId(raw.id) };
+    const index = RULESETS.findIndex((entry) => entry.id === pack.id);
+    if (index >= 0) RULESETS[index] = pack;
+    else RULESETS.push(pack);
+    RULESET_BY_ID.set(pack.id, pack);
+    return pack;
+  }
+
   function rulesetPrompt(value, role) {
     const pack = rulesetById(value) || defaultRuleset();
     return pack?.prompts?.[role] || '';
@@ -56,6 +71,7 @@
     normalizeId: normalizeRulesetId,
     assert: assertRuleset,
     compatible: rulesetCompatible,
+    register: rulesetRegister,
     prompt: rulesetPrompt,
     agentBrief: rulesetAgentBrief
   };

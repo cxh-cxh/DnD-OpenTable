@@ -19,6 +19,7 @@
     try {
       switch (name) {
         case 'roll_dice': return toolRollDice(game, a, ctx);
+        case 'roll_check': return toolRollCheck(game, a, ctx);
         case 'get_state': return toolGetState(game, a);
         case 'set_state': return toolSetState(game, a);
         case 'log_event': return toolLogEvent(game, a);

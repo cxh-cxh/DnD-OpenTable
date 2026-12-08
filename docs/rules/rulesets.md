@@ -26,6 +26,7 @@ library/rulesets/<id>/
 | `attributes` | 属性列表：`key` / `label` / `zh` / `min` / `max` / `default` |
 | `skills` | 技能 -> 属性 key 的映射 |
 | `hitDice` | 职业 -> 生命骰面数 |
+| `check` | 检定类型（`d20_vs_dc` / `d100_under`）、骰型、难度档位、暴击规则 |
 | `progression` | `mode`、`maxLevel`、`xpThresholds` |
 | `combat` | `roundMinutes`、先攻来源、死亡豁免、行动经济标签 |
 | `inventory` | 装备槽与货币 |
@@ -60,6 +61,13 @@ DnD.Ruleset.agentBrief(id)    // 一行规则包摘要
 
 `00-base.js` 仍导出 `ABILITY_KEYS`、`SKILL_ABILITIES`、`CLASS_HIT_DICE`、`XP_THRESHOLDS` 等 5e 常量，但它们现在从 `dnd5e` 包派生，不能再在 core 里直接写死新值。
 
+`02-checks.js` 的 `resolveCheck(game, character, options)` 按当前规则包的 `check.kind` 结算：
+
+- `d20_vs_dc`：`1d20 + 属性/技能/豁免加值` 对比 DC；支持 advantage/disadvantage。
+- `d100_under`：`1d100` 小于等于技能/属性目标值；`difficulty` 作为目标倍率（如 hard=0.5、extreme=0.2）。
+
+DM 工具 `roll_check` 是它的入口；`roll_dice` 保留给伤害、随机表和原始骰。
+
 ## 5. 绑定与兼容
 
 - `scenario.rulesetId`、`character.rulesetId`、`game.rulesetId` 缺省都是 `dnd5e`。
@@ -71,7 +79,7 @@ DnD.Ruleset.agentBrief(id)    // 一行规则包摘要
 
 - `web/js/character.js`、`web/js/scenario.js`、`web/js/adapt.js` 的专家 prompt 仍有 5e 文案；它们已经能拿到 `DnD.Ruleset.agentBrief()`，但完整按规则包生成要等角色格式通用化。
 - `web/js/core/12-character.js` 仍以六项属性、AC/HP/熟练/法术位为主；`attributes/resources/progression` 的通用字段是下一步。
-- `roll_dice` 仍是原始骰入口；`roll_check`、`character resource`、通用 statblock 尚未实现。
+- `roll_dice` 仍是原始骰入口；`roll_check` 已实现，但 `character resource`、通用 statblock 尚未实现。
 - `web/js/core/33-round.js` 的战斗轮分钟数、`web/js/core/55-tool-character.js` 的倒地文案仍从 5e 常量/字符串读取。
 
 ## 7. 验证

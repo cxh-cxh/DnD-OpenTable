@@ -147,6 +147,8 @@
     rollSummary,
     rollDC,
     rollOutcome,
+    resolveCheck,
+    checkResultText,
     // characters
     newCharacter,
     normalizeCharacter,

@@ -27,6 +27,31 @@
     {
       type: 'function',
       function: {
+        name: 'roll_check',
+        description: '进行规则检定。按当前规则包计算骰型、加值和成功等级：d20 规则用属性/技能/豁免加值与 DC；d100 规则用技能/属性目标值做 roll-under。优先用它处理技能、属性、豁免和对抗检定；roll_dice 只用于伤害、随机表和原始骰。dc、dc_tier、check_id 三选一；skill 会使用对应属性，save 使用豁免，attribute 是裸属性检定。失败后果仍由 DM 在叙述中兑现。',
+        parameters: {
+          type: 'object',
+          properties: {
+            reason: { type: 'string', description: '检定用途，例如 "Torvald 的隐匿检定"' },
+            character_id: { type: 'string', description: '参与检定的角色 id；需要角色加值时必填' },
+            attribute: { type: 'string', description: '裸属性检定，例如 str/dex/int' },
+            skill: { type: 'string', description: '技能检定，例如 athletics/perception' },
+            save: { type: 'string', description: '豁免检定，例如 dex/wis' },
+            dc: { type: 'integer', minimum: 1, maximum: 200, description: '显式难度值；与 dc_tier / check_id 互斥' },
+            dc_tier: { type: 'string', enum: ['very_easy', 'easy', 'medium', 'hard', 'very_hard'], description: '当前 session 的 fallback DC 档位；与 dc / check_id 互斥' },
+            check_id: { type: 'string', description: '当前 session 的 keyChecks id；与 dc / dc_tier 互斥' },
+            difficulty: { type: 'string', description: '规则包定义的难度档位，例如 d100 规则的 regular/hard/extreme；d20 规则也可用 very_easy…very_hard' },
+            target: { type: 'number', description: 'd100 roll-under 的目标值；省略时从角色技能/属性读取' },
+            mode: { type: 'string', enum: ['normal', 'advantage', 'disadvantage'], description: '优势/劣势；默认 normal' },
+            secret: { type: 'boolean', description: '幕后检定：只记录结果给你，不显示在玩家聊天' }
+          },
+          required: ['reason']
+        }
+      }
+    },
+    {
+      type: 'function',
+      function: {
         name: 'get_state',
         description: '读取战役状态。省略 path 时返回世界、任务、NPC、时钟、flags 的完整快照。路径用点号，例如 world.currentLocation、flags.cultExposed。',
         parameters: {

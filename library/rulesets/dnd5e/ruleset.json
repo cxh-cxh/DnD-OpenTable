@@ -53,6 +53,18 @@
     "sorcerer": 6,
     "wizard": 6
   },
+  "check": {
+    "kind": "d20_vs_dc",
+    "dice": "1d20",
+    "attributeModifier": "ability",
+    "difficulty": {
+      "very_easy": 5,
+      "easy": 10,
+      "medium": 15,
+      "hard": 20,
+      "very_hard": 25
+    }
+  },
   "progression": {
     "mode": "xp_levels",
     "maxLevel": 20,

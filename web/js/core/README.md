@@ -2,7 +2,7 @@
 
 `web/js/core/` 是 DnD-Open 的 UI-free 引擎：骰子、campaign 状态、角色、背包、阅读、World FS、分线、任务、传讯、工具、prompt、Markdown 和存档。
 
-63 个切片按文件名数字前缀排序，由 `tools/bundles.mjs` 的 `readSlices()` 直接 `join('')` 拼成一个完整 bundle。build、测试 harness 和 `tools/import-original.mjs` 都只通过这个入口读取 core，因此三者永远不会对切片顺序产生分歧。
+64 个切片按文件名数字前缀排序，由 `tools/bundles.mjs` 的 `readSlices()` 直接 `join('')` 拼成一个完整 bundle。build、测试 harness 和 `tools/import-original.mjs` 都只通过这个入口读取 core，因此三者永远不会对切片顺序产生分歧。
 
 架构总览和“改什么读哪里”见 [docs/ARCHITECTURE.md](../../../docs/ARCHITECTURE.md)。
 
@@ -12,6 +12,7 @@
 |---|---|
 | `00-base.js` | IIFE 开头、`VERSION`、跨切片常量（技能、语言、状态枚举等）；从内置规则包派生 5e 常量 |
 | `01-rulesets.js` | `DnD.Ruleset` 注册表、默认规则包解析、兼容性判断与 prompt 钩子 |
+| `02-checks.js` | 规则包检定内核：d20 vs DC、d100 roll-under、`resolveCheck`、`checkResultText` |
 | `05-utils.js` | 文本/对象/数组工具、任务/meta 工具、`isMetaQuestion` |
 | `06-time-utils.js` | 时钟/世界时间格式化与换算 |
 | `07-json-utils.js` | JSON 提取、修复、解析 |

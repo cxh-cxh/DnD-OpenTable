@@ -122,6 +122,113 @@ test('rulesets: character and scenario validation expose unknown packs', () => {
   assert.ok(scenario.problems.some((problem) => /未知规则包/.test(problem)));
 });
 
+test('rulesets: d20 checks use the pack modifier and DC', () => {
+  const ch = DnD.newCharacter('kael', {
+    name: 'Kael',
+    class: 'Fighter',
+    level: 1,
+    abilities: { str: 16, dex: 14, con: 14, int: 10, wis: 12, cha: 8 },
+    skills: ['athletics']
+  });
+  const game = DnD.createGame({
+    state: DnD.createCampaign({ name: 'Check Test' }),
+    characters: [ch]
+  });
+  const success = DnD.resolveCheck(game, game.characters.kael, {
+    skill: 'athletics',
+    dc: 15,
+    reason: 'Athletics check',
+    rng: () => 10
+  });
+  assert.equal(success.kind, 'd20_vs_dc');
+  assert.equal(success.modifier, 5);
+  assert.equal(success.total, 15);
+  assert.equal(success.success, true);
+
+  const failure = DnD.resolveCheck(game, game.characters.kael, {
+    skill: 'athletics',
+    dc: 15,
+    reason: 'Athletics check',
+    rng: () => 5
+  });
+  assert.equal(failure.total, 10);
+  assert.equal(failure.success, false);
+
+  const critical = DnD.resolveCheck(game, game.characters.kael, {
+    skill: 'athletics',
+    dc: 15,
+    reason: 'Athletics check',
+    rng: () => 20
+  });
+  assert.equal(critical.critical, 'critical-success');
+  assert.equal(critical.success, true);
+});
+
+test('rulesets: d100 roll-under checks use the pack target and difficulty', () => {
+  DnD.Ruleset.register({
+    id: 'test-d100',
+    name: 'Test d100',
+    version: 1,
+    attributes: [{ key: 'str', label: 'STR' }],
+    check: {
+      kind: 'd100_under',
+      dice: '1d100',
+      difficulty: { regular: 1, hard: 0.5, extreme: 0.2 },
+      critical: { low: 1, high: 96 }
+    }
+  });
+  const game = DnD.createGame({
+    state: DnD.createCampaign({ name: 'd100 Test', rulesetId: 'test-d100' }),
+    characters: []
+  });
+  const investigator = DnD.normalizeCharacter({
+    id: 'ivy',
+    rulesetId: 'test-d100',
+    name: 'Ivy',
+    skills: { spot_hidden: 60 },
+    abilities: { str: 50, dex: 50, con: 50, int: 50, wis: 50, cha: 50 }
+  });
+  game.characters.ivy = investigator;
+  game.state.party.push('ivy');
+
+  const regular = DnD.resolveCheck(game, investigator, { skill: 'spot_hidden', rng: () => 30 });
+  assert.equal(regular.kind, 'd100_under');
+  assert.equal(regular.effectiveTarget, 60);
+  assert.equal(regular.success, true);
+
+  const hard = DnD.resolveCheck(game, investigator, { skill: 'spot_hidden', difficulty: 'hard', rng: () => 30 });
+  assert.equal(hard.effectiveTarget, 30);
+  assert.equal(hard.success, true);
+
+  const extreme = DnD.resolveCheck(game, investigator, { skill: 'spot_hidden', difficulty: 'extreme', rng: () => 30 });
+  assert.equal(extreme.effectiveTarget, 12);
+  assert.equal(extreme.success, false);
+});
+
+test('rulesets: roll_check tool and DM protocol are wired', () => {
+  assert.match(DnD.DM_PROTOCOL, /roll_check/);
+  const ch = DnD.newCharacter('kael', {
+    name: 'Kael',
+    class: 'Fighter',
+    level: 1,
+    abilities: { str: 16, dex: 14, con: 14, int: 10, wis: 12, cha: 8 },
+    skills: ['athletics']
+  });
+  const game = DnD.createGame({
+    state: DnD.createCampaign({ name: 'Tool Test' }),
+    characters: [ch]
+  });
+  const result = DnD.executeTool(game, 'roll_check', {
+    character_id: 'kael',
+    skill: 'athletics',
+    dc: 15,
+    reason: 'Athletics check'
+  }, { rng: () => 10 });
+  assert.equal(result.ok, true);
+  assert.match(result.result, /成功/);
+  assert.equal(result.check.modifier, 5);
+});
+
 test('rulesets: attaching a cross-ruleset character is rejected', () => {
   const game = DnD.createGame({
     state: DnD.createCampaign({ name: 'Table' }),
