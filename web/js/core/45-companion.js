@@ -617,6 +617,39 @@
     );
   }
 
+  function companionPromptLines(game, thread) {
+    const ids = thread
+      ? thread.present
+      : (game.state.party.length ? game.state.party : Object.keys(game.characters || {}));
+    const lines = [];
+    for (const id of ids) {
+      const ch = game.characters[id];
+      if (!ch?.companion) continue;
+      const quests = (ch.companion.questIds || [])
+        .map((questId) => (game.state.quests || []).find((quest) => quest.id === questId)?.title || questId)
+        .filter(Boolean);
+      lines.push(`- ${id} ${ch.name}：忠诚 ${companionLoyaltyLabel(ch.companion.loyalty)}；羁绊：${ch.companion.bond || '—'}；任务：${quests.join('、') || '—'}；公开：${ch.companion.publicNote || '—'}；幕后：${ch.companion.dmNote || '—'}`);
+    }
+    return lines.length ? ['## NPC 队友（当前线）', ...lines] : [];
+  }
+
+  function offstageCompanionPromptLines(game) {
+    const entries = Object.entries(game.offstageCharacters || {})
+      .sort((a, b) => String(b[1].archivedAt || '').localeCompare(String(a[1].archivedAt || '')))
+      .slice(0, 6);
+    const lines = [];
+    for (const [id, archive] of entries) {
+      const view = offstageCompanionView(game, id);
+      if (!view) continue;
+      const history = (archive.character.companion?.history || []).slice(-2).map((entry) => entry.text).filter(Boolean);
+      const quests = (archive.character.companion?.questIds || [])
+        .map((questId) => (game.state.quests || []).find((quest) => quest.id === questId)?.title || questId)
+        .filter(Boolean);
+      lines.push(`- ${id} ${archive.character.name}：${archive.offstage.reason} @ ${view.location || '—'}；共同经历：${history.join('；') || '—'}；未结任务：${quests.join('、') || '—'}`);
+    }
+    return lines.length ? ['## 离队 NPC（offstage）', ...lines] : [];
+  }
+
   function toolCompanion(game, args, ctx) {
     const a = isPlainObject(args) ? args : {};
     const action = String(a.action || 'list');

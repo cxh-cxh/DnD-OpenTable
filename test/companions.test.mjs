@@ -460,3 +460,50 @@ test('companions: a closed encounter starts a new battle id', () => {
   const secondId = game.state.threads.find((thread) => thread.id === 'main').round.battle.id;
   assert.notEqual(secondId, firstId);
 });
+
+test('companions: dm prompt exposes hooks but player prompt does not expose dmNote', () => {
+  const game = startedGame();
+  addNpc(game);
+  joinNpc(game, {
+    loyalty: 'wavering',
+    bond: 'avenge her brother',
+    public_note: 'She travels with the party.',
+    dm_note: 'She is planning to betray them.'
+  });
+  const quest = DnD.executeTool(game, 'quest', {
+    action: 'add',
+    title: 'Mira’s Revenge',
+    category: 'side',
+    giver: 'Mira'
+  });
+  assert.equal(quest.ok, true, quest.result);
+  const questId = game.state.quests[0].id;
+  companionAction(game, { action: 'update', id: 'mira', quest_ids: [questId] });
+
+  const dm = DnD.buildDMSystemPrompt({ game, content: { files: {} }, settings: {} });
+  assert.match(dm, /## NPC 队友/);
+  assert.match(dm, /She is planning to betray them\./);
+  assert.match(dm, /avenge her brother/);
+  assert.match(dm, /Mira’s Revenge/);
+
+  const player = DnD.buildPlayerSystemPrompt({
+    game,
+    char: game.characters.kael,
+    content: { files: {} },
+    settings: {}
+  });
+  assert.doesNotMatch(player, /She is planning to betray them\./);
+  assert.doesNotMatch(player, /avenge her brother/);
+});
+
+test('companions: offstage prompt reads the npc mirror location', () => {
+  const game = startedGame();
+  addNpc(game);
+  joinNpc(game);
+  companionAction(game, { action: 'leave', id: 'mira', reason: 'fled' });
+  const npc = game.state.npcs.find((entry) => entry.id === 'mira');
+  npc.location = 'Docks';
+  const prompt = DnD.buildDMSystemPrompt({ game, content: { files: {} }, settings: {} });
+  assert.match(prompt, /## 离队 NPC/);
+  assert.match(prompt, /Docks/);
+});

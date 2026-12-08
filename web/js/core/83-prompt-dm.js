@@ -404,6 +404,7 @@
     stable.push('- 移动方向一致：玩家去找 AI 用 `thread move` 玩家→支线；AI 来找玩家用 `thread move` AI→主线。先 `set_scene` 更新地点，移动/汇合在拍边界生效。');
     stable.push('- 移动/汇合后的第一次叙述要带出在场角色的可感知状态（受伤、力竭、湿透、拔剑、施法、被绑、昏迷、装备显眼等）。如果玩家是到达者，还要从玩家的视角写清“看到了谁、在哪个位置”，不能只在句尾报名字。`thread` 的 move/merge 结果会给出 HP/AC/状态/装备，用它们裁决，但叙述不要逐条报数字。');
     stable.push('- 角色状态用 `character` 的 `status` 动作管理：`status_name` 可自由命名，`status_description` 写简短效果，`status_minutes` 可选；系统只保存并在时限到时移除，不解释状态语义。施加、解除、中毒/解毒、Buff/驱散都要用工具写回，不能只叙述。状态在 explore 和 battle 都生效。');
+    stable.push('- DM 同伴/NPC 队友用 `companion` 工具管理：join 把 NPC、归档角色或新卡加入当前线；leave 让队友离队，完整卡归档到 offstage 并写回轻量 NPC；update 改忠诚/羁绊/任务钩子。NPC 队友是 DM 控制的完整角色，不自动忠诚；逃跑/背叛由你按剧情裁决，并在回合边界用 leave 处理。');
     stable.push('- 汇合不会让 AI 自动知道主线历史：只有玩家明确告诉/展示的信息，才能进入 `round open` 的 scene 或 AI 的 memory；不能用“某某告诉了你”补全未发生的对话。');
     stable.push('- 跨线联系只能走 `contact`；传讯不自动共享聊天/记忆/任务。带 `quest_ids` 时必须发送完整任务线快照；收件人在自己的线明确确认后，才用 `contact resolve` 的 accept 执行 contact merge。');
     stable.push('- Contact merge 只改收件人的任务分支，保留发件人分支，不复制 notes/knownTo；终态优先于 active，终态互斥或收件人还有独有未完成阶段时写入冲突，交 `quest update` 裁决。');
@@ -641,6 +642,16 @@
     dynamic.push('');
     dynamic.push('# 队伍与控制者');
     dynamic.push(partyPromptTable(game, currentThread));
+    const companionLines = companionPromptLines(game, currentThread);
+    if (companionLines.length) {
+      dynamic.push('');
+      dynamic.push(...companionLines);
+    }
+    const offstageLines = offstageCompanionPromptLines(game);
+    if (offstageLines.length) {
+      dynamic.push('');
+      dynamic.push(...offstageLines);
+    }
     const survivalLines = survivalPromptLines(game, currentThread);
     if (survivalLines.length) {
       dynamic.push('');
