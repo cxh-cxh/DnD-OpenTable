@@ -20,7 +20,7 @@
 | `09-library-engine.js` | 文件库/浏览器库状态机：初始化、迁移、只读回退、warning |
 | `10-dice.js` | 骰子表达式解析、随机数、`rollOutcome` 成功/失败判定 |
 | `11-progression.js` | XP 阈值/等级换算、`canLevelUp`、角色 `progression` 归一化、`basicProgression` 基础路线、生命骰查询 |
-| `12-character.js` | 属性规范化、角色卡、派生值、伤害/治疗/XP |
+| `12-character.js` | 规则包属性/资源/技能规范化、5e 兼容同步、角色卡、派生值、伤害/治疗/XP |
 | `13-inventory.js` | 物品规范化、背包增删改、装备同步、旧 `equipment` 迁移 |
 | `14-reading.js` | 语言别名、书籍定义、阅读记录与进度规范化 |
 | `15-memory-plan.js` | AI 记忆、计划、玩家 SAY/DO/INTENT 回复解析 |
