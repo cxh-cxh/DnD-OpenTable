@@ -15,6 +15,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { injectPrompts, readPrompts } from './prompts.mjs';
+import { injectRulesets, readRulesets } from './rulesets.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -51,8 +52,9 @@ export function readSlices(dir) {
 /** Core source: slices when web/js/core/ exists, otherwise the legacy single file. */
 export function readCore() {
   const prompts = readPrompts();
-  if (fs.existsSync(CORE_DIR)) return injectPrompts(readSlices(CORE_DIR), prompts);
-  if (fs.existsSync(CORE_FILE)) return injectPrompts(fs.readFileSync(CORE_FILE, 'utf8'), prompts);
+  const rulesets = readRulesets();
+  if (fs.existsSync(CORE_DIR)) return injectPrompts(injectRulesets(readSlices(CORE_DIR), rulesets), prompts);
+  if (fs.existsSync(CORE_FILE)) return injectPrompts(injectRulesets(fs.readFileSync(CORE_FILE, 'utf8'), rulesets), prompts);
   throw new Error(`bundle: neither ${CORE_DIR} nor ${CORE_FILE} exists`);
 }
 

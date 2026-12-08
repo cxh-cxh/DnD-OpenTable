@@ -1,0 +1,81 @@
+{
+  "format": "dnd-open-ruleset",
+  "version": 1,
+  "schemaVersion": 1,
+  "id": "dnd5e",
+  "name": "D&D 5e SRD",
+  "subtitle": "D&D 5e SRD 兼容的中古西幻规则",
+  "capabilities": {
+    "magic": true,
+    "firearms": false,
+    "electronics": false,
+    "supernatural": true
+  },
+  "attributes": [
+    { "key": "str", "label": "STR", "zh": "力量", "min": 1, "max": 30, "default": 10 },
+    { "key": "dex", "label": "DEX", "zh": "敏捷", "min": 1, "max": 30, "default": 10 },
+    { "key": "con", "label": "CON", "zh": "体质", "min": 1, "max": 30, "default": 10 },
+    { "key": "int", "label": "INT", "zh": "智力", "min": 1, "max": 30, "default": 10 },
+    { "key": "wis", "label": "WIS", "zh": "感知", "min": 1, "max": 30, "default": 10 },
+    { "key": "cha", "label": "CHA", "zh": "魅力", "min": 1, "max": 30, "default": 10 }
+  ],
+  "skills": {
+    "athletics": "str",
+    "acrobatics": "dex",
+    "sleight of hand": "dex",
+    "stealth": "dex",
+    "arcana": "int",
+    "history": "int",
+    "investigation": "int",
+    "nature": "int",
+    "religion": "int",
+    "animal handling": "wis",
+    "insight": "wis",
+    "medicine": "wis",
+    "perception": "wis",
+    "survival": "wis",
+    "deception": "cha",
+    "intimidation": "cha",
+    "performance": "cha",
+    "persuasion": "cha"
+  },
+  "hitDice": {
+    "barbarian": 12,
+    "fighter": 10,
+    "paladin": 10,
+    "ranger": 10,
+    "bard": 8,
+    "cleric": 8,
+    "druid": 8,
+    "monk": 8,
+    "rogue": 8,
+    "warlock": 8,
+    "sorcerer": 6,
+    "wizard": 6
+  },
+  "progression": {
+    "mode": "xp_levels",
+    "maxLevel": 20,
+    "xpThresholds": [0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000, 85000, 100000, 120000, 140000, 165000, 195000, 225000, 265000, 305000, 355000]
+  },
+  "combat": {
+    "roundMinutes": 2,
+    "initiative": "dex",
+    "deathSaves": true,
+    "armorClass": true,
+    "actionEconomy": ["move", "action", "bonus"]
+  },
+  "inventory": {
+    "slots": ["weapon", "armor", "shield", "accessory"],
+    "slotLabels": {
+      "weapon": "武器",
+      "armor": "护甲",
+      "shield": "盾牌",
+      "accessory": "饰品"
+    },
+    "currencies": ["cp", "sp", "ep", "gp", "pp"]
+  },
+  "prompts": {
+    "dm": "prompts/dm.md"
+  }
+}

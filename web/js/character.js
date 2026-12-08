@@ -222,6 +222,7 @@
 
     core.id = id;
     core.name = name || '未命名角色';
+    core.rulesetId = DnD.Ruleset.normalizeId(core.rulesetId || src.rulesetId);
     core.race = oneLine(core.race, 60) || 'Human';
     core.class = oneLine(core.class, 60) || 'Adventurer';
     core.subclass = oneLine(core.subclass, 80);
@@ -329,6 +330,7 @@
     if (!oneLine(src.name, 80) || character.name === '未命名角色') {
       problems.push('缺少角色名（name）。');
     }
+    if (!DnD.Ruleset.get(character.rulesetId)) problems.push(`未知规则包：${character.rulesetId}。`);
     if (!oneLine(src.race, 60)) problems.push('缺少种族（race）。');
     if (!oneLine(src.class || src.klass, 60)) problems.push('缺少职业（class）。');
     if (!isObject(src.abilities)) {
@@ -385,7 +387,7 @@
     const src = isObject(raw.character) ? raw.character : raw;
     const out = {};
     for (const key of [
-      'name', 'race', 'class', 'klass', 'subclass', 'level', 'background', 'alignment',
+      'name', 'rulesetId', 'race', 'class', 'klass', 'subclass', 'level', 'background', 'alignment',
       'concept', 'abilities', 'proficiency', 'combat', 'attacks', 'inventory', 'equipment', 'features',
       'spells', 'currency', 'xp', 'inspiration', 'personality', 'notes'
     ]) {
@@ -657,7 +659,7 @@
     // check so `my_card` and `my-card` cannot both pass and then collide.
     const base = DnD.slugify(opts.id || card.id || card.name) || 'adventurer';
     const id = uniqueId(base, taken);
-    const out = DnD.normalizeCharacter({ ...card, id });
+    const out = DnD.normalizeCharacter({ ...card, id, rulesetId: card.rulesetId });
     delete out.format;
     delete out.version;
     delete out.card;
@@ -679,7 +681,11 @@
     }
     const opts = options || {};
     const controller = ['human', 'ai', 'dm'].includes(opts.controller) ? opts.controller : 'human';
+    const gameRuleset = DnD.Ruleset.forGame(game);
     const character = toGameCharacter(raw, { taken: Object.keys(game.characters) });
+    if (!DnD.Ruleset.compatible(character.rulesetId, gameRuleset.id)) {
+      throw new Error(`角色属于规则包 ${character.rulesetId}，当前战役是 ${gameRuleset.id}；请先做适配转换。`);
+    }
     game.characters[character.id] = character;
     if (!Array.isArray(game.state.party)) game.state.party = [];
     if (!game.state.party.includes(character.id)) game.state.party.push(character.id);

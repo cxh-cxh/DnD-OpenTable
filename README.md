@@ -113,13 +113,13 @@ DM 需要调用掷骰、状态、角色、任务等工具。绑定里有三种�
 
 ## 本地数据（server 模式）
 
-`npm start` / `node server.mjs` 时，`library/` 和 `saves/` 是文件真相；直接打开 HTML 时仍使用 IndexedDB（localStorage 兜底）。
+`npm start` / `node server.mjs` 时，`library/characters/`、`library/scenarios/` 和 `saves/` 是文件真相；直接打开 HTML 时角色/剧本/存档仍使用 IndexedDB（localStorage 兜底）。内置规则包是例外：`library/rulesets/<id>/` 在构建时注入 `dist/index.html`，浏览器模式和 server 模式使用同一份。
 
-- 角色库：`library/characters/<id>.json`；剧本库：`library/scenarios/<id>/scenario.json` + `dm/` + `players/`。
+- 角色库：`library/characters/<id>.json`；剧本库：`library/scenarios/<id>/scenario.json` + `dm/` + `players/`；内置规则包：`library/rulesets/<id>/ruleset.json` + `prompts/`。
 - 存档：`saves/<path>/save.json` + `saves/<path>/scenario/`；相对 `saves/` 的路径就是存档身份。`saves/` 已 gitignore。
 - 首次进入 server 模式会把浏览器里的角色/剧本/存档迁移到文件；成功后写 `.initialized`，部分失败会重试。外部改文件后点「刷新文件库」/「⟳ 刷新本地存档」或刷新页面。
 - 文件 API 不可用时进入只读，不把旧 IndexedDB 数据伪装成文件库；修复后刷新恢复。
-- `library/`、`saves/` 不被静态服务，也不进入 `dist/index.html`；`/api/library/*`、`/api/saves/*` 只接受本机同源请求，并有路径沙箱和大小/数量上限。
+- `library/characters/`、`library/scenarios/`、`saves/` 不被静态服务，也不进入 `dist/index.html`；内置规则包 `library/rulesets/` 由构建注入 core。`/api/library/*`、`/api/saves/*` 只接受本机同源请求，并有路径沙箱和大小/数量上限。
 
 详见 [`docs/rules/library-files.md`](docs/rules/library-files.md)、[`docs/rules/save-files.md`](docs/rules/save-files.md)、[`library/README.md`](library/README.md)。
 
@@ -143,6 +143,7 @@ README 只保留使用入口和快速说明；规则细节按主题放在 [`docs
 | 分线、移动、汇合、等待、调度 | [`threads.md`](docs/rules/threads.md) |
 | 旅行、路线、决策点、扎营/守夜 | [`travel.md`](docs/rules/travel.md) |
 | 任务、分类、共享、跨线传讯 | [`quests-contacts.md`](docs/rules/quests-contacts.md) |
+| 规则包、`rulesetId`、DM 协议分包 | [`rulesets.md`](docs/rules/rulesets.md) |
 | 角色/剧本文件库、迁移、只读回退 | [`library-files.md`](docs/rules/library-files.md) |
 | 本地存档文件、path 身份、迁移、回退 | [`save-files.md`](docs/rules/save-files.md) |
 | 剧本文件安全、SSRF、API key、导出擦除 | [`security-and-keys.md`](docs/rules/security-and-keys.md) |
@@ -293,7 +294,7 @@ node tools/import-original.mjs .\path\to\saves --out saves\imports\orlane.json
 DnD-Open/
 ├─ web/            # index.html + css + js（core 引擎、API/配置、app UI）
 ├─ content/        # 运行时规则、DM 屏风、玩家规则和 manifest
-├─ library/        # server 模式角色库与剧本库（用户数据）
+├─ library/        # 内置规则包 + server 模式角色库/剧本库
 ├─ saves/          # server 模式存档（gitignore）
 ├─ config/         # providers.example.json；providers.json 本地密钥（gitignore）
 ├─ tools/          # 文件存储、存档转换、mock API
@@ -352,7 +353,7 @@ node tools/mock-server.mjs 8899   # 可选：端到端 mock API
 - 存档、角色卡、角色库、剧本、Markdown、rolls、诊断导出会剥离 `apiKey` / `authorization` / `extraHeaders`，并用当前密钥值擦除文本中的意外副本。
 - 页面所有模型输出按纯文本转义后再渲染 Markdown；不会执行模型生成的 HTML/JS。
 - `server.mjs` 默认只监听 `127.0.0.1`；`/api/config`、`/api/chat`、`/api/models`、`/api/search`、`/api/fetch` 和 `/api/proxy` 只接受本机、同源请求。需要 LAN 共享时必须显式设置 `DND_ALLOW_REMOTE=1`，并自行承担风险。
-- `/api/library/*` 和 `/api/saves/*` 始终只接受 loopback（`DND_ALLOW_REMOTE=1` 也不放宽），并经过同源检查；library id 经过白名单、限制在 `library/<kind>/` 内，存档路径限制在 `saves/` 内。`library/` 与 `saves/` 都不被静态服务，也不会进入 `dist/index.html`；`saves/` 已 gitignore。
+- `/api/library/*` 和 `/api/saves/*` 始终只接受 loopback（`DND_ALLOW_REMOTE=1` 也不放宽），并经过同源检查；library id 经过白名单、限制在 `library/<kind>/` 内，存档路径限制在 `saves/` 内。`library/characters/`、`library/scenarios/` 与 `saves/` 都不被静态服务，也不会进入 `dist/index.html`；内置规则包 `library/rulesets/` 由构建注入 core。`saves/` 已 gitignore。
 - 内容里的 `dm/` 文件是剧透。玩家 subagent 只拿到 `buildPlayerSystemPrompt` 生成的角色卡 + DM 给的 scene，不读取 `dm/` 或完整 `campaign.json`。
 
 ---

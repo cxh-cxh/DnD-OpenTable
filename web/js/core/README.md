@@ -2,7 +2,7 @@
 
 `web/js/core/` 是 DnD-Open 的 UI-free 引擎：骰子、campaign 状态、角色、背包、阅读、World FS、分线、任务、传讯、工具、prompt、Markdown 和存档。
 
-61 个切片按文件名数字前缀排序，由 `tools/bundles.mjs` 的 `readSlices()` 直接 `join('')` 拼成一个完整 bundle。build、测试 harness 和 `tools/import-original.mjs` 都只通过这个入口读取 core，因此三者永远不会对切片顺序产生分歧。
+63 个切片按文件名数字前缀排序，由 `tools/bundles.mjs` 的 `readSlices()` 直接 `join('')` 拼成一个完整 bundle。build、测试 harness 和 `tools/import-original.mjs` 都只通过这个入口读取 core，因此三者永远不会对切片顺序产生分歧。
 
 架构总览和“改什么读哪里”见 [docs/ARCHITECTURE.md](../../../docs/ARCHITECTURE.md)。
 
@@ -10,7 +10,8 @@
 
 | 切片 | 职责 |
 |---|---|
-| `00-base.js` | IIFE 开头、`VERSION`、跨切片常量（技能、语言、状态枚举等） |
+| `00-base.js` | IIFE 开头、`VERSION`、跨切片常量（技能、语言、状态枚举等）；从内置规则包派生 5e 常量 |
+| `01-rulesets.js` | `DnD.Ruleset` 注册表、默认规则包解析、兼容性判断与 prompt 钩子 |
 | `05-utils.js` | 文本/对象/数组工具、任务/meta 工具、`isMetaQuestion` |
 | `06-time-utils.js` | 时钟/世界时间格式化与换算 |
 | `07-json-utils.js` | JSON 提取、修复、解析 |
@@ -63,7 +64,7 @@
 | `74-schema-world.js` | `DM_TOOLS_WORLD`：World FS 索引、读取、写入、归档 |
 | `75-schema-world-dm2.js` | `WORLD_TOOLS`：世界 DM 专用 schema（不拆分） |
 | `76-schema-index.js` | `DM_TOOLS` 按 CORE → SOCIAL → CAMPAIGN → SCENE → WORLD 合并 |
-| `80-protocols.js` | `DM_PROTOCOL`（`prompts/dm-protocol.md`）、文本工具协议、DM/世界工具目录 |
+| `80-protocols.js` | `DM_PROTOCOL`（内置规则包的 `prompts.dm`）、文本工具协议、DM/世界工具目录 |
 | `81-content-brief.js` | Markdown 章节切分、场景关键词、按需内容简报 |
 | `82-prompt-world.js` | `WORLD_DM_PROTOCOL`（`prompts/world-dm-protocol.md`）、世界 DM prompt、时间跳跃消息 |
 | `83-prompt-dm.js` | `partyPromptTable`、分线/阅读/世界文本、`enemyPromptLines`、当前 session 卡片、`partyXpPromptLines`、`buildDMSystemPrompt` |
@@ -73,7 +74,7 @@
 | `90-markdown.js` | 安全 Markdown：先转义，再渲染受支持语法 |
 | `99-exports.js` | `DnD` 导出表与 IIFE 收尾 |
 
-`80`/`82` 的协议正文在 `prompts/*.md`，由 `tools/prompts.mjs` 在 `readCore()` 阶段注入；不要直接改 slice 里的占位符。编辑规则见 `prompts/README.md`。
+`80` 的 DM 协议正文在 `library/rulesets/<id>/prompts/dm.md`，由 `tools/rulesets.mjs` 注入 `__BUILTIN_RULESETS__`；`82` 的世界 DM 协议仍在 `prompts/world-dm-protocol.md`，由 `tools/prompts.mjs` 注入。不要直接改 slice 里的占位符。编辑规则见 `prompts/README.md`。
 
 ## 共享 IIFE 与顶层初始化规则
 

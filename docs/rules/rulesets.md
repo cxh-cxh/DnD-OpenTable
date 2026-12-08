@@ -1,0 +1,88 @@
+# 规则包（ruleset）
+
+> **何时读我**：新增/修改 `library/rulesets/*`、`DnD.Ruleset`、角色/剧本的 `rulesetId`、DM 静态 prompt、规则包落盘与构建注入时。
+
+## 1. 当前范围
+
+- 只支持**内置规则包**，存放在 `library/rulesets/<id>/`。
+- 目前只有 `dnd5e`。它的数据与 DM 协议已经和 core 分离，但角色/剧本专家 prompt、工具 schema、通用角色格式仍是下一步。
+- 用户自建规则包、规则包版本编辑 UI 不在当前范围。
+
+## 2. 目录格式
+
+```text
+library/rulesets/<id>/
+  ruleset.json
+  prompts/
+    dm.md
+```
+
+`ruleset.json` 关键字段：
+
+| 字段 | 用途 |
+|---|---|
+| `id` | 必须与目录名一致；剧本/角色/战役的 `rulesetId` 引用它 |
+| `name` / `subtitle` | prompt 和 UI 展示名 |
+| `attributes` | 属性列表：`key` / `label` / `zh` / `min` / `max` / `default` |
+| `skills` | 技能 -> 属性 key 的映射 |
+| `hitDice` | 职业 -> 生命骰面数 |
+| `progression` | `mode`、`maxLevel`、`xpThresholds` |
+| `combat` | `roundMinutes`、先攻来源、死亡豁免、行动经济标签 |
+| `inventory` | 装备槽与货币 |
+| `capabilities` | 魔法/枪械/电子设备/超自然能力声明 |
+| `prompts` | 角色 -> prompt 文件相对路径；目前使用 `dm` |
+
+prompt 文件的读取方式与 `tools/prompts.mjs` 一致：UTF-8、CRLF 规范成 LF、去掉恰好一个尾部换行。
+
+## 3. 构建与测试注入
+
+`tools/rulesets.mjs` 的 `readRulesets()` 读取全部内置包，`tools/bundles.mjs` 的 `readCore()` 把整个数组注入 `web/js/core/00-base.js` 的 `__BUILTIN_RULESETS__` 占位符。
+
+- `build.mjs` 与 `loadCore()` 使用同一入口，所以 `dist/index.html` 和测试看到的是同一份规则包。
+- 注入时 `<` 会转义成 `\u003c`，避免 prompt 里的 Markdown 关闭内联 `<script>`。
+- 缺 `ruleset.json`、`id` 与目录不一致、缺 prompt 文件、属性 key 重复都会让加载失败并给出可操作错误。
+
+## 4. 运行时接口
+
+`web/js/core/01-rulesets.js` 暴露 `DnD.Ruleset`：
+
+```js
+DnD.Ruleset.list()            // 全部内置包
+DnD.Ruleset.get('dnd5e')      // 包或 null
+DnD.Ruleset.default()         // dnd5e，否则第一个包
+DnD.Ruleset.forGame(game)     // game.rulesetId -> 包；未知 id 回退默认
+DnD.Ruleset.normalizeId(value)// 空值 -> dnd5e；保留未知 id
+DnD.Ruleset.assert(id)        // 未知 id 直接抛错
+DnD.Ruleset.compatible(a, b)  // 规范化后比较
+DnD.Ruleset.prompt(id, role)  // 包内 prompt 片段
+DnD.Ruleset.agentBrief(id)    // 一行规则包摘要
+```
+
+`00-base.js` 仍导出 `ABILITY_KEYS`、`SKILL_ABILITIES`、`CLASS_HIT_DICE`、`XP_THRESHOLDS` 等 5e 常量，但它们现在从 `dnd5e` 包派生，不能再在 core 里直接写死新值。
+
+## 5. 绑定与兼容
+
+- `scenario.rulesetId`、`character.rulesetId`、`game.rulesetId` 缺省都是 `dnd5e`。
+- `game.rulesetId` 从剧本或存档状态解析；`ensureGame()` 会把缺失的角色/战役字段补成当前规则包。
+- `DnD.Character.attachToGame()` 拒绝显式跨规则角色，并提示先做适配转换。
+- 跨规则转换只生成目标规则的新卡，不原地改卡。
+
+## 6. 当前已知缺口
+
+- `web/js/character.js`、`web/js/scenario.js`、`web/js/adapt.js` 的专家 prompt 仍有 5e 文案；它们已经能拿到 `DnD.Ruleset.agentBrief()`，但完整按规则包生成要等角色格式通用化。
+- `web/js/core/12-character.js` 仍以六项属性、AC/HP/熟练/法术位为主；`attributes/resources/progression` 的通用字段是下一步。
+- `roll_dice` 仍是原始骰入口；`roll_check`、`character resource`、通用 statblock 尚未实现。
+- `web/js/core/33-round.js` 的战斗轮分钟数、`web/js/core/55-tool-character.js` 的倒地文案仍从 5e 常量/字符串读取。
+
+## 7. 验证
+
+```powershell
+node --test test/rulesets.test.mjs
+node --test test/prompt-externalization.test.mjs
+node --test
+node tools/check-bundles.mjs
+node tools/check-docs.mjs
+node build.mjs
+```
+
+如果 DM 稳定前缀有意变化，更新 `test/fixtures/prompt-stable.sha256` 并在提交信息里说明。

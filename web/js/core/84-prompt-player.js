@@ -1,11 +1,16 @@
 // Slice: 玩家 prompt、公开事件、心跳消息. Part of the concatenated core bundle; shared IIFE scope. Rules: docs/rules/players.md
   function buildPlayerSystemPrompt(options) {
     const { game, char, content, characterId } = options || {};
+    const ruleset = rulesetFor(game);
     const rules = contentFiles(content)['players/PLAYER-RULES.md'] || '';
     const lines = [];
-    lines.push('# 你是一名 D&D 5e 玩家角色，不是 DM');
+    lines.push(`# 你是一名 ${ruleset.name} 玩家角色，不是 DM`);
     lines.push('');
-    lines.push(`你只控制 **${char.name}**（id: ${char.id}）。你通过 SAY / DO / INTENT 声明行动；DM 负责世界、NPC、掷骰和结果。`);
+    lines.push(`规则包：${ruleset.name}（${ruleset.id}）。你只控制 **${char.name}**（id: ${char.id}）。你通过 SAY / DO / INTENT 声明行动；DM 负责世界、NPC、掷骰和结果。`);
+    if (ruleset.prompts?.player) {
+      lines.push('');
+      lines.push(ruleset.prompts.player);
+    }
     lines.push('');
     lines.push('## 硬性规则');
     lines.push('1. 不要使用任何工具。不要掷骰、不要写存档、不要读取文件。');

@@ -1,6 +1,6 @@
 # library/ — 本地角色库与剧本库
 
-这是**用户数据目录**，不是构建产物，也不是上游同步内容。
+这是**库目录**：`characters/` 和 `scenarios/` 是用户数据；`rulesets/` 是内置规则包，属于应用数据，会在构建时注入 `dist/index.html`。它不是上游同步内容。
 
 用 `npm start` / `node server.mjs` 打开应用时（server 模式），角色库和剧本库直接读写这里的文件：
 
@@ -15,9 +15,13 @@ library/
       dm/*.md
       players/*.md
     .initialized
+  rulesets/
+    <id>/
+      ruleset.json
+      prompts/*.md
 ```
 
-直接打开 `dist/index.html`（浏览器模式）时，库仍然使用浏览器 IndexedDB；本目录不参与。仓库只跟踪示例剧本《五日驿路》和示例角色 Torvald / Aelira / Maro；其他 `library/` 文件是本地用户数据，默认被 `.gitignore` 忽略。
+直接打开 `dist/index.html`（浏览器模式）时，角色库和剧本库使用浏览器 IndexedDB；只有 `rulesets/` 会被构建注入，随单文件一起离线运行。仓库跟踪内置规则包、示例剧本《五日驿路》和示例角色 Torvald / Aelira / Maro；其他 `library/` 文件是本地用户数据，默认被 `.gitignore` 忽略。
 
 ## 文件格式
 
@@ -46,7 +50,7 @@ library/
 
 ## 提交到 git
 
-本目录是用户数据；仓库只跟踪示例剧本《五日驿路》和示例角色 Torvald / Aelira / Maro，其他文件默认被 `.gitignore` 忽略。提交前确认：
+`characters/` 和 `scenarios/` 是用户数据；仓库只跟踪内置规则包、示例剧本《五日驿路》和示例角色 Torvald / Aelira / Maro，其他文件默认被 `.gitignore` 忽略。提交前确认：
 
 - **绝对不要把 API key、`config/providers.json`、`.env` 或真实玩家隐私数据放进 `library/`。** 密钥只属于 `config/providers.json`（已 gitignore）或浏览器 localStorage。
 - 如果想换一组示例，修改 `.gitignore` 里的白名单；应用仍会正常读写本地文件。

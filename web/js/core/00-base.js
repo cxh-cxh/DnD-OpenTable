@@ -12,49 +12,31 @@
   const DnD = global.DnD || (global.DnD = {});
 
   const APP_NAME = 'DnD Open Table';
-  const VERSION = '0.35.0';
+  const VERSION = '0.36.0';
   const FORMAT_GAME = 'dnd-open-game';
   const FORMAT_SAVE = 'dnd-open-save';
 
-  const ABILITY_KEYS = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
-  const ABILITY_LABELS = { str: 'STR', dex: 'DEX', con: 'CON', int: 'INT', wis: 'WIS', cha: 'CHA' };
-  const ABILITY_ZH = { str: '力量', dex: '敏捷', con: '体质', int: '智力', wis: '感知', cha: '魅力' };
-  const SKILL_ABILITIES = {
-    athletics: 'str',
-    acrobatics: 'dex',
-    'sleight of hand': 'dex',
-    stealth: 'dex',
-    arcana: 'int',
-    history: 'int',
-    investigation: 'int',
-    nature: 'int',
-    religion: 'int',
-    'animal handling': 'wis',
-    insight: 'wis',
-    medicine: 'wis',
-    perception: 'wis',
-    survival: 'wis',
-    deception: 'cha',
-    intimidation: 'cha',
-    performance: 'cha',
-    persuasion: 'cha'
-  };
+  // Built-in ruleset packs are injected from library/rulesets/<id>/ by
+  // tools/rulesets.mjs at build time and in the test harness. The default
+  // pack supplies the legacy 5e constants below; new code should resolve the
+  // active pack through DnD.Ruleset instead of assuming these are universal.
+  const BUILTIN_RULESETS = __BUILTIN_RULESETS__;
+  const DEFAULT_RULESET = BUILTIN_RULESETS.find((pack) => pack.id === 'dnd5e') || BUILTIN_RULESETS[0];
+  if (!DEFAULT_RULESET) throw new Error('core requires at least one built-in ruleset');
+
+  const ABILITY_KEYS = DEFAULT_RULESET.attributes.map((attr) => attr.key);
+  const ABILITY_LABELS = Object.fromEntries(
+    DEFAULT_RULESET.attributes.map((attr) => [attr.key, attr.label || String(attr.key).toUpperCase()])
+  );
+  const ABILITY_ZH = Object.fromEntries(
+    DEFAULT_RULESET.attributes.map((attr) => [attr.key, attr.zh || attr.label || attr.key])
+  );
+  const SKILL_ABILITIES = { ...(DEFAULT_RULESET.skills || {}) };
   const SKILLS = Object.keys(SKILL_ABILITIES);
-  const CLASS_HIT_DICE = {
-    barbarian: 12,
-    fighter: 10,
-    paladin: 10,
-    ranger: 10,
-    bard: 8,
-    cleric: 8,
-    druid: 8,
-    monk: 8,
-    rogue: 8,
-    warlock: 8,
-    sorcerer: 6,
-    wizard: 6
-  };
-  const XP_THRESHOLDS = [0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000, 85000, 100000, 120000, 140000, 165000, 195000, 225000, 265000, 305000, 355000];
+  const CLASS_HIT_DICE = { ...(DEFAULT_RULESET.hitDice || {}) };
+  const XP_THRESHOLDS = Array.isArray(DEFAULT_RULESET.progression?.xpThresholds)
+    ? DEFAULT_RULESET.progression.xpThresholds.slice()
+    : [0];
   const XP_SCOPES = ['party', 'participants', 'ids'];
   const CONTROLLER_LABELS = { human: '人类玩家', ai: 'AI 玩家', dm: 'DM 同伴' };
   const MAX_INVENTORY_ITEMS = 100;
@@ -62,8 +44,10 @@
   const MAX_ITEM_TAGS = 8;
   const MAX_ITEM_NAME = 120;
   const MAX_ITEM_DESCRIPTION = 1200;
-  const ITEM_SLOTS = ['weapon', 'armor', 'shield', 'accessory'];
-  const ITEM_SLOT_LABELS = { weapon: '武器', armor: '护甲', shield: '盾牌', accessory: '饰品' };
+  const ITEM_SLOTS = Array.isArray(DEFAULT_RULESET.inventory?.slots)
+    ? DEFAULT_RULESET.inventory.slots.slice()
+    : ['weapon', 'armor', 'shield', 'accessory'];
+  const ITEM_SLOT_LABELS = { ...(DEFAULT_RULESET.inventory?.slotLabels || {}) };
   const MAX_ITEM_UPDATES = 20;
   const MAX_UPDATE_TEXT = 600;
   const MAX_BOOKS = 200;

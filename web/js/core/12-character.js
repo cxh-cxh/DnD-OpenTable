@@ -19,6 +19,7 @@
     const char = {
       id: cleanId,
       name: opts.name || 'Unnamed Adventurer',
+      rulesetId: normalizeRulesetId(opts.rulesetId),
       race: opts.race || 'Human',
       class: className,
       subclass: '',
@@ -212,6 +213,7 @@
     const ch = isPlainObject(raw) ? deepClone(raw) : {};
     ch.id = slugify(ch.id || ch.name || 'adventurer');
     ch.name = ch.name || ch.id;
+    ch.rulesetId = normalizeRulesetId(ch.rulesetId);
     ch.race = ch.race || 'Human';
     ch.class = ch.class || 'Adventurer';
     ch.subclass = ch.subclass || '';

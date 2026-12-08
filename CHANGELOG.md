@@ -6,6 +6,12 @@ All notable changes to DnD Open Table.
 
 ### Added
 
+- **Ruleset packs are a first-class seam.** Built-in rulesets live in `library/rulesets/<id>/` and are embedded at build time, so the single-file app keeps working offline. `library/rulesets/dnd5e/` is the first pack; its data now supplies the ability/skill/hit-die/XP constants and the DM protocol, and `DnD.Ruleset` exposes the registry plus prompt hooks for future packs. Scenarios, characters and campaigns carry a `rulesetId` (legacy data defaults to `dnd5e`), and character attachment rejects an explicit cross-ruleset card until a conversion is made.
+
+## [0.36.0] - 2026-12-09
+
+### Added
+
 - **Travel-priority thread merge.** `thread merge` no longer rejects lines with an active journey. A non-travel line merged with a travel line keeps the journey; when both lines travel, the merged line takes the journey with higher progress (same or different route), keeping its `traveling`/`paused` status. `thread move` now follows the same travel-priority rule, so moving a character into a traveling/paused line no longer cancels the journey.
 - **Local reasoning trace for debugging.** DM1, DM2, and AI-player turns now store provider reasoning in `game.meta.reasoningTrace` (last 10 turns, capped per turn). The trace is never rendered or sent to a model, and `exportSave` removes it; it remains in the local `saves/` file and can be inspected with `__DND_DEBUG__.reasoning()` in `?debug` mode.
 - **Departure rounds seed the journey.** If the party leaves a settlement in a round with no active journey, `round resolve` accepts `departure_to` plus `departure_route_id`/`departure_minutes` and creates the journey before advancing the clock; the round's `travel_minutes` is credited as the first leg. This prevents the previous “travelled an hour, progress still 0%” failure caused by starting the journey only after the travel round.

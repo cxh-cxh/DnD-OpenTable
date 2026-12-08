@@ -375,7 +375,11 @@
     const stable = [];
     const dynamic = [];
 
-    stable.push(DM_PROTOCOL);
+    const ruleset = rulesetFor(game);
+    stable.push(ruleset.prompts?.dm || DM_PROTOCOL);
+    stable.push('');
+    stable.push('# 规则包');
+    stable.push(`- ${ruleset.name}（${ruleset.id} v${ruleset.version}）${ruleset.subtitle ? ` — ${ruleset.subtitle}` : ''}`);
     stable.push('');
     stable.push('# 运行说明');
     stable.push(`- 上下文模式：${mode}；内容注入：${settings?.contentInjection === 'full' || mode === 'full' ? '全量' : '按需检索'}。`);

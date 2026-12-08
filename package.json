@@ -1,6 +1,6 @@
 {
   "name": "dnd-open-table",
-  "version": "0.35.0",
+  "version": "0.36.0",
   "description": "A self-contained, open-source browser D&D 5e table with scenario and character libraries, per-character inventory and equipment, AI scenario/character/adaptation experts, party building, and bring-your-own API for the DM and AI players.",
   "type": "module",
   "license": "MIT",

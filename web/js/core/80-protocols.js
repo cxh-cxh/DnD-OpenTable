@@ -1,5 +1,5 @@
 // Slice: DM/文本/世界 DM 协议与工具目录. Part of the concatenated core bundle; shared IIFE scope. Rules: docs/rules/tools-and-prompts.md
-  const DM_PROTOCOL = __PROMPT_DM_PROTOCOL__;
+  const DM_PROTOCOL = DEFAULT_RULESET.prompts?.dm || '';
 
   const TEXT_TOOL_PROTOCOL = `# 文本工具协议（重要）
 

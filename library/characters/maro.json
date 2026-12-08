@@ -1,5 +1,6 @@
 {
   "id": "maro",
+  "rulesetId": "dnd5e",
   "name": "Maro Vey",
   "race": "Half-Elf",
   "class": "Bard",

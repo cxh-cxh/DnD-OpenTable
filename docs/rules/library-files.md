@@ -84,8 +84,8 @@ library/
 - `PUT` 要求 JSON 对象且形状匹配 kind（角色有 `name` 或角色包装；剧本有 `title` / `files` 或剧本包装），不匹配 422；请求体上限 10MB，角色单条 8MB，剧本包总计 8MB/48 文件/500k 字符，列表 64MB，最多 500 条。剧本的 `files` 可以内联传输，服务端拆成真实文件。
 - `PUT`、`DELETE` 和 `POST /init` 要求 `content-type: application/json`（允许带 charset），否则 415；`GET` 不要求。
 - 写文件用同目录临时文件 + rename；Windows 拒绝覆盖时先删目标再 rename，最后退回直接写。错误返回 4xx/5xx 和可操作文本；500 不泄露内部路径。
-- `library/` 不被静态服务；只有 `/api/library/*` 能访问。不读取 `config/`、`saves/` 或任意 URL。
-- 文件里**不得出现 API key、`config/providers.json`、真实玩家隐私数据**；现有导出擦除逻辑仍适用于导出和诊断。不要把 `library/` 注入 prompt、`dist/index.html` 或静态响应。
+- `library/characters/` 与 `library/scenarios/` 不被静态服务；只有 `/api/library/*` 能访问。不读取 `config/`、`saves/` 或任意 URL。
+- 文件里**不得出现 API key、`config/providers.json`、真实玩家隐私数据**；现有导出擦除逻辑仍适用于导出和诊断。不要把角色/剧本库注入 prompt、`dist/index.html` 或静态响应。内置规则包 `library/rulesets/` 是唯一例外，由 `tools/rulesets.mjs` 在构建时注入 core。
 - `GET /api/health` 返回 `library: true`，可用于探测；客户端当前不读取该字段。`DND_LIBRARY_ROOT` 可覆盖测试根目录。
 
 ## 7. 测试要求

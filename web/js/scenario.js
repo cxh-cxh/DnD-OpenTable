@@ -456,10 +456,12 @@
     const files = normalizeFiles(s.files);
     const id = scenarioId(s.id || s.title);
     const origin = normalizeOrigin(s.origin);
+    const rulesetId = DnD.Ruleset.normalizeId(s.rulesetId);
     return {
       format: FORMAT,
       version: VERSION,
       id,
+      rulesetId,
       title: oneLine(s.title, 160) || '未命名剧本',
       subtitle: oneLine(s.subtitle, 240),
       author: oneLine(s.author, 160),
@@ -488,6 +490,7 @@
     const problems = [];
     if (!s.title || s.title === '未命名剧本') problems.push('缺少剧本标题（title）。');
     if (!s.premise) problems.push('缺少一句话前提（premise）。');
+    if (!DnD.Ruleset.get(s.rulesetId)) problems.push(`未知规则包：${s.rulesetId}。`);
     const inlineAdventure = s.files['dm/adventure.md'];
     if (!inlineAdventure || inlineAdventure.length < 200) {
       problems.push('缺少 dm/adventure.md，或内容太短（至少 200 字）。');

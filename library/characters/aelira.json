@@ -1,5 +1,6 @@
 {
   "id": "aelira",
+  "rulesetId": "dnd5e",
   "name": "Aelira Duskmere",
   "race": "High Elf",
   "class": "Wizard",

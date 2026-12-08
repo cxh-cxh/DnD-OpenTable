@@ -1,5 +1,6 @@
 {
   "id": "torvald",
+  "rulesetId": "dnd5e",
   "name": "Torvald Rusk",
   "race": "Human",
   "class": "Fighter",

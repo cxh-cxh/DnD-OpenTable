@@ -10,7 +10,7 @@
 3. **不要引入运行时依赖 / CDN / 分析脚本 / 远程字体。** 目标是单文件、离线、零依赖。
 4. **不要提交 API Key、个人存档、`.env` 或真实玩家数据。** 示例 seed 来自上游，发布前确认授权。
 5. **不要把模型输出直接塞进 `innerHTML`。** 必须经过 `DnD.renderMarkdown`（先 escape）或 `escapeHtml`。
-6. **文件库 API 仅限本机。** `/api/library/*` 只接受 loopback（不受 `DND_ALLOW_REMOTE=1` 放宽），写入必须经过 id 校验和 `library/<kind>/` 路径沙箱；不得把 API key、`config/providers.json`、`.env` 或真实玩家隐私写进 `library/`。`library/` 是用户数据，不进入 `dist/` 或静态服务。
+6. **文件库 API 仅限本机。** `/api/library/*` 只接受 loopback（不受 `DND_ALLOW_REMOTE=1` 放宽），写入必须经过 id 校验和 `library/<kind>/` 路径沙箱；不得把 API key、`config/providers.json`、`.env` 或真实玩家隐私写进 `library/`。`library/` 的角色/剧本是用户数据，不进入 `dist/` 或静态服务；内置 `rulesets/` 例外，由构建注入 core。
 7. **存档文件 API 仅限本机。** `/api/saves/*` 同样只接受 loopback（`DND_ALLOW_REMOTE=1` 不放宽）并经过 `saves/` 相对路径沙箱；`saves/` 已 gitignore，是用户数据，不进入 `dist/` 或静态服务，也不要提交个人战役。
 
 ## 0.1 三层架构原则
@@ -57,7 +57,7 @@ DnD-Open 是多 agent harness 变体（DM1/DM2、专家 agent、AI 玩家、工�
 | `prompts/` | 构建 prompt；见 `prompts/README.md` |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 三层架构与数据流、源码切片树、改什么读哪里、构建/测试命令 |
 | [`docs/rules/`](docs/rules/) | 按需读取的规则包；索引见第 4 节 |
-| `library/` | 用户数据：server 模式的 `characters/<id>.json`、`scenarios/<id>/scenario.json` + `dm/`/`players/` 与 `.initialized` 标记；含样例角色和剧本；不进入构建/静态服务 |
+| `library/` | 用户数据：server 模式的 `characters/`、`scenarios/` 与 `.initialized`；不进 `dist/`/静态服务。例外：内置 `rulesets/` 由构建注入 core |
 | `saves/` | 用户数据（gitignored）：server 模式的 `<path>/save.json` + `<path>/scenario/` 目录包与 `.initialized` 标记；不进入构建/静态服务 |
 | `config/` | 本地 `providers.json`（gitignored）；示例与说明可提交 |
 | `build.mjs` | 内容 + UI → `dist/index.html` |
@@ -117,6 +117,7 @@ node tools/import-original.mjs ..\DnD\saves --out saves\imports\orlane.json
 | 分线、移动、汇合、等待、调度 | [`docs/rules/threads.md`](docs/rules/threads.md) |
 | 旅行、路线、决策点、扎营/守夜 | [`docs/rules/travel.md`](docs/rules/travel.md) |
 | 任务、分类、共享、跨线传讯 | [`docs/rules/quests-contacts.md`](docs/rules/quests-contacts.md) |
+| 规则包、`rulesetId`、`DnD.Ruleset` | [`docs/rules/rulesets.md`](docs/rules/rulesets.md) |
 | 角色/剧本文件库、迁移标记、只读回退、`/api/library` 安全 | [`docs/rules/library-files.md`](docs/rules/library-files.md) |
 | 本地存档文件、path 身份、迁移、回退恢复、自动保存接口 | [`docs/rules/save-files.md`](docs/rules/save-files.md) |
 | 剧本文件安全、SSRF、API key、导出擦除、遥测 | [`docs/rules/security-and-keys.md`](docs/rules/security-and-keys.md) |

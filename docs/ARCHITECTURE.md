@@ -136,7 +136,8 @@ DnD-Open/
 │     ├─ scenario/
 │     │  └─ workflow.js          # 分阶段草稿、阶段校验/合并、摘要与 agent 工具
 │     └─ adapt.js                # 开始新战役 / 适配专家
-├─ prompts/                      # 构建期注入 core 的协议 prompt 文本
+├─ prompts/                      # 构建期注入 core 的通用协议 prompt 文本
+├─ library/rulesets/             # 内置规则包：ruleset.json + prompts/*.md
 ├─ test/
 │  ├─ core/                      # 14 个按域拆分的 core 测试
 │  ├─ helpers/                   # core harness、共享 fixture、action 归属
@@ -144,6 +145,7 @@ DnD-Open/
 ├─ tools/
 │  ├─ bundles.mjs                # 唯一切片拼接入口
 │  ├─ prompts.mjs                # 读取 prompts/*.md，注入 core 的 __PROMPT_*__ 占位符
+│  ├─ rulesets.mjs               # 读取 library/rulesets/*，注入 __BUILTIN_RULESETS__
 │  ├─ web-modules.mjs            # 顶层模块 manifest：文件、占位符、契约、依赖
 │  ├─ check-bundles.mjs          # 命名、行数、换行、重复函数名、语法检查
 │  ├─ check-docs.mjs             # 文档路径、链接、core 切片表检查
@@ -155,7 +157,7 @@ DnD-Open/
 │  ├─ convert-save.mjs           # web 存档 → 原版目录
 │  ├─ import-original.mjs        # 原版目录 → 完整存档
 │  └─ mock-server.mjs            # 端到端 Mock API
-├─ library/                      # server 模式用户数据（characters/、scenarios/<id>/；含样例）
+├─ library/                      # 内置规则包 + server 模式用户数据（characters/、scenarios/<id>/）
 ├─ saves/                        # server 模式用户存档（gitignored；<path>/save.json + <path>/scenario/）
 ├─ config/                       # providers.json（gitignored）
 ├─ build.mjs                     # → dist/index.html
@@ -252,7 +254,7 @@ node server.mjs --open            # 本地服务并打开浏览器
 node tools/mock-server.mjs 8899   # 可选：端到端 Mock API
 ```
 
-`tools/bundles.mjs` 是 build、测试 harness 和 `tools/import-original.mjs` 的唯一拼接入口；不要绕过它直接读单个切片来模拟 core/app。`readCore()` 会先调用 `tools/prompts.mjs` 注入 `prompts/*.md`，因此 build 和 `loadCore()` 共享同一份 prompt 文本。
+`tools/bundles.mjs` 是 build、测试 harness 和 `tools/import-original.mjs` 的唯一拼接入口；不要绕过它直接读单个切片来模拟 core/app。`readCore()` 会先调用 `tools/rulesets.mjs` 注入 `library/rulesets/*`，再调用 `tools/prompts.mjs` 注入 `prompts/*.md`，因此 build 和 `loadCore()` 共享同一份规则包与 prompt 文本。
 
 测试加载 core 用 `test/helpers/core-harness.mjs` 的 `loadCore()` / `createCoreSandbox()`；它们会把完整 bundle 放进 `node:vm`，因此顶层初始化错误会在测试时暴露。
 

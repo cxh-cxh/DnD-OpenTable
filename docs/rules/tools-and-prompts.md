@@ -2,7 +2,7 @@
 
 > **何时读我**：新增/修改工具 schema 或 `executeTool`、DM prompt、内容检索、上下文预算、Markdown 渲染时。
 > **关联源码切片**：`web/js/core/00-base.js`、`10-dice.js`、`20-campaign-state.js`、`42-content.js`、`50-tool-dispatch.js`、`51-tool-state.js`、`62-tool-world.js`、`70`–`76` schema 切片、`80-protocols.js`、`81-content-brief.js`、`82-prompt-world.js`、`83-prompt-dm.js`、`85-prompt-history.js`、`90-markdown.js`、`99-exports.js`（均在 `web/js/core/`）。
-> **Prompt 源文件**：`DM_PROTOCOL` / `WORLD_DM_PROTOCOL` 的正文在 `prompts/dm-protocol.md`、`prompts/world-dm-protocol.md`；编辑后跑 `node --test test/prompt-externalization.test.mjs`。
+> **Prompt 源文件**：`DM_PROTOCOL` 的正文在 `library/rulesets/dnd5e/prompts/dm.md`（由 `tools/rulesets.mjs` 注入），`WORLD_DM_PROTOCOL` 的正文在 `prompts/world-dm-protocol.md`；编辑后跑 `node --test test/prompt-externalization.test.mjs`。
 > 来源：原 `AGENTS.md` 第 4 节 工具/提示词改动检查；规则正文与迁出前的 bullet 一致，路径按 allowlist 更新。
 
 - 新工具：`web/js/core/50-tool-dispatch.js` 的 `executeTool` + `web/js/core/70-schema-core.js`–`76-schema-index.js` 的 `DM_TOOLS` schema + test。物品/背包改动只走 `inventory` 工具；跨地点转移必须由 DM 拒绝。旅行走 `travel` 工具（schema 在 `71-schema-social.js` 的 `DM_TOOLS_TRAVEL`，18/19 切片实现）；不要用 `set_scene`/`tick` 代替旅程状态机。

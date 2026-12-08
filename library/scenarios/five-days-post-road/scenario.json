@@ -1,6 +1,7 @@
 {
   "format": "dnd-open-scenario",
   "version": 1,
+  "rulesetId": "dnd5e",
   "id": "five-days-post-road",
   "title": "五日驿路",
   "subtitle": "把一只封死的匣子，在五天内从铜砧镇送到银炉城",

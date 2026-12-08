@@ -8,11 +8,17 @@
 
 | 文件 | 占位符 | 使用方 |
 |---|---|---|
-| `dm-protocol.md` | `__PROMPT_DM_PROTOCOL__` | `web/js/core/80-protocols.js` |
 | `world-dm-protocol.md` | `__PROMPT_WORLD_DM_PROTOCOL__` | `web/js/core/82-prompt-world.js` |
 
-专家 prompt（`scenario.js` / `character.js` / `adapt.js`）仍留在 JS 中；它们需要
-顶层模块注入链路，不在当前范围内。
+DM 协议不再是通用 prompt，而是规则包的一部分：
+
+- `library/rulesets/<id>/ruleset.json` 声明 `prompts.dm` 等角色；
+- `library/rulesets/<id>/prompts/dm.md` 保存正文；
+- `tools/rulesets.mjs` 在 `readCore()` 阶段把整个内置规则包注入
+  `__BUILTIN_RULESETS__`，`dist/index.html` 与 `loadCore()` 测试拿到同一份文本。
+
+专家 prompt（`scenario.js` / `character.js` / `adapt.js`）仍留在 JS 中；规则包
+只提供 `rulesetId`、能力声明和可选的 `prompts.*` 片段，完整迁移留到后续步骤。
 
 ## 编辑规则
 

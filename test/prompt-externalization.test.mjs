@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { loadCore } from './helpers/core-harness.mjs';
 import { createFixtures } from './helpers/fixtures.mjs';
 import { readPrompts, injectPrompts } from '../tools/prompts.mjs';
+import { readRulesets } from '../tools/rulesets.mjs';
 import { readCore } from '../tools/bundles.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -19,12 +20,14 @@ const CONTENT = {
   }
 };
 
-test('prompts: protocol text is injected from markdown', () => {
+test('prompts: DM protocol comes from the built-in ruleset pack', () => {
   const { DnD } = loadCore();
   const prompts = readPrompts();
-  assert.equal(DnD.DM_PROTOCOL, prompts.get('dm_protocol'));
+  const dnd5e = readRulesets().find((pack) => pack.id === 'dnd5e');
+  assert.ok(dnd5e);
+  assert.equal(DnD.DM_PROTOCOL, dnd5e.prompts.dm);
   assert.equal(DnD.WORLD_DM_PROTOCOL, prompts.get('world_dm_protocol'));
-  assert.ok(prompts.get('dm_protocol').length > 1000);
+  assert.ok(dnd5e.prompts.dm.length > 1000);
 });
 
 test('prompts: both DM protocols fix the DnD medieval Western fantasy world style', () => {

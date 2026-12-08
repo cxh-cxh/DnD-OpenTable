@@ -56,11 +56,13 @@
   function createCampaign(options) {
     const opts = options || {};
     const ts = nowIso();
+    const campaignRuleset = rulesetById(opts.rulesetId) || defaultRuleset();
     return {
       version: 1,
       campaign: {
         name: opts.name || 'A New Adventure',
-        system: opts.system || 'D&D 5e SRD',
+        system: opts.system || campaignRuleset.name,
+        rulesetId: normalizeRulesetId(opts.rulesetId),
         tone: opts.tone || 'Heroic fantasy, real stakes, no fudged dice.',
         premise: opts.premise || '',
         createdAt: ts,
@@ -111,7 +113,8 @@
     c.version = intOr(c.version, 1);
     c.campaign = isPlainObject(c.campaign) ? c.campaign : {};
     c.campaign.name = c.campaign.name || 'A New Adventure';
-    c.campaign.system = c.campaign.system || 'D&D 5e SRD';
+    c.campaign.rulesetId = normalizeRulesetId(c.campaign.rulesetId);
+    c.campaign.system = c.campaign.system || (rulesetById(c.campaign.rulesetId) || defaultRuleset()).name;
     c.campaign.tone = c.campaign.tone || 'Heroic fantasy, real stakes, no fudged dice.';
     c.campaign.createdAt = c.campaign.createdAt || nowIso();
     c.campaign.updatedAt = c.campaign.updatedAt || nowIso();
@@ -433,13 +436,14 @@
   function createGame(options) {
     const opts = options || {};
     const state = ensureCampaign(opts.state || createCampaign(opts.campaign || {}));
+    const gameRulesetId = normalizeRulesetId(opts.rulesetId || opts.scenario?.rulesetId || state.campaign.rulesetId);
     const characters = {};
     for (const raw of opts.characters || []) {
-      const ch = normalizeCharacter(raw);
+      const ch = normalizeCharacter({ ...raw, rulesetId: raw?.rulesetId || gameRulesetId });
       characters[ch.id] = ch;
     }
     for (const raw of Object.values(opts.characterMap || {})) {
-      const ch = normalizeCharacter(raw);
+      const ch = normalizeCharacter({ ...raw, rulesetId: raw?.rulesetId || gameRulesetId });
       characters[ch.id] = ch;
     }
     if (!state.party.length) state.party = Object.keys(characters);
@@ -471,6 +475,7 @@
       version: 1,
       id: opts.id || `${slugify(state.campaign.name)}-${Date.now().toString(36)}`,
       title: opts.title || state.campaign.name,
+      rulesetId: gameRulesetId,
       createdAt: opts.createdAt || nowIso(),
       updatedAt: nowIso(),
       state,
@@ -534,10 +539,13 @@
     g.createdAt = g.createdAt || nowIso();
     g.updatedAt = g.updatedAt || nowIso();
     g.state = ensureCampaign(g.state);
+    g.rulesetId = normalizeRulesetId(g.rulesetId || game?.scenario?.rulesetId || g.state.campaign.rulesetId);
+    g.state.campaign.rulesetId = g.rulesetId;
+    g.state.campaign.system = g.state.campaign.system || (rulesetById(g.rulesetId) || defaultRuleset()).name;
     g.characters = {};
     if (isPlainObject(game?.characters)) {
       for (const [id, raw] of Object.entries(game.characters)) {
-        const ch = normalizeCharacter({ ...raw, id: raw?.id || id });
+        const ch = normalizeCharacter({ ...raw, id: raw?.id || id, rulesetId: raw?.rulesetId || g.rulesetId });
         g.characters[ch.id] = ch;
       }
     }
@@ -621,6 +629,7 @@
     g.scenario = isPlainObject(game?.scenario)
       ? scrubSecretFields(deepClone(game.scenario))
       : null;
+    if (g.scenario) g.scenario.rulesetId = g.rulesetId;
     g.meta = isPlainObject(g.meta) ? g.meta : { source: 'imported' };
     if (g.meta.reasoningTrace) g.meta.reasoningTrace = normalizeReasoningTrace(g.meta.reasoningTrace);
     ensureWorldFs(g);
