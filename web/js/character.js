@@ -681,10 +681,14 @@
     }
     const opts = options || {};
     const controller = ['human', 'ai', 'dm'].includes(opts.controller) ? opts.controller : 'human';
-    const gameRuleset = DnD.Ruleset.forGame(game);
+    const gameRulesetId = DnD.Ruleset.normalizeId(
+      game?.rulesetId || game?.scenario?.rulesetId || game?.state?.campaign?.rulesetId
+    );
+    if (!DnD.Ruleset.get(gameRulesetId)) throw new Error(`未知规则包：${gameRulesetId}。`);
     const character = toGameCharacter(raw, { taken: Object.keys(game.characters) });
-    if (!DnD.Ruleset.compatible(character.rulesetId, gameRuleset.id)) {
-      throw new Error(`角色属于规则包 ${character.rulesetId}，当前战役是 ${gameRuleset.id}；请先做适配转换。`);
+    if (!DnD.Ruleset.get(character.rulesetId)) throw new Error(`未知规则包：${character.rulesetId}。`);
+    if (!DnD.Ruleset.compatible(character.rulesetId, gameRulesetId)) {
+      throw new Error(`角色属于规则包 ${character.rulesetId}，当前战役是 ${gameRulesetId}；请先做适配转换。`);
     }
     game.characters[character.id] = character;
     if (!Array.isArray(game.state.party)) game.state.party = [];

@@ -876,6 +876,7 @@
     const s = normalize(raw);
     const stateOut = DnD.createCampaign({
       name: s.title,
+      rulesetId: s.rulesetId,
       tone: s.tone || 'Heroic fantasy, real stakes, no fudged dice.',
       premise: s.premise,
       currentLocation: s.start.currentLocation,

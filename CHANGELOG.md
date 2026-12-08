@@ -6,7 +6,7 @@ All notable changes to DnD Open Table.
 
 ### Added
 
-- **Ruleset-aware checks.** `roll_check` resolves d20-vs-DC checks from the active pack (attribute/skill/save modifiers, advantage/disadvantage) and supports d100 roll-under packs with difficulty multipliers. `roll_dice` stays the raw-dice path for damage and random tables; the 5e DM protocol now tells the DM to use `roll_check` for rule checks.
+- **Ruleset-aware checks.** `roll_check` resolves d20-vs-DC checks from the active pack (attribute/skill/save modifiers, advantage/disadvantage) and supports d100 roll-under packs with difficulty multipliers. d20 success is `total >= DC`; natural 20/1 are narrative tags, not automatic skill-check success/failure, and a missing DC is rejected. `roll_dice` stays the raw-dice path for damage and random tables; the 5e DM protocol now tells the DM to use `roll_check` for rule checks. Meta/table-talk locks and battle settlement allowlists include `roll_check`.
 - **Ruleset packs are a first-class seam.** Built-in rulesets live in `library/rulesets/<id>/` and are embedded at build time, so the single-file app keeps working offline. `library/rulesets/dnd5e/` is the first pack; its data now supplies the ability/skill/hit-die/XP constants and the DM protocol, and `DnD.Ruleset` exposes the registry plus prompt hooks for future packs. Scenarios, characters and campaigns carry a `rulesetId` (legacy data defaults to `dnd5e`), and character attachment rejects an explicit cross-ruleset card until a conversion is made.
 
 ## [0.36.0] - 2026-12-09

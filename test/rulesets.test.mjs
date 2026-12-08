@@ -160,7 +160,7 @@ test('rulesets: d20 checks use the pack modifier and DC', () => {
     reason: 'Athletics check',
     rng: () => 20
   });
-  assert.equal(critical.critical, 'critical-success');
+  assert.equal(critical.critical, 'natural-20');
   assert.equal(critical.success, true);
 });
 
@@ -203,6 +203,196 @@ test('rulesets: d100 roll-under checks use the pack target and difficulty', () =
   const extreme = DnD.resolveCheck(game, investigator, { skill: 'spot_hidden', difficulty: 'extreme', rng: () => 30 });
   assert.equal(extreme.effectiveTarget, 12);
   assert.equal(extreme.success, false);
+});
+
+test('rulesets: natural 20/1 are narrative tags for d20 checks', () => {
+  const ch = DnD.newCharacter('kael', {
+    name: 'Kael',
+    class: 'Fighter',
+    level: 1,
+    abilities: { str: 16, dex: 14, con: 14, int: 10, wis: 12, cha: 8 },
+    skills: ['athletics']
+  });
+  const game = DnD.createGame({
+    state: DnD.createCampaign({ name: 'Nat Test' }),
+    characters: [ch]
+  });
+  const nat20 = DnD.resolveCheck(game, game.characters.kael, {
+    skill: 'athletics',
+    dc: 30,
+    reason: 'Nat 20 below DC',
+    rng: () => 20
+  });
+  assert.equal(nat20.success, false);
+  assert.equal(nat20.critical, 'natural-20');
+  assert.equal(nat20.label, '失败');
+  assert.equal(DnD.rollOutcome(nat20.record, nat20.result).label, '失败');
+
+  const nat1 = DnD.resolveCheck(game, game.characters.kael, {
+    skill: 'athletics',
+    dc: 1,
+    reason: 'Nat 1 above DC',
+    rng: () => 1
+  });
+  assert.equal(nat1.success, true);
+  assert.equal(nat1.critical, 'natural-1');
+  assert.equal(nat1.label, '成功');
+  assert.equal(DnD.rollOutcome(nat1.record, nat1.result).label, '成功');
+});
+
+test('rulesets: d20 checks require a DC and use the pack skill map', () => {
+  DnD.Ruleset.register({
+    id: 'test-d20',
+    name: 'Test d20',
+    version: 1,
+    attributes: [
+      { key: 'str', label: 'STR' },
+      { key: 'int', label: 'INT' }
+    ],
+    skills: { lore: 'int' },
+    check: {
+      kind: 'd20_vs_dc',
+      dice: '1d20',
+      attributeModifier: 'ability',
+      difficulty: { medium: 15 }
+    }
+  });
+  const sage = DnD.newCharacter('sage', {
+    name: 'Sage',
+    rulesetId: 'test-d20',
+    class: 'Scholar',
+    level: 1,
+    abilities: { str: 10, dex: 10, con: 10, int: 20, wis: 10, cha: 10 }
+  });
+  const game = DnD.createGame({
+    state: DnD.createCampaign({ name: 'd20 Pack', rulesetId: 'test-d20' }),
+    characters: [sage]
+  });
+  const check = DnD.resolveCheck(game, game.characters.sage, {
+    skill: 'lore',
+    dc: 15,
+    reason: 'Lore check',
+    rng: () => 10
+  });
+  assert.equal(check.modifier, 5);
+  assert.equal(check.total, 15);
+  assert.equal(check.success, true);
+
+  const noDc = DnD.resolveCheck(game, game.characters.sage, { skill: 'lore', reason: 'No DC' });
+  assert.equal(noDc.success, null);
+  assert.equal(noDc.label, '');
+  assert.throws(
+    () => DnD.resolveCheck(game, game.characters.sage, { skill: 'missing', dc: 15 }),
+    /unknown skill/
+  );
+  assert.throws(
+    () => DnD.resolveCheck(game, game.characters.sage, { skill: 'lore', attribute: 'int', dc: 15 }),
+    /only one/
+  );
+
+  const blocked = DnD.executeTool(game, 'roll_check', {
+    character_id: 'sage',
+    skill: 'lore',
+    reason: 'No DC'
+  }, { rng: () => 10 });
+  assert.equal(blocked.ok, false);
+  assert.match(blocked.result, /dc|difficulty/i);
+});
+
+test('rulesets: meta and table-talk locks block roll_check', () => {
+  assert.equal(DnD.metaBlockedTool('roll_check'), 'roll_check');
+  assert.equal(DnD.tableTalkBlockedTool('roll_check'), 'roll_check');
+});
+
+test('rulesets: createGame and Scenario.createState propagate the ruleset', () => {
+  DnD.Ruleset.register({
+    id: 'test-propagate',
+    name: 'Test Propagate',
+    version: 1,
+    attributes: [{ key: 'str', label: 'STR' }]
+  });
+  const state = DnD.createCampaign({ name: 'Propagation' });
+  const game = DnD.createGame({ state, rulesetId: 'test-propagate', characters: [] });
+  assert.equal(game.rulesetId, 'test-propagate');
+  assert.equal(game.state.campaign.rulesetId, 'test-propagate');
+  assert.equal(game.state.campaign.system, 'Test Propagate');
+
+  const fromScenario = DnD.createGame({
+    scenario: { rulesetId: 'test-propagate' },
+    characters: []
+  });
+  assert.equal(fromScenario.rulesetId, 'test-propagate');
+  assert.equal(fromScenario.state.campaign.rulesetId, 'test-propagate');
+  assert.equal(fromScenario.state.campaign.system, 'Test Propagate');
+
+  const scenarioState = DnD.Scenario.createState({
+    title: 'Ruleset scenario',
+    premise: 'A test premise.',
+    rulesetId: 'test-propagate'
+  });
+  assert.equal(scenarioState.campaign.rulesetId, 'test-propagate');
+  assert.equal(scenarioState.campaign.system, 'Test Propagate');
+
+  const legacy = DnD.createGame({
+    state: DnD.createCampaign({ name: 'Legacy' }),
+    characters: []
+  });
+  legacy.rulesetId = 'test-propagate';
+  legacy.state.campaign.rulesetId = 'dnd5e';
+  legacy.state.campaign.system = 'D&D 5e SRD';
+  const loaded = DnD.ensureGame(legacy);
+  assert.equal(loaded.rulesetId, 'test-propagate');
+  assert.equal(loaded.state.campaign.rulesetId, 'test-propagate');
+  assert.equal(loaded.state.campaign.system, 'Test Propagate');
+});
+
+test('rulesets: game creation and tools refuse ruleset mutation', () => {
+  const dnd = DnD.newCharacter('kael', {
+    name: 'Kael',
+    class: 'Fighter',
+    level: 1,
+    abilities: { str: 16, dex: 14, con: 14, int: 10, wis: 12, cha: 8 }
+  });
+  assert.throws(
+    () => DnD.createGame({
+      state: DnD.createCampaign({ name: 'Mismatch', rulesetId: 'test-propagate' }),
+      characters: [dnd]
+    }),
+    /规则包/
+  );
+
+  const game = DnD.createGame({
+    state: DnD.createCampaign({ name: 'Guarded' }),
+    characters: [dnd]
+  });
+  const stateWrite = DnD.executeTool(game, 'set_state', {
+    path: 'campaign.rulesetId',
+    value: 'test-propagate'
+  });
+  assert.equal(stateWrite.ok, false);
+  assert.match(stateWrite.result, /rulesetId/);
+
+  const characterWrite = DnD.executeTool(game, 'character', {
+    action: 'set',
+    id: 'kael',
+    path: 'rulesetId',
+    value: 'test-propagate'
+  });
+  assert.equal(characterWrite.ok, false);
+  assert.match(characterWrite.result, /rulesetId/);
+
+  game.characters.kael.rulesetId = 'test-propagate';
+  const loaded = DnD.ensureGame(game);
+  assert.equal(loaded.meta.rulesetMismatches.join(','), 'kael:test-propagate');
+
+  const ghostGame = DnD.createGame({
+    state: DnD.createCampaign({ name: 'Ghost', rulesetId: 'ghost' }),
+    characters: []
+  });
+  assert.throws(
+    () => DnD.Character.attachToGame(ghostGame, dnd, { controller: 'human' }),
+    /未知规则包/
+  );
 });
 
 test('rulesets: roll_check tool and DM protocol are wired', () => {
@@ -248,10 +438,10 @@ test('rulesets: attaching a cross-ruleset character is rejected', () => {
     class: 'Wizard',
     level: 1,
     abilities: { str: 8, dex: 12, con: 12, int: 16, wis: 12, cha: 10 },
-    rulesetId: 'coc7e'
+    rulesetId: 'test-propagate'
   });
   assert.throws(
     () => DnD.Character.attachToGame(game, cross, { controller: 'ai' }),
-    /规则包 coc7e.*当前战役是 dnd5e/
+    /规则包 test-propagate.*当前战役是 dnd5e/
   );
 });

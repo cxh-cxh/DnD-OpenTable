@@ -216,7 +216,7 @@
   function metaBlockedTool(name, args) {
     const action = String(args?.action || 'list');
     if ([
-      'roll_dice', 'get_state', 'set_state', 'log_event', 'tick', 'request_time_skip',
+      'roll_dice', 'roll_check', 'get_state', 'set_state', 'log_event', 'tick', 'request_time_skip',
       'new_session', 'advance_session', 'backup', 'set_scene', 'narrate', 'round', 'ask_players',
       'thread', 'contact'
     ].includes(name)) return name;

@@ -31,17 +31,54 @@
     return null;
   }
 
+  function checkPackAttribute(pack, key) {
+    const clean = String(key || '').toLowerCase();
+    return !!clean && (pack?.attributes || []).some((attr) => String(attr.key).toLowerCase() === clean);
+  }
+
+  function checkAttributeModifier(score, config) {
+    const kind = String(config?.attributeModifier || 'ability').toLowerCase();
+    if (kind === 'value' || kind === 'score') return score;
+    return abilityMod(score);
+  }
+
+  function checkProfList(ch, field) {
+    return (ch?.proficiency?.[field] || []).map((value) => String(value).toLowerCase());
+  }
+
   function checkModifier(ch, options) {
     const opts = options || {};
     const config = opts.config || {};
-    if (opts.save) return characterSaveBonus(ch, opts.save);
-    if (opts.skill) return characterSkillBonus(ch, opts.skill);
+    const pack = opts.pack || defaultRuleset();
+    const selectors = ['save', 'skill', 'attribute'].filter((key) => opts[key]);
+    if (selectors.length > 1) {
+      throw new Error('roll_check accepts only one of save / skill / attribute');
+    }
+    if (opts.save) {
+      const key = String(opts.save).toLowerCase();
+      if (!checkPackAttribute(pack, key)) throw new Error(`unknown save: ${key}`);
+      const score = checkAbilityScore(ch, key);
+      if (score == null) throw new Error(`character has no ${key} score`);
+      const prof = intOr(ch?.proficiency?.bonus, 0);
+      return checkAttributeModifier(score, config) + (checkProfList(ch, 'saves').includes(key) ? prof : 0);
+    }
+    if (opts.skill) {
+      const key = String(opts.skill).toLowerCase();
+      const ability = pack?.skills?.[key];
+      if (!ability) throw new Error(`unknown skill: ${key}`);
+      const score = checkAbilityScore(ch, ability);
+      if (score == null) throw new Error(`character has no ${ability} score`);
+      const prof = intOr(ch?.proficiency?.bonus, 0);
+      const proficient = checkProfList(ch, 'skills').includes(key);
+      const expertise = checkProfList(ch, 'expertise').includes(key);
+      return checkAttributeModifier(score, config) + (proficient ? prof : 0) + (expertise ? prof : 0);
+    }
     if (opts.attribute) {
-      const score = checkAbilityScore(ch, opts.attribute);
-      if (score == null) return 0;
-      const kind = String(config.attributeModifier || 'ability').toLowerCase();
-      if (kind === 'value' || kind === 'score') return score;
-      return abilityMod(score);
+      const key = String(opts.attribute).toLowerCase();
+      if (!checkPackAttribute(pack, key)) throw new Error(`unknown attribute: ${key}`);
+      const score = checkAbilityScore(ch, key);
+      if (score == null) throw new Error(`character has no ${key} score`);
+      return checkAttributeModifier(score, config);
     }
     return 0;
   }
@@ -60,8 +97,8 @@
     if (skill && ch?.abilities) {
       // Legacy cards without a numeric skill map: if the skill is marked as
       // proficient, treat the matching attribute as the roll-under target.
-      const key = SKILL_ABILITIES[skill];
-      if (key && (ch.proficiency?.skills || []).map((s) => String(s).toLowerCase()).includes(skill)) {
+      const key = opts.pack?.skills?.[skill] || SKILL_ABILITIES[skill];
+      if (key && checkProfList(ch, 'skills').includes(skill)) {
         return checkNumber(ch.abilities[key]);
       }
     }
@@ -97,7 +134,7 @@
         : null;
 
     if (kind === 'd100_under') {
-      const target = checkD100Target(ch, opts);
+      const target = checkD100Target(ch, { ...opts, pack });
       if (target == null) throw new Error('d100 check requires a numeric target, skill or attribute');
       const multiplier = checkD100Multiplier(config, opts.difficulty);
       const effectiveTarget = Math.max(1, Math.round(target * multiplier));
@@ -107,12 +144,24 @@
         secret: opts.secret,
         rng: opts.rng
       });
+      record.mode = mode;
       const totals = record.results.map((result) => intOr(result.total, 0));
       const total = mode === 'advantage' ? Math.min(...totals) : mode === 'disadvantage' ? Math.max(...totals) : totals[0];
       const low = checkNumber(config.critical?.low) ?? 1;
       const high = checkNumber(config.critical?.high) ?? 96;
       const critical = total <= low ? 'critical-success' : total >= high ? 'critical-failure' : '';
       const success = critical === 'critical-success' ? true : critical === 'critical-failure' ? false : total <= effectiveTarget;
+      const label = checkD100Label(total, effectiveTarget, critical);
+      record.check = {
+        kind,
+        target,
+        effectiveTarget,
+        multiplier,
+        total,
+        success,
+        critical,
+        label
+      };
       return {
         kind,
         rulesetId: pack.id,
@@ -124,13 +173,13 @@
         multiplier,
         success,
         critical,
-        label: checkD100Label(total, effectiveTarget, critical),
+        label,
         expression: config.dice || '1d100'
       };
     }
 
     if (kind === 'd20_vs_dc') {
-      const modifier = checkModifier(ch, { ...opts, config });
+      const modifier = checkModifier(ch, { ...opts, config, pack });
       const expression = `${config.dice || '1d20'}${signed(modifier)}`;
       const dc = checkDC(config, opts);
       const record = rollDice(expression, {
@@ -140,8 +189,22 @@
         secret: opts.secret,
         rng: opts.rng
       });
+      // 5e ability checks are not auto-successes on a natural 20; keep the
+      // natural result as a narrative tag while success is decided by the DC.
+      record.criticalMode = 'narrative';
       const result = record.results[0];
-      const outcome = rollOutcome(record, result);
+      const success = dc == null ? null : result.total >= dc;
+      const critical = result.nat20 ? 'natural-20' : result.nat1 ? 'natural-1' : '';
+      const label = dc == null ? '' : success ? '成功' : '失败';
+      record.check = {
+        kind,
+        modifier,
+        dc,
+        total: result.total,
+        success,
+        critical,
+        label
+      };
       return {
         kind,
         rulesetId: pack.id,
@@ -150,9 +213,9 @@
         total: result.total,
         modifier,
         dc,
-        success: outcome.key === 'success' || outcome.key === 'critical-success',
-        critical: outcome.key,
-        label: outcome.label,
+        success,
+        critical,
+        label,
         expression
       };
     }

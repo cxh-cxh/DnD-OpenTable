@@ -435,17 +435,27 @@
 
   function createGame(options) {
     const opts = options || {};
-    const state = ensureCampaign(opts.state || createCampaign(opts.campaign || {}));
-    const gameRulesetId = normalizeRulesetId(opts.rulesetId || opts.scenario?.rulesetId || state.campaign.rulesetId);
+    const requestedRulesetId = normalizeRulesetId(
+      opts.rulesetId || opts.scenario?.rulesetId || opts.campaign?.rulesetId || opts.state?.campaign?.rulesetId
+    );
+    const state = ensureCampaign(opts.state || createCampaign({ ...(opts.campaign || {}), rulesetId: requestedRulesetId }));
+    const gameRulesetId = requestedRulesetId;
+    const gameRuleset = rulesetById(gameRulesetId) || defaultRuleset();
+    if (state.campaign.rulesetId !== gameRulesetId) {
+      if (!state.campaign.system || state.campaign.system === 'D&D 5e SRD') state.campaign.system = gameRuleset.name;
+      state.campaign.rulesetId = gameRulesetId;
+    }
     const characters = {};
-    for (const raw of opts.characters || []) {
-      const ch = normalizeCharacter({ ...raw, rulesetId: raw?.rulesetId || gameRulesetId });
+    const addCharacter = (raw) => {
+      const rawRulesetId = normalizeRulesetId(raw?.rulesetId || gameRulesetId);
+      if (rawRulesetId !== gameRulesetId) {
+        throw new Error(`角色 ${raw?.id || raw?.name || '(unknown)'} 属于规则包 ${rawRulesetId}，当前战役是 ${gameRulesetId}；请先做适配转换。`);
+      }
+      const ch = normalizeCharacter({ ...raw, rulesetId: rawRulesetId });
       characters[ch.id] = ch;
-    }
-    for (const raw of Object.values(opts.characterMap || {})) {
-      const ch = normalizeCharacter({ ...raw, rulesetId: raw?.rulesetId || gameRulesetId });
-      characters[ch.id] = ch;
-    }
+    };
+    for (const raw of opts.characters || []) addCharacter(raw);
+    for (const raw of Object.values(opts.characterMap || {})) addCharacter(raw);
     if (!state.party.length) state.party = Object.keys(characters);
     for (const id of Object.keys(characters)) {
       if (!state.party.includes(id)) state.party.push(id);
@@ -540,8 +550,9 @@
     g.updatedAt = g.updatedAt || nowIso();
     g.state = ensureCampaign(g.state);
     g.rulesetId = normalizeRulesetId(g.rulesetId || game?.scenario?.rulesetId || g.state.campaign.rulesetId);
+    const activeRuleset = rulesetById(g.rulesetId) || defaultRuleset();
     g.state.campaign.rulesetId = g.rulesetId;
-    g.state.campaign.system = g.state.campaign.system || (rulesetById(g.rulesetId) || defaultRuleset()).name;
+    if (!g.state.campaign.system || g.state.campaign.system === 'D&D 5e SRD') g.state.campaign.system = activeRuleset.name;
     g.characters = {};
     if (isPlainObject(game?.characters)) {
       for (const [id, raw] of Object.entries(game.characters)) {
@@ -631,6 +642,11 @@
       : null;
     if (g.scenario) g.scenario.rulesetId = g.rulesetId;
     g.meta = isPlainObject(g.meta) ? g.meta : { source: 'imported' };
+    const rulesetMismatches = Object.entries(g.characters)
+      .filter(([, ch]) => ch.rulesetId !== g.rulesetId)
+      .map(([id, ch]) => `${id}:${ch.rulesetId}`);
+    if (rulesetMismatches.length) g.meta.rulesetMismatches = rulesetMismatches;
+    else delete g.meta.rulesetMismatches;
     if (g.meta.reasoningTrace) g.meta.reasoningTrace = normalizeReasoningTrace(g.meta.reasoningTrace);
     ensureWorldFs(g);
     const humans = Object.entries(g.players).filter(([, p]) => p.controller === 'human').map(([id]) => id);
@@ -655,6 +671,8 @@
     r.dc = r.dc == null || r.dc === '' ? null : Number.isFinite(Number(r.dc)) ? Math.max(1, Math.trunc(Number(r.dc))) : null;
     r.secret = !!r.secret;
     r.mode = r.mode || null;
+    r.criticalMode = r.criticalMode === 'narrative' ? 'narrative' : null;
+    r.check = isPlainObject(r.check) ? deepClone(r.check) : null;
     r.count = intOr(r.count, 1);
     r.results = Array.isArray(r.results)
       ? r.results.map((x) => ({

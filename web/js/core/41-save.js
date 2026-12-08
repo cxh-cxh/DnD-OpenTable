@@ -59,6 +59,8 @@
       worldFs: deepClone(game.worldFs || null),
       campaignNotes: game.campaignNotes,
       activeCharacterId: game.activeCharacterId,
+      rulesetId: game.rulesetId,
+      scenario: deepClone(game.scenario),
       xpAwards: deepClone(game.xpAwards || []),
       levelUps: deepClone(game.levelUps || []),
       sessionEventClaims: deepClone(game.sessionEventClaims || {}),
@@ -74,6 +76,9 @@
     const b = game.backups.find((x) => x.id === backupId);
     if (!b) throw new Error('backup not found');
     game.state = ensureCampaign(b.state);
+    if (b.rulesetId) game.rulesetId = normalizeRulesetId(b.rulesetId);
+    if (isPlainObject(b.scenario)) game.scenario = deepClone(b.scenario);
+    game.state.campaign.rulesetId = game.rulesetId || game.state.campaign.rulesetId;
     game.characters = deepClone(b.characters);
     game.players = b.players ? sanitizePlayersMap(b.players) : game.players;
     game.memories = normalizeMemories(b.memories);

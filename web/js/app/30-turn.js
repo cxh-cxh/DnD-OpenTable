@@ -813,8 +813,8 @@
         }
       } else if (name === 'tick' || name === 'request_time_skip') {
         return 'ERROR: 战斗回合不推进时间；所有耗时由 round resolve(2) 结算。';
-      } else if (!['narrate', 'roll_dice', 'character', 'npc', 'inventory', 'log_event'].includes(name)) {
-        return `ERROR: 战斗结算回合不允许 ${name}；只结算当前行动者（round next/resolve/close），必要时用 narrate/roll_dice/character/npc/inventory/log_event。`;
+      } else if (!['narrate', 'roll_dice', 'roll_check', 'character', 'npc', 'inventory', 'log_event'].includes(name)) {
+        return `ERROR: 战斗结算回合不允许 ${name}；只结算当前行动者（round next/resolve/close），必要时用 narrate/roll_dice/roll_check/character/npc/inventory/log_event。`;
       }
     }
     if (limits.battleBoundary) {
@@ -826,8 +826,8 @@
       } else if (name === 'thread') {
         const threadAction = String(args?.action || 'list');
         if (!['move', 'merge'].includes(threadAction)) return `ERROR: 战斗结束回合只允许 thread move/merge 处理新到达者和待汇合空线；不能使用 thread ${threadAction}。`;
-      } else if (!['narrate', 'roll_dice'].includes(name)) {
-        return `ERROR: 战斗结束回合不允许 ${name}；只选择下一轮（round open）、处理汇合（thread move/merge + round join）、掷先攻（roll_dice）、结束场景（round close）或简短叙述（narrate）。`;
+      } else if (!['narrate', 'roll_dice', 'roll_check'].includes(name)) {
+        return `ERROR: 战斗结束回合不允许 ${name}；只选择下一轮（round open）、处理汇合（thread move/merge + round join）、掷先攻（roll_dice/roll_check）、结束场景（round close）或简短叙述（narrate）。`;
       }
     }
     if (limits.meta) {

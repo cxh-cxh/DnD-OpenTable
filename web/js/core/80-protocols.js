@@ -6,7 +6,7 @@
 你的 API 当前没有原生工具调用。当你需要工具时，**只输出一个 \`\`\`dnd-tool\` 代码块**，里面是 JSON：
 
 \`\`\`dnd-tool
-{"tool":"roll_dice","args":{"expression":"1d20+5","reason":"Torvald 的隐匿检定"}}
+{"tool":"roll_check","args":{"character_id":"torvald","skill":"stealth","dc":15,"reason":"Torvald 的隐匿检定"}}
 \`\`\`
 
 - 一次可以输出多个：{"tools":[{"tool":"...","args":{...}}, ...]}。

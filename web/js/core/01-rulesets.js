@@ -4,7 +4,7 @@
   const DEFAULT_RULESET_ID = DEFAULT_RULESET.id;
 
   function normalizeRulesetId(value) {
-    const id = String(value == null ? '' : value).trim().toLowerCase();
+    const id = String(value == null ? '' : value).trim().toLowerCase().slice(0, 120);
     return id || DEFAULT_RULESET_ID;
   }
 
@@ -42,10 +42,13 @@
   // are injected at build time. It never executes pack code.
   function rulesetRegister(raw) {
     if (!raw || typeof raw !== 'object' || !raw.id) throw new Error('ruleset register requires an id');
+    const id = normalizeRulesetId(raw.id);
+    if (!/^[a-z0-9][a-z0-9._-]{0,119}$/.test(id)) throw new Error(`invalid ruleset id: ${id}`);
+    if (id === DEFAULT_RULESET_ID) throw new Error('cannot register over the built-in default ruleset');
     if (!Array.isArray(raw.attributes) || !raw.attributes.length) {
-      throw new Error(`ruleset ${raw.id} needs attributes[]`);
+      throw new Error(`ruleset ${id} needs attributes[]`);
     }
-    const pack = { ...raw, id: normalizeRulesetId(raw.id) };
+    const pack = { ...raw, id, version: raw.version || 1, name: raw.name || id };
     const index = RULESETS.findIndex((entry) => entry.id === pack.id);
     if (index >= 0) RULESETS[index] = pack;
     else RULESETS.push(pack);
@@ -60,7 +63,7 @@
 
   function rulesetAgentBrief(value) {
     const pack = rulesetById(value) || defaultRuleset();
-    return `规则包：${pack.name}（${pack.id} v${pack.version}）${pack.subtitle ? ` — ${pack.subtitle}` : ''}`;
+    return `规则包：${pack.name}（${pack.id} v${pack.version || 1}）${pack.subtitle ? ` — ${pack.subtitle}` : ''}`;
   }
 
   DnD.Ruleset = {

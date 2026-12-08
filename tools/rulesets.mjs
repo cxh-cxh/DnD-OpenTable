@@ -71,6 +71,9 @@ function validatePack(pack, folder) {
   if (pack.progression != null && !Array.isArray(pack.progression.xpThresholds)) {
     fail(`${pack.id}: progression.xpThresholds must be an array`);
   }
+  if (!pack.prompts || typeof pack.prompts !== 'object' || !pack.prompts.dm) {
+    fail(`${pack.id}: prompts.dm is required`);
+  }
 }
 
 export function readRulesets() {

@@ -148,7 +148,17 @@
     const thread = currentRollThread(game, ctx);
     const characterId = oneLine(args.character_id, 80);
     const ch = characterId ? assertRollCharacterPresent(game, thread, characterId) : null;
-    const { dc, checkNote } = resolveRollDifficulty(game, args);
+    const ruleset = rulesetFor(game);
+    const kind = String(ruleset.check?.kind || 'd20_vs_dc');
+    let dc = null;
+    let checkNote = '';
+    if (kind === 'd100_under') {
+      if (hasArg(args, 'dc') || hasArg(args, 'dc_tier') || hasArg(args, 'check_id')) {
+        throw new Error('d100 roll-under 检定使用 target/difficulty；dc/dc_tier/check_id 是 d20 检定的参数。');
+      }
+    } else {
+      ({ dc, checkNote } = resolveRollDifficulty(game, args));
+    }
     const check = resolveCheck(game, ch, {
       attribute: args.attribute,
       skill: args.skill,
@@ -161,10 +171,13 @@
       secret: args.secret,
       rng: ctx?.rng
     });
+    if (check.kind === 'd20_vs_dc' && check.dc == null) {
+      throw new Error('roll_check 需要 dc、dc_tier、check_id 或规则包 difficulty；没有 DC 的原始 d20 请用 roll_dice。');
+    }
     pushRoll(game, check.record, { secret: check.record.secret });
     const detail = check.kind === 'd100_under'
       ? `\n${checkResultText(check)}`
-      : (check.dc != null ? `\nDC ${check.dc}` : '');
+      : `\nDC ${check.dc}`;
     const failed = check.success === false;
     const message = formatRollRecord(check.record)
       + detail
@@ -188,6 +201,9 @@
     if (!parts.length) throw new Error('path required');
     if (['session', 'quests', 'xpAwards', 'levelUps', 'sessionEventClaims', 'questXpClaims'].includes(parts[0])) {
       throw new Error(`${parts[0]} is protected; manage it with advance_session, quest, character xp, or character levelup`);
+    }
+    if (parts[0] === 'campaign' && parts[1] === 'rulesetId') {
+      throw new Error('campaign.rulesetId is fixed at campaign setup and cannot be changed with set_state');
     }
     if (parts[0] === 'books' || parts[0] === 'readings') {
       throw new Error('books and reading records are managed by the book tool; set_state cannot write them');

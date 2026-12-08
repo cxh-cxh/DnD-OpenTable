@@ -4,12 +4,12 @@
       type: 'function',
       function: {
         name: 'roll_dice',
-        description: '掷骰。所有随机性都必须通过这个工具：先攻、攻击、伤害、豁免、技能、随机表、天气、NPC 反应。支持 1d20+5、2d6+3、1d8+1d6+3、4d6dl1；优势/劣势只能用于单个 d20。公开检定会写入审计日志并显示给玩家；玩家不可感知的幕后判定必须用 secret: true，只把结果给你。掷骰属于当前线；角色离场后先用 thread split/move 分线，不能把支线检定掷在主线。不要心算或编造骰子。远程武器攻击/投掷必须在攻击骰上带 character_id 和 consume_ammo:true；系统会先扣一件弹药/投掷物，不足时拒绝。',
+        description: '掷原始骰。用于伤害、先攻、攻击、随机表、天气、NPC 反应等；规则检定（技能/属性/豁免/对抗）优先用 roll_check。支持 1d20+5、2d6+3、1d8+1d6+3、4d6dl1；优势/劣势只能用于单个 d20。公开掷骰会写入审计日志并显示给玩家；玩家不可感知的幕后判定必须用 secret: true，只把结果给你。掷骰属于当前线；角色离场后先用 thread split/move 分线，不能把支线检定掷在主线。不要心算或编造骰子。远程武器攻击/投掷必须在攻击骰上带 character_id 和 consume_ammo:true；系统会先扣一件弹药/投掷物，不足时拒绝。',
         parameters: {
           type: 'object',
           properties: {
             expression: { type: 'string', description: '骰子表达式，例如 1d20+5、2d6+3、4d6dl1' },
-            reason: { type: 'string', description: '这次掷骰的用途，例如 "Torvald 的隐匿检定"' },
+            reason: { type: 'string', description: '这次掷骰的用途，例如 "Torvald 的长剑伤害" 或 "先攻"' },
             dc: { type: 'integer', minimum: 1, maximum: 40, description: '可选 DC；系统会显示成功/失败，未传时从 reason 中解析 DC。与 check_id / dc_tier 互斥。' },
             check_id: { type: 'string', description: '当前 session 的 keyChecks 中某个关键检定的 id（形如 s1-insight）；系统取其 DC 并附带 DM 可见的成功/失败提示。只预设 DC，不硬结算后果。与 dc / dc_tier 互斥；无 sessionPlan 时拒绝。' },
             dc_tier: { type: 'string', enum: ['very_easy', 'easy', 'medium', 'hard', 'very_hard'], description: '当前 session 的 fallback.dc 档位；系统取其 DC。与 dc / check_id 互斥；无 sessionPlan 时拒绝。' },

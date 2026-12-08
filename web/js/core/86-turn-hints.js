@@ -104,7 +104,7 @@
     // The review turn must stay able to call round resolve.
     if (lastPlayer.meta?.mode === 'action') return '';
     if (!DnD.isMetaQuestion(lastPlayer.text, lastPlayer.meta)) return '';
-    const hint = '[系统提示] 玩家在询问 meta / 当前状态，不是角色行动。只回答该人类角色当前线能感知/已知的信息；不要读取、汇总或复述其他线的摘要、位置、计划、掷骰或过程。不要调用 tick、roll_dice、`round open`，也不要推进时间、触发检定或新增世界事件。';
+    const hint = '[系统提示] 玩家在询问 meta / 当前状态，不是角色行动。只回答该人类角色当前线能感知/已知的信息；不要读取、汇总或复述其他线的摘要、位置、计划、掷骰或过程。不要调用 tick、roll_check、roll_dice、`round open`，也不要推进时间、触发检定或新增世界事件。';
     return options?.locked
       ? `${hint}这些工具和任何状态修改在本轮会被系统拒绝。`
       : hint;

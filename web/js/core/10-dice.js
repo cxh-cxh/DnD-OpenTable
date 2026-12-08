@@ -225,6 +225,17 @@
     const total = intOr(result?.total, 0);
     const nat20 = !!result?.nat20;
     const nat1 = !!result?.nat1;
+    // Ruleset checks keep natural 20/1 as a narrative tag; only attacks and
+    // death saves turn them into automatic success/failure.
+    if (record?.criticalMode === 'narrative' || record?.check?.kind === 'd20_vs_dc') {
+      if (dc == null) return { key: '', label: '', dc: null, total };
+      return {
+        key: total >= dc ? 'success' : 'failure',
+        label: total >= dc ? '成功' : '失败',
+        dc,
+        total
+      };
+    }
     if (nat20) return { key: 'critical-success', label: '大成功', dc, total };
     if (nat1) return { key: 'critical-failure', label: '大失败', dc, total };
     if (dc == null) return { key: '', label: '', dc: null, total };

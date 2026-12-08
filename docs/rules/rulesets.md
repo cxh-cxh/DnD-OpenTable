@@ -63,7 +63,7 @@ DnD.Ruleset.agentBrief(id)    // 一行规则包摘要
 
 `02-checks.js` 的 `resolveCheck(game, character, options)` 按当前规则包的 `check.kind` 结算：
 
-- `d20_vs_dc`：`1d20 + 属性/技能/豁免加值` 对比 DC；支持 advantage/disadvantage。
+- `d20_vs_dc`：`1d20 + 属性/技能/豁免加值` 对比 DC；支持 advantage/disadvantage。成功只看 `total >= DC`，自然 20/1 只作为叙事标签；没有 DC 时 `resolveCheck` 返回 `success:null`，`roll_check` 工具会拒绝并提示改用 `roll_dice`。
 - `d100_under`：`1d100` 小于等于技能/属性目标值；`difficulty` 作为目标倍率（如 hard=0.5、extreme=0.2）。
 
 DM 工具 `roll_check` 是它的入口；`roll_dice` 保留给伤害、随机表和原始骰。

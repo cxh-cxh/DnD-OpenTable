@@ -279,6 +279,9 @@
       if (first === 'level' || first === 'xp' || first === 'progression') {
         throw new Error(`${first} is managed by level-up; use character levelup (and character xp) instead of set`);
       }
+      if (first === 'rulesetId') {
+        throw new Error('rulesetId is fixed at character creation/attachment and cannot be changed with character set');
+      }
       const needsNote = ['features', 'spells', 'abilities'].includes(first) || String(args.path).startsWith('combat.hp');
       if (needsNote && !oneLine(args.note, 500)) {
         throw new Error(`changing ${args.path} requires a note explaining the in-world reason`);
