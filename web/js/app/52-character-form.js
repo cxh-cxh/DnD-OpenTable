@@ -7,10 +7,13 @@
     const readOnly = DnD.Character.info().readOnly;
     APP.characterAfterGenerate = ['campaign', 'adaptation'].includes(options?.after) ? options.after : '';
     const original = character ? DnD.Character.normalize(character) : null;
+    const formRulesetId = original?.rulesetId || options?.scenario?.rulesetId || 'dnd5e';
+    APP.characterFormRulesetId = formRulesetId;
     const c = original || DnD.Character.normalize({
       name: '',
-      race: 'Human',
-      class: 'Fighter',
+      rulesetId: formRulesetId,
+      race: formRulesetId === 'dnd5e' ? 'Human' : '',
+      class: formRulesetId === 'dnd5e' ? 'Fighter' : '',
       level: 1,
       background: '通用',
       abilities: { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 },
@@ -28,6 +31,8 @@
       origin: { kind: 'manual' }
     };
     APP.characterFormCreatedAt = original?.createdAt || '';
+    const ruleset = DnD.Ruleset.get(c.rulesetId) || DnD.Ruleset.default();
+    const generic = ruleset.id !== 'dnd5e';
     const attacks = (c.attacks || []).map((a) => [a.name, DnD.signed(a.bonus), a.damage, a.notes].filter(Boolean).join(' | ')).join('\n');
     const slots = Object.entries(c.spells?.slots || {}).map(([l, n]) => `${l}:${n}`).join(', ');
     const check = (list, value) => (Array.isArray(list) ? list : []).includes(value);
@@ -59,19 +64,28 @@
           </div>
           <div class="section-title">属性与战斗</div>
           <div class="form-grid">
-            ${DnD.ABILITY_KEYS.map((k) => `<div class="field"><label>${DnD.ABILITY_LABELS[k]} (${DnD.ABILITY_ZH[k]})</label><input class="input" type="number" name="ab_${k}" min="1" max="30" value="${attr(c.abilities[k])}"></div>`).join('')}
+            ${generic ? '' : DnD.ABILITY_KEYS.map((k) => `<div class="field"><label>${DnD.ABILITY_LABELS[k]} (${DnD.ABILITY_ZH[k]})</label><input class="input" type="number" name="ab_${k}" min="1" max="30" value="${attr(c.abilities[k])}"></div>`).join('')}
             <div class="field"><label>AC</label><input class="input" type="number" name="ac" min="1" max="40" value="${attr(c.combat.ac)}"></div>
             <div class="field"><label>速度</label><input class="input" type="number" name="speed" min="0" max="200" value="${attr(c.combat.speed)}"></div>
             <div class="field"><label>HP 上限（留空自动计算）</label><input class="input" type="number" name="hpMax" min="1" value="${attr(original ? c.combat.hp.max : '')}" placeholder="自动"></div>
           </div>
-          <details class="character-form-section">
+          ${generic ? `<details class="character-form-section" open>
+            <summary>规则包数据 — ${esc(ruleset.name)}</summary>
+            <div class="form-grid">
+              <div class="field span-2"><label>属性 attributes（JSON）</label><textarea class="textarea mono" name="attributesJson" rows="4">${esc(JSON.stringify(c.attributes || {}, null, 2))}</textarea></div>
+              <div class="field span-2"><label>资源 resources（JSON）</label><textarea class="textarea mono" name="resourcesJson" rows="4">${esc(JSON.stringify(c.resources || {}, null, 2))}</textarea></div>
+              <div class="field span-2"><label>技能 skills（JSON）</label><textarea class="textarea mono" name="skillsJson" rows="4">${esc(JSON.stringify(c.skills || {}, null, 2))}</textarea></div>
+            </div>
+            <div class="hint">规则包使用上方 JSON；5e 的六项属性/豁免/法术字段只作为兼容层。</div>
+          </details>` : ''}
+          ${generic ? '' : `<details class="character-form-section">
             <summary>豁免熟练</summary>
             <div class="character-check-grid">${saveChecks}</div>
           </details>
           <details class="character-form-section" open>
             <summary>技能熟练</summary>
             <div class="character-check-grid">${skillChecks}</div>
-          </details>
+          </details>`}
           <details class="character-form-section" open>
             <summary>攻击、装备与特性</summary>
             <div class="form-grid">
@@ -80,7 +94,7 @@
               <div class="field span-2"><label>特性（每行一条）</label><textarea class="textarea" name="features" rows="5" placeholder="Second Wind&#10;Action Surge">${esc((c.features || []).join('\n'))}</textarea></div>
             </div>
           </details>
-          <details class="character-form-section">
+          ${generic ? '' : `<details class="character-form-section">
             <summary>法术</summary>
             <div class="form-grid">
               <div class="field"><label>施法属性</label><select class="select" name="spellAbility"><option value="">无</option>${DnD.ABILITY_KEYS.map((k) => `<option value="${k}" ${c.spells.ability === k ? 'selected' : ''}>${DnD.ABILITY_LABELS[k]} ${DnD.ABILITY_ZH[k]}</option>`).join('')}</select></div>
@@ -88,7 +102,7 @@
               <div class="field span-2"><label>戏法（逗号分隔）</label><input class="input" name="cantrips" value="${attr((c.spells.cantrips || []).join(', '))}" autocomplete="off"></div>
               <div class="field span-2"><label>已知/准备法术（逗号分隔）</label><input class="input" name="knownSpells" value="${attr((c.spells.known || []).join(', '))}" autocomplete="off"></div>
             </div>
-          </details>
+          </details>`}
           <details class="character-form-section">
             <summary>性格与笔记</summary>
             <div class="form-grid">
@@ -200,22 +214,43 @@
     return out;
   }
 
+  function readCharacterJsonField(fd, name, fallback) {
+    const text = String(fd.get(name) || '').trim();
+    if (!text) return fallback;
+    return DnD.parseJsonObject(text, `${name} 不是合法 JSON 对象`);
+  }
+
   function readCharacterForm() {
     const form = $('#characterForm');
     if (!form) return null;
     const fd = new FormData(form);
+    const original = APP.characterFormOriginal || null;
+    let attributes = original?.attributes || {};
+    let resources = original?.resources || {};
+    let skillValues = original?.skills || {};
+    try {
+      attributes = readCharacterJsonField(fd, 'attributesJson', attributes);
+      resources = readCharacterJsonField(fd, 'resourcesJson', resources);
+      skillValues = readCharacterJsonField(fd, 'skillsJson', skillValues);
+    } catch (e) {
+      showCharacterFormProblems([e.message]);
+      return null;
+    }
     const abilities = {};
     for (const k of DnD.ABILITY_KEYS) abilities[k] = DnD.intOr(fd.get(`ab_${k}`), 10);
     const saves = DnD.ABILITY_KEYS.filter((k) => fd.get(`save_${k}`));
     const skills = DnD.SKILLS.filter((skill) => fd.get(`skill_${skill}`));
     const tags = String(fd.get('tags') || '').split(/[,，]/).map((s) => s.trim()).filter(Boolean);
     const hpMax = String(fd.get('hpMax') || '').trim();
-    const original = APP.characterFormOriginal || null;
     const baseMeta = APP.characterFormMeta || { mode: 'manual' };
     return {
       id: APP.characterEditingId || DnD.slugify(String(fd.get('name') || '')),
       format: 'dnd-open-character',
       version: 1,
+      rulesetId: original?.rulesetId || APP.characterFormRulesetId || 'dnd5e',
+      attributes,
+      resources,
+      skills: skillValues,
       name: String(fd.get('name') || '').trim(),
       race: String(fd.get('race') || '').trim(),
       class: String(fd.get('class') || '').trim(),
@@ -324,6 +359,7 @@
       APP.characterFormAfter = '';
       APP.characterFormMeta = null;
       APP.characterFormCreatedAt = '';
+      APP.characterFormRulesetId = '';
       closeAllModals();
       await finishCharacterSave(saved, after, '已保存');
     } catch (e) {

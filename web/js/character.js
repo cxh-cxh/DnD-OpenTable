@@ -223,8 +223,9 @@
     core.id = id;
     core.name = name || '未命名角色';
     core.rulesetId = DnD.Ruleset.normalizeId(core.rulesetId || src.rulesetId);
-    core.race = oneLine(core.race, 60) || 'Human';
-    core.class = oneLine(core.class, 60) || 'Adventurer';
+    const ruleset = DnD.Ruleset.get(core.rulesetId) || DnD.Ruleset.default();
+    core.race = oneLine(core.race, 60) || (ruleset.id === 'dnd5e' ? 'Human' : '');
+    core.class = oneLine(core.class, 60) || (ruleset.id === 'dnd5e' ? 'Adventurer' : '');
     core.subclass = oneLine(core.subclass, 80);
     core.level = DnD.clamp(DnD.intOr(core.level, 1), 1, 20);
     core.background = oneLine(core.background, 120) || '通用';
@@ -330,17 +331,25 @@
     if (!oneLine(src.name, 80) || character.name === '未命名角色') {
       problems.push('缺少角色名（name）。');
     }
-    if (!DnD.Ruleset.get(character.rulesetId)) problems.push(`未知规则包：${character.rulesetId}。`);
-    if (!oneLine(src.race, 60)) problems.push('缺少种族（race）。');
-    if (!oneLine(src.class || src.klass, 60)) problems.push('缺少职业（class）。');
-    if (!isObject(src.abilities)) {
-      problems.push('缺少六项属性（abilities）。');
-    } else {
-      for (const key of DnD.ABILITY_KEYS) {
-        const n = DnD.intOr(src.abilities[key], NaN);
-        if (!Number.isFinite(n) || n < 1 || n > 30) {
-          problems.push(`属性 ${key.toUpperCase()} 必须是 1–30 的整数。`);
+    const ruleset = DnD.Ruleset.get(character.rulesetId);
+    if (!ruleset) problems.push(`未知规则包：${character.rulesetId}。`);
+    if (character.rulesetId === 'dnd5e') {
+      if (!oneLine(src.race, 60)) problems.push('缺少种族（race）。');
+      if (!oneLine(src.class || src.klass, 60)) problems.push('缺少职业（class）。');
+      if (!isObject(src.abilities)) {
+        problems.push('缺少六项属性（abilities）。');
+      } else {
+        for (const key of DnD.ABILITY_KEYS) {
+          const n = DnD.intOr(src.abilities[key], NaN);
+          if (!Number.isFinite(n) || n < 1 || n > 30) {
+            problems.push(`属性 ${key.toUpperCase()} 必须是 1–30 的整数。`);
+          }
         }
+      }
+    } else if (ruleset) {
+      for (const attr of ruleset.attributes || []) {
+        const n = DnD.intOr(src.attributes?.[attr.key], NaN);
+        if (!Number.isFinite(n)) problems.push(`缺少属性 ${attr.key}（attributes）。`);
       }
     }
     const rawLevel = src.level;
@@ -388,7 +397,7 @@
     const out = {};
     for (const key of [
       'name', 'rulesetId', 'race', 'class', 'klass', 'subclass', 'level', 'background', 'alignment',
-      'concept', 'abilities', 'proficiency', 'combat', 'attacks', 'inventory', 'equipment', 'features',
+      'concept', 'attributes', 'resources', 'skills', 'abilities', 'proficiency', 'combat', 'attacks', 'inventory', 'equipment', 'features',
       'spells', 'currency', 'xp', 'inspiration', 'personality', 'notes'
     ]) {
       if (src[key] === undefined || src[key] === null) continue;
@@ -612,7 +621,7 @@
     }
     const items = extractImportItems(data)
       .filter((item) => isObject(item) && item.id !== 'template' && item.id !== '_template')
-      .filter((item) => oneLine(item.name, 80) && isObject(item.abilities));
+      .filter((item) => oneLine(item.name, 80) && (isObject(item.abilities) || isObject(item.attributes)));
     const out = [];
     for (const item of items) {
       const character = normalize(item);
@@ -620,7 +629,7 @@
       character.card.origin.kind = 'import';
       out.push(character);
     }
-    if (!out.length) throw new Error('文件里没有找到带名字和属性的角色卡。');
+    if (!out.length) throw new Error('文件里没有找到带名字和属性（abilities 或 attributes）的角色卡。');
     return out;
   }
 
@@ -711,7 +720,57 @@
   /* Agent prompts                                                      */
   /* ------------------------------------------------------------------ */
 
-  function systemPrompt() {
+  function genericSystemPrompt(ruleset) {
+    const attrKeys = (ruleset.attributes || []).map((attr) => `${attr.key}${attr.label ? `(${attr.label})` : ''}`).join(', ');
+    const resourceKeys = (ruleset.resources || []).map((res) => `${res.key}${res.label ? `(${res.label})` : ''}`).join(', ');
+    return [
+      '# 角色：角色专家 agent',
+      '',
+      `你是 DnD Open Table 的角色专家，当前规则包是 **${ruleset.name}**（${ruleset.id} v${ruleset.version || 1}）。`,
+      `规则包属性：${attrKeys || '由规则包声明'}。资源：${resourceKeys || '由规则包声明'}。`,
+      '',
+      '## 硬性规则',
+      '1. 只输出一个合法 JSON 对象，放在 `<character_turn>...</character_turn>` 或 `<character_json>...</character_json>` 中；不要解释、不要 Markdown 代码块、不要第二个 JSON。',
+      '2. 不写剧本秘密、不运行游戏、不接触 API 配置或密钥。',
+      '3. 角色必须能在当前规则包下直接使用；属性键只能来自规则包，资源使用 `{ current, max, temp }`。',
+      '4. 不要生成 5e 专属字段（六项 abilities、level、spells、proficiency、AC）作为主数据；如果规则包没有这些概念，就不要编造。',
+      '5. 中文输出；人名/地名/物品专名保留原文。',
+      '',
+      '## 对话格式',
+      '每回合先问 1–3 个关键问题，并给出 2–4 个短选项；输出：',
+      '```json',
+      '{"message":"你要问的问题","options":["选项 A","选项 B"],"draft":{},"final":false}',
+      '```',
+      '信息足够时输出完整角色卡：',
+      '```json',
+      JSON.stringify({
+        format: 'dnd-open-character',
+        version: 1,
+        rulesetId: ruleset.id,
+        name: '角色名',
+        concept: '一句话概念',
+        attributes: Object.fromEntries((ruleset.attributes || []).map((attr) => [attr.key, attr.default ?? 50])),
+        resources: Object.fromEntries((ruleset.resources || []).map((res) => [res.key, { current: res.initial ?? 0, max: res.max ?? res.initial ?? 0, temp: 0 }])),
+        skills: { example_skill: 50 },
+        attacks: [{ name: '武器/动作', bonus: 0, damage: '1d6', notes: '' }],
+        inventory: [{ name: '物品', tags: ['tag'], description: '1–2 句。' }],
+        features: ['特性或职业能力'],
+        personality: { traits: '', ideals: '', bonds: '', flaws: '' },
+        notes: '外观、习惯、关系与剧情钩子。'
+      }, null, 2),
+      '```',
+      '把最终卡放在 `<character_json>` 里；如果仍需要玩家确认，则用 `<character_turn>` 的 `final:true` + `character` 字段。',
+      '',
+      '## 质量要求',
+      '- 角色动机、能力和资源要互相支持；不要只写数值。',
+      '- 技能数值由规则包决定；不确定时给合理默认值并在 notes 说明。',
+      '- 不复制受版权保护的长段原文。'
+    ].join('\n');
+  }
+
+  function systemPrompt(options) {
+    const ruleset = DnD.Ruleset.get(options?.rulesetId) || DnD.Ruleset.default();
+    if (ruleset.id !== 'dnd5e') return genericSystemPrompt(ruleset);
     const schema = {
       format: 'dnd-open-character',
       version: 1,
@@ -911,6 +970,7 @@
     const start = isObject(s.start) ? s.start : {};
     return {
       id: oneLine(s.id, 120),
+      rulesetId: DnD.Ruleset.normalizeId(s.rulesetId),
       title: oneLine(s.title, 160),
       subtitle: oneLine(s.subtitle, 240),
       premise: str(s.premise, 3000),

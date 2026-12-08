@@ -29,6 +29,7 @@ library/rulesets/<id>/
 | `check` | 检定类型（`d20_vs_dc` / `d100_under`）、骰型、难度档位、暴击规则 |
 | `progression` | `mode`、`maxLevel`、`xpThresholds` |
 | `combat` | `roundMinutes`、先攻来源、死亡豁免、行动经济标签 |
+| `resources` | 角色资源池：`key` / `label` / `zh` / `min` / `max` / `initial` |
 | `inventory` | 装备槽与货币 |
 | `capabilities` | 魔法/枪械/电子设备/超自然能力声明 |
 | `prompts` | 角色 -> prompt 文件相对路径；目前使用 `dm` |
@@ -74,12 +75,14 @@ DM 工具 `roll_check` 是它的入口；`roll_dice` 保留给伤害、随机表
 - `game.rulesetId` 从剧本或存档状态解析；`ensureGame()` 会把缺失的角色/战役字段补成当前规则包。
 - `DnD.Character.attachToGame()` 拒绝显式跨规则角色，并提示先做适配转换。
 - 跨规则转换只生成目标规则的新卡，不原地改卡。
+- 角色卡的通用字段：`attributes`（规则包声明的属性键）、`resources`（HP/SAN/MP/LUCK 等资源池）、`skills`（数值技能 map）。`dnd5e` 同时维护 `abilities`、`combat.hp`、`proficiency.skills`，并在 normalize、`character set`、damage/heal、levelup 时同步。
 
 ## 6. 当前已知缺口
 
 - `web/js/character.js`、`web/js/scenario.js`、`web/js/adapt.js` 的专家 prompt 仍有 5e 文案；它们已经能拿到 `DnD.Ruleset.agentBrief()`，但完整按规则包生成要等角色格式通用化。
-- `web/js/core/12-character.js` 仍以六项属性、AC/HP/熟练/法术位为主；`attributes/resources/progression` 的通用字段是下一步。
+- 角色卡已有通用 `attributes` / `resources` / `skills`，5e 通过 `abilities` / `combat.hp` / `proficiency.skills` 兼容层同步；角色表单、角色卡、队伍卡和 DM/AI packet 已能按规则包渲染。角色专家 prompt 仍主要输出 5e 结构，下一步再按规则包生成。
 - `roll_dice` 仍是原始骰入口；`roll_check` 已实现，但 `character resource`、通用 statblock 尚未实现。
+- 装备槽和货币仍以 `dnd5e` 的 weapon/armor/shield/accessory 与 cp/sp/ep/gp/pp 为主；现代/科幻规则需要后续扩展。
 - `web/js/core/33-round.js` 的战斗轮分钟数、`web/js/core/55-tool-character.js` 的倒地文案仍从 5e 常量/字符串读取。
 
 ## 7. 验证

@@ -189,7 +189,10 @@
             race: { type: 'string' },
             class: { type: 'string' },
             level: { type: 'integer' },
-            abilities: { type: 'object', description: 'create 时的六项属性' },
+            abilities: { type: 'object', description: 'create 时的六项属性（5e 兼容字段）' },
+            attributes: { type: 'object', description: 'create 时的通用属性；与当前规则包的 attributes 对齐' },
+            resources: { type: 'object', description: 'create 时的通用资源池，例如 { hp: { current, max } }' },
+            skills: { type: 'object', description: 'create 时的通用技能数值，例如 { spot_hidden: 60 }' },
             controller: { type: 'string', enum: ['human', 'ai', 'dm'], description: 'create 时的控制者' }
           },
           required: ['action']

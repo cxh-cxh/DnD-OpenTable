@@ -12,12 +12,14 @@
     }
     const p = APP.game.players[id] || { controller: 'dm' };
     const showReading = p.controller === 'human' && id === activeHumanId();
+    const ruleset = DnD.Ruleset.get(ch.rulesetId) || DnD.Ruleset.default();
+    const generic = ruleset.id !== 'dnd5e';
     const { hp, pct, attacks, spells, inventoryHtml, features, personality } = characterSheetData(ch, { showReading, game: APP.game });
     const pendingLevelUp = pendingLevelUpRecordFor(APP.game, id);
 
     openModal({
       title: ch.name,
-      subtitle: `${ch.race} ${ch.class} ${ch.level}${ch.subclass ? ` · ${ch.subclass}` : ''} · ${DnD.CONTROLLER_LABELS[p.controller] || '?'}`,
+      subtitle: `${generic ? ruleset.name : `${ch.race} ${ch.class} ${ch.level}`}${ch.subclass ? ` · ${ch.subclass}` : ''} · ${DnD.CONTROLLER_LABELS[p.controller] || '?'}`,
       size: 'modal-lg',
       body: `
         <div class="sheet-head">
@@ -29,7 +31,7 @@
           <div class="hpbar" style="width:160px"><div class="hpbar-fill ${hpClass(hp.current, hp.max)}" style="width:${pct}%"></div></div>
         </div>
         ${characterStatGridHtml(ch, hp)}
-        <div class="sheet-section levelup-section">
+        ${generic ? '' : `<div class="sheet-section levelup-section">
           <div class="sheet-levelup-head">
             <h3>等级与经验</h3>
             ${levelUpBadgeHtml(APP.game, ch)}
@@ -41,7 +43,7 @@
             : (DnD.canLevelUp(ch)
               ? `<div class="levelup-waiting">等待 DM 在结算边界触发升级 <button class="btn btn-xs" type="button" data-action="levelup-request" data-id="${attr(id)}">提醒 DM</button></div>`
               : '')}
-        </div>
+        </div>`}
         ${survivalBarsHtml(APP.game, id, { detailed: true })}
         ${characterAbilityGridHtml(ch)}
         <div class="sheet-section">
@@ -49,12 +51,12 @@
           <div class="skill-list">${characterSkillRowsHtml(ch)}</div>
         </div>
         <div class="sheet-section"><h3>攻击</h3><ul class="sheet-list">${attacks}</ul></div>
-        <div class="sheet-section"><h3>法术</h3><div class="sheet-notes">${spells.length ? spells.join(' · ') : '无'}</div></div>
+        ${generic ? '' : `<div class="sheet-section"><h3>法术</h3><div class="sheet-notes">${spells.length ? spells.join(' · ') : '无'}</div></div>`}
         <div class="sheet-section"><h3>特性</h3><ul class="sheet-list">${features}</ul></div>
         <div class="sheet-section"><h3>背包</h3><ul class="sheet-list inventory-sheet-list">${inventoryHtml}</ul></div>
         <div class="sheet-section"><h3>性格</h3><div class="sheet-notes">${personality.length ? personality.map(esc).join('<br>') : '—'}</div></div>
         ${ch.notes ? `<div class="sheet-section"><h3>笔记</h3><div class="sheet-notes">${esc(ch.notes)}</div></div>` : ''}
-        ${hp.current === 0 ? `<div class="notice bad">0 HP：昏迷。玩家回合开始掷死亡豁免；3 成功稳定，3 失败死亡。</div>` : ''}
+        ${!generic && hp.current === 0 ? `<div class="notice bad">0 HP：昏迷。玩家回合开始掷死亡豁免；3 成功稳定，3 失败死亡。</div>` : ''}
       `,
       footer: `
         <button class="btn" type="button" data-action="sheet-to-library" data-id="${attr(id)}">存入角色库</button>

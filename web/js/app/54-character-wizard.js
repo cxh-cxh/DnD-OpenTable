@@ -2,6 +2,15 @@
   /* Character wizard / workshop                                        */
   /* ------------------------------------------------------------------ */
 
+  function characterPromptRulesetId() {
+    return APP.characterSession?.scenario?.rulesetId
+      || APP.characterDraft?.rulesetId
+      || APP.characterFormOriginal?.rulesetId
+      || APP.characterFormRulesetId
+      || APP.adaptSelectedScenario?.rulesetId
+      || '';
+  }
+
   function openCharacterMode(mode, options) {
     const opts = options || {};
     if (!characterReady()) {
@@ -373,7 +382,7 @@
     return repairCardWithAgent(
       card,
       (messages) => callCharacterAgent(messages, signal),
-      DnD.Character.systemPrompt(),
+      DnD.Character.systemPrompt({ rulesetId: characterPromptRulesetId() }),
       DnD.Character.repairPrompt,
       '角色卡校验失败'
     );
@@ -425,7 +434,7 @@
     openCharacterWorkshop();
     try {
       const messages = [
-        { role: 'system', content: DnD.Character.systemPrompt() },
+        { role: 'system', content: DnD.Character.systemPrompt({ rulesetId: characterPromptRulesetId() }) },
         { role: 'user', content: DnD.Character.interviewPrompt({ session, answer, random: !!p.random }) }
       ];
       const { value: turn } = await requestParsed(
@@ -477,7 +486,7 @@
     openCharacterWorkshop();
     try {
       const messages = [
-        { role: 'system', content: DnD.Character.systemPrompt() },
+        { role: 'system', content: DnD.Character.systemPrompt({ rulesetId: characterPromptRulesetId() }) },
         { role: 'user', content: DnD.Character.interviewPrompt({ session, finalize: true }) }
       ];
       const { value: card } = await requestParsed(
@@ -522,7 +531,7 @@
     openCharacterWorkshop();
     try {
       const messages = [
-        { role: 'system', content: DnD.Character.systemPrompt() },
+        { role: 'system', content: DnD.Character.systemPrompt({ rulesetId: characterPromptRulesetId() }) },
         { role: 'user', content: DnD.Character.revisionPrompt(draft, text) }
       ];
       const { value: revised } = await requestParsed(
@@ -690,7 +699,7 @@
     renderCharacterReviewModal();
     try {
       const res = await callCharacterAgent([
-        { role: 'system', content: DnD.Character.systemPrompt() },
+        { role: 'system', content: DnD.Character.systemPrompt({ rulesetId: characterPromptRulesetId() }) },
         { role: 'user', content: DnD.Character.reviewPrompt(card, opts.problems) }
       ], review.controller.signal);
       if (review.controller.signal.aborted || APP.characterReview !== review) return;

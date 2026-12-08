@@ -213,10 +213,14 @@
       if (game.characters[id]) throw new Error(`character already exists: ${id}`);
       const ch = newCharacter(id, {
         name: args.name || id,
+        rulesetId: rulesetFor(game).id,
         race: args.race,
         class: args.class || args.klass,
         level: args.level,
         abilities: args.abilities,
+        attributes: args.attributes,
+        resources: args.resources,
+        skills: args.skills,
         player: args.controller === 'ai' ? 'subagent' : args.controller === 'human' ? 'You' : ''
       });
       game.characters[ch.id] = ch;

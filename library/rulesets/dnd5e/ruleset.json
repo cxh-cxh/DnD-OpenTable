@@ -87,6 +87,9 @@
     },
     "currencies": ["cp", "sp", "ep", "gp", "pp"]
   },
+  "resources": [
+    { "key": "hp", "label": "HP", "zh": "生命", "min": 0 }
+  ],
   "prompts": {
     "dm": "prompts/dm.md"
   }

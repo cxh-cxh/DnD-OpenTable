@@ -6,21 +6,157 @@
     return out;
   }
 
+  function characterRuleset(ch) {
+    return rulesetById(ch?.rulesetId) || defaultRuleset();
+  }
+
+  function normalizeCharacterAttributes(raw, ruleset) {
+    const rs = ruleset || defaultRuleset();
+    const source = rs.id === 'dnd5e' && isPlainObject(raw?.abilities)
+      ? raw.abilities
+      : isPlainObject(raw?.attributes)
+        ? raw.attributes
+        : isPlainObject(raw?.abilities)
+          ? raw.abilities
+          : {};
+    const out = {};
+    for (const [key, value] of Object.entries(source)) {
+      const clean = String(key || '').trim().toLowerCase();
+      const n = intOr(value, NaN);
+      if (clean && Number.isFinite(n)) out[clean] = n;
+    }
+    for (const attr of rs.attributes || []) {
+      const key = String(attr.key || '').trim().toLowerCase();
+      if (!key) continue;
+      const min = intOr(attr.min, 0);
+      const max = Math.max(min, intOr(attr.max, 30));
+      const def = intOr(attr.default, 10);
+      out[key] = clamp(intOr(source[key], out[key] ?? def), min, max);
+    }
+    return out;
+  }
+
+  function normalizeCharacterSkills(raw) {
+    if (!isPlainObject(raw)) return {};
+    const out = {};
+    for (const [key, value] of Object.entries(raw)) {
+      const clean = String(key || '').trim().toLowerCase();
+      const n = Number(value);
+      if (!clean || !Number.isFinite(n)) continue;
+      out[clean] = Math.max(0, Math.trunc(n));
+      if (Object.keys(out).length >= 120) break;
+    }
+    return out;
+  }
+
+  function normalizeCharacterResources(raw, ruleset, hpFallback) {
+    const rs = ruleset || defaultRuleset();
+    const source = isPlainObject(raw?.resources) ? raw.resources : {};
+    const out = {};
+    for (const [key, value] of Object.entries(source)) {
+      const clean = String(key || '').trim().toLowerCase();
+      if (!clean) continue;
+      if (isPlainObject(value)) {
+        const max = Math.max(0, intOr(value.max, intOr(value.current, 0)));
+        out[clean] = {
+          current: clamp(intOr(value.current, max), 0, max),
+          max,
+          temp: Math.max(0, intOr(value.temp, 0))
+        };
+      } else {
+        const n = Math.max(0, intOr(value, 0));
+        out[clean] = { current: n, max: n, temp: 0 };
+      }
+    }
+    const hp = isPlainObject(raw?.combat?.hp) ? raw.combat.hp : hpFallback;
+    if (!out.hp && isPlainObject(hp)) {
+      const max = Math.max(1, intOr(hp.max, 1));
+      out.hp = {
+        current: clamp(intOr(hp.current, max), 0, max),
+        max,
+        temp: Math.max(0, intOr(hp.temp, 0))
+      };
+    }
+    for (const res of rs.resources || []) {
+      const key = String(res.key || '').trim().toLowerCase();
+      if (!key || out[key]) continue;
+      const initial = Math.max(0, intOr(res.initial, 0));
+      const max = Math.max(initial, intOr(res.max, initial));
+      out[key] = { current: initial, max, temp: 0 };
+    }
+    return out;
+  }
+
+  function syncCharacterAttributes(ch) {
+    const ruleset = characterRuleset(ch);
+    ch.attributes = normalizeCharacterAttributes(ch, ruleset);
+    if (ruleset.id === 'dnd5e') {
+      ch.abilities = {};
+      for (const attr of ruleset.attributes || []) {
+        ch.abilities[attr.key] = ch.attributes[attr.key];
+      }
+    } else {
+      ch.abilities = normalizeAbilities(ch.abilities);
+      for (const attr of ruleset.attributes || []) {
+        if (ABILITY_KEYS.includes(attr.key)) ch.abilities[attr.key] = ch.attributes[attr.key];
+      }
+    }
+    return ch;
+  }
+
+  function syncCharacterResources(ch) {
+    const ruleset = characterRuleset(ch);
+    ch.resources = normalizeCharacterResources(ch, ruleset, ch.combat?.hp);
+    if (isPlainObject(ch.combat?.hp)) {
+      const max = Math.max(1, intOr(ch.combat.hp.max, 1));
+      ch.resources.hp = {
+        current: clamp(intOr(ch.combat.hp.current, max), 0, max),
+        max,
+        temp: Math.max(0, intOr(ch.combat.hp.temp, 0))
+      };
+    }
+    if (ch.resources.hp && isPlainObject(ch.combat)) ch.combat.hp = { ...ch.resources.hp };
+    return ch;
+  }
+
   function newCharacter(id, options) {
     const opts = options || {};
+    const ruleset = rulesetById(opts.rulesetId) || defaultRuleset();
     const level = clamp(intOr(opts.level, 1), 1, 20);
-    const abilities = normalizeAbilities(opts.abilities);
-    const className = String(opts.class || opts.klass || 'Adventurer');
-    const die = CLASS_HIT_DICE[className.toLowerCase()] || 8;
+    const attributes = normalizeCharacterAttributes({
+      attributes: opts.attributes,
+      abilities: opts.abilities
+    }, ruleset);
+    const abilities = normalizeAbilities(
+      opts.abilities || (ruleset.id === 'dnd5e' ? attributes : {})
+    );
+    const proficiencySkills = Array.isArray(opts.skills) ? opts.skills.slice() : [];
+    const skillValues = normalizeCharacterSkills(
+      isPlainObject(opts.skills) ? opts.skills : opts.skillValues
+    );
+    const className = String(opts.class || opts.klass || (ruleset.id === 'dnd5e' ? 'Adventurer' : '')).trim();
+    const hitClass = className || 'Adventurer';
+    const die = CLASS_HIT_DICE[hitClass.toLowerCase()] || 8;
     const conMod = abilityMod(abilities.con);
     const startHp = Math.max(1, die + conMod);
     const hp = level === 1 ? startHp : startHp + (level - 1) * (Math.floor(die / 2) + 1 + conMod);
+    const resources = normalizeCharacterResources({
+      resources: opts.resources,
+      combat: { hp: { current: hp, max: hp, temp: 0 } }
+    }, ruleset, { current: hp, max: hp, temp: 0 });
+    const combatHp = ruleset.id !== 'dnd5e' && isPlainObject(opts.resources?.hp)
+      ? { ...resources.hp }
+      : { current: hp, max: hp, temp: 0 };
+    resources.hp = { ...combatHp };
     const cleanId = slugify(opts.id || id || opts.name || 'adventurer');
     const char = {
       id: cleanId,
       name: opts.name || 'Unnamed Adventurer',
       rulesetId: normalizeRulesetId(opts.rulesetId),
-      race: opts.race || 'Human',
+      attributes,
+      resources,
+      skills: skillValues,
+      race: opts.race || (ruleset.id === 'dnd5e' ? 'Human' : ''),
       class: className,
       subclass: '',
       level,
@@ -31,7 +167,7 @@
       proficiency: {
         bonus: proficiencyBonus(level),
         saves: Array.isArray(opts.saves) ? opts.saves.slice() : [],
-        skills: Array.isArray(opts.skills) ? opts.skills.slice() : [],
+        skills: proficiencySkills,
         expertise: [],
         tools: [],
         languages: ['Common']
@@ -40,7 +176,7 @@
         ac: intOr(opts.ac, 10),
         initiative: abilityMod(abilities.dex),
         speed: intOr(opts.speed, 30),
-        hp: { current: hp, max: hp, temp: 0 },
+        hp: { ...combatHp },
         hitDice: { total: `${level}d${die}`, remaining: level },
         deathSaves: { successes: 0, failures: 0 },
         conditions: [],
@@ -62,6 +198,8 @@
       createdAt: nowIso(),
       updatedAt: nowIso()
     };
+    syncCharacterAttributes(char);
+    syncCharacterResources(char);
     char.senses.passivePerception = 10 + characterSkillBonus(char, 'perception');
     return char;
   }
@@ -214,14 +352,19 @@
     ch.id = slugify(ch.id || ch.name || 'adventurer');
     ch.name = ch.name || ch.id;
     ch.rulesetId = normalizeRulesetId(ch.rulesetId);
-    ch.race = ch.race || 'Human';
-    ch.class = ch.class || 'Adventurer';
+    const ruleset = characterRuleset(ch);
+    ch.race = ch.race || (ruleset.id === 'dnd5e' ? 'Human' : '');
+    ch.class = ch.class || (ruleset.id === 'dnd5e' ? 'Adventurer' : '');
     ch.subclass = ch.subclass || '';
     ch.level = clamp(intOr(ch.level, 1), 1, 20);
     ch.background = ch.background || '';
     ch.alignment = ch.alignment || '';
     ch.player = ch.player == null ? '' : String(ch.player);
-    ch.abilities = normalizeAbilities(ch.abilities);
+    ch.attributes = normalizeCharacterAttributes(ch, ruleset);
+    ch.skills = normalizeCharacterSkills(ch.skills);
+    ch.abilities = ruleset.id === 'dnd5e'
+      ? { ...ch.attributes }
+      : normalizeAbilities(ch.abilities);
     const prof = isPlainObject(ch.proficiency) ? ch.proficiency : {};
     ch.proficiency = {
       bonus: intOr(prof.bonus, proficiencyBonus(ch.level)),
@@ -232,7 +375,8 @@
       languages: Array.isArray(prof.languages) ? prof.languages.slice() : ['Common']
     };
     const c = isPlainObject(ch.combat) ? ch.combat : {};
-    const hp = isPlainObject(c.hp) ? c.hp : {};
+    const rawHp = isPlainObject(c.hp) && (c.hp.max != null || c.hp.current != null) ? c.hp : null;
+    const hp = rawHp || (isPlainObject(ch.resources?.hp) ? ch.resources.hp : {});
     const maxHp = Math.max(1, intOr(hp.max, intOr(hp.current, 1)));
     const statusNames = uniqueStrings(Array.isArray(c.conditions) ? c.conditions.map(String) : [], MAX_CHARACTER_STATUSES, 80);
     ch.combat = {
@@ -252,6 +396,7 @@
       statusDetails: normalizeCharacterStatusDetails(c.statusDetails, statusNames),
       exhaustion: clamp(intOr(c.exhaustion, 0), 0, 6)
     };
+    syncCharacterResources(ch);
     ch.attacks = Array.isArray(ch.attacks) ? ch.attacks : [];
     ch.inventory = normalizeInventory(ch.inventory, ch.equipment);
     syncEquipment(ch);
@@ -317,6 +462,14 @@
   }
 
   function characterSummary(ch) {
+    const ruleset = characterRuleset(ch);
+    if (ruleset.id !== 'dnd5e') {
+      const resources = Object.entries(ch.resources || {}).map(([key, value]) => {
+        const label = (ruleset.resources || []).find((entry) => entry.key === key)?.label || key.toUpperCase();
+        return `${label} ${intOr(value.current, 0)}/${intOr(value.max, 0)}`;
+      });
+      return `${ch.name} — ${ruleset.name}${resources.length ? ` · ${resources.join(' · ')}` : ''}`;
+    }
     const hp = ch.combat?.hp || { current: 0, max: 0, temp: 0 };
     return `${ch.name} — ${ch.race} ${ch.class} ${ch.level} · HP ${hp.current}/${hp.max}${hp.temp ? ` (+${hp.temp})` : ''} · AC ${ch.combat?.ac ?? '?'} · 先攻 ${signed(ch.combat?.initiative ?? 0)}`;
   }
@@ -330,7 +483,65 @@
     ];
   }
 
+  function genericCharacterPacket(ch, ruleset, options) {
+    const lines = [];
+    lines.push(`# ${(ch.name || ch.id).toUpperCase()} — ${ruleset.name}`);
+    const sub = [ch.class, ch.background, ch.alignment].filter(Boolean).join(' | ');
+    if (sub) lines.push(sub);
+    lines.push('');
+    const attrs = (ruleset.attributes || [])
+      .map((attr) => `${attr.label || String(attr.key).toUpperCase()} ${ch.attributes?.[attr.key] ?? '—'}`);
+    lines.push(attrs.length ? attrs.join('  ') : '—');
+    const resources = Object.entries(ch.resources || {}).map(([key, value]) => {
+      const label = (ruleset.resources || []).find((entry) => entry.key === key)?.label || key.toUpperCase();
+      return `${label} ${intOr(value.current, 0)}/${intOr(value.max, 0)}${value.temp ? ` (+${value.temp})` : ''}`;
+    });
+    if (resources.length) lines.push(resources.join('  '));
+    const skills = Object.entries(ch.skills || {})
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, value]) => `${prettySkill(key)} ${intOr(value, 0)}`);
+    lines.push(`Skills: ${skills.length ? skills.join(', ') : 'none'}`);
+    lines.push('');
+    lines.push('## Attacks');
+    lines.push((ch.attacks || []).length
+      ? ch.attacks.map((a) => `- ${a.name}: ${signed(a.bonus)} to hit, ${a.damage}${a.notes ? ` (${a.notes})` : ''}`).join('\n')
+      : '- none');
+    lines.push('');
+    lines.push('## Features');
+    lines.push((ch.features || []).length ? ch.features.map((f) => `- ${f}`).join('\n') : '- none');
+    lines.push('');
+    lines.push('## Inventory');
+    lines.push((ch.inventory || []).map((item) => {
+      const quantity = item.quantity > 1 ? ` ×${item.quantity}` : '';
+      const description = item.description ? ` — ${truncate(item.description, isInfoItem(item) ? MAX_ITEM_DESCRIPTION : 300)}` : '';
+      return `- ${item.name}${quantity}${description}`;
+    }).join('\n') || 'none');
+    lines.push('');
+    lines.push('## Conditions');
+    lines.push((ch.combat?.conditions || []).length
+      ? characterStatusLines(ch, { maxDescription: 200 }).join('；')
+      : 'none');
+    const survivalLines = survivalPlayerLines(options?.game, ch.id);
+    if (survivalLines.length) {
+      lines.push('');
+      lines.push('## 生存状态');
+      lines.push(...survivalLines);
+    }
+    lines.push('');
+    lines.push('## Personality');
+    const p = ch.personality || {};
+    lines.push([p.traits, p.ideals, p.bonds, p.flaws].filter(Boolean).join(' / ') || '—');
+    if (ch.notes) {
+      lines.push('');
+      lines.push('## Notes');
+      lines.push(truncate(ch.notes, 600));
+    }
+    return lines.join('\n');
+  }
+
   function characterPacket(ch, options) {
+    const ruleset = characterRuleset(ch);
+    if (ruleset.id !== 'dnd5e') return genericCharacterPacket(ch, ruleset, options);
     const abil = ch.abilities || {};
     const hp = ch.combat?.hp || { current: 0, max: 0, temp: 0 };
     const prof = Number(ch.proficiency?.bonus ?? 2);
@@ -456,6 +667,7 @@
       remaining -= absorbed;
     }
     hp.current = Math.max(0, hp.current - remaining);
+    syncCharacterResources(ch);
     ch.updatedAt = nowIso();
     return { amount: n, current: hp.current, max: hp.max, temp: hp.temp, dropped: hp.current === 0 };
   }
@@ -465,6 +677,7 @@
     const hp = ch.combat.hp;
     const before = hp.current;
     hp.current = Math.min(hp.max, hp.current + n);
+    syncCharacterResources(ch);
     ch.updatedAt = nowIso();
     return { amount: n, current: hp.current, max: hp.max, healed: hp.current - before };
   }
@@ -485,13 +698,35 @@
     if (parts[0] === 'level' || parts[0] === 'xp' || parts[0] === 'progression') {
       throw new Error(`${parts[0]} is managed by level-up; use character levelup (and character xp) instead of set`);
     }
+    const ruleset = characterRuleset(ch);
     const old = setPath(ch, parts, value);
-    if (parts.length === 2 && parts[0] === 'abilities') {
-      if (parts[1] === 'dex') ch.combat.initiative = abilityMod(value);
-      if (parts[1] === 'con' || parts[1] === 'wis') {
-        ch.senses.passivePerception = 10 + characterSkillBonus(ch, 'perception');
-        ch.senses.passiveInsight = 10 + characterSkillBonus(ch, 'insight');
+    if (parts[0] === 'abilities') {
+      syncCharacterAttributes(ch);
+    } else if (parts[0] === 'attributes') {
+      if (ruleset.id === 'dnd5e' && parts.length === 2) ch.abilities[parts[1]] = ch.attributes[parts[1]];
+      syncCharacterAttributes(ch);
+    }
+    if (parts[0] === 'abilities' || parts[0] === 'attributes') {
+      ch.combat.initiative = abilityMod(ch.abilities.dex);
+      ch.senses.passivePerception = 10 + characterSkillBonus(ch, 'perception');
+      ch.senses.passiveInsight = 10 + characterSkillBonus(ch, 'insight');
+    }
+    if ((parts[0] === 'resources' || parts[0] === 'combat') && parts[1] === 'hp') {
+      if (parts[0] === 'combat') {
+        const hp = isPlainObject(ch.combat?.hp) ? ch.combat.hp : {};
+        const max = Math.max(1, intOr(hp.max, 1));
+        ch.resources = ch.resources || {};
+        ch.resources.hp = {
+          current: clamp(intOr(hp.current, max), 0, max),
+          max,
+          temp: Math.max(0, intOr(hp.temp, 0))
+        };
+      } else {
+        const resources = normalizeCharacterResources({ resources: ch.resources }, ruleset, ch.combat?.hp);
+        ch.resources = resources;
+        if (resources.hp) ch.combat.hp = { ...resources.hp };
       }
+      syncCharacterResources(ch);
     }
     ch.updatedAt = nowIso();
     return old;

@@ -315,6 +315,7 @@
       if (!asi[key]) continue;
       ch.abilities[key] = Math.min(20, intOr(ch.abilities[key], 10) + intOr(asi[key], 0));
     }
+    syncCharacterAttributes(ch);
     ch.combat.initiative = abilityMod(ch.abilities?.dex);
     ch.senses.passivePerception = 10 + characterSkillBonus(ch, 'perception');
     ch.senses.passiveInsight = 10 + characterSkillBonus(ch, 'insight');
@@ -330,6 +331,7 @@
     const hp = ch.combat.hp;
     hp.max += hpGain + retroactiveHp;
     hp.current = Math.min(hp.max, hp.current + hpGain + retroactiveHp);
+    syncCharacterResources(ch);
 
     ch.proficiency.bonus = proficiencyBonus(newLevel);
     const hitDice = ch.combat.hitDice;

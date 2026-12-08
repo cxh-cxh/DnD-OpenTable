@@ -89,10 +89,17 @@
             </div>
           </div>`;
       }
-      const hp = ch.combat.hp;
+      const ruleset = DnD.Ruleset.get(ch.rulesetId) || DnD.Ruleset.default();
+      const generic = ruleset.id !== 'dnd5e';
+      const hp = generic
+        ? (ch.resources?.hp || ch.combat?.hp || { current: 0, max: 0, temp: 0 })
+        : ch.combat.hp;
       const pct = hp.max ? Math.max(0, Math.min(100, (hp.current / hp.max) * 100)) : 0;
       const conditions = ch.combat.conditions || [];
       const active = id === game.activeCharacterId ? ' active' : '';
+      const genericSub = Object.entries(ch.resources || {})
+        .map(([key, value]) => `${esc((ruleset.resources || []).find((entry) => entry.key === key)?.label || key.toUpperCase())} ${DnD.intOr(value.current, 0)}/${DnD.intOr(value.max, 0)}`)
+        .join(' · ');
       return `
         <div class="party-card${active}" data-action="open-sheet" data-id="${attr(id)}" title="打开角色卡">
           <div class="avatar">${esc(initials(ch.name))}</div>
@@ -101,11 +108,11 @@
               <span class="party-name">${esc(ch.name)}</span>
               ${controllerBadge(p.controller)}
             </div>
-            <div class="party-sub">${esc(ch.race)} ${esc(ch.class)} ${ch.level} · AC ${ch.combat.ac}</div>
+            <div class="party-sub">${generic ? `${esc(ruleset.name)}${genericSub ? ` · ${genericSub}` : ''}` : `${esc(ch.race)} ${esc(ch.class)} ${ch.level} · AC ${ch.combat.ac}`}</div>
             <div class="hpbar"><div class="hpbar-fill ${hpClass(hp.current, hp.max)}" style="width:${pct}%"></div></div>
             <div class="hp-meta"><span>HP ${hp.current}/${hp.max}${hp.temp ? ` (+${hp.temp})` : ''}</span><span>${p.controller === 'ai' ? (p.enabled ? 'AI 开启' : 'AI 暂停') : controllerLabel(p.controller)}</span></div>
-            ${xpBarHtml(ch, { compact: true })}
-            ${levelUpBadgeHtml(game, ch, { compact: true })}
+            ${generic ? '' : xpBarHtml(ch, { compact: true })}
+            ${generic ? '' : levelUpBadgeHtml(game, ch, { compact: true })}
             ${survivalBarsHtml(game, id)}
             ${conditions.length ? `<div class="cond">${conditions.map((c) => {
               const detail = ch.combat?.statusDetails?.[c];

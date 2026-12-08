@@ -119,6 +119,13 @@
   }
 
   function characterSkillRowsHtml(ch) {
+    const ruleset = DnD.Ruleset.get(ch.rulesetId) || DnD.Ruleset.default();
+    if (ruleset.id !== 'dnd5e') {
+      const entries = Object.entries(ch.skills || {}).sort(([a], [b]) => a.localeCompare(b));
+      return entries.length
+        ? entries.map(([skill, value]) => `<div class="skill-row"><span class="sk-name">${esc(DnD.prettySkill(skill))}</span><span class="sk-bonus">${DnD.intOr(value, 0)}</span></div>`).join('')
+        : '<div class="empty">未填写技能数值</div>';
+    }
     return DnD.SKILLS.map((skill) => {
       const proficient = (ch.proficiency?.skills || []).includes(skill);
       const expert = (ch.proficiency?.expertise || []).includes(skill);
@@ -221,18 +228,24 @@
 
   function characterSheetData(ch, options) {
     const opts = options || {};
-    const hp = ch.combat.hp;
+    const ruleset = DnD.Ruleset.get(ch.rulesetId) || DnD.Ruleset.default();
+    const generic = ruleset.id !== 'dnd5e';
+    const hp = generic
+      ? (ch.resources?.hp || ch.combat?.hp || { current: 0, max: 0, temp: 0 })
+      : ch.combat.hp;
     const pct = hp.max ? Math.max(0, Math.min(100, (hp.current / hp.max) * 100)) : 0;
     const attacks = (ch.attacks || []).length
       ? ch.attacks.map((a) => `<li><b>${esc(a.name)}</b> — ${DnD.signed(a.bonus)} to hit, ${esc(a.damage)}${a.range ? ` <span class="faint">(${esc(a.range)})</span>` : ''}${a.notes ? ` <span class="faint">(${esc(a.notes)})</span>` : ''}</li>`).join('')
       : '<li class="faint">无</li>';
     const spells = [];
-    if (ch.spells.ability) spells.push(`施法属性 ${ch.spells.ability.toUpperCase()}`);
-    if (ch.spells.saveDC) spells.push(`Save DC ${ch.spells.saveDC}`);
-    if (ch.spells.attackBonus) spells.push(`Attack ${DnD.signed(ch.spells.attackBonus)}`);
-    if (ch.spells.cantrips?.length) spells.push(`Cantrips: ${ch.spells.cantrips.map(esc).join(', ')}`);
-    if (ch.spells.known?.length) spells.push(`Known/Prepared: ${ch.spells.known.map(esc).join(', ')}`);
-    if (ch.spells.slots && Object.keys(ch.spells.slots).length) spells.push(`Slots: ${Object.entries(ch.spells.slots).map(([l, n]) => `L${l} ${n}`).join(', ')}`);
+    if (!generic) {
+      if (ch.spells.ability) spells.push(`施法属性 ${ch.spells.ability.toUpperCase()}`);
+      if (ch.spells.saveDC) spells.push(`Save DC ${ch.spells.saveDC}`);
+      if (ch.spells.attackBonus) spells.push(`Attack ${DnD.signed(ch.spells.attackBonus)}`);
+      if (ch.spells.cantrips?.length) spells.push(`Cantrips: ${ch.spells.cantrips.map(esc).join(', ')}`);
+      if (ch.spells.known?.length) spells.push(`Known/Prepared: ${ch.spells.known.map(esc).join(', ')}`);
+      if (ch.spells.slots && Object.keys(ch.spells.slots).length) spells.push(`Slots: ${Object.entries(ch.spells.slots).map(([l, n]) => `L${l} ${n}`).join(', ')}`);
+    }
     return {
       hp,
       pct,
@@ -250,6 +263,14 @@
   }
 
   function characterStatGridHtml(ch, hp) {
+    const ruleset = DnD.Ruleset.get(ch.rulesetId) || DnD.Ruleset.default();
+    if (ruleset.id !== 'dnd5e') {
+      const resources = Object.entries(ch.resources || {}).map(([key, value]) => {
+        const label = (ruleset.resources || []).find((entry) => entry.key === key)?.label || key.toUpperCase();
+        return `<div class="stat"><div class="stat-label">${esc(label)}</div><div class="stat-value">${DnD.intOr(value.current, 0)}<span class="tiny faint">/${DnD.intOr(value.max, 0)}</span></div><div class="stat-sub">${value.temp ? `+${value.temp} temp` : '&nbsp;'}</div></div>`;
+      }).join('');
+      return `<div class="sheet-grid">${resources || '<div class="stat"><div class="stat-label">资源</div><div class="stat-value">—</div></div>'}</div>`;
+    }
     return `
       <div class="sheet-grid">
         <div class="stat"><div class="stat-label">HP</div><div class="stat-value">${hp.current}<span class="tiny faint">/${hp.max}</span></div><div class="stat-sub">${hp.temp ? `+${hp.temp} temp` : 'no temp'}</div></div>
@@ -260,6 +281,13 @@
   }
 
   function characterAbilityGridHtml(ch) {
+    const ruleset = DnD.Ruleset.get(ch.rulesetId) || DnD.Ruleset.default();
+    if (ruleset.id !== 'dnd5e') {
+      return `
+        <div class="ability-grid">
+          ${(ruleset.attributes || []).map((attr) => `<div class="ability"><div class="ab-label">${esc(attr.label || String(attr.key).toUpperCase())}</div><div class="ab-score">${ch.attributes?.[attr.key] ?? '—'}</div></div>`).join('')}
+        </div>`;
+    }
     return `
       <div class="ability-grid">
         ${DnD.ABILITY_KEYS.map((k) => `<div class="ability"><div class="ab-label">${DnD.ABILITY_LABELS[k]}</div><div class="ab-score">${ch.abilities[k]}</div><div class="ab-mod">${DnD.signed(DnD.abilityMod(ch.abilities[k]))}</div></div>`).join('')}
@@ -268,8 +296,10 @@
 
   function characterSheetHtml(ch, options) {
     const opts = options || {};
+    const ruleset = DnD.Ruleset.get(ch.rulesetId) || DnD.Ruleset.default();
+    const generic = ruleset.id !== 'dnd5e';
     const { hp, pct, attacks, spells, inventoryHtml, features, personality } = characterSheetData(ch, { showReading: false });
-    const saves = DnD.ABILITY_KEYS.map((k) => {
+    const saves = generic ? '' : DnD.ABILITY_KEYS.map((k) => {
       const proficient = (ch.proficiency.saves || []).includes(k);
       return `<div class="skill-row ${proficient ? 'prof' : ''}"><span class="sk-name">${proficient ? '◆ ' : ''}${DnD.ABILITY_LABELS[k]} 豁免</span><span class="sk-bonus">${DnD.signed(DnD.characterSaveBonus(ch, k))}</span></div>`;
     }).join('');
@@ -278,14 +308,14 @@
       <div class="hpbar character-hpbar"><div class="hpbar-fill ${hpClass(hp.current, hp.max)}" style="width:${pct}%"></div></div>
       ${characterAbilityGridHtml(ch)}
       <div class="sheet-section">
-        <h3>豁免与技能</h3>
+        <h3>${generic ? '技能' : '豁免与技能'}</h3>
         <div class="character-two-col">
-          <div class="skill-list">${saves}</div>
-          <div class="skill-list">${opts.compact ? DnD.SKILLS.filter((s) => (ch.proficiency.skills || []).includes(s)).map((s) => `<div class="skill-row prof"><span class="sk-name">◆ ${esc(DnD.prettySkill(s))}</span><span class="sk-bonus">${DnD.signed(DnD.characterSkillBonus(ch, s))}</span></div>`).join('') || '<div class="empty">未选择技能熟练</div>' : characterSkillRowsHtml(ch)}</div>
+          ${generic ? '' : `<div class="skill-list">${saves}</div>`}
+          <div class="skill-list">${generic ? characterSkillRowsHtml(ch) : (opts.compact ? DnD.SKILLS.filter((s) => (ch.proficiency.skills || []).includes(s)).map((s) => `<div class="skill-row prof"><span class="sk-name">◆ ${esc(DnD.prettySkill(s))}</span><span class="sk-bonus">${DnD.signed(DnD.characterSkillBonus(ch, s))}</span></div>`).join('') || '<div class="empty">未选择技能熟练</div>' : characterSkillRowsHtml(ch))}</div>
         </div>
       </div>
       <div class="sheet-section"><h3>攻击与常用动作</h3><ul class="sheet-list">${attacks}</ul></div>
-      <div class="sheet-section"><h3>法术</h3><div class="sheet-notes">${spells.length ? spells.join(' · ') : '无'}</div></div>
+      ${generic ? '' : `<div class="sheet-section"><h3>法术</h3><div class="sheet-notes">${spells.length ? spells.join(' · ') : '无'}</div></div>`}
       <div class="sheet-section"><h3>特性</h3><ul class="sheet-list">${features}</ul></div>
       <div class="sheet-section"><h3>背包</h3><ul class="sheet-list inventory-sheet-list">${inventoryHtml}</ul></div>
       <div class="sheet-section"><h3>性格</h3><div class="sheet-notes">${personality.length ? personality.map(esc).join('<br>') : '—'}</div></div>
@@ -312,6 +342,8 @@
     }
     const c = DnD.Character.normalize(character);
     const meta = c.card;
+    const ruleset = DnD.Ruleset.get(c.rulesetId) || DnD.Ruleset.default();
+    const generic = ruleset.id !== 'dnd5e';
     const joinAction = rosterLocked()
       ? '<span class="hint">角色与控制器在开局时已经确定；局内不能把角色加入当前战役。</span>'
       : `<button class="btn btn-primary" type="button" data-action="character-use" data-id="${attr(c.id)}">加入战役</button>`;
@@ -320,12 +352,12 @@
         <div>
           <div class="badge-row">
             <span class="badge ${CHARACTER_MODE_CLASS[meta.mode] || 'badge'}">${esc(characterModeLabel(meta.mode))}</span>
-            <span class="badge">Lv ${c.level}</span>
+            <span class="badge">${generic ? esc(ruleset.name) : `Lv ${c.level}`}</span>
             <span class="badge">${esc(characterOriginLabel(c))}</span>
             ${meta.scenarioTitle ? `<span class="badge">${esc(meta.scenarioTitle)}</span>` : ''}
           </div>
           <h2 class="scenario-title">${esc(c.name)}</h2>
-          <div class="scenario-subtitle">${esc(c.race)} ${esc(c.class)}${c.subclass ? ` · ${esc(c.subclass)}` : ''} · ${esc(c.background || '通用')}${c.alignment ? ` · ${esc(c.alignment)}` : ''}</div>
+          <div class="scenario-subtitle">${generic ? esc(ruleset.name) : `${esc(c.race)} ${esc(c.class)}`}${c.subclass ? ` · ${esc(c.subclass)}` : ''}${c.background ? ` · ${esc(c.background)}` : ''}${c.alignment ? ` · ${esc(c.alignment)}` : ''}</div>
           <div class="scenario-tags">${(meta.tags || []).map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div>
         </div>
         ${opts.actions === false ? '' : `<div class="scenario-actions">
@@ -340,10 +372,14 @@
       </div>
       ${meta.concept ? `<div class="scenario-premise">${DnD.renderMarkdown(meta.concept)}</div>` : ''}
       <div class="scenario-meta-grid">
-        <div><span>种族 / 职业</span><b>${esc(c.race)} · ${esc(c.class)} ${c.level}</b></div>
-        <div><span>背景 / 阵营</span><b>${esc(c.background || '通用')}${c.alignment ? ` · ${esc(c.alignment)}` : ''}</b></div>
-        <div><span>HP / AC</span><b>${c.combat.hp.current}/${c.combat.hp.max} · AC ${c.combat.ac}</b></div>
-        <div><span>技能熟练</span><b>${(c.proficiency.skills || []).map((s) => esc(DnD.prettySkill(s))).join('、') || '—'}</b></div>
+        ${generic
+          ? `<div><span>规则包 / 属性</span><b>${esc(ruleset.name)} · ${(ruleset.attributes || []).map((attr) => `${esc(attr.label || String(attr.key).toUpperCase())} ${c.attributes?.[attr.key] ?? '—'}`).join(' / ')}</b></div>
+             <div><span>资源</span><b>${Object.entries(c.resources || {}).map(([key, value]) => `${esc((ruleset.resources || []).find((entry) => entry.key === key)?.label || key.toUpperCase())} ${DnD.intOr(value.current, 0)}/${DnD.intOr(value.max, 0)}`).join(' · ') || '—'}</b></div>
+             <div><span>技能数值</span><b>${Object.entries(c.skills || {}).map(([key, value]) => `${esc(DnD.prettySkill(key))} ${DnD.intOr(value, 0)}`).join('、') || '—'}</b></div>`
+          : `<div><span>种族 / 职业</span><b>${esc(c.race)} · ${esc(c.class)} ${c.level}</b></div>
+             <div><span>背景 / 阵营</span><b>${esc(c.background || '通用')}${c.alignment ? ` · ${esc(c.alignment)}` : ''}</b></div>
+             <div><span>HP / AC</span><b>${c.combat.hp.current}/${c.combat.hp.max} · AC ${c.combat.ac}</b></div>
+             <div><span>技能熟练</span><b>${(c.proficiency.skills || []).map((s) => esc(DnD.prettySkill(s))).join('、') || '—'}</b></div>`}
         <div><span>剧情来源</span><b>${esc(meta.scenarioTitle || '通用 / 无剧本绑定')}</b></div>
         <div><span>更新时间</span><b>${esc(DnD.formatDate(c.updatedAt))}</b></div>
       </div>

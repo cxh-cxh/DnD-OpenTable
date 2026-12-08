@@ -419,6 +419,86 @@ test('rulesets: roll_check tool and DM protocol are wired', () => {
   assert.equal(result.check.modifier, 5);
 });
 
+test('rulesets: generic character attributes, resources and skills stay decoupled', () => {
+  DnD.Ruleset.register({
+    id: 'test-generic',
+    name: 'Generic Modern',
+    version: 1,
+    attributes: [
+      { key: 'str', label: 'STR', min: 1, max: 100, default: 50 },
+      { key: 'sanity', label: 'SAN', min: 0, max: 100, default: 50 }
+    ],
+    resources: [
+      { key: 'hp', label: 'HP', min: 0 },
+      { key: 'sanity', label: 'SAN', min: 0, max: 100 }
+    ]
+  });
+  const ch = DnD.newCharacter('investigator', {
+    name: 'Investigator',
+    rulesetId: 'test-generic',
+    attributes: { str: 60, sanity: 70 },
+    resources: { sanity: { current: 5, max: 10 } },
+    skills: { spot_hidden: 60 }
+  });
+  assert.equal(ch.rulesetId, 'test-generic');
+  assert.equal(ch.attributes.str, 60);
+  assert.equal(ch.attributes.sanity, 70);
+  assert.deepEqual({ ...ch.resources.sanity }, { current: 5, max: 10, temp: 0 });
+  assert.equal(ch.skills.spot_hidden, 60);
+
+  const packet = DnD.characterPacket(ch);
+  assert.match(packet, /SAN 5\/10/);
+  assert.match(packet, /Spot_hidden 60/);
+  assert.doesNotMatch(packet, /AC \?/);
+
+  const before = ch.resources.hp.current;
+  DnD.applyDamage(ch, 2);
+  assert.equal(ch.resources.hp.current, Math.max(0, before - 2));
+  assert.equal(ch.combat.hp.current, ch.resources.hp.current);
+
+  const validated = DnD.Character.validate({
+    name: 'Investigator',
+    rulesetId: 'test-generic',
+    attributes: { str: 60, sanity: 70 },
+    resources: { hp: { current: 5, max: 5 }, sanity: { current: 5, max: 10 } },
+    skills: { spot_hidden: 60 }
+  });
+  assert.equal(validated.ok, true);
+  const missing = DnD.Character.validate({
+    name: 'Missing',
+    rulesetId: 'test-generic',
+    attributes: { str: 60 },
+    resources: { hp: { current: 5, max: 5 } }
+  });
+  assert.ok(missing.problems.some((problem) => /sanity/.test(problem)));
+});
+
+test('rulesets: character expert prompt follows the active pack', () => {
+  const generic = DnD.Character.systemPrompt({ rulesetId: 'test-generic' });
+  assert.match(generic, /Generic Modern/);
+  assert.match(generic, /attributes/);
+  assert.match(generic, /resources/);
+  assert.doesNotMatch(generic, /六项属性/);
+  const dnd = DnD.Character.systemPrompt({ rulesetId: 'dnd5e' });
+  assert.match(dnd, /D&D 5e/);
+});
+
+test('rulesets: 5e compatibility mirrors attributes and hp resources', () => {
+  const ch = DnD.newCharacter('kael', {
+    name: 'Kael',
+    class: 'Fighter',
+    level: 1,
+    abilities: { str: 16, dex: 14, con: 14, int: 10, wis: 12, cha: 8 }
+  });
+  assert.equal(ch.attributes.str, ch.abilities.str);
+  assert.equal(ch.resources.hp.current, ch.combat.hp.current);
+  DnD.setCharacterPath(ch, 'abilities.str', 18);
+  assert.equal(ch.attributes.str, 18);
+  DnD.setCharacterPath(ch, 'resources.hp', { current: 3, max: 11, temp: 0 });
+  assert.equal(ch.combat.hp.current, 3);
+  assert.equal(ch.combat.hp.max, 11);
+});
+
 test('rulesets: attaching a cross-ruleset character is rejected', () => {
   const game = DnD.createGame({
     state: DnD.createCampaign({ name: 'Table' }),
