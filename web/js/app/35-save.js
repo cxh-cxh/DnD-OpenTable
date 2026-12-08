@@ -177,7 +177,7 @@
     const ch = APP.game?.characters[id];
     if (!ch) return;
     const clean = DnD.scrubSecretValues(
-      DnD.scrubSecretFields(structuredClone(ch)),
+      DnD.scrubSecretFields(DnD.Character.sanitizePlayerCharacter(ch)),
       DnD.ApiConfig.secretValues()
     );
     download(`${safeFilename(ch.name)}.json`, JSON.stringify(clean, null, 2));

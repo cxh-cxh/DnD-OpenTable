@@ -674,10 +674,16 @@
   /* Campaign integration                                               */
   /* ------------------------------------------------------------------ */
 
+  function sanitizePlayerCharacter(raw) {
+    const clean = DnD.deepClone(raw);
+    delete clean.companion;
+    return clean;
+  }
+
   function fromCharacter(raw, meta) {
     const c = DnD.normalizeCharacter(raw);
     const m = isObject(meta) ? meta : {};
-    return normalize({
+    const out = normalize({
       ...c,
       card: {
         mode: m.mode || 'manual',
@@ -695,6 +701,8 @@
         }
       }
     });
+    delete out.companion;
+    return out;
   }
 
   function toGameCharacter(raw, options) {
@@ -1410,6 +1418,7 @@
       info,
       reload,
       fromCharacter,
+      sanitizePlayerCharacter,
       toGameCharacter,
       attachToGame,
       playerContext,

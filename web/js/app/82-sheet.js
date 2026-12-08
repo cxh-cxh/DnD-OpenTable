@@ -31,6 +31,7 @@
           <div class="hpbar" style="width:160px"><div class="hpbar-fill ${hpClass(hp.current, hp.max)}" style="width:${pct}%"></div></div>
         </div>
         ${characterStatGridHtml(ch, hp)}
+        ${ch.companion?.publicNote ? `<div class="sheet-section"><h3>同行理由</h3><div class="sheet-notes">${esc(ch.companion.publicNote)}</div></div>` : ''}
         ${generic ? '' : `<div class="sheet-section levelup-section">
           <div class="sheet-levelup-head">
             <h3>等级与经验</h3>
@@ -177,7 +178,7 @@
       title: `编辑角色卡 — ${ch.name}`,
       subtitle: 'JSON 直接写入存档。id 不能在这里修改；保存时会补齐缺失字段。',
       size: 'modal-lg',
-      body: `<textarea class="textarea mono" id="sheetJson" style="min-height:480px;font-size:12px">${esc(JSON.stringify(ch, null, 2))}</textarea>`,
+      body: `<textarea class="textarea mono" id="sheetJson" style="min-height:480px;font-size:12px">${esc(JSON.stringify(DnD.Character.sanitizePlayerCharacter(ch), null, 2))}</textarea>`,
       footer: `<button class="btn btn-primary" type="button" data-action="sheet-save-json" data-id="${attr(id)}">保存角色卡</button><span class="spacer"></span><button class="btn btn-ghost" type="button" data-action="sheet-edit" data-id="${attr(id)}">返回</button><button class="btn btn-ghost" type="button" data-action="modal-close">取消</button>`
     });
   }
@@ -198,7 +199,7 @@
     if (parsed.id && DnD.slugify(parsed.id) !== id) {
       return toast('不能在编辑器中修改角色 id', 'bad');
     }
-    const next = DnD.normalizeCharacter({ ...parsed, id });
+    const next = DnD.normalizeCharacter({ ...parsed, id, companion: ch.companion });
     APP.game.characters[id] = next;
     if (!APP.game.state.party.includes(id)) APP.game.state.party.push(id);
     if (!APP.game.players[id]) APP.game.players[id] = { controller: 'dm', enabled: false, api: null };

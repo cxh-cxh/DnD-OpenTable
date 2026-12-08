@@ -36,6 +36,7 @@
       createdAt: nowIso(),
       state: deepClone(game.state),
       characters: deepClone(game.characters),
+      offstageCharacters: deepClone(game.offstageCharacters || {}),
       players: deepClone(game.players),
       memories: deepClone(game.memories || []),
       readings: deepClone(game.readings || {}),
@@ -80,6 +81,7 @@
     if (isPlainObject(b.scenario)) game.scenario = deepClone(b.scenario);
     game.state.campaign.rulesetId = game.rulesetId || game.state.campaign.rulesetId;
     game.characters = deepClone(b.characters);
+    game.offstageCharacters = normalizeOffstageCharacters(b.offstageCharacters || {}, game);
     game.players = b.players ? sanitizePlayersMap(b.players) : game.players;
     game.memories = normalizeMemories(b.memories);
     game.readings = normalizeReadings(b.readings, game.characters, game.state.books);

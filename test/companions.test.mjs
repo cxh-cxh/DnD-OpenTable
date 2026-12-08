@@ -507,3 +507,26 @@ test('companions: offstage prompt reads the npc mirror location', () => {
   assert.match(prompt, /## 离队 NPC/);
   assert.match(prompt, /Docks/);
 });
+
+test('companions: backup and restore keep the offstage archive', () => {
+  const game = startedGame();
+  addNpc(game);
+  joinNpc(game);
+  companionAction(game, { action: 'leave', id: 'mira', reason: 'fled' });
+  const snapshot = DnD.backupGame(game, 'before travel');
+  game.offstageCharacters = {};
+  DnD.restoreBackup(game, snapshot.id);
+  assert.ok(game.offstageCharacters.mira);
+  assert.equal(game.characters.mira, undefined);
+});
+
+test('companions: player export removes companion metadata', () => {
+  const game = startedGame();
+  addNpc(game);
+  const mira = joinNpc(game);
+  const clean = DnD.Character.sanitizePlayerCharacter(mira);
+  assert.equal(clean.companion, undefined);
+  assert.equal(clean.name, 'Mira');
+  const card = DnD.Character.fromCharacter(mira);
+  assert.equal(card.companion, undefined);
+});
