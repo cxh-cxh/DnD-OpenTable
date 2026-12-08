@@ -199,6 +199,44 @@
         }
       }
     },
+    {
+      type: 'function',
+      function: {
+        name: 'companion',
+        description: '管理 DM 控制的 NPC 队友（完整角色卡，和开局角色同结构）。join 把 NPC、offstage 归档或新卡加入当前线；leave 让队友离队，完整卡归档到 offstage 并写回轻量 NPC；update 调整忠诚/羁绊/任务钩子；list 查看当前与离队队友。NPC 队友不自动忠诚，逃跑/背叛由 DM 在回合边界裁决；同一角色只能在一线。',
+        parameters: {
+          type: 'object',
+          properties: {
+            action: { type: 'string', enum: ['list', 'join', 'leave', 'update'] },
+            id: { type: 'string', description: '角色/归档 id；join 可省略' },
+            npc_id: { type: 'string', description: 'join：从 state.npcs 提升' },
+            name: { type: 'string', description: 'join：新建角色名' },
+            race: { type: 'string' },
+            class: { type: 'string' },
+            level: { type: 'integer', minimum: 1, maximum: 20 },
+            abilities: { type: 'object', description: '5e 兼容属性' },
+            attributes: { type: 'object', description: '通用规则包属性' },
+            resources: { type: 'object', description: '通用资源池' },
+            skills: { type: 'object', description: '通用技能数值' },
+            ac: { type: 'integer', minimum: 0 },
+            hp: { type: 'integer', minimum: 1, description: 'join：新卡最大 HP' },
+            loyalty: { type: 'string', enum: ['loyal', 'steady', 'wavering', 'hostile'] },
+            bond: { type: 'string', description: '一句话剧情钩子：护送、复仇、还债' },
+            quest_ids: { type: 'array', items: { type: 'string' } },
+            public_note: { type: 'string', description: '玩家可见的同行理由' },
+            dm_note: { type: 'string', description: '仅 DM 可见' },
+            reason: { type: 'string', enum: ['dismissed', 'fled', 'betrayed', 'dead', 'captured', 'other'] },
+            note: { type: 'string', description: 'leave/update 的审计备注' },
+            location: { type: 'string' },
+            stay_in_scene: { type: 'boolean', description: 'leave：NPC 是否仍留在当前场景' },
+            attitude: { type: 'string' },
+            thread_id: { type: 'string', description: 'join：目标线；默认当前线' },
+            offstage: { type: 'boolean', description: 'list：同时列出 offstage 队友' }
+          },
+          required: ['action']
+        }
+      }
+    },
   ];
 
   const DM_TOOLS_TRAVEL = [

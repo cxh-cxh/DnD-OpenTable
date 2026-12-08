@@ -43,6 +43,7 @@
         case 'contact': return toolContact(game, a);
         case 'clock': return toolClock(game, a);
         case 'character': return toolCharacter(game, a);
+        case 'companion': return toolCompanion(game, a, ctx);
         case 'survival': return toolSurvival(game, a);
         case 'book': return toolBook(game, a, ctx);
         case 'inventory': return toolInventory(game, a, ctx);

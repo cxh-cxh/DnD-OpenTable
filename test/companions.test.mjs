@@ -123,3 +123,70 @@ test('companions: ensureGame keeps archives and drops active duplicates', () => 
   assert.equal(out.offstageCharacters.ghost.player.api, null);
   assert.equal(out.offstageCharacters.ghost.offstage.location, 'Docks');
 });
+
+test('companions: join promotes an npc into a full dm-controlled party member', () => {
+  const game = startedGame();
+  addNpc(game);
+  const mira = joinNpc(game, { loyalty: 'wavering', bond: 'escort the caravan' });
+  assert.equal(mira.companion.loyalty, 'wavering');
+  assert.equal(mira.companion.bond, 'escort the caravan');
+  assert.equal(mira.companion.dmNote, 'secret note');
+  assert.equal(mira.notes, '');
+  assert.equal(mira.combat.hp.current, 8);
+  assert.equal(mira.combat.ac, 13);
+  assert.equal(mira.attacks.length, 1);
+  assert.equal(game.players.mira.controller, 'dm');
+  assert.equal(game.players.mira.enabled, false);
+  assert.ok(game.state.party.includes('mira'));
+  assert.ok(DnD.threadById(game, 'main').present.includes('mira'));
+  assert.equal(game.state.npcs.some((npc) => npc.id === 'mira'), false);
+  assert.equal(mira.companion.history[0].kind, 'join');
+});
+
+test('companions: join creates a new companion with defaults', () => {
+  const game = startedGame();
+  const res = companionAction(game, {
+    action: 'join',
+    id: 'ren',
+    name: 'Ren',
+    class: 'Rogue',
+    level: 1
+  });
+  assert.equal(res.ok, true, res.result);
+  assert.equal(game.characters.ren.companion.loyalty, 'steady');
+  assert.equal(game.players.ren.controller, 'dm');
+  assert.ok(game.state.party.includes('ren'));
+});
+
+test('companions: join requires a started campaign and a valid target line', () => {
+  const fresh = DnD.createGame({ state: DnD.createCampaign({ name: 'Fresh' }), characters: [] });
+  const before = DnD.executeTool(fresh, 'companion', { action: 'join', id: 'ren', name: 'Ren' });
+  assert.equal(before.ok, false);
+  assert.match(before.result, /campaign has not started/i);
+
+  const game = startedGame();
+  addNpc(game);
+  const badLine = DnD.executeTool(game, 'companion', { action: 'join', npc_id: 'mira', thread_id: 'nope' });
+  assert.equal(badLine.ok, false);
+  assert.match(badLine.result, /thread/i);
+});
+
+test('companions: join can target another open line', () => {
+  const scout = DnD.newCharacter('scout', { name: 'Scout' });
+  const game = startedGame([
+    DnD.newCharacter('kael', { name: 'Kael', class: 'Fighter', level: 1, player: 'You' }),
+    scout
+  ]);
+  const created = DnD.executeTool(game, 'thread', {
+    action: 'create',
+    name: 'Side',
+    character_ids: ['scout'],
+    location: 'Docks'
+  });
+  assert.equal(created.ok, true, created.result);
+  const side = game.state.threads.find((thread) => thread.name === 'Side');
+  const res = companionAction(game, { action: 'join', id: 'ren', name: 'Ren', thread_id: side.id });
+  assert.equal(res.ok, true, res.result);
+  assert.ok(side.present.includes('ren'));
+  assert.equal(DnD.threadById(game, 'main').present.includes('ren'), false);
+});

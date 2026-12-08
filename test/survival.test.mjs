@@ -198,7 +198,7 @@ function buildPrompt(game) {
 test('survival: disabled tool catalog has no survival fields', () => {
   const game = sampleGame();
   const tools = DnD.dmToolsFor(game);
-  assert.equal(tools.length, 39);
+  assert.equal(tools.length, 40);
   assert.equal(tools.some((tool) => tool.function.name === 'survival'), false);
   const tick = tools.find((tool) => tool.function.name === 'tick');
   const thread = tools.find((tool) => tool.function.name === 'thread');
@@ -212,7 +212,7 @@ test('survival: disabled tool catalog has no survival fields', () => {
 test('survival: enabled tool catalog injects the survival tool and fields', () => {
   const game = enabledGame();
   const tools = DnD.dmToolsFor(game);
-  assert.equal(tools.length, 40);
+  assert.equal(tools.length, 41);
   assert.ok(tools.some((tool) => tool.function.name === 'survival'));
   const tick = tools.find((tool) => tool.function.name === 'tick');
   const thread = tools.find((tool) => tool.function.name === 'thread');
