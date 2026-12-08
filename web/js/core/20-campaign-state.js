@@ -560,6 +560,7 @@
         g.characters[ch.id] = ch;
       }
     }
+    g.state.party = (Array.isArray(g.state.party) ? g.state.party : []).filter((id) => g.characters[id]);
     if (!g.state.party.length) g.state.party = Object.keys(g.characters);
     for (const id of Object.keys(g.characters)) {
       if (!g.state.party.includes(id)) g.state.party.push(id);

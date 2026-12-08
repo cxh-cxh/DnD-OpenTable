@@ -117,11 +117,13 @@ test('companions: ensureGame keeps archives and drops active duplicates', () => 
       offstage: { reason: 'dismissed', location: 'Docks', at: { day: 1, minute: 480 } }
     }
   };
+  game.state.party.push('ghost');
   const out = DnD.ensureGame(game);
   assert.equal(out.offstageCharacters.kael, undefined);
   assert.equal(out.offstageCharacters.ghost.character.name, 'Ghost');
   assert.equal(out.offstageCharacters.ghost.player.api, null);
   assert.equal(out.offstageCharacters.ghost.offstage.location, 'Docks');
+  assert.equal(out.state.party.includes('ghost'), false);
 });
 
 test('companions: join promotes an npc into a full dm-controlled party member', () => {
@@ -297,6 +299,16 @@ test('companions: npc add refuses an active companion id', () => {
   assert.match(res.result, /companion/i);
 });
 
+test('companions: leave rejects a non-dm controller even with companion metadata', () => {
+  const game = startedGame();
+  addNpc(game);
+  joinNpc(game);
+  game.players.mira.controller = 'human';
+  const res = companionAction(game, { action: 'leave', id: 'mira' });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /DM-controlled/i);
+});
+
 test('companions: rejoin restores the archived card and syncs npc hp/ac/conditions', () => {
   const game = startedGame();
   addNpc(game);
@@ -354,6 +366,22 @@ test('companions: update changes loyalty and quest hooks, and list reads npc loc
   assert.match(listed.result, /Docks/);
   assert.match(listed.result, /Mira/);
   assert.match(listed.result, /Escort Mira/);
+});
+
+test('companions: offstage update writes notes back to the world file', () => {
+  const game = startedGame();
+  addNpc(game);
+  joinNpc(game);
+  companionAction(game, { action: 'leave', id: 'mira', reason: 'fled' });
+  const update = companionAction(game, {
+    action: 'update',
+    id: 'mira',
+    dm_note: 'She now works for the harbor master.'
+  });
+  assert.equal(update.ok, true, update.result);
+  const file = DnD.worldFileByPath(game, 'world/npcs/mira.md');
+  assert.ok(file);
+  assert.match(file.body, /harbor master/);
 });
 
 test('companions: battle start records one history entry keyed by battle id', () => {
@@ -520,6 +548,21 @@ test('companions: backup and restore keep the offstage archive', () => {
   assert.equal(game.characters.mira, undefined);
 });
 
+test('companions: restore drops an archive whose id is also active', () => {
+  const game = startedGame();
+  addNpc(game);
+  joinNpc(game);
+  companionAction(game, { action: 'leave', id: 'mira', reason: 'fled' });
+  const archive = game.offstageCharacters.mira;
+  game.characters.mira = DnD.normalizeCharacter(archive.character);
+  game.players.mira = { controller: 'dm', enabled: false, api: null };
+  game.state.party.push('mira');
+  const snapshot = DnD.backupGame(game, 'duplicate');
+  DnD.restoreBackup(game, snapshot.id);
+  assert.ok(game.characters.mira);
+  assert.equal(game.offstageCharacters.mira, undefined);
+});
+
 test('companions: player export removes companion metadata', () => {
   const game = startedGame();
   addNpc(game);
@@ -529,4 +572,160 @@ test('companions: player export removes companion metadata', () => {
   assert.equal(clean.name, 'Mira');
   const card = DnD.Character.fromCharacter(mira);
   assert.equal(card.companion, undefined);
+});
+
+test('companions: join refuses an npc that is in another line', () => {
+  const scout = DnD.newCharacter('scout', { name: 'Scout' });
+  const game = startedGame([
+    DnD.newCharacter('kael', { name: 'Kael', class: 'Fighter', level: 1, player: 'You' }),
+    scout
+  ]);
+  const created = DnD.executeTool(game, 'thread', {
+    action: 'create',
+    name: 'Side',
+    character_ids: ['scout'],
+    location: 'Docks'
+  });
+  assert.equal(created.ok, true, created.result);
+  const side = game.state.threads.find((thread) => thread.name === 'Side');
+  game.state.activeThreadId = side.id;
+  const added = DnD.executeTool(game, 'npc', { action: 'add', id: 'mira', name: 'Mira', in_scene: true });
+  assert.equal(added.ok, true, added.result);
+  game.state.activeThreadId = 'main';
+  const res = companionAction(game, { action: 'join', npc_id: 'mira' });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /another line/i);
+});
+
+test('companions: name-only join works and unknown npc_id is rejected', () => {
+  const game = startedGame();
+  const named = companionAction(game, { action: 'join', name: 'Ren' });
+  assert.equal(named.ok, true, named.result);
+  assert.ok(game.characters.ren);
+  const missing = companionAction(game, { action: 'join', npc_id: 'ghost-npc' });
+  assert.equal(missing.ok, false);
+  assert.match(missing.result, /NPC not found/i);
+});
+
+test('companions: join and leave respect declare/review boundaries and allow resolved', () => {
+  const game = startedGame();
+  addNpc(game);
+  const opened = DnD.executeTool(game, 'round', { action: 'open', scene: 'The road narrows.' });
+  assert.equal(opened.ok, true, opened.result);
+  const blockedJoin = companionAction(game, { action: 'join', npc_id: 'mira' });
+  assert.equal(blockedJoin.ok, false);
+  assert.match(blockedJoin.result, /round/i);
+  const round = game.state.threads.find((thread) => thread.id === 'main').round;
+  round.phase = 'review';
+  const blockedLeave = companionAction(game, { action: 'join', npc_id: 'mira' });
+  assert.equal(blockedLeave.ok, false);
+  round.phase = 'resolved';
+  const joined = companionAction(game, { action: 'join', npc_id: 'mira' });
+  assert.equal(joined.ok, true, joined.result);
+});
+
+test('companions: leave is blocked during declare/review and allowed at resolved', () => {
+  const game = startedGame();
+  addNpc(game);
+  joinNpc(game);
+  const opened = DnD.executeTool(game, 'round', { action: 'open', scene: 'The road narrows.' });
+  assert.equal(opened.ok, true, opened.result);
+  const declare = companionAction(game, { action: 'leave', id: 'mira' });
+  assert.equal(declare.ok, false);
+  assert.match(declare.result, /round/i);
+  const round = game.state.threads.find((thread) => thread.id === 'main').round;
+  round.phase = 'review';
+  const review = companionAction(game, { action: 'leave', id: 'mira' });
+  assert.equal(review.ok, false);
+  round.phase = 'resolved';
+  const resolved = companionAction(game, { action: 'leave', id: 'mira', reason: 'dismissed' });
+  assert.equal(resolved.ok, true, resolved.result);
+});
+
+test('companions: dead archive without an npc mirror still refuses rejoin', () => {
+  const game = startedGame();
+  addNpc(game);
+  joinNpc(game);
+  companionAction(game, { action: 'leave', id: 'mira', reason: 'dead' });
+  game.state.npcs = [];
+  const rejoin = companionAction(game, { action: 'join', id: 'mira' });
+  assert.equal(rejoin.ok, false);
+  assert.match(rejoin.result, /dead/i);
+});
+
+test('companions: restore merges offstage npc notes into the active dm note', () => {
+  const game = startedGame();
+  addNpc(game);
+  joinNpc(game);
+  companionAction(game, { action: 'leave', id: 'mira', reason: 'fled' });
+  const set = DnD.executeTool(game, 'npc', {
+    action: 'set',
+    id: 'mira',
+    notes: 'She learned the party was framed.'
+  });
+  assert.equal(set.ok, true, set.result);
+  const rejoin = companionAction(game, { action: 'join', id: 'mira' });
+  assert.equal(rejoin.ok, true, rejoin.result);
+  assert.match(game.characters.mira.companion.dmNote, /learned the party was framed/);
+});
+
+test('companions: closing a line demotes its in-scene npcs', () => {
+  const scout = DnD.newCharacter('scout', { name: 'Scout' });
+  const game = startedGame([
+    DnD.newCharacter('kael', { name: 'Kael', class: 'Fighter', level: 1, player: 'You' }),
+    scout
+  ]);
+  const created = DnD.executeTool(game, 'thread', {
+    action: 'create',
+    name: 'Side',
+    character_ids: ['scout'],
+    location: 'Road'
+  });
+  assert.equal(created.ok, true, created.result);
+  const side = game.state.threads.find((thread) => thread.name === 'Side');
+  game.state.activeThreadId = side.id;
+  const added = DnD.executeTool(game, 'npc', { action: 'add', id: 'guide', name: 'Guide', in_scene: true });
+  assert.equal(added.ok, true, added.result);
+  const split = DnD.executeTool(game, 'thread', {
+    action: 'split',
+    name: 'Scout line',
+    character_ids: ['scout']
+  });
+  assert.equal(split.ok, true, split.result);
+  assert.equal(game.state.threads.find((thread) => thread.id === side.id).status, 'closed');
+  const guide = game.state.npcs.find((entry) => entry.id === 'guide');
+  assert.equal(guide.inScene, false);
+});
+
+test('companions: splitting the last character out of a side line lets a former companion rejoin', () => {
+  const scout = DnD.newCharacter('scout', { name: 'Scout' });
+  const game = startedGame([
+    DnD.newCharacter('kael', { name: 'Kael', class: 'Fighter', level: 1, player: 'You' }),
+    scout
+  ]);
+  addNpc(game);
+  joinNpc(game);
+  const created = DnD.executeTool(game, 'thread', {
+    action: 'create',
+    name: 'Side',
+    character_ids: ['mira', 'scout'],
+    location: 'Road'
+  });
+  assert.equal(created.ok, true, created.result);
+  const side = game.state.threads.find((thread) => thread.name === 'Side');
+  const left = companionAction(game, { action: 'leave', id: 'mira', reason: 'fled', stay_in_scene: true });
+  assert.equal(left.ok, true, left.result);
+  game.state.activeThreadId = side.id;
+  const split = DnD.executeTool(game, 'thread', {
+    action: 'split',
+    name: 'Scout line',
+    character_ids: ['scout']
+  });
+  assert.equal(split.ok, true, split.result);
+  assert.equal(game.state.threads.find((thread) => thread.id === side.id).status, 'closed');
+  const npc = game.state.npcs.find((entry) => entry.id === 'mira');
+  assert.equal(npc.inScene, false);
+  assert.equal(game.offstageCharacters.mira.offstage.inScene, false);
+  const rejoin = companionAction(game, { action: 'join', id: 'mira', thread_id: 'main' });
+  assert.equal(rejoin.ok, true, rejoin.result);
 });

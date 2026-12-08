@@ -74,7 +74,7 @@ character.companion = {
 
 ## 6. 更新与查看
 
-- `companion update`：改 `loyalty`/`bond`/`quest_ids`/`public_note`/`dm_note`/`attitude`；active 和 offstage 都支持。`quest_ids` 必须存在。
+- `companion update`：改 `loyalty`/`bond`/`quest_ids`/`public_note`/`dm_note`；active 和 offstage 都支持，offstage 还支持 `attitude`。`quest_ids` 必须存在。
 - `companion list`：active 队友的 id/name/忠诚/线/HP/羁绊/任务。
 - `companion list offstage:true`：最近 20 条离队记录，位置/status/attitude 优先读 NPC 镜像。
 

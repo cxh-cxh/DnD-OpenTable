@@ -97,7 +97,8 @@
     const a = isPlainObject(args) ? args : {};
     if (!campaignHasStarted(game)) throw new Error('campaign has not started; use character create at setup');
     const target = resolveCompanionTargetThread(game, a, ctx);
-    const key = slugify(a.npc_id || a.id || '');
+    const requestedNpcId = oneLine(a.npc_id, 80);
+    const key = slugify(requestedNpcId || a.id || a.name || '');
     if (!key) throw new Error('companion join requires an id, name or npc_id');
     if (game.offstageCharacters?.[key]) {
       const ch = restoreCompanion(game, key, a, target);
@@ -110,6 +111,9 @@
     let ch;
 
     const npc = (game.state.npcs || []).find((entry) => entry.id === key);
+    if (requestedNpcId && !npc) {
+      throw new Error(`NPC not found: ${requestedNpcId}`);
+    }
     if (npc) {
       if (npc.inScene && npc.threadId && npc.threadId !== target.id) {
         throw new Error(`NPC ${npc.id} is in another line; move them or set in_scene:false first`);
@@ -248,18 +252,30 @@
     };
   }
 
+  function demoteInSceneNpcsForThread(game, threadId) {
+    const id = oneLine(threadId, 80);
+    if (!id) return;
+    for (const npc of game.state.npcs || []) {
+      if (npc.inScene && npc.threadId === id) {
+        npc.inScene = false;
+        npc.threadId = '';
+      }
+    }
+    for (const archive of Object.values(game.offstageCharacters || {})) {
+      if (archive.offstage?.inScene && archive.offstage.threadId === id) {
+        archive.offstage.inScene = false;
+        archive.offstage.threadId = '';
+      }
+    }
+  }
+
   function closeEmptyCompanionSideThreads(game) {
     const closed = [];
     for (const thread of game.state.threads || []) {
       if (thread.kind === 'main' || thread.status === 'closed') continue;
       if ((thread.present || []).length) continue;
       if (thread.pendingMergeInto) continue;
-      for (const npc of game.state.npcs || []) {
-        if (npc.inScene && npc.threadId === thread.id) {
-          npc.inScene = false;
-          npc.threadId = '';
-        }
-      }
+      demoteInSceneNpcsForThread(game, thread.id);
       thread.status = 'closed';
       thread.summary = thread.summary || '所有角色已离开这条线。';
       closed.push(thread.id);
@@ -272,6 +288,7 @@
   function archiveCompanion(game, id, options) {
     const ch = game.characters[id];
     if (!ch?.companion) throw new Error(`character ${id} is not a DM companion`);
+    if (game.players[id]?.controller !== 'dm') throw new Error(`character ${id} is not DM-controlled`);
     const opts = options || {};
     const thread = opts.thread || characterThread(game, id) || activeThread(game);
     const clock = thread?.clock || worldClockSnapshot(game.state.world);
@@ -376,17 +393,33 @@
     const archive = game.offstageCharacters?.[id];
     if (!archive) throw new Error(`offstage companion not found: ${id}`);
     const npc = (game.state.npcs || []).find((entry) => entry.id === id) || null;
-    const currentInScene = npc ? npc.inScene === true : archive.offstage?.inScene === true;
-    const currentThreadId = npc?.threadId || archive.offstage?.threadId || '';
+    const npcThread = npc?.threadId ? threadById(game, npc.threadId) : null;
+    const npcInScene = npc?.inScene === true && !!npcThread && npcThread.status !== 'closed';
+    if (npc?.inScene && !npcInScene) {
+      npc.inScene = false;
+      npc.threadId = '';
+    }
+    const archiveThread = archive.offstage?.threadId ? threadById(game, archive.offstage.threadId) : null;
+    const archiveInScene = archive.offstage?.inScene === true && !!archiveThread && archiveThread.status !== 'closed';
+    const currentInScene = npc ? npcInScene : archiveInScene;
+    const currentThreadId = npc
+      ? (npcInScene ? npc.threadId : '')
+      : (archiveInScene ? archive.offstage.threadId : '');
     if (currentInScene && currentThreadId && currentThreadId !== target.id) {
       throw new Error(`former companion is in another line (${currentThreadId}); rejoin them there or set the NPC in_scene:false`);
     }
     const status = String(npc?.status || '').toLowerCase();
-    if (['dead', 'missing'].includes(status) || intOr(npc?.hp?.current, 1) <= 0) {
+    const archivedDead = !npc && (
+      archive.offstage?.reason === 'dead'
+      || intOr(archive.character?.combat?.hp?.current, 1) <= 0
+    );
+    if (['dead', 'missing'].includes(status) || archivedDead || (npc && intOr(npc.hp?.current, 1) <= 0)) {
       throw new Error(`NPC ${id} is dead and cannot join`);
     }
     const ch = normalizeCharacter(deepClone(archive.character));
-    ch.rulesetId = rulesetFor(game).id;
+    if (ch.rulesetId !== rulesetFor(game).id) {
+      throw new Error(`companion ${id} belongs to ruleset ${ch.rulesetId}, current campaign is ${rulesetFor(game).id}`);
+    }
     if (npc) {
       if (isPlainObject(npc.hp)) {
         const max = Math.max(1, intOr(npc.hp.max, ch.combat.hp.max));
@@ -401,6 +434,15 @@
       if (npc.conditions !== undefined) ch.combat.conditions = uniqueStrings(npc.conditions, 24, 80);
     }
     ch.companion = normalizeCompanionMeta(ch.companion, target.clock);
+    if (npc?.notes) {
+      const note = truncate(String(npc.notes), 2000);
+      if (!ch.companion.dmNote.includes(note)) {
+        ch.companion.dmNote = truncate(
+          [ch.companion.dmNote, note].filter(Boolean).join('\n'),
+          2000
+        );
+      }
+    }
     ch.companion.history = (ch.companion.history || []).slice(-19);
     ch.companion.history.push({
       at: target.clock,
@@ -506,8 +548,15 @@
         ...deepClone(archive.character.companion)
       };
       if (args.attitude !== undefined) npc.attitude = args.attitude;
-      if (args.note !== undefined) {
-        npc.notes = truncate([npc.notes, args.note].filter(Boolean).join('\n'), 4000);
+      const noteParts = [];
+      if (args.note !== undefined) noteParts.push(args.note);
+      if (args.dm_note !== undefined) noteParts.push(args.dm_note);
+      for (const part of noteParts) {
+        if (!part) continue;
+        const text = String(part);
+        if (!String(npc.notes || '').includes(text)) {
+          npc.notes = truncate([npc.notes, text].filter(Boolean).join('\n'), 4000);
+        }
       }
       syncNpcWorldFile(game, npc, { name: npc.name, notes: npc.notes }, threadById(game, npc.threadId) || null);
     }
@@ -667,6 +716,7 @@
       if (!id) throw new Error('companion leave requires id');
       const ch = game.characters[id];
       if (!ch?.companion) throw new Error(`character ${id} is not a DM companion`);
+      if (game.players[id]?.controller !== 'dm') throw new Error(`character ${id} is not DM-controlled`);
       const thread = characterThread(game, id) || activeThread(game);
       assertRoundBoundary(thread, 'leave a companion');
       const reason = ['dismissed', 'fled', 'betrayed', 'dead', 'captured', 'other'].includes(a.reason)

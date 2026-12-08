@@ -495,6 +495,7 @@
         questNotes = moveQuestsForCharacters(game, ids, base.id, thread.id);
         base.updatedAt = nowIso();
         if (!base.present.length && base.id !== thread.id) {
+          demoteInSceneNpcsForThread(game, base.id);
           base.status = 'closed';
           base.summary = base.summary || '所有角色已离开这条线。';
         }
@@ -702,6 +703,9 @@
       for (const npc of game.state.npcs || []) {
         if (npc.inScene && npc.threadId === from.id) npc.threadId = into.id;
       }
+      for (const archive of Object.values(game.offstageCharacters || {})) {
+        if (archive.offstage?.threadId === from.id) archive.offstage.threadId = into.id;
+      }
       pushThreadCarryover(game, into, arrivals, from);
       from.present = [];
       from.status = 'closed';
@@ -804,12 +808,7 @@
           }
         }
       }
-      for (const npc of game.state.npcs || []) {
-        if (npc.inScene && npc.threadId === target.id) {
-          npc.inScene = false;
-          npc.threadId = '';
-        }
-      }
+      demoteInSceneNpcsForThread(game, target.id);
       target.present = [];
       target.status = 'closed';
       target.updatedAt = nowIso();

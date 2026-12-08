@@ -37,6 +37,14 @@ function bodyOf(source, name) {
   return '';
 }
 
+test('app helpers: companion notes and exports stay separated from dm metadata', () => {
+  assert.match(files['82-sheet.js'], /ch\.companion\?\.publicNote/);
+  assert.doesNotMatch(files['82-sheet.js'], /companion\.dmNote/);
+  assert.match(files['35-save.js'], /sanitizePlayerCharacter\(ch\)/);
+  assert.match(files['82-sheet.js'], /sanitizePlayerCharacter\(ch\)/);
+  assert.match(files['82-sheet.js'], /companion: ch\.companion/);
+});
+
 test('app helpers: reasoning traces are wired for DM1, DM2 and AI players', () => {
   assert.match(files['30-turn.js'], /DnD\.recordReasoningTrace\(/);
   assert.match(files['30-turn.js'], /reasoningCalls/);
