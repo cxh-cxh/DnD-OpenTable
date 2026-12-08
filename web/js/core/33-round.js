@@ -160,6 +160,7 @@
     // no actor reads as current; otherwise the cursor stays on a real entry.
     const maxTurnIndex = turnPhase === 'round_end' || turnPhase === 'ended' ? order.length : Math.max(0, order.length - 1);
     return {
+      id: oneLine(raw.id, 80) || uid('battle'),
       order,
       turnIndex: clamp(intOr(raw.turnIndex, 0), 0, maxTurnIndex),
       turnPhase,
@@ -338,6 +339,9 @@
       const continuesEncounter = !!thread.round
         && thread.round.mode === 'battle'
         && thread.round.phase !== 'closed';
+      const battleId = continuesEncounter && thread.round?.battle?.id
+        ? thread.round.battle.id
+        : uid('battle');
       const built = buildBattleOrder(game, thread, opts.order, thread.round);
       // Combat is not travel time: pause the route as the fight starts so the
       // journey cannot keep advertising travel rounds or silently accumulate
@@ -358,6 +362,7 @@
         openedAt: nowIso(),
         participants: built.participants,
         battle: {
+          id: battleId,
           order: built.order,
           turnIndex: 0,
           turnPhase: 'declaring',
@@ -367,6 +372,7 @@
       });
       thread.round = round;
       thread.updatedAt = nowIso();
+      recordCompanionBattleStart(game, round);
       touchGame(game);
       return round;
     }

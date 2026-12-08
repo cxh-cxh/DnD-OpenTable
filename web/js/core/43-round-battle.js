@@ -344,6 +344,7 @@
     } else {
       actor.status = 'joined';
     }
+    if (kind === 'character') recordCompanionBattleJoin(game, round, id);
     round.updatedAt = nowIso();
     touchGame(game);
     return round;

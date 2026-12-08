@@ -355,3 +355,108 @@ test('companions: update changes loyalty and quest hooks, and list reads npc loc
   assert.match(listed.result, /Mira/);
   assert.match(listed.result, /Escort Mira/);
 });
+
+test('companions: battle start records one history entry keyed by battle id', () => {
+  const game = startedGame();
+  addNpc(game);
+  joinNpc(game);
+  DnD.executeTool(game, 'npc', {
+    action: 'add',
+    id: 'goblin',
+    name: 'Goblin',
+    hp: { current: 5, max: 5 },
+    ac: 12,
+    in_scene: true
+  });
+  const res = DnD.executeTool(game, 'round', {
+    action: 'open',
+    mode: 'battle',
+    scene: 'Goblins attack.',
+    order: [
+      { kind: 'character', id: 'mira', side: 'party' },
+      { kind: 'character', id: 'kael', side: 'party' },
+      { kind: 'npc', id: 'goblin', side: 'enemy' }
+    ]
+  });
+  assert.equal(res.ok, true, res.result);
+  const round = game.state.threads.find((thread) => thread.id === 'main').round;
+  assert.ok(round.battle.id);
+  const battleHistory = game.characters.mira.companion.history.filter((entry) => entry.kind === 'battle');
+  assert.equal(battleHistory.length, 1);
+  assert.equal(battleHistory[0].key, round.battle.id);
+});
+
+test('companions: a battle join uses the same battle id and does not duplicate', () => {
+  const game = startedGame();
+  addNpc(game);
+  joinNpc(game);
+  DnD.executeTool(game, 'npc', {
+    action: 'add',
+    id: 'goblin',
+    name: 'Goblin',
+    hp: { current: 5, max: 5 },
+    ac: 12,
+    in_scene: true
+  });
+  const opened = DnD.executeTool(game, 'round', {
+    action: 'open',
+    mode: 'battle',
+    scene: 'Goblins attack.',
+    order: [
+      { kind: 'character', id: 'kael', side: 'party' },
+      { kind: 'npc', id: 'goblin', side: 'enemy' }
+    ]
+  });
+  assert.equal(opened.ok, true, opened.result);
+  const join = DnD.executeTool(game, 'round', {
+    action: 'join',
+    kind: 'character',
+    id: 'mira',
+    side: 'party',
+    position: 'last'
+  });
+  assert.equal(join.ok, true, join.result);
+  const round = game.state.threads.find((thread) => thread.id === 'main').round;
+  const battleHistory = game.characters.mira.companion.history.filter((entry) => entry.kind === 'battle');
+  assert.equal(battleHistory.length, 1);
+  assert.equal(battleHistory[0].key, round.battle.id);
+});
+
+test('companions: a closed encounter starts a new battle id', () => {
+  const game = startedGame();
+  addNpc(game);
+  joinNpc(game);
+  DnD.executeTool(game, 'npc', {
+    action: 'add',
+    id: 'goblin',
+    name: 'Goblin',
+    hp: { current: 5, max: 5 },
+    ac: 12,
+    in_scene: true
+  });
+  const opened = DnD.executeTool(game, 'round', {
+    action: 'open',
+    mode: 'battle',
+    scene: 'Goblins attack.',
+    order: [
+      { kind: 'character', id: 'mira', side: 'party' },
+      { kind: 'npc', id: 'goblin', side: 'enemy' }
+    ]
+  });
+  assert.equal(opened.ok, true, opened.result);
+  const firstId = game.state.threads.find((thread) => thread.id === 'main').round.battle.id;
+  const closed = DnD.executeTool(game, 'round', { action: 'close', reason: 'victory' });
+  assert.equal(closed.ok, true, closed.result);
+  const second = DnD.executeTool(game, 'round', {
+    action: 'open',
+    mode: 'battle',
+    scene: 'Another goblin.',
+    order: [
+      { kind: 'character', id: 'mira', side: 'party' },
+      { kind: 'npc', id: 'goblin', side: 'enemy' }
+    ]
+  });
+  assert.equal(second.ok, true, second.result);
+  const secondId = game.state.threads.find((thread) => thread.id === 'main').round.battle.id;
+  assert.notEqual(secondId, firstId);
+});

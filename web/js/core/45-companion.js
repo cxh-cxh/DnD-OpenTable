@@ -562,6 +562,61 @@
     return { active, offstage };
   }
 
+  function recordCompanionHistory(game, id, kind, text, options) {
+    const ch = game.characters?.[id];
+    if (!ch?.companion) return null;
+    const opts = options || {};
+    if (opts.key && (ch.companion.history || []).some((entry) => entry.key === opts.key && entry.kind === kind)) {
+      return null;
+    }
+    ch.companion.history = (ch.companion.history || []).slice(-19);
+    const entry = {
+      at: normalizeThreadClock(opts.at || worldClockSnapshot(game.state.world), { day: 1, minute: 480 }),
+      kind,
+      text: truncate(String(text || ''), 300),
+      key: oneLine(opts.key, 120)
+    };
+    ch.companion.history.push(entry);
+    ch.companion = normalizeCompanionMeta(ch.companion, entry.at);
+    return entry;
+  }
+
+  function recordCompanionBattleStart(game, round) {
+    if (round?.mode !== 'battle' || !round.battle?.id) return [];
+    const thread = threadById(game, round.threadId);
+    const ids = [];
+    for (const actor of round.battle.order || []) {
+      if (actor.kind !== 'character') continue;
+      const entry = recordCompanionHistory(
+        game,
+        actor.id,
+        'battle',
+        `与队伍并肩战斗：${thread?.name || round.threadId}`,
+        {
+          at: thread?.clock || worldClockSnapshot(game.state.world),
+          key: round.battle.id
+        }
+      );
+      if (entry) ids.push(actor.id);
+    }
+    return ids;
+  }
+
+  function recordCompanionBattleJoin(game, round, id) {
+    if (round?.mode !== 'battle' || !round.battle?.id) return null;
+    const thread = threadById(game, round.threadId);
+    return recordCompanionHistory(
+      game,
+      id,
+      'battle',
+      `与队伍并肩战斗：${thread?.name || round.threadId}`,
+      {
+        at: thread?.clock || worldClockSnapshot(game.state.world),
+        key: round.battle.id
+      }
+    );
+  }
+
   function toolCompanion(game, args, ctx) {
     const a = isPlainObject(args) ? args : {};
     const action = String(a.action || 'list');
