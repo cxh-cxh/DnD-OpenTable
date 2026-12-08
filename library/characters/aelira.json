@@ -802,5 +802,21 @@
       "subclass": "",
       "choices": []
     }
-  }
+  },
+  "attributes": {
+    "str": 8,
+    "dex": 16,
+    "con": 13,
+    "int": 16,
+    "wis": 12,
+    "cha": 10
+  },
+  "resources": {
+    "hp": {
+      "current": 7,
+      "max": 7,
+      "temp": 0
+    }
+  },
+  "skills": {}
 }

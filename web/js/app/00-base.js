@@ -17,6 +17,11 @@
   const esc = DnD.escapeHtml;
   const attr = DnD.escapeAttr;
 
+  function rulesetName(id) {
+    const pack = DnD.Ruleset.get(id) || DnD.Ruleset.default();
+    return pack?.name || 'D&D 5e SRD';
+  }
+
   const APP = {
     content: CONTENT,
     settings: null,

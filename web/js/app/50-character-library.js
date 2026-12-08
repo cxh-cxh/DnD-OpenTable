@@ -103,6 +103,7 @@
         </span>
         <span class="scenario-card-sub">${c.generic ? esc(c.rulesetName || '规则包') : esc(`${c.race} ${c.class}${c.subclass ? ` · ${c.subclass}` : ''}`)}${c.concept ? ` · ${esc(c.concept)}` : ''}</span>
         <span class="scenario-card-meta">
+          <span class="badge">${esc(c.rulesetName || rulesetName(c.rulesetId))}</span>
           <span class="badge ${CHARACTER_MODE_CLASS[c.mode] || 'badge'}">${esc(characterModeLabel(c.mode))}</span>
           <span class="faint">${esc(c.background || '通用')}</span>
           ${c.scenarioTitle ? `<span class="faint">· ${esc(c.scenarioTitle)}</span>` : ''}
@@ -351,8 +352,9 @@
       <div class="scenario-preview-head">
         <div>
           <div class="badge-row">
+            <span class="badge">${esc(ruleset.name)}</span>
             <span class="badge ${CHARACTER_MODE_CLASS[meta.mode] || 'badge'}">${esc(characterModeLabel(meta.mode))}</span>
-            <span class="badge">${generic ? esc(ruleset.name) : `Lv ${c.level}`}</span>
+            ${generic ? '' : `<span class="badge">Lv ${c.level}</span>`}
             <span class="badge">${esc(characterOriginLabel(c))}</span>
             ${meta.scenarioTitle ? `<span class="badge">${esc(meta.scenarioTitle)}</span>` : ''}
           </div>
@@ -537,7 +539,7 @@
         <span class="avatar">${esc(initials(c.name))}</span>
         <span class="character-pick-main">
           <b>${esc(c.name)}</b>
-          <span>${c.generic ? `${esc(c.rulesetName || '规则包')} · ${esc(c.background || '通用')}${o.showHp ? ` · HP ${c.hp.max}` : ''}` : `${esc(c.race)} ${esc(c.class)} ${c.level} · ${esc(c.background || '通用')}${o.showHp ? ` · HP ${c.hp.max}` : ''} · AC ${c.ac}`}</span>
+          <span>${c.generic ? `${esc(c.rulesetName || '规则包')} · ${esc(c.background || '通用')}${o.showHp ? ` · HP ${c.hp.max}` : ''}` : `${esc(c.rulesetName || rulesetName(c.rulesetId))} · ${esc(c.race)} ${esc(c.class)} ${c.level} · ${esc(c.background || '通用')}${o.showHp ? ` · HP ${c.hp.max}` : ''} · AC ${c.ac}`}</span>
           <span class="faint">${esc(characterModeLabel(c.mode))}${c.scenarioTitle ? ` · ${esc(c.scenarioTitle)}` : ''}${c.concept ? ` · ${esc(c.concept)}` : ''}</span>
         </span>
         <span class="badge">${esc(o.badge || '加入')}</span>

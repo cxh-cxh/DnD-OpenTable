@@ -456,6 +456,15 @@ test('app helpers: opening rounds stop before a second narration', () => {
   assert.match(files['31-round.js'], /round\.handoff \? ''/);
 });
 
+test('app helpers: character and scenario UI show the active ruleset', () => {
+  assert.match(files['00-base.js'], /function rulesetName/);
+  assert.match(files['40-scenario.js'], /rulesetName\(s\.rulesetId\)/);
+  assert.match(files['40-scenario.js'], /rulesetName\(scenario\.rulesetId\)/);
+  assert.match(files['50-character-library.js'], /rulesetName\(c\.rulesetId\)/);
+  assert.match(files['60-adapt.js'], /rulesetName\(scenario\.rulesetId\)/);
+  assert.match(files['82-sheet.js'], /ruleset\.name/);
+});
+
 test('app helpers: DM defaults to unlimited max tokens and a 100k context budget', () => {
   const base = files['00-base.js'];
   assert.match(base, /dm: \{[^}]*maxTokens: 0/);

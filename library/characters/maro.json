@@ -796,5 +796,21 @@
       "subclass": "",
       "choices": []
     }
-  }
+  },
+  "attributes": {
+    "str": 8,
+    "dex": 15,
+    "con": 14,
+    "int": 10,
+    "wis": 12,
+    "cha": 17
+  },
+  "resources": {
+    "hp": {
+      "current": 10,
+      "max": 10,
+      "temp": 0
+    }
+  },
+  "skills": {}
 }

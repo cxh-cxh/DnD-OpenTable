@@ -125,6 +125,8 @@
       const blocking = issues.some((i) => i.severity === 'blocker');
       const warning = issues.some((i) => i.severity === 'warning');
       const adapting = APP.adaptAdaptingId === card.id;
+      const pack = DnD.Ruleset.get(card.rulesetId) || DnD.Ruleset.default();
+      const generic = pack.id !== 'dnd5e';
       return `
         <div class="adapt-row ${entry.controller === 'human' ? 'main' : ''} ${blocking ? 'bad' : warning ? 'warn' : ''}">
           <div class="avatar">${esc(initials(card.name))}</div>
@@ -134,7 +136,7 @@
               ${entry.controller === 'human' ? '<span class="badge badge-human">主控玩家</span>' : ''}
               ${issues.length ? `<span class="badge ${blocking ? 'badge-danger' : 'badge-ai'}">${issues.length} 条适配提示</span>` : ''}
             </div>
-            <div class="adapt-sub">${esc(card.race)} ${esc(card.class)} ${card.level} · ${esc(card.background || '通用')} · HP ${card.combat.hp.max} · AC ${card.combat.ac}</div>
+            <div class="adapt-sub">${generic ? `${esc(pack.name)} · ${esc(card.background || '通用')} · HP ${DnD.intOr(card.resources?.hp?.max, card.combat.hp.max)}` : `${esc(pack.name)} · ${esc(card.race)} ${esc(card.class)} ${card.level} · ${esc(card.background || '通用')} · HP ${card.combat.hp.max} · AC ${card.combat.ac}`}</div>
             ${card.card.concept ? `<div class="adapt-concept">${esc(card.card.concept)}</div>` : ''}
             ${issues.length ? `<div class="adapt-row-issues">${issues.map((i) => `<div class="${i.severity}"><b>${esc(ADAPT_SEVERITY_LABELS[i.severity] || i.severity)}</b> ${esc(i.title)}</div>`).join('')}</div>` : ''}
           </div>
@@ -255,6 +257,7 @@
         <div class="scenario-preview-head">
           <div>
             <div class="badge-row">
+              <span class="badge">${esc(rulesetName(scenario.rulesetId))}</span>
               <span class="badge ${scenarioOriginBadge(scenario.origin)}">${esc(scenarioOriginLabel(scenario.origin))}</span>
               <span class="badge">${esc(scenarioLevelLabel(scenario.level))}</span>
               <span class="badge">${esc(scenario.players)} 人</span>
@@ -270,6 +273,7 @@
         </div>
         <div class="scenario-premise">${DnD.renderMarkdown(scenario.premise || '')}</div>
         <div class="scenario-meta-grid">
+          <div><span>规则包</span><b>${esc(rulesetName(scenario.rulesetId))}</b></div>
           <div><span>战斗 / 调查</span><b>${esc(scenario.tone || '未标注')}</b></div>
           <div><span>开场地点</span><b>${esc(scenario.start?.currentLocation || '—')}</b></div>
           <div><span>等级范围</span><b>${esc(scenarioLevelLabel(scenario.level))}</b></div>

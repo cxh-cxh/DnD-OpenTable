@@ -51,7 +51,7 @@
         <span class="character-pick-main">
           <b>${esc(s.title)}</b>
           <span>${esc(s.premise || s.subtitle || '')}</span>
-          <span class="faint">Lv ${s.level.min}–${s.level.max} · ${esc(s.players)} 人 · ${esc(scenarioOriginLabel(s.origin))}</span>
+          <span class="faint">${esc(rulesetName(s.rulesetId))} · Lv ${s.level.min}–${s.level.max} · ${esc(s.players)} 人 · ${esc(scenarioOriginLabel(s.origin))}</span>
         </span>
         <span class="badge">选择</span>
       </button>`).join('');
@@ -185,7 +185,8 @@
         <div>
           <div class="badge-row">
             <span class="badge badge-ai">草稿</span>
-            <span class="badge">Lv ${draft.level}</span>
+            <span class="badge">${esc(rulesetName(draft.rulesetId))}</span>
+            ${draft.rulesetId === 'dnd5e' ? `<span class="badge">Lv ${draft.level}</span>` : ''}
             ${draft.card?.scenarioTitle ? `<span class="badge">${esc(draft.card.scenarioTitle)}</span>` : '<span class="badge">通用</span>'}
           </div>
           <h2 class="scenario-title">${esc(draft.name)}</h2>

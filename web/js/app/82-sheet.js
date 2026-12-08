@@ -19,7 +19,7 @@
 
     openModal({
       title: ch.name,
-      subtitle: `${generic ? ruleset.name : `${ch.race} ${ch.class} ${ch.level}`}${ch.subclass ? ` · ${ch.subclass}` : ''} · ${DnD.CONTROLLER_LABELS[p.controller] || '?'}`,
+      subtitle: `${ruleset.name} · ${generic ? '规则包角色' : `${ch.race} ${ch.class} ${ch.level}`}${ch.subclass ? ` · ${ch.subclass}` : ''} · ${DnD.CONTROLLER_LABELS[p.controller] || '?'}`,
       size: 'modal-lg',
       body: `
         <div class="sheet-head">

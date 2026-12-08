@@ -61,6 +61,7 @@
         </span>
         <span class="scenario-card-sub">${esc(subtitle)}</span>
         <span class="scenario-card-meta">
+          <span class="badge">${esc(rulesetName(s.rulesetId))}</span>
           <span class="badge ${scenarioOriginBadge(s.origin)}">${esc(scenarioOriginLabel(s.origin))}</span>
           <span class="faint">${esc(s.players)} 人</span>
           <span class="faint">· ${esc(s.sessions || '—')} 场</span>
@@ -126,6 +127,7 @@
       <div class="scenario-preview-head">
         <div>
           <div class="badge-row">
+            <span class="badge">${esc(rulesetName(scenario.rulesetId))}</span>
             <span class="badge ${scenarioOriginBadge(origin)}">${esc(scenarioOriginLabel(origin))}</span>
             <span class="badge">${esc(scenarioLevelLabel(scenario.level))}</span>
             <span class="badge">${esc(scenario.players)} 人</span>
@@ -146,6 +148,7 @@
       </div>
       <div class="scenario-premise">${DnD.renderMarkdown(scenario.premise || '')}</div>
       <div class="scenario-meta-grid">
+        <div><span>规则包</span><b>${esc(rulesetName(scenario.rulesetId))}</b></div>
         <div><span>开场地点</span><b>${esc(scenario.start.currentLocation)}</b></div>
         <div><span>区域</span><b>${esc(scenario.start.region || '—')}</b></div>
         <div><span>世界日期</span><b>${esc(scenario.start.inWorldDate)}</b></div>
