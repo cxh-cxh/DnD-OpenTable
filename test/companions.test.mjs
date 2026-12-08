@@ -296,3 +296,62 @@ test('companions: npc add refuses an active companion id', () => {
   assert.equal(res.ok, false);
   assert.match(res.result, /companion/i);
 });
+
+test('companions: rejoin restores the archived card and syncs npc hp/ac/conditions', () => {
+  const game = startedGame();
+  addNpc(game);
+  joinNpc(game, { bond: 'escort the caravan' });
+  companionAction(game, { action: 'leave', id: 'mira', reason: 'fled', note: 'ran at dawn' });
+  const npc = game.state.npcs.find((entry) => entry.id === 'mira');
+  npc.hp.current = 3;
+  npc.ac = 15;
+  npc.conditions = ['Wounded'];
+  npc.location = 'Docks';
+  const res = companionAction(game, { action: 'join', id: 'mira' });
+  assert.equal(res.ok, true, res.result);
+  const mira = game.characters.mira;
+  assert.equal(mira.combat.hp.current, 3);
+  assert.equal(mira.combat.hp.max, 8);
+  assert.equal(mira.combat.ac, 15);
+  assert.deepEqual(Array.from(mira.combat.conditions), ['Wounded']);
+  assert.equal(mira.companion.bond, 'escort the caravan');
+  assert.equal(game.offstageCharacters.mira, undefined);
+  assert.equal(game.state.npcs.some((entry) => entry.id === 'mira'), false);
+  assert.equal(mira.companion.history.some((entry) => entry.kind === 'join'), true);
+});
+
+test('companions: update changes loyalty and quest hooks, and list reads npc location', () => {
+  const game = startedGame();
+  addNpc(game);
+  joinNpc(game);
+  const quest = DnD.executeTool(game, 'quest', {
+    action: 'add',
+    title: 'Escort Mira',
+    category: 'side',
+    giver: 'Mira'
+  });
+  assert.equal(quest.ok, true, quest.result);
+  const questId = game.state.quests[0].id;
+  const active = companionAction(game, {
+    action: 'update',
+    id: 'mira',
+    loyalty: 'loyal',
+    bond: ' repay the rescue ',
+    quest_ids: [questId],
+    public_note: 'She owes the party a debt.'
+  });
+  assert.equal(active.ok, true, active.result);
+  assert.equal(game.characters.mira.companion.loyalty, 'loyal');
+  assert.equal(game.characters.mira.companion.bond, 'repay the rescue');
+  assert.deepEqual(Array.from(game.characters.mira.companion.questIds), [questId]);
+  assert.equal(game.characters.mira.companion.publicNote, 'She owes the party a debt.');
+
+  companionAction(game, { action: 'leave', id: 'mira', reason: 'fled' });
+  const npc = game.state.npcs.find((entry) => entry.id === 'mira');
+  npc.location = 'Docks';
+  const listed = companionAction(game, { action: 'list', offstage: true });
+  assert.equal(listed.ok, true, listed.result);
+  assert.match(listed.result, /Docks/);
+  assert.match(listed.result, /Mira/);
+  assert.match(listed.result, /Escort Mira/);
+});

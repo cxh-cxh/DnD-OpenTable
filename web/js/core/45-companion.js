@@ -32,9 +32,9 @@
     }
     return {
       loyalty: COMPANION_LOYALTIES.includes(raw.loyalty) ? raw.loyalty : 'steady',
-      bond: truncate(String(raw.bond || ''), 600),
+      bond: truncate(String(raw.bond || '').trim(), 600),
       questIds: uniqueStrings(raw.questIds, 12, 80),
-      publicNote: truncate(String(raw.publicNote || ''), 600),
+      publicNote: truncate(String(raw.publicNote || '').trim(), 600),
       dmNote: truncate(String(raw.dmNote || ''), 2000),
       joinedAt: normalizeThreadClock(raw.joinedAt, clock),
       joinedLocation: oneLine(raw.joinedLocation, 160),
@@ -100,11 +100,8 @@
     const key = slugify(a.npc_id || a.id || '');
     if (!key) throw new Error('companion join requires an id, name or npc_id');
     if (game.offstageCharacters?.[key]) {
-      const offNpc = (game.state.npcs || []).find((entry) => entry.id === key);
-      if (['dead', 'missing'].includes(String(offNpc?.status || '').toLowerCase()) || intOr(offNpc?.hp?.current, 1) <= 0) {
-        throw new Error(`NPC ${key} is dead and cannot join`);
-      }
-      throw new Error('offstage companion restore is not implemented until the next task');
+      const ch = restoreCompanion(game, key, a, target);
+      return { character: ch, thread: target, source: 'restored' };
     }
     if (game.characters[key]) throw new Error(`companion target already has an active character: ${key}`);
     const ruleset = rulesetFor(game);
@@ -360,6 +357,211 @@
     return { archive, npc, thread };
   }
 
+  function offstageCompanionView(game, id) {
+    const archive = game.offstageCharacters?.[id] || null;
+    const npc = (game.state.npcs || []).find((entry) => entry.id === id) || null;
+    if (!archive && !npc?.companion?.characterId) return null;
+    return {
+      archive,
+      npc,
+      location: npc?.location || archive?.offstage?.location || '',
+      status: npc?.status || (archive?.offstage?.reason === 'dead' ? 'dead' : ''),
+      attitude: npc?.attitude || archive?.offstage?.attitude || 'neutral',
+      inScene: npc ? npc.inScene === true : archive?.offstage?.inScene === true,
+      threadId: npc?.threadId || archive?.offstage?.threadId || ''
+    };
+  }
+
+  function restoreCompanion(game, id, args, target) {
+    const archive = game.offstageCharacters?.[id];
+    if (!archive) throw new Error(`offstage companion not found: ${id}`);
+    const npc = (game.state.npcs || []).find((entry) => entry.id === id) || null;
+    const currentInScene = npc ? npc.inScene === true : archive.offstage?.inScene === true;
+    const currentThreadId = npc?.threadId || archive.offstage?.threadId || '';
+    if (currentInScene && currentThreadId && currentThreadId !== target.id) {
+      throw new Error(`former companion is in another line (${currentThreadId}); rejoin them there or set the NPC in_scene:false`);
+    }
+    const status = String(npc?.status || '').toLowerCase();
+    if (['dead', 'missing'].includes(status) || intOr(npc?.hp?.current, 1) <= 0) {
+      throw new Error(`NPC ${id} is dead and cannot join`);
+    }
+    const ch = normalizeCharacter(deepClone(archive.character));
+    ch.rulesetId = rulesetFor(game).id;
+    if (npc) {
+      if (isPlainObject(npc.hp)) {
+        const max = Math.max(1, intOr(npc.hp.max, ch.combat.hp.max));
+        ch.combat.hp = {
+          current: clamp(intOr(npc.hp.current, ch.combat.hp.current), 0, max),
+          max,
+          temp: 0
+        };
+        ch.resources.hp = { ...ch.combat.hp };
+      }
+      if (npc.ac !== undefined) ch.combat.ac = Math.max(0, intOr(npc.ac, ch.combat.ac));
+      if (npc.conditions !== undefined) ch.combat.conditions = uniqueStrings(npc.conditions, 24, 80);
+    }
+    ch.companion = normalizeCompanionMeta(ch.companion, target.clock);
+    ch.companion.history = (ch.companion.history || []).slice(-19);
+    ch.companion.history.push({
+      at: target.clock,
+      kind: 'join',
+      text: '重新加入队伍',
+      key: ''
+    });
+    game.characters[id] = ch;
+    game.players[id] = { controller: 'dm', enabled: false, api: null };
+    if (archive.survival && survivalEnabled(game)) {
+      const entry = normalizeSurvivalEntry(archive.survival, game, id, survivalRules(game));
+      const clock = target.clock;
+      const low = survivalRules(game)?.lowThreshold || 25;
+      entry.lastSettledAt = clock;
+      entry.satietyLowSince = entry.satiety < low ? clock : null;
+      entry.energyLowSince = entry.energy < low ? clock : null;
+      entry.satietyZeroSince = entry.satiety <= 0 ? clock : null;
+      entry.energyZeroSince = entry.energy <= 0 ? clock : null;
+      game.survival[id] = entry;
+    } else {
+      ensureSurvivalEntry(game, id);
+    }
+    if (archive.readings) {
+      game.readings = game.readings || {};
+      const restored = normalizeReadings({ [id]: archive.readings }, game.characters, game.state.books)[id];
+      if (restored) game.readings[id] = restored;
+    }
+    if (archive.plan) {
+      game.plans = game.plans || {};
+      const plan = normalizePlans({ [id]: archive.plan })[id];
+      if (plan) game.plans[id] = plan;
+    }
+    if (Array.isArray(archive.memories) && archive.memories.length) {
+      game.memories = normalizeMemories([...(game.memories || []), ...archive.memories]);
+    }
+    delete game.offstageCharacters[id];
+    if (npc) game.state.npcs = game.state.npcs.filter((entry) => entry !== npc);
+    if (!game.state.party.includes(id)) game.state.party.push(id);
+    moveCharactersToThread(game, [id], target.id, { reason: 'companion-join', note: `companion ${id} restored` });
+    ensureThreads(game);
+    reconcileMainThread(game);
+    appendWorldLog(game, {
+      kind: 'npc',
+      summary: `${ch.name}（${id}）重新加入队伍 @ ${target.name}`,
+      threadId: target.id,
+      at: target.clock,
+      location: target.location,
+      tags: ['companion', 'join', 'restore']
+    });
+    touchGame(game);
+    return ch;
+  }
+
+  function updateCompanion(game, args) {
+    const id = slugify(args.id || '');
+    if (!id) throw new Error('companion update requires id');
+    const active = game.characters[id];
+    const archive = game.offstageCharacters?.[id];
+    if (!active?.companion && !archive) throw new Error(`companion not found: ${id}`);
+    const target = active?.companion || archive.character.companion;
+    if (args.loyalty !== undefined) {
+      if (!COMPANION_LOYALTIES.includes(args.loyalty)) {
+        throw new Error(`invalid companion loyalty: ${args.loyalty}`);
+      }
+      target.loyalty = args.loyalty;
+    }
+    if (args.bond !== undefined) target.bond = truncate(String(args.bond || '').trim(), 600);
+    if (args.public_note !== undefined) target.publicNote = truncate(String(args.public_note || '').trim(), 600);
+    if (args.dm_note !== undefined) target.dmNote = truncate(String(args.dm_note || ''), 2000);
+    if (args.quest_ids !== undefined) {
+      const ids = uniqueStrings(args.quest_ids, 12, 80);
+      for (const questId of ids) {
+        if (!(game.state.quests || []).some((quest) => quest.id === questId)) {
+          throw new Error(`unknown quest id: ${questId}`);
+        }
+      }
+      target.questIds = ids;
+    }
+    if (args.note) {
+      target.history = (target.history || []).slice(-19);
+      target.history.push({
+        at: active
+          ? (characterThread(game, id)?.clock || worldClockSnapshot(game.state.world))
+          : archive.offstage.at,
+        kind: 'note',
+        text: truncate(String(args.note), 300),
+        key: ''
+      });
+    }
+    if (active) {
+      active.companion = normalizeCompanionMeta(
+        target,
+        characterThread(game, id)?.clock || worldClockSnapshot(game.state.world)
+      );
+      touchGame(game);
+      return { id, active: true };
+    }
+    archive.character.companion = normalizeCompanionMeta(target, archive.offstage.at);
+    const npc = (game.state.npcs || []).find((entry) => entry.id === id);
+    if (npc) {
+      npc.companion = {
+        ...(npc.companion || {}),
+        ...deepClone(archive.character.companion)
+      };
+      if (args.attitude !== undefined) npc.attitude = args.attitude;
+      if (args.note !== undefined) {
+        npc.notes = truncate([npc.notes, args.note].filter(Boolean).join('\n'), 4000);
+      }
+      syncNpcWorldFile(game, npc, { name: npc.name, notes: npc.notes }, threadById(game, npc.threadId) || null);
+    }
+    touchGame(game);
+    return { id, active: false };
+  }
+
+  function listCompanions(game, args) {
+    const active = [];
+    for (const [id, ch] of Object.entries(game.characters || {})) {
+      if (!ch.companion) continue;
+      const thread = characterThread(game, id);
+      const questIds = ch.companion.questIds || [];
+      active.push({
+        id,
+        name: ch.name,
+        loyalty: ch.companion.loyalty,
+        line: thread?.name || '',
+        location: thread?.location || '',
+        hp: ch.combat.hp,
+        bond: ch.companion.bond,
+        questIds,
+        questTitles: questIds.map(
+          (questId) => (game.state.quests || []).find((quest) => quest.id === questId)?.title || questId
+        )
+      });
+    }
+    const offstage = [];
+    if (args.offstage === true) {
+      for (const [id, archive] of Object.entries(game.offstageCharacters || {})) {
+        const view = offstageCompanionView(game, id);
+        if (!view) continue;
+        const questIds = archive.character.companion?.questIds || [];
+        offstage.push({
+          id,
+          name: archive.character.name,
+          reason: view.archive?.offstage?.reason || 'other',
+          location: view.location,
+          status: view.status,
+          attitude: view.attitude,
+          archivedAt: archive.archivedAt || '',
+          lastHistory: (archive.character.companion?.history || []).slice(-1)[0]?.text || '',
+          questIds,
+          questTitles: questIds.map(
+            (questId) => (game.state.quests || []).find((quest) => quest.id === questId)?.title || questId
+          )
+        });
+      }
+      offstage.sort((a, b) => String(b.archivedAt).localeCompare(String(a.archivedAt)));
+      offstage.splice(20);
+    }
+    return { active, offstage };
+  }
+
   function toolCompanion(game, args, ctx) {
     const a = isPlainObject(args) ? args : {};
     const action = String(a.action || 'list');
@@ -400,7 +602,20 @@
         reason
       });
     }
-    throw new Error(`unsupported companion action in this build: ${action}`);
+    if (action === 'update') {
+      const updated = updateCompanion(game, a);
+      return toolResult(true, `companion updated: ${updated.id} (${updated.active ? 'active' : 'offstage'})`);
+    }
+    if (action === 'list') {
+      const data = listCompanions(game, a);
+      const activeLines = data.active.map((entry) => `${entry.id}\t${entry.name}\t${companionLoyaltyLabel(entry.loyalty)}\t${entry.line || '—'}\t${entry.location || '—'}\tHP ${entry.hp.current}/${entry.hp.max}\t${entry.bond || '—'}\t${entry.questTitles.join('、') || '—'}`);
+      const offstageLines = data.offstage.map((entry) => `${entry.id}\t${entry.name}\t${entry.reason}\t${entry.location || '—'}\t${entry.status || '—'}\t${entry.questTitles.join('、') || '—'}\t${entry.lastHistory || '—'}`);
+      const sections = [];
+      if (activeLines.length) sections.push(`active:\n${activeLines.join('\n')}`);
+      if (offstageLines.length) sections.push(`offstage:\n${offstageLines.join('\n')}`);
+      return toolResult(true, sections.join('\n\n') || 'no companions');
+    }
+    throw new Error(`unsupported companion action: ${action}`);
   }
 
   function normalizeOffstageCharacters(raw, game) {
