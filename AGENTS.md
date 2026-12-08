@@ -109,10 +109,10 @@ node tools/import-original.mjs ..\DnD\saves --out saves\imports\orlane.json
 | 书籍、阅读进度、阅读检定、书卡 | [`docs/rules/reading.md`](docs/rules/reading.md) |
 | 生存资源 | [`docs/rules/survival.md`](docs/rules/survival.md) |
 | 工具/schema、DM prompt、内容检索、上下文预算、Markdown | [`docs/rules/tools-and-prompts.md`](docs/rules/tools-and-prompts.md) |
-| 三级架构、角色卡、开局适配、开局锁定 | [`docs/rules/characters-and-adaptation.md`](docs/rules/characters-and-adaptation.md) |
+| 角色卡、开局适配、开局锁定 | [`characters.md`](docs/rules/characters-and-adaptation.md)、[`companions.md`](docs/rules/companions.md) |
 | 背包、装备、图标、信息物品 | [`docs/rules/inventory.md`](docs/rules/inventory.md) |
 | AI 玩家记忆、SAY/DO、重试、`round` 回合 | [`docs/rules/players.md`](docs/rules/players.md) |
-| battle 轮、先攻顺序、`round next`、battle end | [`docs/rules/battle-round.md`](docs/rules/battle-round.md) |
+| battle 轮、先攻、`round next`、结束 | [`docs/rules/battle-round.md`](docs/rules/battle-round.md) |
 | meta 回合、`world_brief`、工具轮次、世界时钟/时间跳跃、时钟同步、headless | [`docs/rules/turn-and-meta.md`](docs/rules/turn-and-meta.md) |
 | 分线、移动、汇合、等待、调度 | [`docs/rules/threads.md`](docs/rules/threads.md) |
 | 旅行、路线、决策点、扎营/守夜 | [`docs/rules/travel.md`](docs/rules/travel.md) |

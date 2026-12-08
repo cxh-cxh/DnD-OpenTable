@@ -57,7 +57,7 @@ DnD-Open/
 │  ├─ index.html                 # 模板；__APP_CSS__ / __CORE_JS__ 占位符由 build 替换
 │  ├─ css/app.css                # 全部样式
 │  └─ js/
-│     ├─ core/                   # 61 个有序切片，共享一个 IIFE
+│     ├─ core/                   # 62 个有序切片，共享一个 IIFE
 │     │  ├─ 00-base.js           # IIFE 开头、VERSION、跨切片常量
 │     │  ├─ 05-utils.js          # 文本/对象/任务工具、meta 问题检测
 │     │  ├─ 06-time-utils.js     # 时钟/世界时间格式化与换算
@@ -189,6 +189,7 @@ DnD-Open/
 |---|---|---|
 | 骰子表达式、优势/劣势、成功判定 | `web/js/core/10-dice.js`、`web/js/core/51-tool-state.js` | `test/core/dice.test.mjs`、`test/core/state-tools.test.mjs` |
 | 角色属性、派生值、HP/治疗/XP | `web/js/core/12-character.js`、`web/js/core/55-tool-character.js` | `test/core/character-inventory.test.mjs` |
+| NPC 队友、offstage 归档、轻量 NPC 镜像 | `web/js/core/45-companion.js`、`41-save.js`、`83-prompt-dm.js` | `test/companions.test.mjs` |
 | 背包、装备、物品提示、信息物品追加 | `web/js/core/13-inventory.js`、`web/js/core/56-tool-inventory.js` | `test/core/character-inventory.test.mjs` |
 | 阅读、语言门槛、阅读结算、书籍工具 | `web/js/core/14-reading.js`、`57-book-reading.js`、`58-book-start.js`、`59-tool-book.js` | `test/reading.test.mjs` |
 | AI 记忆、计划、SAY/DO/INTENT 解析 | `web/js/core/15-memory-plan.js`、`60-tool-memory-plan.js` | `test/core/prompts.test.mjs` |
