@@ -190,3 +190,109 @@ test('companions: join can target another open line', () => {
   assert.ok(side.present.includes('ren'));
   assert.equal(DnD.threadById(game, 'main').present.includes('ren'), false);
 });
+
+test('companions: leave archives per-character state and writes a lightweight npc', () => {
+  const game = startedGame(undefined, { survival: true });
+  addNpc(game);
+  const mira = joinNpc(game, { bond: 'escort the caravan' });
+  mira.combat.hp.current = 3;
+  game.plans.mira = { characterId: 'mira', goal: 'protect the wagon', next: 'watch the road', status: 'active' };
+  game.readings.mira = { b1: { progressMinutes: 5 } };
+  game.memories.push({ id: 'm1', characterId: 'mira', text: 'shared watch', session: 1 });
+  game.waits.mira = { activity: 'resting', startedAt: { day: 1, minute: 480 }, until: { day: 2, minute: 600 } };
+
+  const res = companionAction(game, {
+    action: 'leave',
+    id: 'mira',
+    reason: 'betrayed',
+    note: 'took the map',
+    location: 'Docks'
+  });
+  assert.equal(res.ok, true, res.result);
+  assert.equal(game.characters.mira, undefined);
+  assert.equal(game.state.party.includes('mira'), false);
+  assert.equal(game.state.threads.some((thread) => thread.present.includes('mira')), false);
+  assert.equal(game.waits.mira, undefined);
+
+  const archive = game.offstageCharacters.mira;
+  assert.equal(archive.character.name, 'Mira');
+  assert.equal(archive.character.combat.hp.current, 3);
+  assert.equal(archive.survival.satiety, 100);
+  assert.equal(archive.readings.b1.progressMinutes, 5);
+  assert.equal(archive.plan.goal, 'protect the wagon');
+  assert.equal(archive.memories.length, 1);
+  assert.equal(archive.offstage.reason, 'betrayed');
+  assert.equal(archive.offstage.note, 'took the map');
+  assert.equal(archive.character.companion.history.some((entry) => entry.kind === 'leave'), true);
+
+  const npc = game.state.npcs.find((entry) => entry.id === 'mira');
+  assert.ok(npc);
+  assert.equal(npc.companion.characterId, 'mira');
+  assert.equal(npc.attitude, 'hostile');
+  assert.equal(npc.inScene, true);
+  assert.equal(npc.threadId, 'main');
+  assert.equal(npc.location, 'Docks');
+  assert.equal(npc.companion.history.some((entry) => entry.kind === 'leave'), true);
+  assert.ok(DnD.worldFileByPath(game, 'world/npcs/mira.md'));
+});
+
+test('companions: leave dead zeroes hp and refuses rejoin until revived', () => {
+  const game = startedGame();
+  addNpc(game);
+  joinNpc(game);
+  const res = companionAction(game, { action: 'leave', id: 'mira', reason: 'dead' });
+  assert.equal(res.ok, true, res.result);
+  const archive = game.offstageCharacters.mira;
+  const npc = game.state.npcs.find((entry) => entry.id === 'mira');
+  assert.equal(archive.character.combat.hp.current, 0);
+  assert.equal(npc.hp.current, 0);
+  assert.equal(npc.status, 'dead');
+  const rejoin = companionAction(game, { action: 'join', id: 'mira' });
+  assert.equal(rejoin.ok, false);
+  assert.match(rejoin.result, /dead/i);
+});
+
+test('companions: leaving the last character closes an empty side line and demotes in-scene npcs', () => {
+  const game = startedGame();
+  addNpc(game);
+  joinNpc(game);
+  const created = DnD.executeTool(game, 'thread', {
+    action: 'create',
+    name: 'Side',
+    character_ids: ['mira'],
+    location: 'Road'
+  });
+  assert.equal(created.ok, true, created.result);
+  const side = game.state.threads.find((thread) => thread.name === 'Side');
+  const res = companionAction(game, {
+    action: 'leave',
+    id: 'mira',
+    reason: 'betrayed',
+    stay_in_scene: true
+  });
+  assert.equal(res.ok, true, res.result);
+  assert.equal(side.status, 'closed');
+  const npc = game.state.npcs.find((entry) => entry.id === 'mira');
+  assert.equal(npc.inScene, false);
+  assert.equal(npc.location, 'Road');
+});
+
+test('companions: leave is blocked during an open round', () => {
+  const game = startedGame();
+  addNpc(game);
+  joinNpc(game);
+  const opened = DnD.executeTool(game, 'round', { action: 'open', scene: 'The road narrows.' });
+  assert.equal(opened.ok, true, opened.result);
+  const res = companionAction(game, { action: 'leave', id: 'mira', reason: 'dismissed' });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /round/i);
+});
+
+test('companions: npc add refuses an active companion id', () => {
+  const game = startedGame();
+  addNpc(game);
+  joinNpc(game);
+  const res = DnD.executeTool(game, 'npc', { action: 'add', id: 'mira', name: 'Mira' });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /companion/i);
+});

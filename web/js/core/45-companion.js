@@ -100,6 +100,10 @@
     const key = slugify(a.npc_id || a.id || '');
     if (!key) throw new Error('companion join requires an id, name or npc_id');
     if (game.offstageCharacters?.[key]) {
+      const offNpc = (game.state.npcs || []).find((entry) => entry.id === key);
+      if (['dead', 'missing'].includes(String(offNpc?.status || '').toLowerCase()) || intOr(offNpc?.hp?.current, 1) <= 0) {
+        throw new Error(`NPC ${key} is dead and cannot join`);
+      }
       throw new Error('offstage companion restore is not implemented until the next task');
     }
     if (game.characters[key]) throw new Error(`companion target already has an active character: ${key}`);
@@ -199,6 +203,163 @@
     return { character: ch, thread: target, source };
   }
 
+  function buildCompanionNpcMirror(game, ch, options) {
+    const opts = options || {};
+    const thread = opts.thread || characterThread(game, ch.id) || activeThread(game);
+    const clock = thread?.clock || worldClockSnapshot(game.state.world);
+    const reason = opts.reason || 'other';
+    const attitude = opts.attitude || (reason === 'betrayed' ? 'hostile' : 'neutral');
+    const status = reason === 'dead' ? 'dead' : reason === 'captured' ? 'captured' : '';
+    const inScene = opts.stayInScene === true;
+    const hp = reason === 'dead'
+      ? { current: 0, max: Math.max(1, intOr(ch.combat.hp.max, 1)) }
+      : { current: intOr(ch.combat.hp.current, 0), max: Math.max(1, intOr(ch.combat.hp.max, 1)) };
+    const history = deepClone(ch.companion?.history || []);
+    const line = `[前队友] ${ch.name}：${reason}${opts.note ? ` — ${opts.note}` : ''}；共同经历 ${history.filter((entry) => entry.kind === 'battle').length} 场战斗`;
+    const notes = truncate([String(ch.notes || '').trim(), line].filter(Boolean).join('\n'), 4000);
+    return {
+      id: ch.id,
+      name: ch.name,
+      attitude,
+      location: opts.location || thread?.location || game.state.world.currentLocation,
+      notes,
+      status,
+      inScene,
+      threadId: inScene ? (thread?.id || '') : '',
+      hp,
+      ac: intOr(ch.combat.ac, 10),
+      attacks: (ch.attacks || []).slice(0, 12).map((attack) => ({
+        name: attack.name,
+        bonus: attack.bonus,
+        damage: attack.damage
+      })),
+      conditions: uniqueStrings(ch.combat.conditions, 24, 80),
+      role: ch.class || '',
+      tags: ['former-companion'],
+      companion: {
+        characterId: ch.id,
+        loyalty: ch.companion?.loyalty || 'steady',
+        bond: ch.companion?.bond || '',
+        questIds: deepClone(ch.companion?.questIds || []),
+        publicNote: ch.companion?.publicNote || '',
+        dmNote: ch.companion?.dmNote || '',
+        joinedAt: ch.companion?.joinedAt,
+        leftAt: clock,
+        reason,
+        history
+      }
+    };
+  }
+
+  function closeEmptyCompanionSideThreads(game) {
+    const closed = [];
+    for (const thread of game.state.threads || []) {
+      if (thread.kind === 'main' || thread.status === 'closed') continue;
+      if ((thread.present || []).length) continue;
+      if (thread.pendingMergeInto) continue;
+      for (const npc of game.state.npcs || []) {
+        if (npc.inScene && npc.threadId === thread.id) {
+          npc.inScene = false;
+          npc.threadId = '';
+        }
+      }
+      thread.status = 'closed';
+      thread.summary = thread.summary || '所有角色已离开这条线。';
+      closed.push(thread.id);
+      if (game.state.activeThreadId === thread.id) game.state.activeThreadId = '';
+    }
+    if (closed.length) reconcileMainThread(game);
+    return closed;
+  }
+
+  function archiveCompanion(game, id, options) {
+    const ch = game.characters[id];
+    if (!ch?.companion) throw new Error(`character ${id} is not a DM companion`);
+    const opts = options || {};
+    const thread = opts.thread || characterThread(game, id) || activeThread(game);
+    const clock = thread?.clock || worldClockSnapshot(game.state.world);
+    const reason = opts.reason || 'dismissed';
+    ch.companion.history = (ch.companion.history || []).slice(-19);
+    ch.companion.history.push({
+      at: clock,
+      kind: 'leave',
+      text: `${reason}${opts.note ? `：${opts.note}` : ''}`,
+      key: ''
+    });
+    ch.companion = normalizeCompanionMeta(ch.companion, clock);
+    if (reason === 'dead') {
+      ch.combat.hp = { current: 0, max: Math.max(1, intOr(ch.combat.hp.max, 1)), temp: 0 };
+      if (isPlainObject(ch.resources?.hp)) ch.resources.hp = { ...ch.combat.hp };
+    }
+    const npc = buildCompanionNpcMirror(game, ch, {
+      ...opts,
+      reason,
+      thread,
+      stayInScene: opts.stayInScene
+    });
+    const beforeNpcs = deepClone(game.state.npcs || []);
+    game.state.npcs = (game.state.npcs || []).filter((entry) => entry.id !== id);
+    game.state.npcs.push(npc);
+    try {
+      syncNpcWorldFile(game, npc, { name: npc.name, notes: npc.notes }, thread);
+    } catch (e) {
+      game.state.npcs = beforeNpcs;
+      throw e;
+    }
+    const archive = {
+      character: deepClone(ch),
+      player: { controller: 'dm', enabled: false, api: null },
+      survival: isPlainObject(game.survival?.[id]) ? deepClone(game.survival[id]) : null,
+      readings: isPlainObject(game.readings?.[id]) ? deepClone(game.readings[id]) : null,
+      plan: isPlainObject(game.plans?.[id]) ? deepClone(game.plans[id]) : null,
+      memories: (game.memories || []).filter((memory) => memory.characterId === id).map((memory) => deepClone(memory)),
+      archivedAt: nowIso(),
+      offstage: {
+        reason,
+        note: opts.note || '',
+        location: npc.location,
+        threadId: npc.threadId || thread?.id || '',
+        inScene: npc.inScene,
+        attitude: npc.attitude,
+        at: clock
+      }
+    };
+    removeCharactersFromThreads(game, [id], {
+      reason: 'companion-leave',
+      at: clock,
+      note: `${ch.name} left the party`,
+      threadId: thread?.id,
+      location: thread?.location
+    });
+    game.offstageCharacters = game.offstageCharacters || {};
+    game.offstageCharacters[id] = archive;
+    delete game.characters[id];
+    delete game.players[id];
+    delete game.survival[id];
+    delete game.readings[id];
+    delete game.plans[id];
+    game.memories = (game.memories || []).filter((memory) => memory.characterId !== id);
+    delete game.waits[id];
+    delete game.pausedWaits[id];
+    delete game.lastWakes[id];
+    game.state.party = game.state.party.filter((entry) => entry !== id);
+    if (game.activeCharacterId === id) {
+      game.activeCharacterId = Object.keys(game.characters)[0] || '';
+    }
+    closeEmptyCompanionSideThreads(game);
+    ensureThreads(game);
+    appendWorldLog(game, {
+      kind: 'npc',
+      summary: `${npc.name}（${id}）离队：${reason}${npc.inScene ? `，仍在 ${npc.location}` : ` @ ${npc.location}`}`,
+      threadId: thread?.id,
+      at: clock,
+      location: npc.location,
+      tags: ['companion', 'leave', reason]
+    });
+    touchGame(game);
+    return { archive, npc, thread };
+  }
+
   function toolCompanion(game, args, ctx) {
     const a = isPlainObject(args) ? args : {};
     const action = String(a.action || 'list');
@@ -208,6 +369,35 @@
         id: joined.character.id,
         threadId: joined.thread.id,
         loyalty: joined.character.companion.loyalty
+      });
+    }
+    if (action === 'leave') {
+      if (!campaignHasStarted(game)) throw new Error('campaign has not started');
+      const id = slugify(a.id || '');
+      if (!id) throw new Error('companion leave requires id');
+      const ch = game.characters[id];
+      if (!ch?.companion) throw new Error(`character ${id} is not a DM companion`);
+      const thread = characterThread(game, id) || activeThread(game);
+      assertRoundBoundary(thread, 'leave a companion');
+      const reason = ['dismissed', 'fled', 'betrayed', 'dead', 'captured', 'other'].includes(a.reason)
+        ? a.reason
+        : 'dismissed';
+      const stayInScene = a.stay_in_scene !== undefined
+        ? a.stay_in_scene === true
+        : ['betrayed', 'dead', 'captured'].includes(reason);
+      const left = archiveCompanion(game, id, {
+        reason,
+        note: a.note || '',
+        location: a.location || thread?.location || game.state.world.currentLocation,
+        stayInScene,
+        attitude: a.attitude
+      });
+      return toolResult(true, `companion left: ${id} — ${left.npc.inScene ? `in scene @ ${left.npc.location}` : `offstage @ ${left.npc.location}`}`, {
+        id,
+        npcId: left.npc.id,
+        inScene: left.npc.inScene,
+        location: left.npc.location,
+        reason
       });
     }
     throw new Error(`unsupported companion action in this build: ${action}`);

@@ -207,9 +207,13 @@
     };
     if (action === 'list') {
       if (!npcs.length) return toolResult(true, 'no NPCs tracked');
-      return toolResult(true, npcs.map((n) => `${n.id}\t${n.name}\t${n.attitude || 'neutral'}\t${n.location || ''}${n.inScene ? `\t[在场:${n.threadId || '?'}]` : ''}${n.status ? `\t${n.status}` : ''}${n.file ? `\t${n.file}` : ''}`).join('\n'));
+      return toolResult(true, npcs.map((n) => `${n.id}\t${n.name}\t${n.attitude || 'neutral'}\t${n.location || ''}${n.inScene ? `\t[在场:${n.threadId || '?'}]` : ''}${n.status ? `\t${n.status}` : ''}${n.companion?.characterId ? '\t[前队友]' : ''}${n.file ? `\t${n.file}` : ''}`).join('\n'));
     }
     if (action === 'add') {
+      const guardId = slugify(args.id || args.name || '');
+      if (guardId && game.characters[guardId]?.companion) {
+        throw new Error(`character ${guardId} is an active companion; use companion update or companion leave`);
+      }
       const specs = buildNpcAddSpecs(game, args, thread);
       const created = [];
       for (const spec of specs) {
