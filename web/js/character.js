@@ -211,7 +211,8 @@
     const wrapper = scrub(isObject(raw) ? raw : {});
     const id = characterId(src.id || wrapper.id || src.name);
     const name = oneLine(src.name || wrapper.name, 80);
-    const sourceHp = isObject(src.combat?.hp) && (src.combat.hp.max != null || src.combat.hp.current != null);
+    const sourceHp = (isObject(src.combat?.hp) && (src.combat.hp.max != null || src.combat.hp.current != null))
+      || (isObject(src.resources?.hp) && (src.resources.hp.max != null || src.resources.hp.current != null));
     const sourceAc = isObject(src.combat) && src.combat.ac != null;
     const sourceHitDice = isObject(src.combat?.hitDice) && src.combat.hitDice.total;
     const core = DnD.normalizeCharacter({
@@ -312,6 +313,7 @@
     const metaSource = wrapper.card || wrapper.meta || {};
     const fallbackMode = wrapper.format === FORMAT ? undefined : (src.mode || 'manual');
     const card = normalizeCardMeta(metaSource, fallbackMode);
+    if (!card.concept) card.concept = str(src.concept, 1600);
     if (card.mode === 'scenario' && !card.scenarioTitle) card.scenarioTitle = oneLine(src.scenarioTitle, 160);
 
     return {
@@ -347,9 +349,28 @@
         }
       }
     } else if (ruleset) {
+      const sourceAttributes = isObject(src.attributes) ? src.attributes : isObject(src.abilities) ? src.abilities : {};
       for (const attr of ruleset.attributes || []) {
-        const n = DnD.intOr(src.attributes?.[attr.key], NaN);
+        const n = DnD.intOr(sourceAttributes[attr.key], NaN);
         if (!Number.isFinite(n)) problems.push(`缺少属性 ${attr.key}（attributes）。`);
+      }
+      for (const res of ruleset.resources || []) {
+        const value = src.resources?.[res.key];
+        if (value === undefined || value === null) continue;
+        const current = isObject(value) ? DnD.intOr(value.current, NaN) : DnD.intOr(value, NaN);
+        const max = isObject(value) ? DnD.intOr(value.max, current) : current;
+        if (!Number.isFinite(current) || !Number.isFinite(max)) {
+          problems.push(`资源 ${res.key} 必须是数字或 { current, max }。`);
+        } else if (res.max != null && (current > Number(res.max) || max > Number(res.max))) {
+          warnings.push(`资源 ${res.key} 超出规则包上限 ${res.max}，保存时会按上限截断。`);
+        }
+      }
+      if (src.skills !== undefined && !isObject(src.skills)) {
+        problems.push('技能（skills）必须是数值 map。');
+      } else if (isObject(src.skills)) {
+        for (const [key, value] of Object.entries(src.skills)) {
+          if (!Number.isFinite(Number(value))) problems.push(`技能 ${key} 必须是数字。`);
+        }
       }
     }
     const rawLevel = src.level;
@@ -359,16 +380,22 @@
     if (!Number.isFinite(Number(character.combat.hp.max)) || character.combat.hp.max < 1) {
       problems.push('生命值上限（combat.hp.max）必须大于 0。');
     }
-    if (!character.proficiency.skills.length) warnings.push('还没有选择技能熟练。');
-    if (!character.proficiency.saves.length) warnings.push('还没有选择豁免熟练。');
+    if (character.rulesetId === 'dnd5e') {
+      if (!character.proficiency.skills.length) warnings.push('还没有选择技能熟练。');
+      if (!character.proficiency.saves.length) warnings.push('还没有选择豁免熟练。');
+    }
     if (!character.attacks.length) warnings.push('还没有写攻击或常用动作。');
     if (!character.features.length) warnings.push('还没有写职业/种族特性。');
     if (!character.personality.traits && !character.personality.ideals && !character.personality.bonds && !character.personality.flaws) {
       warnings.push('还没有写性格（特质/理想/羁绊/缺陷）。');
     }
-    const level = DnD.clamp(DnD.intOr(character.level, 1), 1, 20);
-    if (level < 20 && !character.progression[String(level + 1)]) {
-      warnings.push(`还没有升到 ${level + 1} 级的升级路线（progression）；可以在战役中使用基础路线，或请角色专家补全。`);
+    const progressionMode = ruleset?.progression?.mode || (character.rulesetId === 'dnd5e' ? 'xp_levels' : 'none');
+    if (progressionMode === 'xp_levels') {
+      const level = DnD.clamp(DnD.intOr(character.level, 1), 1, 20);
+      const maxLevel = DnD.clamp(DnD.intOr(ruleset?.progression?.maxLevel, 20), 1, 20);
+      if (level < maxLevel && !character.progression[String(level + 1)]) {
+        warnings.push(`还没有升到 ${level + 1} 级的升级路线（progression）；可以在战役中使用基础路线，或请角色专家补全。`);
+      }
     }
 
     return { ok: problems.length === 0, problems, warnings, character };
@@ -479,12 +506,22 @@
 
   function metadata(raw) {
     const c = normalize(raw);
-    const hp = c.combat.hp;
+    const ruleset = DnD.Ruleset.get(c.rulesetId) || DnD.Ruleset.default();
+    const generic = ruleset.id !== 'dnd5e';
+    const hp = generic
+      ? (c.resources?.hp || c.combat.hp)
+      : c.combat.hp;
     return {
       format: c.format,
       version: c.version,
       id: c.id,
       name: c.name,
+      rulesetId: c.rulesetId,
+      rulesetName: ruleset.name,
+      generic,
+      attributes: c.attributes,
+      resources: c.resources,
+      skills: c.skills,
       race: c.race,
       class: c.class,
       subclass: c.subclass,
@@ -498,9 +535,9 @@
       scenarioTitle: c.card.scenarioTitle,
       origin: c.card.origin,
       hp: { current: hp.current, max: hp.max, temp: hp.temp },
-      ac: c.combat.ac,
+      ac: generic ? null : c.combat.ac,
       speed: c.combat.speed,
-      summary: `${c.race} ${c.class} ${c.level}`,
+      summary: generic ? ruleset.name : `${c.race} ${c.class} ${c.level}`,
       createdAt: c.createdAt,
       updatedAt: c.updatedAt
     };
@@ -677,6 +714,7 @@
     if (opts.fresh !== false) {
       out.combat.hp.current = out.combat.hp.max;
       out.combat.hp.temp = 0;
+      if (out.resources?.hp) out.resources.hp = { ...out.combat.hp };
       out.combat.deathSaves = { successes: 0, failures: 0 };
       out.combat.conditions = [];
       out.combat.exhaustion = 0;
@@ -723,11 +761,12 @@
   function genericSystemPrompt(ruleset) {
     const attrKeys = (ruleset.attributes || []).map((attr) => `${attr.key}${attr.label ? `(${attr.label})` : ''}`).join(', ');
     const resourceKeys = (ruleset.resources || []).map((res) => `${res.key}${res.label ? `(${res.label})` : ''}`).join(', ');
+    const skillKeys = Object.keys(ruleset.skills || {});
     return [
       '# 角色：角色专家 agent',
       '',
       `你是 DnD Open Table 的角色专家，当前规则包是 **${ruleset.name}**（${ruleset.id} v${ruleset.version || 1}）。`,
-      `规则包属性：${attrKeys || '由规则包声明'}。资源：${resourceKeys || '由规则包声明'}。`,
+      `规则包属性：${attrKeys || '由规则包声明'}。资源：${resourceKeys || '由规则包声明'}。可用技能键：${skillKeys.join(', ') || '由规则包声明'}。`,
       '',
       '## 硬性规则',
       '1. 只输出一个合法 JSON 对象，放在 `<character_turn>...</character_turn>` 或 `<character_json>...</character_json>` 中；不要解释、不要 Markdown 代码块、不要第二个 JSON。',
@@ -751,7 +790,7 @@
         concept: '一句话概念',
         attributes: Object.fromEntries((ruleset.attributes || []).map((attr) => [attr.key, attr.default ?? 50])),
         resources: Object.fromEntries((ruleset.resources || []).map((res) => [res.key, { current: res.initial ?? 0, max: res.max ?? res.initial ?? 0, temp: 0 }])),
-        skills: { example_skill: 50 },
+        skills: Object.fromEntries((skillKeys.length ? skillKeys.slice(0, 4) : ['example_skill']).map((key) => [key, 50])),
         attacks: [{ name: '武器/动作', bonus: 0, damage: '1d6', notes: '' }],
         inventory: [{ name: '物品', tags: ['tag'], description: '1–2 句。' }],
         features: ['特性或职业能力'],
@@ -1017,9 +1056,91 @@
     ].filter(Boolean).join('\n');
   }
 
+  function promptRuleset(...sources) {
+    for (const source of sources) {
+      const id = source?.rulesetId || source?.scenario?.rulesetId || source?.ruleset || source;
+      if (!id) continue;
+      const pack = DnD.Ruleset.get(id);
+      if (pack) return pack;
+    }
+    return DnD.Ruleset.default();
+  }
+
+  function genericInterviewPrompt(params, ruleset) {
+    const p = params || {};
+    const session = p.session || {};
+    const prefs = session.preferences || {};
+    const transcript = (Array.isArray(session.transcript) ? session.transcript : [])
+      .slice(-12)
+      .map((m) => `${m.role === 'user' ? '玩家' : '专家'}：${str(m.text, 1200)}`)
+      .join('\n') || '（还没有对话）';
+    const draft = session.draft && Object.keys(session.draft).length
+      ? JSON.stringify(session.draft, null, 2).slice(0, 9000)
+      : '（空）';
+    const attrs = (ruleset.attributes || []).map((attr) => attr.key).join(', ') || '由规则包声明';
+    const skills = Object.keys(ruleset.skills || {}).join(', ') || '由规则包声明';
+    if (p.finalize) {
+      return [
+        '# 任务：结束问答，生成完整角色卡',
+        '',
+        `规则包：${ruleset.name}（${ruleset.id}）`,
+        `属性键：${attrs}；技能键：${skills}`,
+        `玩家偏好：\n${preferenceBlock(prefs) || '- 无特别偏好'}`,
+        session.scenario ? `\n玩家可见剧本信息：\n${scenarioBlock(session.scenario)}` : '',
+        '',
+        '当前草稿：',
+        '<draft_character>',
+        draft,
+        '</draft_character>',
+        '',
+        '对话记录：',
+        transcript,
+        '',
+        '现在补全所有缺失字段，输出完整的 <character_json>...</character_json>。',
+        '- 使用 `attributes`、`resources`、`skills`；不要补 5e 的六项 abilities、level、spells、progression。',
+        '- 属性键只能来自规则包；资源用 `{ current, max, temp }`。',
+        '- 保留玩家已经确认的名字、概念、属性和性格。',
+        '- 只输出 <character_json>，不要输出解释。'
+      ].filter(Boolean).join('\n');
+    }
+    return [
+      '# 任务：交互式创建角色卡',
+      '',
+      `规则包：${ruleset.name}（${ruleset.id}）；属性键：${attrs}；技能键：${skills}`,
+      '',
+      '玩家偏好：',
+      preferenceBlock(prefs) || '- 无特别偏好',
+      '',
+      session.scenario ? `玩家可见剧本信息（只用于让角色契合世界，不要泄露或编造 DM 秘密）：\n${scenarioBlock(session.scenario)}` : '',
+      '',
+      '当前草稿：',
+      '<draft_character>',
+      draft,
+      '</draft_character>',
+      '',
+      '对话记录：',
+      transcript,
+      '',
+      p.answer ? `本轮玩家回答：\n${str(p.answer, 3000)}` : '',
+      p.random ? '本轮玩家要求：随机决定这一步（由你替玩家选择，不要反问）。' : '',
+      '',
+      '任务：',
+      '- 根据玩家回答更新 draft；只写已经确定或由你随机决定的字段。',
+      '- 只使用规则包的属性/资源/技能，不要引入 5e 的种族、职业、等级、法术位或 proficiency。',
+      '- 提出下一个最关键的问题，给 3–5 个具体选项；玩家也可以自由输入。',
+      '- 信息足够时输出完整 <character_json>。',
+      '- 每轮只问一个问题；不要重复已回答的问题。',
+      '- 输出 <character_turn> 时只包含 message、options、draft、done 四个字段。',
+      '',
+      '现在只输出 <character_turn> 或 <character_json>。'
+    ].filter(Boolean).join('\n');
+  }
+
   function interviewPrompt(params) {
     const p = params || {};
     const session = p.session || {};
+    const ruleset = promptRuleset(session.scenario, session.draft, p.rulesetId);
+    if (ruleset.id !== 'dnd5e') return genericInterviewPrompt(p, ruleset);
     const mode = session.mode === 'scenario' ? '剧情模式' : '自由模式';
     const prefs = session.preferences || {};
     const transcript = (Array.isArray(session.transcript) ? session.transcript : [])
@@ -1095,8 +1216,86 @@
     ].filter(Boolean).join('\n');
   }
 
+  function genericReviewPrompt(character, ruleset, problems) {
+    return [
+      '# 任务：校验并修正玩家手填的角色卡',
+      '',
+      `规则包：${ruleset.name}（${ruleset.id}）。请检查格式、属性键、资源范围、技能数值和缺失字段，并在不改变玩家核心概念的前提下修正。`,
+      '',
+      '检查重点：',
+      '- `rulesetId` 是否是当前规则包；`attributes` 是否只包含规则包声明的键。',
+      '- `resources` 是否是 `{ current, max, temp }`，是否在规则包范围内。',
+      '- `skills` 是否是数值 map；攻击、背包、特性、性格和 notes 是否完整。',
+      '- 不要添加 5e 的六项 abilities、level、spells、proficiency、DM 秘密或战役进度。',
+      '',
+      (Array.isArray(problems) && problems.length)
+        ? `自动校验发现的问题：\n${problems.map((x) => `- ${x}`).join('\n')}`
+        : '自动校验没有发现硬性错误，但仍请检查完整性和可运行性。',
+      '',
+      '玩家原卡：',
+      '<character_to_review>',
+      JSON.stringify(character, null, 2),
+      '</character_to_review>',
+      '',
+      '输出：',
+      '<character_review>',
+      '- 用中文列出你改了哪些地方；如果无需修改，写“格式完整，无需修改”。',
+      '</character_review>',
+      '<character_json>',
+      '{完整修正版角色卡}',
+      '</character_json>',
+      '',
+      '只输出这两个块，不要输出其他解释。'
+    ].join('\n');
+  }
+
+  function genericRevisionPrompt(character, ruleset, feedback) {
+    return [
+      '# 任务：按玩家意见修改角色卡',
+      '',
+      `规则包：${ruleset.name}（${ruleset.id}）。只修改下面明确提出的部分；不要重写玩家没有提到的名字、属性、资源、技能、背景或性格。`,
+      '仍然遵守：角色卡独立于剧本、不写 DM 秘密、不写玩家控制者、不接触 API 配置或密钥。',
+      '',
+      '修改意见：',
+      str(feedback, 4000),
+      '',
+      '当前角色卡完整 JSON：',
+      '<current_character>',
+      JSON.stringify(character, null, 2),
+      '</current_character>',
+      '',
+      '要求：',
+      '- 输出修改后的完整角色卡，不是 diff，也不是修改说明。',
+      '- 保留原 id 和 card 的 mode/concept/tags/scenario 来源；不要编造来源。',
+      '- 不要引入 5e 的六项 abilities、level、spells、proficiency 或 progression。',
+      '- 属性/资源/技能必须符合规则包。',
+      '',
+      '现在只输出 <character_json>...</character_json>。'
+    ].join('\n');
+  }
+
+  function genericRepairPrompt(character, ruleset, problems) {
+    return [
+      '你刚才输出的角色卡没有通过校验：',
+      ...(Array.isArray(problems) ? problems : []).map((p) => `- ${p}`),
+      '',
+      `规则包：${ruleset.name}（${ruleset.id}）。`,
+      '需要修正的当前版本：',
+      '<current_character>',
+      JSON.stringify(character, null, 2),
+      '</current_character>',
+      '',
+      '修正要求：',
+      '- 只修 attributes/resources/skills 和缺失字段；不要引入 5e 的六项 abilities、level、spells、proficiency 或 progression。',
+      '',
+      '请只输出修正后的完整 <character_json>...</character_json>。不要解释。'
+    ].join('\n');
+  }
+
   function reviewPrompt(raw, problems) {
     const character = normalize(raw);
+    const ruleset = promptRuleset(character, raw);
+    if (ruleset.id !== 'dnd5e') return genericReviewPrompt(character, ruleset, problems);
     return [
       '# 任务：校验并修正玩家手填的角色卡',
       '',
@@ -1134,6 +1333,8 @@
 
   function revisionPrompt(raw, feedback) {
     const character = normalize(raw);
+    const ruleset = promptRuleset(character, raw);
+    if (ruleset.id !== 'dnd5e') return genericRevisionPrompt(character, ruleset, feedback);
     return [
       '# 任务：按玩家意见修改角色卡',
       '',
@@ -1160,6 +1361,9 @@
   }
 
   function repairPrompt(problems, current) {
+    const character = current ? normalize(current) : null;
+    const ruleset = promptRuleset(character, current);
+    if (ruleset.id !== 'dnd5e') return genericRepairPrompt(character, ruleset, problems);
     return [
       '你刚才输出的角色卡没有通过校验：',
       ...(Array.isArray(problems) ? problems : []).map((p) => `- ${p}`),

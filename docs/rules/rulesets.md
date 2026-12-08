@@ -5,7 +5,7 @@
 ## 1. 当前范围
 
 - 只支持**内置规则包**，存放在 `library/rulesets/<id>/`。
-- 目前只有 `dnd5e`。它的数据与 DM 协议已经和 core 分离，但角色/剧本专家 prompt、工具 schema、通用角色格式仍是下一步。
+- 目前只有 `dnd5e`。DM 协议、5e 数值、通用角色字段（attributes/resources/skills）和角色专家 prompt 已和 core 分离；剧本专家/适配 prompt、工具 schema、通用 statblock 仍是下一步。
 - 用户自建规则包、规则包版本编辑 UI 不在当前范围。
 
 ## 2. 目录格式
@@ -79,7 +79,7 @@ DM 工具 `roll_check` 是它的入口；`roll_dice` 保留给伤害、随机表
 
 ## 6. 当前已知缺口
 
-- `web/js/character.js`、`web/js/scenario.js`、`web/js/adapt.js` 的专家 prompt 仍有 5e 文案；它们已经能拿到 `DnD.Ruleset.agentBrief()`，但完整按规则包生成要等角色格式通用化。
+- `web/js/scenario.js` 和 `web/js/adapt.js` 的专家 prompt 仍有 5e 文案；`web/js/character.js` 的 system/interview/review/revision/repair prompt 已按规则包分支，但升级专家 `levelUpPrompt` 仍以 5e progression 为主。
 - 角色卡已有通用 `attributes` / `resources` / `skills`，5e 通过 `abilities` / `combat.hp` / `proficiency.skills` 兼容层同步；角色表单、角色卡、队伍卡和 DM/AI packet 已能按规则包渲染。角色专家创建/校验 prompt 已按规则包分支；升级专家和适配 prompt 仍需继续迁移。
 - `roll_dice` 仍是原始骰入口；`roll_check` 已实现，但 `character resource`、通用 statblock 尚未实现。
 - 装备槽和货币仍以 `dnd5e` 的 weapon/armor/shield/accessory 与 cp/sp/ep/gp/pp 为主；现代/科幻规则需要后续扩展。

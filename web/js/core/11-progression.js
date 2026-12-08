@@ -310,10 +310,14 @@
     record.entry = deepClone(entry);
 
     const oldConMod = abilityMod(ch.abilities?.con);
+    const ruleset = characterRuleset(ch);
     const asi = isPlainObject(entry.asi) ? entry.asi : {};
+    const asiTarget = ruleset.id === 'dnd5e' ? ch.abilities : (ch.attributes || (ch.attributes = {}));
     for (const key of ABILITY_KEYS) {
       if (!asi[key]) continue;
-      ch.abilities[key] = Math.min(20, intOr(ch.abilities[key], 10) + intOr(asi[key], 0));
+      const attr = (ruleset.attributes || []).find((entryAttr) => entryAttr.key === key);
+      const cap = ruleset.id === 'dnd5e' ? 20 : Math.max(1, intOr(attr?.max, 100));
+      asiTarget[key] = Math.min(cap, intOr(asiTarget[key], 10) + intOr(asi[key], 0));
     }
     syncCharacterAttributes(ch);
     ch.combat.initiative = abilityMod(ch.abilities?.dex);
@@ -331,6 +335,7 @@
     const hp = ch.combat.hp;
     hp.max += hpGain + retroactiveHp;
     hp.current = Math.min(hp.max, hp.current + hpGain + retroactiveHp);
+    if (ch.resources?.hp) ch.resources.hp = { ...hp };
     syncCharacterResources(ch);
 
     ch.proficiency.bonus = proficiencyBonus(newLevel);

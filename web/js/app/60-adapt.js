@@ -698,7 +698,7 @@
         return;
       case 'adapt-add-manual':
         closeAllModals();
-        openCharacterForm(null, { after: 'adaptation' });
+        openCharacterForm(null, { after: 'adaptation', scenario: APP.adaptScenario });
         return;
       case 'adapt-import-character':
         closeAllModals();

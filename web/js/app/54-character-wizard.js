@@ -2,12 +2,15 @@
   /* Character wizard / workshop                                        */
   /* ------------------------------------------------------------------ */
 
-  function characterPromptRulesetId() {
-    return APP.characterSession?.scenario?.rulesetId
+  function characterPromptRulesetId(card) {
+    return card?.rulesetId
+      || APP.characterSession?.scenario?.rulesetId
       || APP.characterDraft?.rulesetId
       || APP.characterFormOriginal?.rulesetId
       || APP.characterFormRulesetId
       || APP.adaptSelectedScenario?.rulesetId
+      || APP.game?.rulesetId
+      || APP.game?.scenario?.rulesetId
       || '';
   }
 
@@ -435,7 +438,7 @@
     try {
       const messages = [
         { role: 'system', content: DnD.Character.systemPrompt({ rulesetId: characterPromptRulesetId() }) },
-        { role: 'user', content: DnD.Character.interviewPrompt({ session, answer, random: !!p.random }) }
+        { role: 'user', content: DnD.Character.interviewPrompt({ session, answer, random: !!p.random, rulesetId: characterPromptRulesetId() }) }
       ];
       const { value: turn } = await requestParsed(
         (msgs) => callCharacterAgent(msgs, job.controller.signal),
@@ -487,7 +490,7 @@
     try {
       const messages = [
         { role: 'system', content: DnD.Character.systemPrompt({ rulesetId: characterPromptRulesetId() }) },
-        { role: 'user', content: DnD.Character.interviewPrompt({ session, finalize: true }) }
+        { role: 'user', content: DnD.Character.interviewPrompt({ session, finalize: true, rulesetId: characterPromptRulesetId() }) }
       ];
       const { value: card } = await requestParsed(
         (msgs) => callCharacterAgent(msgs, job.controller.signal),
@@ -699,7 +702,7 @@
     renderCharacterReviewModal();
     try {
       const res = await callCharacterAgent([
-        { role: 'system', content: DnD.Character.systemPrompt({ rulesetId: characterPromptRulesetId() }) },
+        { role: 'system', content: DnD.Character.systemPrompt({ rulesetId: characterPromptRulesetId(card) }) },
         { role: 'user', content: DnD.Character.reviewPrompt(card, opts.problems) }
       ], review.controller.signal);
       if (review.controller.signal.aborted || APP.characterReview !== review) return;

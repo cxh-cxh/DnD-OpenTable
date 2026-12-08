@@ -411,8 +411,12 @@
 
   function progressionProblem(rawCard) {
     const card = DnD.Character.normalize(rawCard);
+    const ruleset = DnD.Ruleset.get(card.rulesetId) || DnD.Ruleset.default();
+    const mode = ruleset.progression?.mode || (ruleset.id === 'dnd5e' ? 'xp_levels' : 'none');
+    if (mode !== 'xp_levels') return '';
     const level = clamp(DnD.intOr(card.level, 1), 1, 20);
-    if (level >= 20) return '';
+    const maxLevel = clamp(DnD.intOr(ruleset.progression?.maxLevel, 20), 1, 20);
+    if (level >= maxLevel) return '';
     if (card.progression[String(level + 1)]) return '';
     return `角色《${card.name}》缺少升到 ${level + 1} 级的升级路线（progression）；请先用角色专家补充升级路线。`;
   }

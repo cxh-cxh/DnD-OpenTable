@@ -286,7 +286,8 @@
       if (first === 'rulesetId') {
         throw new Error('rulesetId is fixed at character creation/attachment and cannot be changed with character set');
       }
-      const needsNote = ['features', 'spells', 'abilities'].includes(first) || String(args.path).startsWith('combat.hp');
+      const needsNote = ['features', 'spells', 'abilities', 'attributes', 'resources', 'skills'].includes(first)
+        || String(args.path).startsWith('combat.hp');
       if (needsNote && !oneLine(args.note, 500)) {
         throw new Error(`changing ${args.path} requires a note explaining the in-world reason`);
       }

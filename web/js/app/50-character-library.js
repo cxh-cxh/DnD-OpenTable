@@ -99,9 +99,9 @@
       <button type="button" class="scenario-card ${c.id === APP.characterSelectedId ? 'active' : ''}" data-action="character-select" data-id="${attr(c.id)}">
         <span class="scenario-card-top">
           <span class="scenario-card-title">${esc(c.name)}</span>
-          <span class="scenario-card-level">Lv ${c.level}</span>
+          <span class="scenario-card-level">${c.generic ? esc(c.rulesetName || '规则包') : `Lv ${c.level}`}</span>
         </span>
-        <span class="scenario-card-sub">${esc(`${c.race} ${c.class}${c.subclass ? ` · ${c.subclass}` : ''}`)}${c.concept ? ` · ${esc(c.concept)}` : ''}</span>
+        <span class="scenario-card-sub">${c.generic ? esc(c.rulesetName || '规则包') : esc(`${c.race} ${c.class}${c.subclass ? ` · ${c.subclass}` : ''}`)}${c.concept ? ` · ${esc(c.concept)}` : ''}</span>
         <span class="scenario-card-meta">
           <span class="badge ${CHARACTER_MODE_CLASS[c.mode] || 'badge'}">${esc(characterModeLabel(c.mode))}</span>
           <span class="faint">${esc(c.background || '通用')}</span>
@@ -537,7 +537,7 @@
         <span class="avatar">${esc(initials(c.name))}</span>
         <span class="character-pick-main">
           <b>${esc(c.name)}</b>
-          <span>${esc(c.race)} ${esc(c.class)} ${c.level} · ${esc(c.background || '通用')}${o.showHp ? ` · HP ${c.hp.max}` : ''} · AC ${c.ac}</span>
+          <span>${c.generic ? `${esc(c.rulesetName || '规则包')} · ${esc(c.background || '通用')}${o.showHp ? ` · HP ${c.hp.max}` : ''}` : `${esc(c.race)} ${esc(c.class)} ${c.level} · ${esc(c.background || '通用')}${o.showHp ? ` · HP ${c.hp.max}` : ''} · AC ${c.ac}`}</span>
           <span class="faint">${esc(characterModeLabel(c.mode))}${c.scenarioTitle ? ` · ${esc(c.scenarioTitle)}` : ''}${c.concept ? ` · ${esc(c.concept)}` : ''}</span>
         </span>
         <span class="badge">${esc(o.badge || '加入')}</span>

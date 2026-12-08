@@ -28,6 +28,7 @@ function loadModules() {
   });
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'web', 'js', 'scenario.js'), 'utf8'), context);
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'web', 'js', 'character.js'), 'utf8'), context);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'web', 'js', 'adapt.js'), 'utf8'), context);
   return { DnD, context };
 }
 
@@ -473,6 +474,123 @@ test('rulesets: generic character attributes, resources and skills stay decouple
   assert.ok(missing.problems.some((problem) => /sanity/.test(problem)));
 });
 
+test('rulesets: generic HP survives normalize and fresh attachment', () => {
+  const raw = {
+    name: 'Ivy',
+    rulesetId: 'test-generic',
+    attributes: { str: 60, sanity: 70 },
+    resources: { hp: { current: 5, max: 20 }, sanity: { current: 5, max: 10 } },
+    skills: { spot_hidden: 60 }
+  };
+  const card = DnD.Character.normalize(raw);
+  assert.equal(card.resources.hp.current, 5);
+  assert.equal(card.resources.hp.max, 20);
+  assert.equal(card.combat.hp.current, 5);
+  assert.equal(card.combat.hp.max, 20);
+
+  const fresh = DnD.Character.toGameCharacter(card, { fresh: true });
+  assert.equal(fresh.combat.hp.current, 20);
+  assert.equal(fresh.combat.hp.max, 20);
+  assert.equal(fresh.resources.hp.current, 20);
+  assert.equal(fresh.resources.hp.max, 20);
+
+  const game = DnD.createGame({
+    state: DnD.createCampaign({ name: 'Generic table', rulesetId: 'test-generic' }),
+    characters: []
+  });
+  const attached = DnD.Character.attachToGame(game, card, { controller: 'human' });
+  assert.equal(attached.resources.hp.max, 20);
+  assert.equal(attached.resources.hp.current, 20);
+  assert.equal(DnD.Adapt.progressionProblem(card), '');
+});
+
+test('rulesets: generic set paths normalize resources and keep mirrors in sync', () => {
+  const ch = DnD.newCharacter('probe', {
+    name: 'Probe',
+    rulesetId: 'test-generic',
+    attributes: { str: 60, sanity: 70 },
+    resources: { sanity: { current: 5, max: 10 } }
+  });
+  DnD.setCharacterPath(ch, 'abilities.str', 55);
+  assert.equal(ch.attributes.str, 55);
+  DnD.setCharacterPath(ch, 'resources.sanity.current', 99);
+  assert.equal(ch.resources.sanity.current, 10);
+  assert.equal(ch.resources.sanity.max, 10);
+  DnD.setCharacterPath(ch, 'resources', { ...ch.resources, hp: { current: 2, max: 7, temp: 0 } });
+  assert.equal(ch.resources.hp.current, 2);
+  assert.equal(ch.combat.hp.current, 2);
+  assert.equal(ch.combat.hp.max, 7);
+});
+
+test('rulesets: generic level-up applies ASI to attributes', () => {
+  const ch = DnD.newCharacter('ivy', {
+    name: 'Ivy',
+    rulesetId: 'test-generic',
+    attributes: { str: 15, sanity: 70 },
+    resources: { hp: { current: 10, max: 10 }, sanity: { current: 5, max: 10 } },
+    skills: { spot_hidden: 60 },
+    progression: {
+      '2': {
+        hp: 5,
+        features: [],
+        spells: { cantrips: [], known: [], slots: {} },
+        asi: { str: 2 },
+        subclass: '',
+        choices: []
+      }
+    }
+  });
+  ch.xp = 300;
+  const game = DnD.createGame({
+    state: DnD.createCampaign({ name: 'Level table', rulesetId: 'test-generic' }),
+    characters: [ch]
+  });
+  game.levelUps = [{
+    id: 'lu-generic',
+    characterId: 'ivy',
+    status: 'pending',
+    fromLevel: 1,
+    toLevel: 2,
+    choices: [],
+    entry: { hp: 5, features: [], asi: { str: 2 } }
+  }];
+  DnD.applyLevelUp(game, 'lu-generic');
+  assert.equal(game.characters.ivy.attributes.str, 17);
+  assert.equal(game.characters.ivy.abilities.str, 17);
+  assert.equal(game.characters.ivy.resources.hp.max, 15);
+  assert.equal(game.characters.ivy.combat.hp.max, 15);
+  assert.equal(game.characters.ivy.resources.hp.current, game.characters.ivy.combat.hp.current);
+});
+
+test('rulesets: generic prompts and concept survive parsing', () => {
+  const card = DnD.Character.normalize({
+    name: 'Ivy',
+    rulesetId: 'test-generic',
+    concept: 'A field researcher',
+    attributes: { str: 60, sanity: 70 },
+    resources: { hp: { current: 5, max: 5 } },
+    skills: { spot_hidden: 60 }
+  });
+  assert.equal(card.card.concept, 'A field researcher');
+  const review = DnD.Character.reviewPrompt(card, []);
+  assert.match(review, /Generic Modern/);
+  assert.doesNotMatch(review, /六项属性/);
+  const interview = DnD.Character.interviewPrompt({
+    session: { mode: 'scenario', scenario: { rulesetId: 'test-generic' }, preferences: {}, transcript: [], draft: {} },
+    answer: 'A researcher'
+  });
+  assert.match(interview, /Generic Modern/);
+  assert.doesNotMatch(interview, /种族与职业/);
+
+  const legacy = DnD.Character.validate({
+    name: 'Legacy generic',
+    rulesetId: 'test-generic',
+    abilities: { str: 60, sanity: 70 },
+    resources: { hp: { current: 5, max: 5 } }
+  });
+  assert.equal(legacy.ok, true);
+});
+
 test('rulesets: character expert prompt follows the active pack', () => {
   const generic = DnD.Character.systemPrompt({ rulesetId: 'test-generic' });
   assert.match(generic, /Generic Modern/);
@@ -494,6 +612,9 @@ test('rulesets: 5e compatibility mirrors attributes and hp resources', () => {
   assert.equal(ch.resources.hp.current, ch.combat.hp.current);
   DnD.setCharacterPath(ch, 'abilities.str', 18);
   assert.equal(ch.attributes.str, 18);
+  DnD.setCharacterPath(ch, 'attributes', { ...ch.attributes, str: 20 });
+  assert.equal(ch.attributes.str, 20);
+  assert.equal(ch.abilities.str, 20);
   DnD.setCharacterPath(ch, 'resources.hp', { current: 3, max: 11, temp: 0 });
   assert.equal(ch.combat.hp.current, 3);
   assert.equal(ch.combat.hp.max, 11);

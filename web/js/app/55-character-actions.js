@@ -69,7 +69,7 @@
         return;
       case 'character-add-manual':
         if (rosterLocked()) return toast('角色与控制器在开局时确定，不能在局内创建新角色', 'bad');
-        openCharacterForm(null, { after: 'campaign' });
+        openCharacterForm(null, { after: 'campaign', scenario: APP.game?.scenario });
         return;
       case 'character-pick':
         await addCharacterFromLibrary(el.dataset.id || '');

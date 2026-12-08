@@ -7,7 +7,11 @@
     const readOnly = DnD.Character.info().readOnly;
     APP.characterAfterGenerate = ['campaign', 'adaptation'].includes(options?.after) ? options.after : '';
     const original = character ? DnD.Character.normalize(character) : null;
-    const formRulesetId = original?.rulesetId || options?.scenario?.rulesetId || 'dnd5e';
+    const formRulesetId = original?.rulesetId
+      || options?.scenario?.rulesetId
+      || APP.game?.rulesetId
+      || APP.game?.scenario?.rulesetId
+      || 'dnd5e';
     APP.characterFormRulesetId = formRulesetId;
     const c = original || DnD.Character.normalize({
       name: '',
@@ -67,7 +71,7 @@
             ${generic ? '' : DnD.ABILITY_KEYS.map((k) => `<div class="field"><label>${DnD.ABILITY_LABELS[k]} (${DnD.ABILITY_ZH[k]})</label><input class="input" type="number" name="ab_${k}" min="1" max="30" value="${attr(c.abilities[k])}"></div>`).join('')}
             <div class="field"><label>AC</label><input class="input" type="number" name="ac" min="1" max="40" value="${attr(c.combat.ac)}"></div>
             <div class="field"><label>速度</label><input class="input" type="number" name="speed" min="0" max="200" value="${attr(c.combat.speed)}"></div>
-            <div class="field"><label>HP 上限（留空自动计算）</label><input class="input" type="number" name="hpMax" min="1" value="${attr(original ? c.combat.hp.max : '')}" placeholder="自动"></div>
+            ${generic ? '' : `<div class="field"><label>HP 上限（留空自动计算）</label><input class="input" type="number" name="hpMax" min="1" value="${attr(original ? c.combat.hp.max : '')}" placeholder="自动"></div>`}
           </div>
           ${generic ? `<details class="character-form-section" open>
             <summary>规则包数据 — ${esc(ruleset.name)}</summary>
@@ -236,10 +240,12 @@
       showCharacterFormProblems([e.message]);
       return null;
     }
-    const abilities = {};
-    for (const k of DnD.ABILITY_KEYS) abilities[k] = DnD.intOr(fd.get(`ab_${k}`), 10);
-    const saves = DnD.ABILITY_KEYS.filter((k) => fd.get(`save_${k}`));
-    const skills = DnD.SKILLS.filter((skill) => fd.get(`skill_${skill}`));
+    const formRuleset = DnD.Ruleset.get(original?.rulesetId || APP.characterFormRulesetId) || DnD.Ruleset.default();
+    const genericForm = formRuleset.id !== 'dnd5e';
+    const abilities = genericForm && original?.abilities ? { ...original.abilities } : {};
+    if (!genericForm) for (const k of DnD.ABILITY_KEYS) abilities[k] = DnD.intOr(fd.get(`ab_${k}`), 10);
+    const saves = genericForm ? (original?.proficiency?.saves || []) : DnD.ABILITY_KEYS.filter((k) => fd.get(`save_${k}`));
+    const skills = genericForm ? (original?.proficiency?.skills || []) : DnD.SKILLS.filter((skill) => fd.get(`skill_${skill}`));
     const tags = String(fd.get('tags') || '').split(/[,，]/).map((s) => s.trim()).filter(Boolean);
     const hpMax = String(fd.get('hpMax') || '').trim();
     const baseMeta = APP.characterFormMeta || { mode: 'manual' };
@@ -255,7 +261,7 @@
       race: String(fd.get('race') || '').trim(),
       class: String(fd.get('class') || '').trim(),
       subclass: String(fd.get('subclass') || '').trim(),
-      level: DnD.intOr(fd.get('level'), 1),
+      level: genericForm ? DnD.intOr(original?.level, 1) : DnD.intOr(fd.get('level'), 1),
       background: String(fd.get('background') || '').trim() || '通用',
       alignment: String(fd.get('alignment') || '').trim(),
       abilities,
@@ -269,8 +275,10 @@
       combat: {
         ac: DnD.intOr(fd.get('ac'), 10),
         speed: DnD.intOr(fd.get('speed'), 30),
-        ...(hpMax ? { hp: { current: DnD.intOr(hpMax, 1), max: DnD.intOr(hpMax, 1), temp: 0 } } : {}),
+        ...(!genericForm && hpMax ? { hp: { current: DnD.intOr(hpMax, 1), max: DnD.intOr(hpMax, 1), temp: 0 } } : {}),
         ...(original?.combat?.hitDice ? { hitDice: original.combat.hitDice } : {}),
+        ...(original?.combat?.initiative !== undefined ? { initiative: original.combat.initiative } : {}),
+        ...(original?.combat?.deathSaves ? { deathSaves: original.combat.deathSaves } : {}),
         ...(original?.combat?.conditions ? { conditions: original.combat.conditions } : {}),
         ...(original?.combat?.statusDetails ? { statusDetails: original.combat.statusDetails } : {}),
         ...(original?.combat?.exhaustion !== undefined ? { exhaustion: original.combat.exhaustion } : {})
@@ -278,19 +286,23 @@
       attacks: parseCharacterAttacks(fd.get('attacks')),
       inventory: mergeInventoryMeta(parseInventoryLines(fd.get('inventory')), original?.inventory),
       features: characterLines(fd.get('features')),
-      spells: {
-        ability: String(fd.get('spellAbility') || ''),
-        cantrips: String(fd.get('cantrips') || '').split(/[,，]/).map((s) => s.trim()).filter(Boolean),
-        known: String(fd.get('knownSpells') || '').split(/[,，]/).map((s) => s.trim()).filter(Boolean),
-        slots: parseSpellSlots(fd.get('spellSlots'))
-      },
+      spells: genericForm
+        ? (original?.spells || { ability: '', saveDC: 0, attackBonus: 0, cantrips: [], known: [], slots: {} })
+        : {
+            ability: String(fd.get('spellAbility') || ''),
+            cantrips: String(fd.get('cantrips') || '').split(/[,，]/).map((s) => s.trim()).filter(Boolean),
+            known: String(fd.get('knownSpells') || '').split(/[,，]/).map((s) => s.trim()).filter(Boolean),
+            slots: parseSpellSlots(fd.get('spellSlots'))
+          },
       currency: original?.currency || { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 },
       inspiration: !!original?.inspiration,
       senses: original?.senses || { passivePerception: 10, passiveInsight: 10, darkvision: 0 },
-      xp: DnD.intOr(fd.get('xp'), 0),
-      progression: original?.progression && Object.keys(original.progression).length
-        ? original.progression
-        : DnD.basicProgression(20),
+      xp: genericForm ? DnD.intOr(original?.xp, 0) : DnD.intOr(fd.get('xp'), 0),
+      progression: genericForm
+        ? (original?.progression || {})
+        : (original?.progression && Object.keys(original.progression).length
+          ? original.progression
+          : DnD.basicProgression(20)),
       personality: {
         traits: String(fd.get('traits') || '').trim(),
         ideals: String(fd.get('ideals') || '').trim(),
