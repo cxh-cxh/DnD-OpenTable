@@ -36,10 +36,10 @@
 
 > **关联源码切片**：`web/js/core/46-encyclopedia.js`、`web/js/core/70-schema-core.js`、`web/js/app/89-encyclopedia.js`；测试见 `test/encyclopedia.test.mjs`。
 
-- 数据在 `game.state.encyclopedia`：数组，每条含 `id`、`term`、`category`、`description`、`aliases`、`createdAt`、`updatedAt`（旧数据可能带 `threadId`）。类别固定为 地点 / 组织 / 宗教 / 习俗 / 历史 / 人物 / 事件 / 物品 / 其他；常见别名（如 城市→地点、公会→组织、npc→人物）在规范化时归一，未知值落到“其他”。上限 500 条，`term` 60 字符，`description` 1200 字符，最多 6 个别名、每个 60 字符；超限会截断或拒绝。
+- 数据在 `game.state.encyclopedia`：数组，每条含 `id`、`term`、`category`、`description`、`aliases`、`createdAt`、`updatedAt`、`threadId`（内部来源字段，可能为空）。类别固定为 地点 / 组织 / 宗教 / 习俗 / 历史 / 人物 / 事件 / 物品 / 其他；常见别名（如 城市→地点、公会→组织、npc→人物）在规范化时归一，未知值落到“其他”。上限 500 条，`term` 60 字符，`description` 1200 字符，最多 6 个别名、每个 60 字符；超限会截断或拒绝。
 - 工具只有 `add` / `search` / `update` 三个动作。`add` 必须给 `term` 和 `description`，可选 `category`、`aliases`；`update` 用 `term`（也匹配别名）定位，至少改 `description` / `category` / `aliases` 之一，别名整体替换；`search` 用 `term` 作为关键词、`category` 过滤，省略关键词时列出最近词条。没有删除动作，内容变化用 `update`。
 - 去重键是规范化后的概念名与别名：忽略大小写、空白和常见标点。`add` 命中已有词条时返回 `duplicate: true` 和现有条目，不重复写入；别名命中其他词条会拒绝。同一概念不要反复添加，优先复用已有条目。
 - 只有 `add` 会在当前线发一张 `role:"encyclopedia"` 的“已添加条目”卡片（带 `entryId`、`term`、`category`，`includeInHistory:false`）；`update` 和 `search` 不发卡片。卡片通过 `threadId` 跟随当前分线，不是全桌广播。
 - 百科只收公开、静态的世界知识：可以写公开传闻和玩家已能看到的异常，但不揭示秘密、幕后原因、真凶或未发现的线索；不记“剑、面包”这类常识。优先记录之后还会被提到的地区、组织、宗教、习俗、历史、人物、事件和物品。玩家追问某个概念时，DM 先 `search`，没有才 `add`，再回答。
-- 词条不进入 DM/玩家 prompt，也不进入 `compactState` 状态摘要；DM 需要时用 `encyclopedia search` 检索。这样既控制上下文预算，也避免把未公开设定或秘密随 prompt 泄漏。数据随战役存档、备份和导入导出保存。
+- 词条不进入 DM/玩家 prompt，也不进入 `compactState` 或 `stateDigest` 状态摘要；DM 需要时用 `encyclopedia search` 检索。这样既控制上下文预算，也避免把未公开设定或秘密随 prompt 泄漏。数据随战役存档、备份和导入导出保存。
 - 玩家入口是侧栏/输入区的“百科全书”按钮、添加卡片里的词条链接和词条弹窗；弹窗支持文本搜索、类别筛选和详情浏览，只读，不直接改状态。词条名、类别和别名必须转义；说明用 `DnD.renderMarkdown`（先转义再渲染）。UI action 只打开弹窗、切换筛选或显示详情，不自动发送消息。

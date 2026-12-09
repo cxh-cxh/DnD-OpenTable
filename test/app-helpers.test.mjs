@@ -1126,8 +1126,12 @@ test('app helpers: encyclopedia has a card, modal and composer entry points', ()
   assert.match(files['89-encyclopedia.js'], /DnD\.renderMarkdown\(entry\.description\)/);
   assert.match(files['20-actions.js'], /ENCYCLOPEDIA_ACTIONS/);
   assert.match(files['30-turn.js'], /'encyclopedia'/);
+  assert.match(files['89-encyclopedia.js'], /event\.isComposing/);
+  assert.match(files['89-encyclopedia.js'], /搜索概念、别名或描述…/);
+  assert.match(files['89-encyclopedia.js'], /又称：/);
   const index = fs.readFileSync(path.join(ROOT, 'web', 'index.html'), 'utf8');
   assert.match(index, /data-action="open-encyclopedia"/);
+  assert.match(index, /title="百科全书"/);
 });
 
 test('app helpers: new messages keep the reader position and offer a jump button', () => {

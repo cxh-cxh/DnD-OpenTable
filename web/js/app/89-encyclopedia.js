@@ -59,7 +59,7 @@
       limit: 500
     });
     list.innerHTML = `
-      <input class="input content-search" id="encyclopediaFilter" placeholder="搜索词条、别名或说明…" value="${attr(q)}">
+      <input class="input content-search" id="encyclopediaFilter" placeholder="搜索概念、别名或描述…" value="${attr(q)}">
       <div class="encyclopedia-filters">${chips}</div>
       ${results.length
         ? results.map((entry) => `
@@ -69,7 +69,8 @@
         : '<div class="empty">没有找到匹配的条目。</div>'}`;
     const input = $('#encyclopediaFilter');
     if (input) {
-      input.addEventListener('input', () => {
+      input.addEventListener('input', (event) => {
+        if (event.isComposing) return;
         APP.encyclopediaQuery = input.value;
         renderEncyclopediaList(input.value);
         const next = $('#encyclopediaFilter');
@@ -107,7 +108,7 @@
       el.classList.toggle('active', el.dataset.entryId === entry.id);
     });
     const aliases = entry.aliases?.length
-      ? `<div class="encyclopedia-aliases">别名：${entry.aliases.map((alias) => esc(alias)).join('、')}</div>`
+      ? `<div class="encyclopedia-aliases">又称：${entry.aliases.map((alias) => esc(alias)).join('、')}</div>`
       : '';
     preview.innerHTML = `
       <div class="profile-title"><h3>${esc(entry.term)}</h3><span class="badge">${esc(entry.category)}</span></div>

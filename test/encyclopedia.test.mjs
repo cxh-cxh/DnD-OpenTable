@@ -101,6 +101,32 @@ test('encyclopedia: add writes one entry and one thread-scoped card', () => {
     .some((m) => String(m.content).includes('百科全书已添加条目')), false);
 });
 
+test('encyclopedia: add records the ctx thread id on the entry and the card', () => {
+  const game = sampleGame();
+  const res = DnD.executeTool(game, 'encyclopedia', {
+    action: 'add',
+    term: '银帆航运公会',
+    category: '组织',
+    description: '雾港的主要航运组织，控制着北岸的贸易航线。'
+  }, { threadId: 'main' });
+  assert.equal(res.ok, true, res.result);
+  assert.equal(game.state.encyclopedia[0].threadId, 'main');
+  const card = game.chat.find((m) => m.role === 'encyclopedia');
+  assert.equal(card.threadId, 'main');
+});
+
+test('encyclopedia: add refuses a full encyclopedia', () => {
+  const game = sampleGame();
+  game.state.encyclopedia = DnD.normalizeEncyclopedia(Array.from({ length: 500 }, (_, i) => ({
+    term: `Entry ${i}`,
+    description: 'd'
+  })));
+  assert.equal(game.state.encyclopedia.length, 500);
+  const res = addEntry(game, { term: 'Overflow', description: 'd' });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /full/);
+});
+
 test('encyclopedia: duplicate add is idempotent across term, punctuation and aliases', () => {
   const game = sampleGame();
   addEntry(game, { aliases: ['银帆公会'] });

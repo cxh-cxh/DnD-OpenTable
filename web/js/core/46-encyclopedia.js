@@ -206,18 +206,19 @@
       throw new Error('encyclopedia is full (500 entries); update or reuse existing entries');
     }
 
+    const threadId = encyclopediaThreadId(game, ctx);
     const entry = normalizeEncyclopediaEntry({
       term,
       category: args.category,
       description,
-      aliases: args.aliases
+      aliases: args.aliases,
+      threadId
     });
     const usedIds = new Set(game.state.encyclopedia.map((item) => item.id));
     entry.id = nextEncyclopediaId(entry.id, usedIds);
     game.state.encyclopedia.push(entry);
     touchGame(game);
 
-    const threadId = encyclopediaThreadId(game, ctx);
     pushChat(game, {
       role: 'encyclopedia',
       author: 'dm',
