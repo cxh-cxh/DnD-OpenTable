@@ -96,6 +96,7 @@
       quests: [],
       npcs: [],
       books: [],
+      encyclopedia: [],
       flags: {},
       clocks: {},
       dmNotes: '',
@@ -166,6 +167,7 @@
     c.links = normalizeLinks(c.links);
     c.dispatches = normalizeDispatches(c.dispatches);
     c.books = normalizeBooks(c.books);
+    c.encyclopedia = normalizeEncyclopedia(c.encyclopedia);
     c.cycle = normalizeCycle(c.cycle);
     c.cycleNumber = Math.max(0, intOr(c.cycleNumber, c.cycle?.number || 0));
     return c;
@@ -185,6 +187,7 @@
     if (!Array.isArray(c.threads)) problems.push('threads must be an array');
     if (!Array.isArray(c.links)) problems.push('links must be an array');
     if (!Array.isArray(c.dispatches)) problems.push('dispatches must be an array');
+    if (!Array.isArray(c.encyclopedia)) problems.push('encyclopedia must be an array');
     if (typeof c.activeThreadId !== 'string') problems.push('activeThreadId must be a string');
     return problems;
   }
