@@ -173,3 +173,113 @@
     });
     return matches.slice(0, limit);
   }
+
+  function encyclopediaThreadId(game, ctx) {
+    return oneLine(ctx?.threadId, 80)
+      || activeThread(game)?.id
+      || game.state.activeThreadId
+      || 'main';
+  }
+
+  function encyclopediaAdd(game, args, ctx) {
+    const term = oneLine(args.term, ENCYCLOPEDIA_MAX_TERM);
+    if (!term) throw new Error('encyclopedia add requires term');
+    const description = String(args.description == null ? '' : args.description).replace(/\u0000/g, '').trim();
+    if (!description) throw new Error('encyclopedia add requires description');
+
+    const existing = encyclopediaFind(game, term);
+    if (existing) {
+      return toolResult(
+        true,
+        `百科条目已存在：${existing.term} [${existing.category}] (${existing.id})\n${oneLine(existing.description, 400)}\n如需修改，用 action:"update"。`,
+        { duplicate: true, entry: existing }
+      );
+    }
+
+    for (const alias of uniqueStrings(args.aliases, ENCYCLOPEDIA_MAX_ALIASES * 4, ENCYCLOPEDIA_MAX_ALIAS)) {
+      const hit = encyclopediaFind(game, alias);
+      if (hit) throw new Error(`encyclopedia alias "${alias}" already belongs to ${hit.term}`);
+    }
+
+    if (!Array.isArray(game.state.encyclopedia)) game.state.encyclopedia = [];
+    if (game.state.encyclopedia.length >= ENCYCLOPEDIA_MAX_ENTRIES) {
+      throw new Error('encyclopedia is full (500 entries); update or reuse existing entries');
+    }
+
+    const entry = normalizeEncyclopediaEntry({
+      term,
+      category: args.category,
+      description,
+      aliases: args.aliases
+    });
+    const usedIds = new Set(game.state.encyclopedia.map((item) => item.id));
+    entry.id = nextEncyclopediaId(entry.id, usedIds);
+    game.state.encyclopedia.push(entry);
+    touchGame(game);
+
+    const threadId = encyclopediaThreadId(game, ctx);
+    pushChat(game, {
+      role: 'encyclopedia',
+      author: 'dm',
+      threadId,
+      text: '百科全书已添加条目：' + entry.term,
+      witnesses: null,
+      meta: { entryId: entry.id, term: entry.term, category: entry.category, event: 'added', includeInHistory: false }
+    });
+
+    return toolResult(true, `encyclopedia added: ${entry.term} [${entry.category}] (${entry.id})`, { entry });
+  }
+
+  function encyclopediaUpdate(game, args) {
+    const term = oneLine(args.term, ENCYCLOPEDIA_MAX_TERM);
+    const entry = encyclopediaFind(game, term);
+    if (!entry) throw new Error(`encyclopedia entry not found: ${term}`);
+    const hasDescription = args.description !== undefined && args.description !== null;
+    const hasCategory = args.category !== undefined && args.category !== null;
+    const hasAliases = args.aliases !== undefined && args.aliases !== null;
+    if (!hasDescription && !hasCategory && !hasAliases) {
+      throw new Error('encyclopedia update requires description, category or aliases');
+    }
+
+    if (hasAliases) {
+      for (const alias of uniqueStrings(args.aliases, ENCYCLOPEDIA_MAX_ALIASES * 4, ENCYCLOPEDIA_MAX_ALIAS)) {
+        const hit = encyclopediaFind(game, alias);
+        if (hit && hit.id !== entry.id) {
+          throw new Error(`encyclopedia alias "${alias}" already belongs to ${hit.term}`);
+        }
+      }
+    }
+
+    if (hasDescription) {
+      const description = String(args.description == null ? '' : args.description).replace(/\u0000/g, '').trim();
+      if (!description) throw new Error('encyclopedia update description cannot be empty');
+      entry.description = truncate(description, ENCYCLOPEDIA_MAX_DESCRIPTION);
+    }
+    if (hasCategory) entry.category = normalizeEncyclopediaCategory(args.category);
+    if (hasAliases) entry.aliases = normalizeEncyclopediaAliases(args.aliases, entry.term);
+    entry.updatedAt = nowIso();
+    touchGame(game);
+    return toolResult(true, `encyclopedia updated: ${entry.term} [${entry.category}] (${entry.id})`, { entry });
+  }
+
+  function encyclopediaSearchTool(game, args) {
+    const term = oneLine(args.term, ENCYCLOPEDIA_MAX_TERM);
+    const category = oneLine(args.category, 40);
+    const limit = term ? 20 : 50;
+    const matches = encyclopediaSearch(game, { query: term, category, limit });
+    if (!matches.length) {
+      return toolResult(true, term ? `no encyclopedia entries for "${term}"` : 'no encyclopedia entries');
+    }
+    const lines = term
+      ? matches.map((entry) => `- ${entry.term} [${entry.category}] (${entry.id}) — ${oneLine(entry.description, 160)}`)
+      : matches.map((entry) => `- ${entry.term} [${entry.category}] (${entry.id})`);
+    return toolResult(true, lines.join('\n'));
+  }
+
+  function toolEncyclopedia(game, args, ctx) {
+    const action = String(args.action || '');
+    if (action === 'add') return encyclopediaAdd(game, args, ctx);
+    if (action === 'search') return encyclopediaSearchTool(game, args);
+    if (action === 'update') return encyclopediaUpdate(game, args);
+    throw new Error(`unknown encyclopedia action: ${action}`);
+  }

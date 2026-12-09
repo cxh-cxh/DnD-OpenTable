@@ -215,6 +215,10 @@
 
   function metaBlockedTool(name, args) {
     const action = String(args?.action || 'list');
+    // `encyclopedia` is intentionally absent from the blocked list and the
+    // readOnly map below: writing campaign-lore knowledge stays available even
+    // in meta / status turns (a deliberate knowledge-write exception). It
+    // publishes a thread-scoped card but never advances time or other state.
     if ([
       'roll_dice', 'roll_check', 'get_state', 'set_state', 'log_event', 'tick', 'request_time_skip',
       'new_session', 'advance_session', 'backup', 'set_scene', 'narrate', 'round', 'ask_players',

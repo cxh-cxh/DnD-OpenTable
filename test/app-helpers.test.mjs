@@ -889,7 +889,7 @@ test('app helpers: battle settlement ends before the next round opening', () => 
 
   const runTool = bodyOf(files['30-turn.js'], 'runToolCall');
   assert.match(runTool, /battleTurnRoundError\(action, limits, battleRound\)/);
-  assert.match(runTool, /!\['narrate', 'roll_dice', 'roll_check'\]\.includes\(name\)/);
+  assert.match(runTool, /!\['narrate', 'roll_dice', 'roll_check', 'encyclopedia'\]\.includes\(name\)/);
 
   const endPrompt = bodyOf(battle, 'battleRoundEndPrompt');
   assert.match(endPrompt, /不要在同一回合/);

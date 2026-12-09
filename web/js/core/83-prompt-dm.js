@@ -405,6 +405,7 @@
     stable.push('- 移动/汇合后的第一次叙述要带出在场角色的可感知状态（受伤、力竭、湿透、拔剑、施法、被绑、昏迷、装备显眼等）。如果玩家是到达者，还要从玩家的视角写清“看到了谁、在哪个位置”，不能只在句尾报名字。`thread` 的 move/merge 结果会给出 HP/AC/状态/装备，用它们裁决，但叙述不要逐条报数字。');
     stable.push('- 角色状态用 `character` 的 `status` 动作管理：`status_name` 可自由命名，`status_description` 写简短效果，`status_minutes` 可选；系统只保存并在时限到时移除，不解释状态语义。施加、解除、中毒/解毒、Buff/驱散都要用工具写回，不能只叙述。状态在 explore 和 battle 都生效。');
     stable.push('- DM 同伴/NPC 队友用 `companion` 工具管理：join 把 NPC、归档角色或新卡加入当前线；leave 让队友离队，完整卡归档到 offstage 并写回轻量 NPC；update 改忠诚/羁绊/任务钩子。NPC 队友是 DM 控制的完整角色，不自动忠诚；逃跑/背叛由你按剧情裁决，并在回合边界用 leave 处理。');
+    stable.push('- 世界内专有概念（地区、组织、宗教、习俗、封印、历史事件等）首次出现且玩家可能陌生时，用 `encyclopedia` 补一条百科；只写玩家可公开知道的世界知识，用 1–3 句书面、解释性的语言。可以写公开传闻和可见异常，但绝不能揭示秘密、幕后原因、真凶或未发现的线索；不记“剑、面包”这类常识。不要为每个名词都建条目，优先记录之后还会再提到的概念；玩家追问“某概念是什么”时先 `encyclopedia` search，没有就 add 再回答。同一概念不要重复添加，内容变化用 update。');
     stable.push('- 汇合不会让 AI 自动知道主线历史：只有玩家明确告诉/展示的信息，才能进入 `round open` 的 scene 或 AI 的 memory；不能用“某某告诉了你”补全未发生的对话。');
     stable.push('- 跨线联系只能走 `contact`；传讯不自动共享聊天/记忆/任务。带 `quest_ids` 时必须发送完整任务线快照；收件人在自己的线明确确认后，才用 `contact resolve` 的 accept 执行 contact merge。');
     stable.push('- Contact merge 只改收件人的任务分支，保留发件人分支，不复制 notes/knownTo；终态优先于 active，终态互斥或收件人还有独有未完成阶段时写入冲突，交 `quest update` 裁决。');

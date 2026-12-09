@@ -74,3 +74,126 @@ test('encyclopedia: state defaults and summaries stay lightweight', () => {
   assert.equal(DnD.compactState(game.state).encyclopedia, undefined);
   assert.doesNotMatch(JSON.stringify(DnD.stateDigest(game.state, {})), /雾港/);
 });
+
+function addEntry(game, overrides) {
+  return DnD.executeTool(game, 'encyclopedia', {
+    action: 'add',
+    term: '银帆航运公会',
+    category: '组织',
+    description: '雾港的主要航运组织，控制着北岸的贸易航线。',
+    ...(overrides || {})
+  });
+}
+
+test('encyclopedia: add writes one entry and one thread-scoped card', () => {
+  const game = sampleGame();
+  const res = addEntry(game);
+  assert.equal(res.ok, true, res.result);
+  assert.equal(game.state.encyclopedia.length, 1);
+  const card = game.chat.find((m) => m.role === 'encyclopedia');
+  assert.equal(card.text, '百科全书已添加条目：银帆航运公会');
+  assert.equal(card.meta.entryId, game.state.encyclopedia[0].id);
+  assert.equal(card.meta.category, '组织');
+  assert.equal(card.threadId, 'main');
+  assert.equal(card.witnesses, null);
+  assert.equal(card.meta.includeInHistory, false);
+  assert.equal(DnD.buildDMHistory(game, {}, { threadId: 'main' })
+    .some((m) => String(m.content).includes('百科全书已添加条目')), false);
+});
+
+test('encyclopedia: duplicate add is idempotent across term, punctuation and aliases', () => {
+  const game = sampleGame();
+  addEntry(game, { aliases: ['银帆公会'] });
+  const again = addEntry(game, { term: '《银帆航运公会》', aliases: [] });
+  assert.equal(again.ok, true);
+  assert.match(again.result, /已存在/);
+  assert.equal(again.duplicate, true);
+  const aliasAgain = addEntry(game, { term: '银帆公会' });
+  assert.equal(aliasAgain.ok, true);
+  assert.match(aliasAgain.result, /已存在/);
+  assert.equal(game.state.encyclopedia.length, 1);
+  assert.equal(game.chat.filter((m) => m.role === 'encyclopedia').length, 1);
+  const collision = DnD.executeTool(game, 'encyclopedia', {
+    action: 'add',
+    term: '雾港',
+    description: '港口城市。',
+    aliases: ['银帆航运公会']
+  });
+  assert.equal(collision.ok, false);
+  assert.match(collision.result, /alias|别名/);
+  assert.equal(game.state.encyclopedia.length, 1);
+});
+
+test('encyclopedia: update changes fields without publishing a card', () => {
+  const game = sampleGame();
+  addEntry(game, { aliases: ['银帆公会'] });
+  const before = game.chat.filter((m) => m.role === 'encyclopedia').length;
+  const res = DnD.executeTool(game, 'encyclopedia', {
+    action: 'update',
+    term: '银帆公会',
+    description: '更新后的说明。',
+    category: '历史',
+    aliases: ['银帆公会', '北岸航运公会']
+  });
+  assert.equal(res.ok, true, res.result);
+  assert.equal(game.state.encyclopedia[0].description, '更新后的说明。');
+  assert.equal(game.state.encyclopedia[0].category, '历史');
+  assert.deepEqual(Array.from(game.state.encyclopedia[0].aliases), ['银帆公会', '北岸航运公会']);
+  assert.equal(game.chat.filter((m) => m.role === 'encyclopedia').length, before);
+});
+
+test('encyclopedia: update rejects alias collisions and unknown entries', () => {
+  const game = sampleGame();
+  addEntry(game);
+  addEntry(game, { term: '雾港', category: '地点', description: '港口城市。' });
+  const res = DnD.executeTool(game, 'encyclopedia', {
+    action: 'update',
+    term: '银帆航运公会',
+    aliases: ['雾港']
+  });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /alias|别名/);
+  const missing = DnD.executeTool(game, 'encyclopedia', { action: 'update', term: '不存在', description: 'x' });
+  assert.equal(missing.ok, false);
+});
+
+test('encyclopedia: search returns compact matches and lists entries', () => {
+  const game = sampleGame();
+  addEntry(game, { aliases: ['银帆公会'] });
+  addEntry(game, { term: '北岸封印', category: '事件', description: '旧神战争留下的封印。' });
+  const before = game.chat.filter((m) => m.role === 'encyclopedia').length;
+  const hit = DnD.executeTool(game, 'encyclopedia', { action: 'search', term: '旧神' });
+  assert.equal(hit.ok, true);
+  assert.match(hit.result, /北岸封印/);
+  assert.doesNotMatch(hit.result, /银帆航运公会/);
+  const all = DnD.executeTool(game, 'encyclopedia', { action: 'search' });
+  assert.match(all.result, /银帆航运公会/);
+  assert.doesNotMatch(all.result, /—/);
+  assert.equal(game.chat.filter((m) => m.role === 'encyclopedia').length, before);
+});
+
+test('encyclopedia: backups and restores keep entries', () => {
+  const game = sampleGame();
+  addEntry(game);
+  const backup = DnD.backupGame(game, 'lore');
+  game.state.encyclopedia = [];
+  DnD.restoreBackup(game, backup.id);
+  assert.equal(game.state.encyclopedia[0].term, '银帆航运公会');
+});
+
+test('encyclopedia: meta/table-talk stay open and set_state cannot bypass the tool', () => {
+  assert.equal(DnD.metaBlockedTool('encyclopedia', { action: 'add' }), '');
+  assert.equal(DnD.tableTalkBlockedTool('encyclopedia', { action: 'add' }), '');
+  const game = sampleGame();
+  const res = DnD.executeTool(game, 'set_state', { path: 'encyclopedia', value: [] });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /encyclopedia/);
+});
+
+test('encyclopedia: schema exposes the fixed categories and actions', () => {
+  const tool = DnD.DM_TOOLS.find((t) => t.function.name === 'encyclopedia');
+  assert.ok(tool);
+  assert.deepEqual(Array.from(tool.function.parameters.properties.action.enum), ['add', 'search', 'update']);
+  assert.deepEqual(tool.function.parameters.properties.category.enum, DnD.ENCYCLOPEDIA_CATEGORIES);
+  assert.match(tool.function.description, /公开/);
+});

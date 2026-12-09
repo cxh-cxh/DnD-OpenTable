@@ -199,6 +199,9 @@
   function toolSetState(game, args) {
     const parts = parsePath(args.path);
     if (!parts.length) throw new Error('path required');
+    if (parts[0] === 'encyclopedia') {
+      throw new Error('encyclopedia entries are managed by the encyclopedia tool; set_state cannot write them');
+    }
     if (['session', 'quests', 'xpAwards', 'levelUps', 'sessionEventClaims', 'questXpClaims'].includes(parts[0])) {
       throw new Error(`${parts[0]} is protected; manage it with advance_session, quest, character xp, or character levelup`);
     }

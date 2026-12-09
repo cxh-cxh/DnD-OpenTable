@@ -177,4 +177,22 @@
         }
       }
     },
+    {
+      type: 'function',
+      function: {
+        name: 'encyclopedia',
+        description: '管理战役百科（公开世界设定条目）。add 新增一条公开条目并发布聊天卡片；search 按词或分类检索；update 修改已有条目（不发布卡片）。只记录玩家可公开知道的世界知识：可写公开传闻和可见异常，绝不能写秘密、幕后原因、真凶或未发现的线索；不记“剑、面包”这类常识。同一概念不要重复添加，内容变化用 update。',
+        parameters: {
+          type: 'object',
+          properties: {
+            action: { type: 'string', enum: ['add', 'search', 'update'], description: 'add=新增；search=检索；update=修改' },
+            term: { type: 'string', description: '条目名或别名；add 时必填，search/update 时用于定位' },
+            category: { type: 'string', enum: ENCYCLOPEDIA_CATEGORIES, description: '分类；add 省略时为“其他”' },
+            description: { type: 'string', description: '1–3 句书面解释；add 时必填，update 时可选' },
+            aliases: { type: 'array', items: { type: 'string' }, description: '别名，最多 6 个，每个不超过 60 字' }
+          },
+          required: ['action']
+        }
+      }
+    },
   ];
