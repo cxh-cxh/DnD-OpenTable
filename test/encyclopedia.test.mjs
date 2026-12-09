@@ -196,4 +196,7 @@ test('encyclopedia: schema exposes the fixed categories and actions', () => {
   assert.deepEqual(Array.from(tool.function.parameters.properties.action.enum), ['add', 'search', 'update']);
   assert.deepEqual(tool.function.parameters.properties.category.enum, DnD.ENCYCLOPEDIA_CATEGORIES);
   assert.match(tool.function.description, /公开/);
+  assert.match(tool.function.description, /静态知识/);
+  assert.match(tool.function.description, /add 按概念名和别名去重/);
+  assert.match(tool.function.parameters.properties.aliases.description, /update 时替换现有别名/);
 });
