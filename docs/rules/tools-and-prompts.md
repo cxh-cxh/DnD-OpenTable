@@ -40,6 +40,6 @@
 - 工具只有 `add` / `search` / `update` 三个动作。`add` 必须给 `term` 和 `description`，可选 `category`、`aliases`；`update` 用 `term`（也匹配别名）定位，至少改 `description` / `category` / `aliases` 之一，别名整体替换；`search` 用 `term` 作为关键词、`category` 过滤，省略关键词时列出最近词条。没有删除动作，内容变化用 `update`。
 - 去重键是规范化后的概念名与别名：忽略大小写、空白和常见标点。`add` 命中已有词条时返回 `duplicate: true` 和现有条目，不重复写入；别名命中其他词条会拒绝。同一概念不要反复添加，优先复用已有条目。
 - 只有 `add` 会在当前线发一张 `role:"encyclopedia"` 的“已添加条目”卡片（带 `entryId`、`term`、`category`，`includeInHistory:false`）；`update` 和 `search` 不发卡片。卡片通过 `threadId` 跟随当前分线，不是全桌广播。
-- 百科只收公开、静态的世界知识：可以写公开传闻和玩家已能看到的异常，但不揭示秘密、幕后原因、真凶或未发现的线索；不记“剑、面包”这类常识。优先记录之后还会被提到的地区、组织、宗教、习俗、历史、人物、事件和物品。玩家追问某个概念时，DM 先 `search`，没有才 `add`，再回答。meta / 桌边问答也允许 `encyclopedia` 的 add/update；它只写公开百科，不是剧情状态。
+- 百科只收公开、静态的世界知识：可以写公开传闻和玩家已能看到的异常，但不揭示秘密、幕后原因、真凶或未发现的线索；不记“剑、面包”这类常识。优先记录之后还会被提到的地区、组织、宗教、习俗、历史、人物、事件和物品。玩家追问某个概念时，DM 先 `search`，没有才 `add`，再回答。meta / 桌边问答也允许 `encyclopedia` 的 add/update；它只写公开百科，不是剧情状态。玩家在桌边/meta 追问概念时，系统还会注入一条 lore hint，提醒 DM 先 search、没有就 add。
 - 词条不进入 DM/玩家 prompt，也不进入 `compactState` 或 `stateDigest` 状态摘要；DM 需要时用 `encyclopedia search` 检索。这样既控制上下文预算，也避免把未公开设定或秘密随 prompt 泄漏。数据随战役存档、备份和导入导出保存。
 - 玩家入口是侧栏/输入区的“百科全书”按钮、添加卡片里的词条链接和词条弹窗；弹窗支持文本搜索、类别筛选和详情浏览，只读，不直接改状态。词条名、类别和别名必须转义；说明用 `DnD.renderMarkdown`（先转义再渲染）。UI action 只打开弹窗、切换筛选或显示详情，不自动发送消息。

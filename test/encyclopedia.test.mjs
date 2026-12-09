@@ -236,3 +236,14 @@ test('encyclopedia: meta and table-talk prompts allow public lore writes', () =>
   const talkPrompt = DnD.buildDMSystemPrompt({ game, content, settings, tableTalk: true });
   assert.match(talkPrompt, /本轮是桌边交谈[^\n]*encyclopedia/);
 });
+
+test('encyclopedia: concept questions get a targeted lore hint', () => {
+  const game = sampleGame();
+  game.chat.push({ role: 'player', author: 'Kael', threadId: 'main', text: 'DM，白蜡溪是什么地方', meta: { mode: 'talk' } });
+  assert.match(DnD.loreQuestionHint(game, 'main'), /encyclopedia/);
+  game.chat[game.chat.length - 1].text = 'DM，我们在哪里';
+  assert.equal(DnD.loreQuestionHint(game, 'main'), '');
+  game.chat[game.chat.length - 1].text = 'DM，介绍一下承运公会';
+  assert.match(DnD.loreQuestionHint(game, 'main'), /encyclopedia/);
+  assert.match(DnD.buildTurnHints(game, 'main', { metaHint: '[系统提示] meta' }), /encyclopedia/);
+});

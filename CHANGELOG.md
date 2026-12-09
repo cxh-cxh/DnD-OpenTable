@@ -16,7 +16,7 @@ All notable changes to DnD Open Table.
 
 ### Fixed
 
-- **Encyclopedia entries from meta/table-talk questions.** The dynamic meta/table-talk guard now explicitly exempts `encyclopedia` search/add/update from “don’t change state”, so asking the DM “what is X?” can add the public lore entry consistently instead of answering without recording it.
+- **Encyclopedia entries from meta/table-talk questions.** The dynamic meta/table-talk guard now explicitly exempts `encyclopedia` search/add/update from “don’t change state”, and concept questions get a targeted lore hint that tells the DM to search first and add a public entry when missing. Asking “what is X?” no longer answers without recording the concept; multiple concepts in one question are handled one by one.
 
 ## [0.36.0] - 2026-12-09
 
