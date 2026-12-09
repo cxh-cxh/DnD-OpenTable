@@ -1119,9 +1119,9 @@ test('app helpers: the chat keeps three rounds and history can jump to a round',
 test('app helpers: encyclopedia has a card, modal and composer entry points', () => {
   assert.match(files['10-render.js'], /m\.role === 'encyclopedia'/);
   assert.match(files['10-render.js'], /data-action="open-encyclopedia"/);
-  assert.match(files['10-render.js'], /const term = m\.meta\?\.term \|\| m\.text/);
-  assert.match(files['10-render.js'], /esc\(term\)/);
-  assert.match(files['10-render.js'], /attr\(m\.meta\?\.entryId \|\| ''\)/);
+  assert.match(files['89-encyclopedia.js'], /const term = m\.meta\?\.term \|\| m\.text/);
+  assert.match(files['89-encyclopedia.js'], /esc\(term\)/);
+  assert.match(files['89-encyclopedia.js'], /attr\(m\.meta\?\.entryId \|\| ''\)/);
   assert.match(files['89-encyclopedia.js'], /function openEncyclopediaModal/);
   assert.match(files['89-encyclopedia.js'], /DnD\.renderMarkdown\(entry\.description\)/);
   assert.match(files['20-actions.js'], /ENCYCLOPEDIA_ACTIONS/);

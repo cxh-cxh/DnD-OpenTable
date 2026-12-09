@@ -865,18 +865,6 @@
       </div>`;
   }
 
-  function encyclopediaMessageHtml(m) {
-    const term = m.meta?.term || m.text;
-    const category = String(m.meta?.category || '').trim();
-    return `
-      <div class="msg msg-encyclopedia" data-msg-id="${attr(m.id)}">
-        <div class="inv-notice encyclopedia-notice">
-          <span class="inv-notice-icon" aria-hidden="true">📖</span>
-          <span class="inv-notice-text">百科全书已添加条目：<button class="link-btn" type="button" data-action="encyclopedia-open" data-entry-id="${attr(m.meta?.entryId || '')}">${esc(term)}</button>${category ? `<span class="encyclopedia-badge">${esc(category)}</span>` : ''}</span>
-        </div>
-      </div>`;
-  }
-
   function rollMessageHtml(m) {
     const r = m.record;
     if (!r) return '';
