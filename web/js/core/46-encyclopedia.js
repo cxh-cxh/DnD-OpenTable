@@ -87,13 +87,10 @@
     };
   }
 
-  // Distinct non-Latin concepts can share a legacy/imported explicit id after
-  // slugification. Prefer the term's stable hash id over a numeric suffix so a
-  // reader can still tell the two entries apart; otherwise suffix as usual.
-  function nextEncyclopediaId(id, term, usedIds) {
+  // A colliding explicit id always gets a numeric suffix. The collision is
+  // possible for legacy/imported data and must not silently drop an entry.
+  function nextEncyclopediaId(id, usedIds) {
     if (!usedIds.has(id)) return id;
-    const termId = slugify(term);
-    if (/^id-[a-z0-9]+$/.test(termId) && !usedIds.has(termId)) return termId;
     let n = 2;
     while (usedIds.has(`${id}-${n}`)) n += 1;
     return `${id}-${n}`;
@@ -111,7 +108,7 @@
         .map(normalizeEncyclopediaTerm)
         .filter(Boolean);
       if (keys.some((key) => seenKeys.has(key))) continue;
-      entry.id = nextEncyclopediaId(entry.id, entry.term, usedIds);
+      entry.id = nextEncyclopediaId(entry.id, usedIds);
       for (const key of keys) seenKeys.add(key);
       usedIds.add(entry.id);
       out.push(entry);

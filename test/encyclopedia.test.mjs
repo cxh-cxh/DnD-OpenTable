@@ -19,7 +19,7 @@ test('encyclopedia: normalization dedupes, maps categories and protects ids', ()
   assert.equal(entries[0].category, '组织');
   assert.deepEqual(Array.from(entries[0].aliases), ['银帆公会']);
   assert.equal(entries[1].category, '事件');
-  assert.equal(entries[1].id.startsWith('id-'), true);
+  assert.equal(entries[1].id, 'same-2');
   assert.equal(DnD.normalizeEncyclopediaCategory('faction'), '组织');
   assert.equal(DnD.normalizeEncyclopediaCategory('封印'), '事件');
   assert.equal(DnD.normalizeEncyclopediaCategory('bogus'), '其他');
