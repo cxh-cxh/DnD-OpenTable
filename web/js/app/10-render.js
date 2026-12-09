@@ -69,6 +69,7 @@
     const game = APP.game;
     if (!game) return;
     const ids = game.state.party.length ? game.state.party : Object.keys(game.characters);
+    const encyclopediaCount = (game.state.encyclopedia || []).length;
     const thread = DnD.threadById(game, playerViewThreadId(game)) || DnD.activeThread(game);
     const present = new Set(thread?.present || []);
     const party = ids.map((id) => {
@@ -194,6 +195,7 @@
           <button class="btn btn-sm btn-ghost" data-action="open-adapt">🧭 开始新战役</button>
           <button class="btn btn-sm btn-ghost" data-action="open-content">📚 内容库</button>
           <button class="btn btn-sm btn-ghost" data-action="open-world">🌍 世界资料</button>
+          <button class="btn btn-sm btn-ghost" data-action="open-encyclopedia">📖 百科全书${encyclopediaCount ? ` · ${encyclopediaCount}` : ''}</button>
           <button class="btn btn-sm btn-ghost" data-action="open-api">🔌 API 配置</button>
           <button class="btn btn-sm btn-ghost" data-action="open-notes">📜 战役笔记</button>
           <button class="btn btn-sm btn-ghost" data-action="open-about">ℹ 关于 / 许可</button>
@@ -627,7 +629,7 @@
     if (!hasPlayable) {
       let empty = historyHint + emptyChatHtml();
       for (const m of messages) {
-        if (m.role === 'system' || m.role === 'error' || m.role === 'quest' || m.role === 'dispatch' || m.role === 'inventory' || m.role === 'reading' || m.role === 'battle-start' || m.role === 'round-question') empty += messageHtml(game, m);
+        if (m.role === 'system' || m.role === 'error' || m.role === 'quest' || m.role === 'dispatch' || m.role === 'inventory' || m.role === 'reading' || m.role === 'encyclopedia' || m.role === 'battle-start' || m.role === 'round-question') empty += messageHtml(game, m);
       }
       if (APP.busy) {
         empty += `<div class="msg msg-dm"><div class="msg-avatar">DM</div><div class="msg-main"><div class="typing"><span class="typing-text">${esc(APP.busyLabel || 'DM 正在思考…')}</span> <span class="loading-dots"><span></span><span></span><span></span></span></div></div></div>`;
@@ -761,6 +763,7 @@
     }
     if (m.role === 'inventory') return inventoryMessageHtml(m);
     if (m.role === 'reading') return readingMessageHtml(m);
+    if (m.role === 'encyclopedia') return encyclopediaMessageHtml(m);
     if (m.role === 'roll') return rollMessageHtml(m);
     if (m.role === 'quest') return questMessageHtml(m, options);
     if (m.role === 'dispatch') return dispatchMessageHtml(m, options);
@@ -859,6 +862,18 @@
         </div>
         ${tags.length ? `<div class="reading-result-tags">${tags.map((tag) => `<span class="reading-result-tag">${esc(tag)}</span>`).join('')}</div>` : ''}
         ${m.meta?.pending ? `<div class="reading-pending">还有 ${m.meta.pending} 条信息待整理</div>` : ''}
+      </div>`;
+  }
+
+  function encyclopediaMessageHtml(m) {
+    const term = m.meta?.term || m.text;
+    const category = String(m.meta?.category || '').trim();
+    return `
+      <div class="msg msg-encyclopedia" data-msg-id="${attr(m.id)}">
+        <div class="inv-notice encyclopedia-notice">
+          <span class="inv-notice-icon" aria-hidden="true">📖</span>
+          <span class="inv-notice-text">百科全书已添加条目：<button class="link-btn" type="button" data-action="encyclopedia-open" data-entry-id="${attr(m.meta?.entryId || '')}">${esc(term)}</button>${category ? `<span class="encyclopedia-badge">${esc(category)}</span>` : ''}</span>
+        </div>
       </div>`;
   }
 

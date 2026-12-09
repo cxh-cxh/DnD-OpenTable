@@ -73,6 +73,7 @@
     if (LEVELUP_ACTIONS.has(action)) return handleLevelUpAction(action, el, event);
     if (SETTINGS_ACTIONS.has(action)) return handleSettingsAction(action, el, event);
     if (CONTENT_ACTIONS.has(action)) return handleContentAction(action, el, event);
+    if (ENCYCLOPEDIA_ACTIONS.has(action)) return handleEncyclopediaAction(action, el, event);
     if (PARTY_ACTIONS.has(action)) return handlePartyAction(action, el, event);
     if (ADD_CHARACTER_ACTIONS.has(action)) return handleAddCharacterAction(action, el, event);
     if (GENERIC_ACTIONS.has(action)) return handleGenericAction(action, el, event);

@@ -10,7 +10,7 @@ const APP = path.join(ROOT, 'web', 'js', 'app');
 const SET_OWNER = {
   GENERIC: 'generic', API: 'api', SCENARIO: 'scenario', CHARACTER: 'character',
   ADAPT: 'adapt', SAVE: 'save', SHEET: 'sheet', LEVELUP: 'levelup', SETTINGS: 'settings',
-  CONTENT: 'content', PARTY: 'party', ADD_CHARACTER: 'add-character'
+  CONTENT: 'content', PARTY: 'party', ADD_CHARACTER: 'add-character', ENCYCLOPEDIA: 'encyclopedia'
 };
 
 const APP_FILES = fs.readdirSync(APP).filter((n) => n.endsWith('.js')).sort();
@@ -51,7 +51,7 @@ function functionBody(src, name) {
 }
 
 test('actions: every action has exactly one owner', () => {
-  assert.equal(Object.keys(ACTION_OWNERS).length, 186);
+  assert.equal(Object.keys(ACTION_OWNERS).length, 189);
   const seen = new Map();
   for (const name of APP_FILES) {
     const src = readApp(name);

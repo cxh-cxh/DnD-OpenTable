@@ -2,7 +2,7 @@
 
 `web/js/core/` 是 DnD-Open 的 UI-free 引擎：骰子、campaign 状态、角色、背包、阅读、World FS、分线、任务、传讯、工具、prompt、Markdown 和存档。
 
-64 个切片按文件名数字前缀排序，由 `tools/bundles.mjs` 的 `readSlices()` 直接 `join('')` 拼成一个完整 bundle。build、测试 harness 和 `tools/import-original.mjs` 都只通过这个入口读取 core，因此三者永远不会对切片顺序产生分歧。
+66 个切片按文件名数字前缀排序，由 `tools/bundles.mjs` 的 `readSlices()` 直接 `join('')` 拼成一个完整 bundle。build、测试 harness 和 `tools/import-original.mjs` 都只通过这个入口读取 core，因此三者永远不会对切片顺序产生分歧。
 
 架构总览和“改什么读哪里”见 [docs/ARCHITECTURE.md](../../../docs/ARCHITECTURE.md)。
 
@@ -46,6 +46,7 @@
 | `43-round-battle.js` | 战斗 order 构建/复用、出场对账、`round join` 的位置与中途加入 |
 | `44-xp-awards.js` | 回合结算时的 XP 校验/发放：事件、即兴、任务、手动奖励与领取记录 |
 | `45-companion.js` | NPC 队友元数据、offstage 归档/恢复、轻量 NPC 镜像、`companion` 工具与 prompt 行 |
+| `46-encyclopedia.js` | 战役百科词条、类别、检索、`encyclopedia` 工具与聊天卡片 |
 | `50-tool-dispatch.js` | `executeTool` / `executeWorldTool`、角色查找、工具结果封装 |
 | `51-tool-state.js` | 掷骰、状态、日志、`tick`、时间跳跃、session、备份工具 |
 | `52-tool-quest.js` | 任务卡快照、阶段推进、`toolQuest` |
