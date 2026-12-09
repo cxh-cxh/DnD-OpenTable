@@ -31,3 +31,15 @@
 - session card 的事件段与每张事件卡都必须保留“参考节拍，不是必做清单；按玩家行动决定是否发生；事件未发生不发放 XP”的警告，防止 DM 为了触发事件或发放 XP 强行推进剧情；事件跳过不阻塞 `advance_session`。
 - 新写的 sessionPlan 中每个 session 必须有完整的 allback：xp 覆盖全部固定类别、dc 覆盖全部档位、enemy 覆盖 minion/standard/elite/boss；Scenario.validate 会拒绝缺项，不再依赖归一化默认值。无 sessionPlan 的旧存档仍可加载和游玩，但不能用于开始新战役。
 - 关键检定与关键敌人只从当前 session 计划取数：`roll_check`（以及兼容旧调用的 `roll_dice`）的 `check_id`（`s1-insight` 或裸 id）/`dc_tier`/`dc` 三选一，前者查 `keyChecks` 并附带 DM-only 的成功/失败提示，后者查 `fallback.dc`，无 `sessionPlan` 时拒绝；预设 DC 不硬结算后果。`npc add` 的 `session_enemy_id` 精确复制 `keyEnemies` 的 statblock，`fallback_role` 要求 DM 提供实际 hp/ac/attacks（可选 cr/xp）并校验落在 `fallback.enemy[role]` 范围内；两者只创建实例，不自动开战也不发 XP，HP/AC/状态仍由 `npc` 工具追踪。
+
+## 百科全书（encyclopedia）
+
+> **关联源码切片**：`web/js/core/46-encyclopedia.js`、`web/js/core/70-schema-core.js`、`web/js/app/89-encyclopedia.js`；测试见 `test/encyclopedia.test.mjs`。
+
+- 数据在 `game.state.encyclopedia`：数组，每条含 `id`、`term`、`category`、`description`、`aliases`、`createdAt`、`updatedAt`（旧数据可能带 `threadId`）。类别固定为 地点 / 组织 / 宗教 / 习俗 / 历史 / 人物 / 事件 / 物品 / 其他；常见别名（如 城市→地点、公会→组织、npc→人物）在规范化时归一，未知值落到“其他”。上限 500 条，`term` 60 字符，`description` 1200 字符，最多 6 个别名、每个 60 字符；超限会截断或拒绝。
+- 工具只有 `add` / `search` / `update` 三个动作。`add` 必须给 `term` 和 `description`，可选 `category`、`aliases`；`update` 用 `term`（也匹配别名）定位，至少改 `description` / `category` / `aliases` 之一，别名整体替换；`search` 用 `term` 作为关键词、`category` 过滤，省略关键词时列出最近词条。没有删除动作，内容变化用 `update`。
+- 去重键是规范化后的概念名与别名：忽略大小写、空白和常见标点。`add` 命中已有词条时返回 `duplicate: true` 和现有条目，不重复写入；别名命中其他词条会拒绝。同一概念不要反复添加，优先复用已有条目。
+- 只有 `add` 会在当前线发一张 `role:"encyclopedia"` 的“已添加条目”卡片（带 `entryId`、`term`、`category`，`includeInHistory:false`）；`update` 和 `search` 不发卡片。卡片通过 `threadId` 跟随当前分线，不是全桌广播。
+- 百科只收公开、静态的世界知识：可以写公开传闻和玩家已能看到的异常，但不揭示秘密、幕后原因、真凶或未发现的线索；不记“剑、面包”这类常识。优先记录之后还会被提到的地区、组织、宗教、习俗、历史、人物、事件和物品。玩家追问某个概念时，DM 先 `search`，没有才 `add`，再回答。
+- 词条不进入 DM/玩家 prompt，也不进入 `compactState` 状态摘要；DM 需要时用 `encyclopedia search` 检索。这样既控制上下文预算，也避免把未公开设定或秘密随 prompt 泄漏。数据随战役存档、备份和导入导出保存。
+- 玩家入口是侧栏/输入区的“百科全书”按钮、添加卡片里的词条链接和词条弹窗；弹窗支持文本搜索、类别筛选和详情浏览，只读，不直接改状态。词条名、类别和别名必须转义；说明用 `DnD.renderMarkdown`（先转义再渲染）。UI action 只打开弹窗、切换筛选或显示详情，不自动发送消息。

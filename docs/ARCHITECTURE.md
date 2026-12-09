@@ -57,7 +57,7 @@ DnD-Open/
 │  ├─ index.html                 # 模板；__APP_CSS__ / __CORE_JS__ 占位符由 build 替换
 │  ├─ css/app.css                # 全部样式
 │  └─ js/
-│     ├─ core/                   # 65 个有序切片，共享一个 IIFE
+│     ├─ core/                   # 66 个有序切片，共享一个 IIFE
 │     │  ├─ 00-base.js           # IIFE 开头、VERSION、跨切片常量
 │     │  ├─ 05-utils.js          # 文本/对象/任务工具、meta 问题检测
 │     │  ├─ 06-time-utils.js     # 时钟/世界时间格式化与换算
@@ -91,6 +91,8 @@ DnD-Open/
 │     │  ├─ 42-content.js        # 内容索引/读取/搜索/路径校验
 │     │  ├─ 43-round-battle.js   # 战斗 order、出场对账、round join
 │     │  ├─ 44-xp-awards.js      # 回合结算 XP：事件/即兴/任务/手动与领取记录
+│     │  ├─ 45-companion.js      # NPC 队友元数据、offstage 归档/恢复、轻量 NPC 镜像、`companion` 工具
+│     │  ├─ 46-encyclopedia.js   # 战役百科词条、类别、检索、`encyclopedia` 工具与聊天卡片
 │     │  ├─ 50-tool-dispatch.js  # executeTool / executeWorldTool
 │     │  ├─ 51-tool-state.js     # 掷骰、状态、tick、session、备份工具
 │     │  ├─ 52-tool-quest.js     # toolQuest 与任务卡
@@ -120,11 +122,12 @@ DnD-Open/
 │     │  ├─ 86-turn-hints.js     # DM 回合隐藏提示与 buildTurnHints
 │     │  ├─ 90-markdown.js       # 安全 Markdown
 │     │  └─ 99-exports.js        # DnD 导出表与 IIFE 收尾
-│     ├─ app/                    # 29 个 UI 切片，共享另一个 IIFE
+│     ├─ app/                    # 30 个 UI 切片，共享另一个 IIFE
 │     │  ├─ 00-base.js … 99-boot.js
 │     │  ├─ 41-scenario-workflow.js       # 分阶段创作的屏幕外壳、阶段 1 和运行循环
 │     │  ├─ 42-scenario-workflow-stages.js # 阶段 2–4 预览、自动推进和需重做
-│     │  └─ 43-scenario-workflow-review.js # 阶段 5 摘要、全稿修订与保存/导出
+│     │  ├─ 43-scenario-workflow-review.js # 阶段 5 摘要、全稿修订与保存/导出
+│     │  └─ 89-encyclopedia.js            # 百科弹窗、搜索/类别筛选、详情与添加卡片
 │     ├─ api.js                  # OpenAI-compatible / Anthropic 适配器
 │     ├─ character.js            # 角色卡 schema、角色库、角色专家；server 模式走文件
 │     ├─ config.js               # 供应商模板、密钥库、绑定解析
@@ -171,7 +174,7 @@ DnD-Open/
 ### core
 
 - `00-base.js` 打开 `(function (global) {`；`99-exports.js` 用 `})(typeof globalThis !== 'undefined' ? globalThis : this);` 收尾。
-- 中间 59 个切片都**在同一个函数作用域里**，彼此直接引用顶层函数和常量。不要再包一层 IIFE，也不要加 `import` / `export`。
+- 中间 64 个切片都**在同一个函数作用域里**，彼此直接引用顶层函数和常量。不要再包一层 IIFE，也不要加 `import` / `export`。
 - 文件顺序由数字前缀决定，`tools/bundles.mjs` 用 `readSlices()` 排序后 `join('')` 拼接，不插分隔符。
 - 每个切片必须以换行结尾，否则两个切片会粘连。
 - 顶层 `const` / `let` 必须是字面量，或只依赖同一/更早切片已经初始化的常量。不要写依赖运行时状态的顶层初始化（例如读 `document`、读存档、调用工具）。
@@ -190,6 +193,7 @@ DnD-Open/
 | 骰子表达式、优势/劣势、成功判定 | `web/js/core/10-dice.js`、`web/js/core/51-tool-state.js` | `test/core/dice.test.mjs`、`test/core/state-tools.test.mjs` |
 | 角色属性、派生值、HP/治疗/XP | `web/js/core/12-character.js`、`web/js/core/55-tool-character.js` | `test/core/character-inventory.test.mjs` |
 | NPC 队友、offstage 归档、轻量 NPC 镜像 | `web/js/core/45-companion.js`、`41-save.js`、`83-prompt-dm.js` | `test/companions.test.mjs` |
+| 百科词条、`encyclopedia`、去重检索 | `web/js/core/46-encyclopedia.js`、`web/js/core/70-schema-core.js`、`web/js/app/89-encyclopedia.js` | `test/encyclopedia.test.mjs` |
 | 背包、装备、物品提示、信息物品追加 | `web/js/core/13-inventory.js`、`web/js/core/56-tool-inventory.js` | `test/core/character-inventory.test.mjs` |
 | 阅读、语言门槛、阅读结算、书籍工具 | `web/js/core/14-reading.js`、`57-book-reading.js`、`58-book-start.js`、`59-tool-book.js` | `test/reading.test.mjs` |
 | AI 记忆、计划、SAY/DO/INTENT 解析 | `web/js/core/15-memory-plan.js`、`60-tool-memory-plan.js` | `test/core/prompts.test.mjs` |

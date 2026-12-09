@@ -50,6 +50,7 @@ Architecture overview and “change X → read Y” live in
 | `85-add-character.js` | Add-character flow |
 | `86-new-game-import.js` | Save import |
 | `88-content.js` | Content browser, logs, notes |
+| `89-encyclopedia.js` | Encyclopedia browser: chat card, search/category filters, entry detail |
 | `99-boot.js` | Boot, debug hook, IIFE close |
 
 `40-scenario.js` owns the library and entry point, `41-scenario-workflow.js` the workflow shell and Stage 1, `42-scenario-workflow-stages.js` Stages 2–4, and `43-scenario-workflow-review.js` Stage 5.
@@ -73,6 +74,7 @@ semicolon) and one `handle<Feature>Action(action, el, event)`:
 | `content` | `88-content.js` | `CONTENT_ACTIONS` | `handleContentAction` |
 | `party` | `33-party-turn.js` | `PARTY_ACTIONS` | `handlePartyAction` |
 | `add-character` | `85-add-character.js` | `ADD_CHARACTER_ACTIONS` | `handleAddCharacterAction` |
+| `encyclopedia` | `89-encyclopedia.js` | `ENCYCLOPEDIA_ACTIONS` | `handleEncyclopediaAction` |
 
 `test/action-ownership.test.mjs` and `test/helpers/action-names.mjs` assert that
 every action has exactly one owner, with no duplicates or omissions.
