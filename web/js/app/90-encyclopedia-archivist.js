@@ -15,6 +15,7 @@
   const ENCYCLOPEDIA_ARCHIVIST_BUSY_RETRY_MS = 5000;
   const ENCYCLOPEDIA_WRITER_MAX_ROUNDS = 5;
   const ENCYCLOPEDIA_WRITER_MAX_RESEARCH_ROUNDS = 2;
+  const ENCYCLOPEDIA_WRITER_MAX_WRITE_ROUNDS = 2;
   const ENCYCLOPEDIA_WRITER_MAX_ADDS = 10;
   const ENCYCLOPEDIA_WRITER_TEMPERATURE = 0.2;
 
@@ -47,7 +48,7 @@
         if (props.path) props.path.description = '点号路径；只允许 world.*、flags.*、clocks.*';
       }
       if (fn.name === 'encyclopedia' && !includeResearch) {
-        fn.description = '添加或修订公开百科条目。只允许 add/update，写公开静态知识。';
+        fn.description = '添加或修订公开百科条目。写入轮只允许 add/update；写公开静态知识，第三人称，3–5 句、约 100–200 字；资料不足可补充安全的公开背景细节，不编造关键事实，不与 worldSeed/世界文件冲突。';
         if (props.action?.enum) props.action.enum = ['add', 'update'];
       }
     }
@@ -87,11 +88,12 @@
     return `${base}
 
 ## 写入规则
-- 研究轮先查已有条目；写入轮只允许 encyclopedia 的 add/update；如果收到工具错误，立刻改用 add/update，不要停下。已有条目不要重复 add。
+- 研究轮先查世界文件，再查已有条目；写入轮只允许 encyclopedia 的 add/update；如果收到工具错误，立刻改用 add/update，不要停下。已有条目不要重复 add。
 - 已有条目的明确别名或缩写用 update 追加 aliases。
 - description 写 3–5 句、约 100–200 字，第三人称、书面、百科式；按系统 prompt 的类别角度选 3–4 个稳定方面，不要机械罗列。
 - 先查资料再写；资料不足时可以补充安全的公开背景细节（地理、气候、街景、日常风俗、普通人的印象），但不要编造关键事实，不要与 worldSeed、世界文件、已有百科或叙事冲突。不写秘密、剧情走向、真凶、未发现线索或常识。
-- 不确定时跳过；不要编造叙事和世界资料里没有的内容。
+- 人物和组织条目最多 3 句；只写资料或叙事明确给出的信息；资料不足时保持 2–3 句，不要补年龄、外貌、习惯、动机或关系，不要写推测性的内心想法或内部议程。
+- 不确定时跳过；不要编造关键事实，也不要与已生成的世界文件或已有百科冲突。
 - 需要查资料时最多查询 2 次；研究结束后在同一轮批量写入所有通过判断的候选，不要一条一条分轮写。
 - 写入轮没有写的候选视为主动跳过；确认应跳过的不要写。
 - 完成 add/update 后停止，不要写叙述或回复玩家。`;
@@ -140,6 +142,7 @@
     ];
     let wrote = false;
     let added = 0;
+    let writeRounds = 0;
     let sawNativeToolCall = false;
     try {
       if (profile.toolMode !== 'text') {
@@ -196,7 +199,11 @@
             messages.push({ role: 'tool', tool_call_id: call.id, content: out });
           }
           if (wroteThisRound) break;
-          if (!researchRound) break;
+          if (researchRound) continue;
+          // A forced write round that only produced disallowed query calls gets
+          // one more chance; the retry still receives only encyclopedia add/update.
+          writeRounds += 1;
+          if (writeRounds >= ENCYCLOPEDIA_WRITER_MAX_WRITE_ROUNDS) break;
         }
       }
       if (!wrote && !signal?.aborted && (profile.toolMode === 'text' || !sawNativeToolCall)) {

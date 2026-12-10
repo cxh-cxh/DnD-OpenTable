@@ -1141,6 +1141,7 @@ test('app helpers: encyclopedia archivist agent is wired to the core contract', 
   assert.match(slice, /ENCYCLOPEDIA_WRITER_MAX_ADDS\s*=\s*10/);
   assert.match(slice, /ENCYCLOPEDIA_WRITER_MAX_RESEARCH_ROUNDS\s*=\s*2/);
   assert.match(slice, /ENCYCLOPEDIA_WRITER_TEMPERATURE\s*=\s*0\.2/);
+  assert.match(slice, /ENCYCLOPEDIA_WRITER_MAX_WRITE_ROUNDS\s*=\s*2/);
   assert.match(slice, /3–5 句/);
   assert.match(slice, /100–200 字/);
   assert.match(slice, /资料不足时可以补充安全的公开背景细节/);
@@ -1149,6 +1150,15 @@ test('app helpers: encyclopedia archivist agent is wired to the core contract', 
   assert.match(slice, /按系统 prompt 的类别角度/);
   assert.match(slice, /写入轮只允许 encyclopedia 的 add\/update/);
   assert.match(slice, /立刻改用 add\/update/);
+  assert.match(slice, /研究轮先查世界文件/);
+  assert.match(slice, /人物和组织条目.*只写资料或叙事明确给出的信息/);
+  assert.match(slice, /资料不足时保持 2–3 句/);
+  assert.match(slice, /人物和组织条目最多 3 句/);
+  assert.match(slice, /不要写推测性的内心想法/);
+  assert.match(slice, /writeRounds \+= 1/);
+  assert.match(slice, /writeRounds >= ENCYCLOPEDIA_WRITER_MAX_WRITE_ROUNDS/);
+  assert.doesNotMatch(slice, /if \(!researchRound\) break;/);
+  assert.doesNotMatch(slice, /不要编造叙事和世界资料里没有的内容/);
   assert.doesNotMatch(slice, /地点：位置与地形|按类别选择 3–4 个稳定角度/);
   assert.doesNotMatch(slice, /description 只写 1–3 句/);
   assert.doesNotMatch(slice, /supplementTried|还没有写入/);

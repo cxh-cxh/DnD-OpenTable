@@ -41,7 +41,7 @@
 - 去重键是规范化后的概念名与别名：忽略大小写、空白和常见标点。`add` 命中已有词条时返回 `duplicate: true` 和现有条目，不重复写入；别名命中其他词条会拒绝。同一概念不要反复添加，优先复用已有条目。
 - 只有 `add` 会在当前线发一张 `role:"encyclopedia"` 的“已添加条目”卡片（带 `entryId`、`term`、`category`，`includeInHistory:false`）；`update` 和 `search` 不发卡片。卡片通过 `threadId` 跟随当前分线，不是全桌广播。
 - 百科只收公开、静态的世界知识：可以写公开传闻和玩家已能看到的异常，但不揭示秘密、幕后原因、真凶或未发现的线索；不记“剑、面包”这类常识。优先记录之后还会被提到的地区、组织、宗教、习俗、历史、人物、事件和物品。
-- 条目 description 目标为 3–5 句、约 100–200 字，第三人称、书面、百科式；自动 writer 和手动 add 一致。地点等类别按系统 prompt 的角度选 3–4 个稳定方面（位置/自然/历史/人文/经济等）。资料不足时可以补充安全的公开背景细节（地理、气候、街景、日常风俗、普通人的印象），但不得编造关键事实，也不得与 worldSeed、已生成的世界文件、已有百科或本回合叙事冲突；1200 字符硬上限不变。
+- 条目 description 目标为 3–5 句、约 100–200 字，第三人称、书面、百科式；自动 writer 和手动 add 一致。地点等类别按系统 prompt 的角度选 3–4 个稳定方面（位置/自然/历史/人文/经济等）。资料不足时可以补充安全的公开背景细节（地理、气候、街景、日常风俗、普通人的印象），但不得编造关键事实，也不得与 worldSeed、已生成的世界文件、已有百科或本回合叙事冲突；人物和组织条目最多 3 句，只写资料明确给出的信息，资料不足时保持 2–3 句，不补年龄、外貌、习惯、动机或关系，不写推测性的内心想法或内部议程；1200 字符硬上限不变。
 - 主 DM prompt 不再要求每回合自动 `encyclopedia add`，也不再为桌边/meta 的概念问题注入 lore hint；自动补条目由「百科档案员」在 DM 回合结束后异步完成。DM 仍可显式调用 `encyclopedia` 的 search/add/update（例如玩家直接要求补一条），meta / 桌边问答也保留这条知识写入例外；但正常叙事不依赖 DM 记忆或自觉。
 - 词条不进入 DM/玩家 prompt，也不进入 `compactState` 或 `stateDigest` 状态摘要；DM 需要时用 `encyclopedia search` 检索。这样既控制上下文预算，也避免把未公开设定或秘密随 prompt 泄漏。数据随战役存档、备份和导入导出保存。
 - 玩家入口是侧栏/输入区的“百科全书”按钮、添加卡片里的词条链接和词条弹窗；弹窗支持文本搜索、类别筛选和详情浏览，只读，不直接改状态。词条名、类别和别名必须转义；说明用 `DnD.renderMarkdown`（先转义再渲染）。UI action 只打开弹窗、切换筛选或显示详情，不自动发送消息。
@@ -54,7 +54,7 @@
 - **档案员（term-only）**：用 DM 绑定配置（`reasoningEffort: low`、`maxTokens: 800`、`retries: 0`）调用 `ENCYCLOPEDIA_ARCHIVIST_PROMPT`，只读本回合叙事。它只输出概念名 JSON 数组（最多 10 个），不写类别、说明或剧情；坏 JSON 返回空数组。
 - **系统过滤**：`prepareEncyclopediaArchivistCandidates` 去重、丢弃空名，并排除当前角色与 offstage 角色的 id/名字（已存在的人物不能变成百科概念）；每个候选先 `encyclopedia search` 取最多 3 条现有匹配，标记可能的重复/别名，最终最多保留 **10 个候选**。
 - **写入器（writer）**：仍用 DM 绑定配置，最多 **5 轮**工具调用，其中最多 **2 轮**用于资料查询；查询结束后只写，要求同一轮批量调用 add/update，不要一条一条分轮写。上下文由 `buildEncyclopediaWriterContext` 精简组装：战役名/前提、剧本标题/摘要、DM 屏风（≤1200 字）与冒险（≤800 字）、世界状态/战役卡（≤1200 字）、世界简报（≤600 字）、候选与现有匹配、本回合叙事（≤2000 字）。
-- **工具白名单**：只读世界工具 `world_lookup`、`world_read`（禁止 `mode:"full"`，`line_count` ≤80）、`world_search`（`limit` ≤5）、`get_state`（只允许 `world.*` / `flags.*` / `clocks.*`）和 `encyclopedia`（search/add/update）。研究结束后的第一轮写入强制 `toolChoice:"required"` 且只给 `encyclopedia` 的 add/update；写入轮不允许 search，同一轮可发多个 add/update。写入轮没有写的候选视为 writer 主动跳过，不再补写。执行层最多成功新增 10 条，之后再 `add` 只返回工具错误，不落库（`update` 追加别名不计入）。
+- **工具白名单**：只读世界工具 `world_lookup`、`world_read`（禁止 `mode:"full"`，`line_count` ≤80）、`world_search`（`limit` ≤5）、`get_state`（只允许 `world.*` / `flags.*` / `clocks.*`）和 `encyclopedia`（search/add/update）。研究结束后的写入强制 `toolChoice:"required"` 且只给 `encyclopedia` 的 add/update；写入轮不允许 search/world_*，同一轮可发多个 add/update。如果模型在写入轮只发了被拒绝的查询，系统会再给一次只写机会（最多 2 个写入轮，仍只允许 add/update）；仍然没有写的候选视为 writer 主动跳过。执行层最多成功新增 10 条，之后再 `add` 只返回工具错误，不落库（`update` 追加别名不计入）。
 - **文本模式回退**：provider 为 text 模式或原生工具模式一次工具调用都没有时，回退到无工具的 JSON 写入（最多 10 条），逐条经 `encyclopediaWriterToolAllowed` 校验后调用 `encyclopedia add`；重复条目由 core 的 `duplicate` 处理拒绝。
 - **失败处理**：整个审计是 best-effort 后台工作；任何异常只 `console.warn`，中止信号静默退出，不会让 DM 回合失败、不会自动重试，也不向玩家显示错误。审计完成后重绘并触发一次自动保存；没有写入时也可能触发一次保存（仅当游戏未切换）。
 - **设置**：`encyclopediaArchivist` 默认开启（`00-base.js` 规范化为 `!== false`）；设置页“自动百科档案员（每回合一次小调用；有候选时加载精简剧本/世界上下文）”可关闭。关闭或 headless 回合不排队。

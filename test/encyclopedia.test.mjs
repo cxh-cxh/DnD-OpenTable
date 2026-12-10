@@ -326,6 +326,17 @@ test('encyclopedia: archivist/writer prompts and usage role are wired', () => {
   assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /worldSeed/);
   assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /不要编造关键事实/);
   assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /可以补充：.*地理/);
+  assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /权威顺序：worldSeed/);
+  assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /研究轮先对候选做 world_lookup 或 world_search/);
+  assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /人物与组织的身份.*必须有世界资料或叙事依据/);
+  assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /人物和组织条目.*不适用上面的“可以补充”清单/);
+  assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /资料不足时保持 2–3 句/);
+  assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /人物和组织条目最多 3 句/);
+  assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /不要写推测性的内心想法/);
+  assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /人物：只写资料或叙事明确给出的身份/);
+  assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /关键人物.*动机.*关系/);
+  assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /日期.*距离.*人口.*价格/);
+  assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /据说/);
   assert.doesNotMatch(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /资料不足时写 2–3 句/);
   assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /第三人称/);
   assert.doesNotMatch(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /1–2 句/);
@@ -353,6 +364,8 @@ test('encyclopedia: manual tool asks for a full entry', () => {
   assert.match(tool.function.description, /第三人称/);
   assert.match(tool.function.description, /worldSeed/);
   assert.match(tool.function.description, /资料不足/);
+  assert.match(tool.function.description, /人物和组织条目.*只写资料明确给出的信息/);
+  assert.match(tool.function.description, /人物和组织条目最多 3 句/);
   assert.match(tool.function.parameters.properties.description.description, /3–5 句/);
   assert.match(tool.function.parameters.properties.description.description, /100–200 字/);
   assert.match(tool.function.parameters.properties.description.description, /第三人称/);

@@ -181,14 +181,14 @@
       type: 'function',
       function: {
         name: 'encyclopedia',
-        description: '为战役百科添加、检索或修订公开世界观词条（地点、组织、宗教、习俗、历史、人物、事件、物品）。只写玩家可公开知道的静态知识；可写公开传闻和可见异常，但不揭示秘密、幕后原因、真凶或未发现线索；不记“剑/面包”这类常识。条目说明写 3–5 句、约 100–200 字，第三人称，按类别写公开稳定知识（地点可含位置、自然、历史、人文）；资料不足时可以补充安全的公开背景细节，但不得与 worldSeed/世界文件冲突，不编造关键事实。add 按概念名和别名去重，重复时返回已有条目；内容变化用 update。',
+        description: '为战役百科添加、检索或修订公开世界观词条（地点、组织、宗教、习俗、历史、人物、事件、物品）。只写玩家可公开知道的静态知识；可写公开传闻和可见异常，但不揭示秘密、幕后原因、真凶或未发现线索；不记“剑/面包”这类常识。条目说明写 3–5 句、约 100–200 字，第三人称，按类别写公开稳定知识（地点可含位置、自然、历史、人文）；人物和组织条目最多 3 句；只写资料明确给出的信息，不写推测性的内心想法或内部议程；资料不足时可以补充安全的公开背景细节，但不得与 worldSeed/世界文件冲突，不编造关键事实。add 按概念名和别名去重，重复时返回已有条目；内容变化用 update。',
         parameters: {
           type: 'object',
           properties: {
             action: { type: 'string', enum: ['add', 'search', 'update'] },
             term: { type: 'string', description: '概念名；search 时作为关键词，省略表示列出最近词条' },
             category: { type: 'string', enum: ENCYCLOPEDIA_CATEGORIES, description: '类别；省略按“其他”' },
-            description: { type: 'string', description: '3–5 句、约 100–200 字第三人称书面、解释性说明；按类别补充稳定背景；资料不足时可补充安全的公开背景细节，不编造关键事实，不与 worldSeed/世界文件冲突；add 必填，update 可选' },
+            description: { type: 'string', description: '3–5 句、约 100–200 字第三人称书面、解释性说明；按类别补充稳定背景；人物和组织条目最多 3 句；只写资料明确给出的信息；资料不足时可补充安全的公开背景细节，不编造关键事实，不与 worldSeed/世界文件冲突；add 必填，update 可选' },
             aliases: { type: 'array', items: { type: 'string' }, description: '别名/旧称，最多 6 个；用于去重和检索；update 时替换现有别名' }
           },
           required: ['action']
