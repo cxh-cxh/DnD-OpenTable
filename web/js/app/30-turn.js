@@ -381,8 +381,7 @@
       }
 
       if (!opts.headless && !turnFailed && !APP.lastTurnAborted && APP.settings.encyclopediaArchivist !== false) {
-        const text = APP.game.chat.slice(auditChatStart).filter((m) => m.role === 'dm' && String(m.text || '').trim()).map((m) => String(m.text)).join('\n\n').trim();
-        if (text.length >= 80) queueEncyclopediaAudit({ game: APP.game, threadId: turnThreadId, text, signal: controller.signal });
+        queueEncyclopediaAuditForTurn({ game: APP.game, threadId: turnThreadId, chatStart: auditChatStart, signal: controller.signal });
       }
 
       if (!turnFailed && !APP.lastTurnAborted && limits.tableTalkQueue.length) {

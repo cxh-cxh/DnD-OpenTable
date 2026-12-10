@@ -268,3 +268,16 @@
     };
     entry.timer = setTimeout(tick, ENCYCLOPEDIA_ARCHIVIST_DEBOUNCE_MS);
   }
+
+  // Collect the DM narration appended since the turn began and hand it to the
+  // per-thread debounce. Short turns are ignored; returns whether it queued.
+  function queueEncyclopediaAuditForTurn({ game, threadId, chatStart, signal }) {
+    const text = (game?.chat || []).slice(chatStart)
+      .filter((m) => m.role === 'dm' && String(m.text || '').trim())
+      .map((m) => String(m.text))
+      .join('\n\n')
+      .trim();
+    if (text.length < ENCYCLOPEDIA_ARCHIVIST_MIN_TEXT) return false;
+    queueEncyclopediaAudit({ game, threadId, text, signal });
+    return true;
+  }

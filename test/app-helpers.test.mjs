@@ -1151,9 +1151,11 @@ test('app helpers: encyclopedia archivist agent is wired to the core contract', 
 });
 
 test('app helpers: DM turns queue one debounced encyclopedia audit', () => {
-  assert.match(files['30-turn.js'], /queueEncyclopediaAudit/);
+  assert.match(files['30-turn.js'], /queueEncyclopediaAuditForTurn/);
   assert.match(files['30-turn.js'], /auditChatStart/);
   assert.match(files['30-turn.js'], /APP\.settings\.encyclopediaArchivist !== false/);
+  assert.match(files['90-encyclopedia-archivist.js'], /function queueEncyclopediaAuditForTurn/);
+  assert.match(files['90-encyclopedia-archivist.js'], /ENCYCLOPEDIA_ARCHIVIST_MIN_TEXT/);
   assert.match(files['80-settings.js'], /setting-encyclopediaArchivist/);
   assert.match(files['80-settings.js'], /encyclopediaArchivist/);
 });
