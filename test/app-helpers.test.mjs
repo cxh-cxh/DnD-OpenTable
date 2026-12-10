@@ -1165,6 +1165,11 @@ test('app helpers: encyclopedia archivist agent is wired to the core contract', 
   assert.doesNotMatch(slice, /maxTokens:\s*1200/);
   assert.match(slice, /DnD\.ENCYCLOPEDIA_ARCHIVIST_PROMPT/);
   assert.match(slice, /DnD\.ENCYCLOPEDIA_WRITER_PROMPT/);
+  assert.match(slice, /function encyclopediaWriterSystemPrompt/);
+  assert.match(slice, /DnD\.Ruleset\.forGame\(game\)/);
+  assert.match(slice, /# 全局世界观/);
+  assert.match(slice, /剧本 \/ 世界文件 \/ 已有百科 \/ 本回合叙事优先/);
+  assert.match(slice, /encyclopediaWriterSystemPrompt\(game\)/);
   assert.match(slice, /DnD\.prepareEncyclopediaArchivistCandidates/);
   assert.match(slice, /DnD\.buildEncyclopediaWriterContext/);
   assert.match(slice, /DnD\.addApiUsage\(game, 'archivist'/);

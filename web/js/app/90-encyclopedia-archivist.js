@@ -99,12 +99,24 @@
 - 完成 add/update 后停止，不要写叙述或回复玩家。`;
   }
 
+  function encyclopediaWriterSystemPrompt(game) {
+    const ruleset = DnD.Ruleset.forGame(game);
+    const worldview = String(ruleset?.prompts?.worldview || '').trim();
+    if (!worldview) return DnD.ENCYCLOPEDIA_WRITER_PROMPT;
+    return `${DnD.ENCYCLOPEDIA_WRITER_PROMPT}
+
+# 全局世界观
+剧本 / 世界文件 / 已有百科 / 本回合叙事优先；以下只用于补足未覆盖内容的风格与宏观锚点。
+${worldview}`;
+  }
+
   async function runEncyclopediaWriterText({ game, threadId, user, profile, signal }) {
     if (signal?.aborted) return false;
+    const system = encyclopediaWriterSystemPrompt(game);
     const result = await DnD.API.chat(profile, [
       {
         role: 'system',
-        content: `${DnD.ENCYCLOPEDIA_WRITER_PROMPT}
+        content: `${system}
 
 文本模式：不要调用工具。只输出 JSON 数组，例如 [{"term":"白蜡溪","category":"地点","description":"……"}]。没有需要写入的条目时输出 []。`
       },
@@ -136,8 +148,9 @@
     if (!game || !profile || signal?.aborted) return { ok: false };
     const writerProfile = { ...profile, temperature: ENCYCLOPEDIA_WRITER_TEMPERATURE, reasoningEffort: 'low' };
     const user = encyclopediaWriterUserPrompt(game, narration, candidates);
+    const system = encyclopediaWriterSystemPrompt(game);
     const messages = [
-      { role: 'system', content: DnD.ENCYCLOPEDIA_WRITER_PROMPT },
+      { role: 'system', content: system },
       { role: 'user', content: user }
     ];
     let wrote = false;
