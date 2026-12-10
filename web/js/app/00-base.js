@@ -119,6 +119,7 @@
     maxWorldToolIterations: 12,
     worldTurnEveryBeats: 4,
     sideLineCycles: true,
+    encyclopediaArchivist: true,
     sideLineMaxLead: 60,
     sideLineMaxTick: 60,
     contentInjection: 'retrieval',
@@ -203,6 +204,7 @@
     if (DnD.intOr(raw?.maxWorldToolIterations, 0) === 8) s.maxWorldToolIterations = 12;
     s.worldTurnEveryBeats = DnD.clamp(DnD.intOr(s.worldTurnEveryBeats, 4), 1, 20);
     s.sideLineCycles = s.sideLineCycles !== false;
+    s.encyclopediaArchivist = s.encyclopediaArchivist !== false;
     s.sideLineMaxLead = DnD.clamp(DnD.intOr(s.sideLineMaxLead, 60), 0, 1440);
     s.sideLineMaxTick = DnD.clamp(DnD.intOr(s.sideLineMaxTick, 60), 1, 1440);
     delete s.sideLineMaxThreads;

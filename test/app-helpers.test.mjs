@@ -1135,6 +1135,21 @@ test('app helpers: encyclopedia has a card, modal and composer entry points', ()
   assert.match(index, /title="百科全书"/);
 });
 
+test('app helpers: encyclopedia archivist agent is wired to the core contract', () => {
+  const slice = files['90-encyclopedia-archivist.js'];
+  assert.match(slice, /ENCYCLOPEDIA_ARCHIVIST_DEBOUNCE_MS\s*=\s*600/);
+  assert.match(slice, /DnD\.ENCYCLOPEDIA_ARCHIVIST_PROMPT/);
+  assert.match(slice, /DnD\.ENCYCLOPEDIA_WRITER_PROMPT/);
+  assert.match(slice, /DnD\.prepareEncyclopediaArchivistCandidates/);
+  assert.match(slice, /DnD\.buildEncyclopediaWriterContext/);
+  assert.match(slice, /DnD\.addApiUsage\(game, 'archivist'/);
+  assert.match(slice, /world_lookup/);
+  assert.match(slice, /world_read/);
+  assert.match(slice, /world_search/);
+  assert.match(slice, /get_state/);
+  assert.match(files['00-base.js'], /encyclopediaArchivist: true/);
+});
+
 test('app helpers: new messages keep the reader position and offer a jump button', () => {
   const renderChat = bodyOf(files['10-render.js'], 'renderChat');
   assert.match(files['10-render.js'], /function updateChatJump/);
