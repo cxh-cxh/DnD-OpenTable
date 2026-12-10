@@ -16,6 +16,7 @@
   const ENCYCLOPEDIA_WRITER_MAX_ROUNDS = 5;
   const ENCYCLOPEDIA_WRITER_MAX_RESEARCH_ROUNDS = 2;
   const ENCYCLOPEDIA_WRITER_MAX_ADDS = 10;
+  const ENCYCLOPEDIA_WRITER_TEMPERATURE = 0.2;
 
   const auditBuffers = new Map();
 
@@ -86,7 +87,7 @@
     return `${base}
 
 ## 写入规则
-- 对每个候选先查已有条目，再决定 add 或 update；已有条目不要重复 add。
+- 研究轮先查已有条目；写入轮不要再查询，直接对所有通过判断的候选批量 add/update；已有条目不要重复 add。
 - 已有条目的明确别名或缩写用 update 追加 aliases。
 - description 只写 1–3 句公开、静态、书面的解释；不写秘密、剧情走向、真凶、未发现线索或常识。
 - 不确定时跳过；不要编造叙事和世界资料里没有的内容。
@@ -130,6 +131,7 @@
 
   async function runEncyclopediaWriter({ game, threadId, narration, candidates, profile, signal }) {
     if (!game || !profile || signal?.aborted) return { ok: false };
+    const writerProfile = { ...profile, temperature: ENCYCLOPEDIA_WRITER_TEMPERATURE, reasoningEffort: 'low' };
     const user = encyclopediaWriterUserPrompt(game, narration, candidates);
     const messages = [
       { role: 'system', content: DnD.ENCYCLOPEDIA_WRITER_PROMPT },
@@ -143,7 +145,7 @@
         for (let round = 0; round < ENCYCLOPEDIA_WRITER_MAX_ROUNDS; round += 1) {
           if (signal?.aborted) return { ok: false, aborted: true, wrote };
           const researchRound = !wrote && round < ENCYCLOPEDIA_WRITER_MAX_RESEARCH_ROUNDS;
-          const result = await DnD.API.chat(profile, messages, {
+          const result = await DnD.API.chat(writerProfile, messages, {
             tools: encyclopediaWriterTools(researchRound),
             toolChoice: researchRound ? 'auto' : 'required',
             signal,
@@ -197,7 +199,7 @@
         }
       }
       if (!wrote && !signal?.aborted && (profile.toolMode === 'text' || !sawNativeToolCall)) {
-        wrote = await runEncyclopediaWriterText({ game, threadId, user, profile, signal });
+        wrote = await runEncyclopediaWriterText({ game, threadId, user, profile: writerProfile, signal });
       }
       return { ok: true, wrote };
     } catch (err) {
