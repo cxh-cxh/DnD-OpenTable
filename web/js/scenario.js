@@ -457,11 +457,13 @@
     const id = scenarioId(s.id || s.title);
     const origin = normalizeOrigin(s.origin);
     const rulesetId = DnD.Ruleset.normalizeId(s.rulesetId);
+    const worldviewId = DnD.Worldview.normalizeId(s.worldviewId);
     return {
       format: FORMAT,
       version: VERSION,
       id,
       rulesetId,
+      worldviewId,
       title: oneLine(s.title, 160) || '未命名剧本',
       subtitle: oneLine(s.subtitle, 240),
       author: oneLine(s.author, 160),
@@ -912,6 +914,7 @@
       state: stateOut,
       characters: [],
       players: {},
+      worldviewId: s.worldviewId,
       sessions: [{
         number: sessionNumber,
         title: sessionTitle,
@@ -961,9 +964,9 @@
   /* Agent prompts                                                      */
   /* ------------------------------------------------------------------ */
 
-  function systemPrompt(rulesetId) {
-    const ruleset = DnD.Ruleset.get(rulesetId) || DnD.Ruleset.default();
-    const worldview = String(ruleset?.prompts?.worldview || '').trim();
+  function systemPrompt(worldviewId) {
+    const world = DnD.Worldview.get(worldviewId) || DnD.Worldview.default();
+    const worldview = String(world?.worldview || '').trim();
     const worldviewBlock = worldview
       ? ['', '## 全局世界观', '用户 brief 与剧本内部设定优先；以下只用于补足未覆盖内容的风格与宏观锚点。', worldview]
       : [];

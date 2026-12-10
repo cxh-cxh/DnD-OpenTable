@@ -1166,7 +1166,7 @@ test('app helpers: encyclopedia archivist agent is wired to the core contract', 
   assert.match(slice, /DnD\.ENCYCLOPEDIA_ARCHIVIST_PROMPT/);
   assert.match(slice, /DnD\.ENCYCLOPEDIA_WRITER_PROMPT/);
   assert.match(slice, /function encyclopediaWriterSystemPrompt/);
-  assert.match(slice, /DnD\.Ruleset\.forGame\(game\)/);
+  assert.match(slice, /DnD\.Worldview\.forGame\(game\)/);
   assert.match(slice, /# 全局世界观/);
   assert.match(slice, /剧本 \/ 世界文件 \/ 已有百科 \/ 本回合叙事优先/);
   assert.match(slice, /encyclopediaWriterSystemPrompt\(game\)/);
@@ -1178,6 +1178,14 @@ test('app helpers: encyclopedia archivist agent is wired to the core contract', 
   assert.match(slice, /world_search/);
   assert.match(slice, /get_state/);
   assert.match(files['00-base.js'], /encyclopediaArchivist: true/);
+});
+
+test('app helpers: worldview setting is exposed in game settings', () => {
+  assert.match(files['00-base.js'], /worldview: 'duanji'/);
+  assert.match(files['00-base.js'], /DnD\.Worldview\.normalizeId\(s\.worldview\)/);
+  assert.match(files['80-settings.js'], /setting-worldview/);
+  assert.match(files['80-settings.js'], /APP\.settings\.worldview = DnD\.Worldview\.normalizeId/);
+  assert.match(files['80-settings.js'], /APP\.game\.worldviewId = APP\.settings\.worldview/);
 });
 
 test('app helpers: DM turns queue one debounced encyclopedia audit', () => {

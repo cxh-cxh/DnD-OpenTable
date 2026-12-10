@@ -590,7 +590,7 @@
     ));
     const promptInput = { ...input, sourceText: DnD.str(input.sourceText || '', sourceBudget) };
     let messages = [
-      { role: 'system', content: DnD.Scenario.systemPrompt() },
+      { role: 'system', content: DnD.Scenario.systemPrompt(APP.settings.worldview) },
       { role: 'user', content: DnD.Scenario.generationPrompt(promptInput) }
     ];
     const signal = job.controller.signal;
@@ -649,6 +649,7 @@
     const now = DnD.nowIso();
     scenario = DnD.Scenario.normalize({
       ...check.scenario,
+      worldviewId: APP.settings.worldview,
       origin: {
         kind: input.mode === 'research' ? 'research' : input.mode === 'file' ? 'file' : 'agent',
         model: profile.model,
@@ -777,7 +778,7 @@
 
   async function reviseScenarioPackage(profile, current, feedback, job) {
     let messages = [
-      { role: 'system', content: DnD.Scenario.systemPrompt() },
+      { role: 'system', content: DnD.Scenario.systemPrompt(current.worldviewId || APP.settings.worldview) },
       { role: 'user', content: DnD.Scenario.revisionPrompt(current, feedback) }
     ];
     const signal = job.controller.signal;
@@ -805,6 +806,7 @@
     return DnD.Scenario.normalize({
       ...check.scenario,
       id: current.id,
+      worldviewId: current.worldviewId || APP.settings.worldview,
       origin: {
         ...(current.origin || {}),
         notes: [`${current.origin?.notes || ''}`, `修订：${feedback.slice(0, 200)}`].filter(Boolean).join('\n').slice(0, 1000)

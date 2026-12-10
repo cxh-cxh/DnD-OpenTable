@@ -100,8 +100,8 @@
   }
 
   function encyclopediaWriterSystemPrompt(game) {
-    const ruleset = DnD.Ruleset.forGame(game);
-    const worldview = String(ruleset?.prompts?.worldview || '').trim();
+    const world = DnD.Worldview.forGame(game);
+    const worldview = String(world?.worldview || '').trim();
     if (!worldview) return DnD.ENCYCLOPEDIA_WRITER_PROMPT;
     return `${DnD.ENCYCLOPEDIA_WRITER_PROMPT}
 

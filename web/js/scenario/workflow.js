@@ -6543,8 +6543,8 @@
   // invalid system message.
   function stagePrompt(stage, draft, options) {
     const key = STAGES.includes(stage) ? stage : STAGES[0];
-    const ruleset = DnD.Ruleset.default();
-    const worldview = String(ruleset?.prompts?.worldview || '').trim();
+    const world = DnD.Worldview.get(options?.worldviewId) || DnD.Worldview.default();
+    const worldview = String(world?.worldview || '').trim();
     const worldviewBlock = worldview
       ? `## 全局世界观\n用户 brief 与剧本内部设定优先；以下只用于补足未覆盖内容的风格与宏观锚点。\n${worldview}`
       : '';
@@ -6727,7 +6727,7 @@
     const singleCap = toolResultLimits(stage, opts.contextWindow).single;
     const maxRounds = DnD.clamp(DnD.intOr(opts.maxRounds, roundCap), 1, roundCap);
 
-    const prompt = stagePrompt(stage, currentDraft, { feedback: opts.feedback });
+    const prompt = stagePrompt(stage, currentDraft, { feedback: opts.feedback, worldviewId: opts.worldviewId });
     // History is context, the brief is the instruction: the current user brief
     // (including feedback) must stay the last user message.
     const messages = [

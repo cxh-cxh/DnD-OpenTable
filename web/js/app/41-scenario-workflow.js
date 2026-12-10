@@ -700,6 +700,7 @@
         history,
         signal: job.controller.signal,
         contextWindow: workflowContextWindow(profile),
+        worldviewId: APP.settings.worldview,
         call: (messages, options) => DnD.API.chat(profile, messages, {
           ...(options || {}),
           signal: job.controller.signal,

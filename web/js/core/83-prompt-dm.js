@@ -380,7 +380,8 @@
     stable.push('');
     stable.push('# 规则包');
     stable.push(`- ${ruleset.name}（${ruleset.id} v${ruleset.version}）${ruleset.subtitle ? ` — ${ruleset.subtitle}` : ''}`);
-    const worldview = String(ruleset.prompts?.worldview || '').trim();
+    const world = DnD.Worldview.forGame(game);
+    const worldview = String(world?.worldview || '').trim();
     if (worldview) {
       stable.push('');
       stable.push('# 全局世界观');

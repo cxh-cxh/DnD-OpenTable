@@ -2,7 +2,7 @@
 
 > **何时读我**：新增/修改工具 schema 或 `executeTool`、DM prompt、内容检索、上下文预算、Markdown 渲染时。
 > **关联源码切片**：`web/js/core/00-base.js`、`01-rulesets.js`、`02-checks.js`、`10-dice.js`、`20-campaign-state.js`、`42-content.js`、`50-tool-dispatch.js`、`51-tool-state.js`、`62-tool-world.js`、`70`–`76` schema 切片、`80-protocols.js`、`81-content-brief.js`、`82-prompt-world.js`、`83-prompt-dm.js`、`85-prompt-history.js`、`90-markdown.js`、`99-exports.js`（均在 `web/js/core/`）。
-> **Prompt 源文件**：`DM_PROTOCOL` 的正文在 `library/rulesets/dnd5e/prompts/dm.md`，全局世界观在 `library/rulesets/dnd5e/prompts/worldview.md`（由 `tools/rulesets.mjs` 注入），`WORLD_DM_PROTOCOL` 的正文在 `prompts/world-dm-protocol.md`；编辑后跑 `node --test test/prompt-externalization.test.mjs`。
+> **Prompt 源文件**：`DM_PROTOCOL` 的正文在 `library/rulesets/dnd5e/prompts/dm.md`，全局世界观在 `library/worlds/<id>/worldview.md`（由 `tools/worlds.mjs` 注入），`WORLD_DM_PROTOCOL` 的正文在 `prompts/world-dm-protocol.md`；编辑后跑 `node --test test/prompt-externalization.test.mjs`。
 > 来源：原 `AGENTS.md` 第 4 节 工具/提示词改动检查；规则正文与迁出前的 bullet 一致，路径按 allowlist 更新。
 
 - 新工具：`web/js/core/50-tool-dispatch.js` 的 `executeTool` + `web/js/core/70-schema-core.js`–`76-schema-index.js` 的 `DM_TOOLS` schema + test。物品/背包改动只走 `inventory` 工具；跨地点转移必须由 DM 拒绝。旅行走 `travel` 工具（schema 在 `71-schema-social.js` 的 `DM_TOOLS_TRAVEL`，18/19 切片实现）；不要用 `set_scene`/`tick` 代替旅程状态机。
@@ -34,10 +34,11 @@
 
 ## 全局世界观（worldview）
 
-- 来源：`library/rulesets/<id>/prompts/worldview.md`，`ruleset.json` 的 `prompts.worldview`；当前 `dnd5e` 包内置约 300 字的“黑沼（Blackmarsh）”改编本。
+- 来源：`library/worlds/<id>/worldview.md`，`world.json` 提供 id / name / license / attribution；默认 `duanji`（断脊大陆，原创），可选 `blackmarsh`（Blackmarsh 改编，CC BY 4.0）。
 - 注入：DM1、DM2、剧本 agent（单次 + 多阶段）和百科 writer 的 system prompt，以 `# 全局世界观` 块出现。
+- 选择：`DnD.Worldview` 解析 `game.worldviewId`；游戏设置页“全局世界观”下拉框会切换当前战役并作为新剧本/新战役的默认值。
 - 优先级：剧本 / 当前战役设定 > worldSeed / 世界文件 / 已有百科 / 本回合叙事 > 世界观。世界观只补足未覆盖内容的风格与宏观锚点，不覆盖剧本事实。
-- 许可：改编自 Robert Conley 的 **Blackmarsh**（CC BY 4.0；已压缩、翻译并重组），不含 Forgotten Realms/Faerûn 等 WotC 非 SRD 设定；不替代用户自己的世界包。
+- 许可：`duanji` 为原创；`blackmarsh` 改编自 Robert Conley 的 **Blackmarsh**（CC BY 4.0；已压缩、翻译并重组），不含 Forgotten Realms/Faerûn 等 WotC 非 SRD 设定。
 
 ## 百科全书（encyclopedia）
 

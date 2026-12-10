@@ -208,6 +208,7 @@
     let scenario = null;
     try {
       scenario = DnD.ScenarioWorkflow.assembleScenario(draft);
+      scenario.worldviewId = draft.worldviewId || APP.settings.worldview;
     } catch (e) {
       return toast(`无法合并剧本：${e.message}`, 'bad');
     }
@@ -311,6 +312,7 @@
     let scenario = null;
     try {
       scenario = DnD.ScenarioWorkflow.assembleScenario(draft);
+      scenario.worldviewId = draft.worldviewId || APP.settings.worldview;
     } catch (e) {
       return toast(`无法合并剧本：${e.message}`, 'bad');
     }

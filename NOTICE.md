@@ -14,9 +14,11 @@ The rules summaries, adventure framework, gazetteer, handouts, random tables, an
 
 You are free to share and adapt this material for any purpose, provided you give appropriate credit, link to the license, and indicate if changes were made.
 
-## Ruleset worldview text
+## World pack text
 
-`library/rulesets/dnd5e/prompts/worldview.md` is a Chinese-language condensation and adaptation of **Blackmarsh** by Robert S. Conley, published by Bat in the Attic Games. Blackmarsh is available under the **Creative Commons Attribution 4.0 International License (CC-BY-4.0)**.
+The default world pack, `library/worlds/duanji/worldview.md` (“断脊大陆”), is original text by the DnD Open Table contributors and is covered by the project's MIT License.
+
+The optional `library/worlds/blackmarsh/worldview.md` is a Chinese-language condensation and adaptation of **Blackmarsh** by Robert S. Conley, published by Bat in the Attic Games. Blackmarsh is available under the **Creative Commons Attribution 4.0 International License (CC-BY-4.0)**.
 
 - Source: <https://www.batintheattic.com/blackmarsh.php>
 - License: <https://creativecommons.org/licenses/by/4.0/>

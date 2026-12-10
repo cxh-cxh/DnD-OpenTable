@@ -113,6 +113,7 @@
     theme: 'dark',
     assignments: DEFAULT_ASSIGNMENTS,
     contextMode: 'standard',
+    worldview: 'duanji',
     historyLimit: 40,
     historyBudgetChars: 30000,
     maxToolIterations: 14,
@@ -205,6 +206,7 @@
     s.worldTurnEveryBeats = DnD.clamp(DnD.intOr(s.worldTurnEveryBeats, 4), 1, 20);
     s.sideLineCycles = s.sideLineCycles !== false;
     s.encyclopediaArchivist = s.encyclopediaArchivist !== false;
+    s.worldview = DnD.Worldview.normalizeId(s.worldview);
     s.sideLineMaxLead = DnD.clamp(DnD.intOr(s.sideLineMaxLead, 60), 0, 1440);
     s.sideLineMaxTick = DnD.clamp(DnD.intOr(s.sideLineMaxTick, 60), 1, 1440);
     delete s.sideLineMaxThreads;

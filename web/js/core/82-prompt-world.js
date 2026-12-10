@@ -9,8 +9,8 @@
     delete campaignForWorld.rules;
     const lines = [];
     lines.push(WORLD_DM_PROTOCOL);
-    const ruleset = rulesetFor(game);
-    const worldview = String(ruleset.prompts?.worldview || '').trim();
+    const world = DnD.Worldview.forGame(game);
+    const worldview = String(world?.worldview || '').trim();
     if (worldview) {
       lines.push('');
       lines.push('# 全局世界观');

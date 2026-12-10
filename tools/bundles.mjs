@@ -16,6 +16,7 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { injectPrompts, readPrompts } from './prompts.mjs';
 import { injectRulesets, readRulesets } from './rulesets.mjs';
+import { injectWorlds, readWorlds } from './worlds.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -53,8 +54,13 @@ export function readSlices(dir) {
 export function readCore() {
   const prompts = readPrompts();
   const rulesets = readRulesets();
-  if (fs.existsSync(CORE_DIR)) return injectPrompts(injectRulesets(readSlices(CORE_DIR), rulesets), prompts);
-  if (fs.existsSync(CORE_FILE)) return injectPrompts(injectRulesets(fs.readFileSync(CORE_FILE, 'utf8'), rulesets), prompts);
+  const worlds = readWorlds();
+  if (fs.existsSync(CORE_DIR)) {
+    return injectPrompts(injectWorlds(injectRulesets(readSlices(CORE_DIR), rulesets), worlds), prompts);
+  }
+  if (fs.existsSync(CORE_FILE)) {
+    return injectPrompts(injectWorlds(injectRulesets(fs.readFileSync(CORE_FILE, 'utf8'), rulesets), worlds), prompts);
+  }
   throw new Error(`bundle: neither ${CORE_DIR} nor ${CORE_FILE} exists`);
 }
 

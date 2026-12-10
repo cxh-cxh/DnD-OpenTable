@@ -1787,8 +1787,11 @@ test('workflow prompt: stage boundaries are explicit', () => {
   assert.doesNotMatch(outline.user, /scenario_set_stats/);
   assert.match(outline.user, /scenario_write_outline/);
   assert.match(outline.system, /# 全局世界观/);
-  assert.match(outline.system, /黑沼|Blackmarsh/);
+  assert.match(outline.system, /断脊大陆/);
   assert.match(outline.system, /用户 brief 与剧本内部设定优先/);
+  const blackmarsh = W.stagePrompt('outline', buildOutlineDraft(W), { worldviewId: 'blackmarsh' });
+  assert.match(blackmarsh.system, /黑沼|Blackmarsh/);
+  assert.doesNotMatch(blackmarsh.system, /断脊大陆/);
 
   const world = W.stagePrompt('world', buildStage2PromptDraft(W));
   assert.match(world.system, /阶段 2|世界/);

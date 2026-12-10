@@ -624,7 +624,8 @@
       score: evaluation?.score,
       verdict: evaluation?.verdict,
       forced,
-      survival: APP.adaptSurvival
+      survival: APP.adaptSurvival,
+      worldviewId: scenario.worldviewId || APP.settings.worldview
     });
     const humans = APP.adaptTeam.filter((e) => e.controller === 'human');
     DnD.pushChat(game, {

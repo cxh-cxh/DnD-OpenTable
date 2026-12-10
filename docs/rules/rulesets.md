@@ -32,15 +32,15 @@ library/rulesets/<id>/
 | `resources` | 角色资源池：`key` / `label` / `zh` / `min` / `max` / `initial` |
 | `inventory` | 装备槽与货币 |
 | `capabilities` | 魔法/枪械/电子设备/超自然能力声明 |
-| `prompts` | 角色 -> prompt 文件相对路径；目前使用 `dm`（DM 协议）和 `worldview`（全局世界观） |
+| `prompts` | 角色 -> prompt 文件相对路径；目前使用 `dm`（DM 协议） |
 
 prompt 文件的读取方式与 `tools/prompts.mjs` 一致：UTF-8、CRLF 规范成 LF、去掉恰好一个尾部换行。
 
-`dnd5e` 的 `prompts/worldview.md` 是约 300 字的“黑沼（Blackmarsh）”全局世界观改编本，覆盖地理、历史、经济、宗教/历法和当前冲突。它由 DM1、DM2、剧本 agent（单次 + 多阶段）和百科 writer 作为 `# 全局世界观` prompt 块使用；剧本/当前战役设定始终优先，它只补足未覆盖内容的风格与宏观锚点。正文改编自 Robert Conley 的 **Blackmarsh**（CC BY 4.0；压缩、翻译并重组），不含 Forgotten Realms/Faerûn 等 WotC 非 SRD 设定。
+全局世界观不放在规则包里，而是由 `library/worlds/<id>/` 的世界包提供。默认 `duanji`（断脊大陆，原创），可选 `blackmarsh`（Blackmarsh 改编，CC BY 4.0）。`DnD.Worldview` 负责解析 `game.worldviewId`；DM1、DM2、剧本 agent（单次 + 多阶段）和百科 writer 通过 `# 全局世界观` 块使用。剧本 / 当前战役设定始终优先，世界观只补足未覆盖内容的风格与宏观锚点。
 
 ## 3. 构建与测试注入
 
-`tools/rulesets.mjs` 的 `readRulesets()` 读取全部内置包，`tools/bundles.mjs` 的 `readCore()` 把整个数组注入 `web/js/core/00-base.js` 的 `__BUILTIN_RULESETS__` 占位符。
+`tools/rulesets.mjs` 的 `readRulesets()` 读取全部内置包，`tools/worlds.mjs` 的 `readWorlds()` 读取全部世界包；`tools/bundles.mjs` 的 `readCore()` 把它们分别注入 `web/js/core/00-base.js` 的 `__BUILTIN_RULESETS__` 和 `__BUILTIN_WORLDS__` 占位符。
 
 - `build.mjs` 与 `loadCore()` 使用同一入口，所以 `dist/index.html` 和测试看到的是同一份规则包。
 - 注入时 `<` 会转义成 `\u003c`，避免 prompt 里的 Markdown 关闭内联 `<script>`。

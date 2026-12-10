@@ -63,6 +63,7 @@
         name: opts.name || 'A New Adventure',
         system: opts.system || campaignRuleset.name,
         rulesetId: normalizeRulesetId(opts.rulesetId),
+        worldviewId: normalizeWorldviewId(opts.worldviewId),
         tone: opts.tone || 'Heroic fantasy, real stakes, no fudged dice.',
         premise: opts.premise || '',
         createdAt: ts,
@@ -115,6 +116,7 @@
     c.campaign = isPlainObject(c.campaign) ? c.campaign : {};
     c.campaign.name = c.campaign.name || 'A New Adventure';
     c.campaign.rulesetId = normalizeRulesetId(c.campaign.rulesetId);
+    c.campaign.worldviewId = normalizeWorldviewId(c.campaign.worldviewId);
     c.campaign.system = c.campaign.system || (rulesetById(c.campaign.rulesetId) || defaultRuleset()).name;
     c.campaign.tone = c.campaign.tone || 'Heroic fantasy, real stakes, no fudged dice.';
     c.campaign.createdAt = c.campaign.createdAt || nowIso();
@@ -441,7 +443,14 @@
     const requestedRulesetId = normalizeRulesetId(
       opts.rulesetId || opts.scenario?.rulesetId || opts.campaign?.rulesetId || opts.state?.campaign?.rulesetId
     );
-    const state = ensureCampaign(opts.state || createCampaign({ ...(opts.campaign || {}), rulesetId: requestedRulesetId }));
+    const requestedWorldviewId = normalizeWorldviewId(
+      opts.worldviewId || opts.scenario?.worldviewId || opts.campaign?.worldviewId || opts.state?.campaign?.worldviewId
+    );
+    const state = ensureCampaign(opts.state || createCampaign({
+      ...(opts.campaign || {}),
+      rulesetId: requestedRulesetId,
+      worldviewId: requestedWorldviewId
+    }));
     const gameRulesetId = requestedRulesetId;
     const gameRuleset = rulesetById(gameRulesetId) || defaultRuleset();
     if (state.campaign.rulesetId !== gameRulesetId) {
@@ -489,6 +498,7 @@
       id: opts.id || `${slugify(state.campaign.name)}-${Date.now().toString(36)}`,
       title: opts.title || state.campaign.name,
       rulesetId: gameRulesetId,
+      worldviewId: requestedWorldviewId,
       createdAt: opts.createdAt || nowIso(),
       updatedAt: nowIso(),
       state,
@@ -553,6 +563,8 @@
     g.updatedAt = g.updatedAt || nowIso();
     g.state = ensureCampaign(g.state);
     g.rulesetId = normalizeRulesetId(g.rulesetId || game?.scenario?.rulesetId || g.state.campaign.rulesetId);
+    g.worldviewId = normalizeWorldviewId(g.worldviewId || game?.scenario?.worldviewId || g.state.campaign.worldviewId);
+    g.state.campaign.worldviewId = g.worldviewId;
     const activeRuleset = rulesetById(g.rulesetId) || defaultRuleset();
     g.state.campaign.rulesetId = g.rulesetId;
     if (!g.state.campaign.system || g.state.campaign.system === 'D&D 5e SRD') g.state.campaign.system = activeRuleset.name;

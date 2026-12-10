@@ -24,6 +24,13 @@
   const DEFAULT_RULESET = BUILTIN_RULESETS.find((pack) => pack.id === 'dnd5e') || BUILTIN_RULESETS[0];
   if (!DEFAULT_RULESET) throw new Error('core requires at least one built-in ruleset');
 
+  // Built-in world packs are injected from library/worlds/<id>/ by
+  // tools/worlds.mjs at build time and in the test harness. `duanji` is the
+  // default; `blackmarsh` is an optional CC BY 4.0 adaptation.
+  const BUILTIN_WORLDS = __BUILTIN_WORLDS__;
+  const DEFAULT_WORLD = BUILTIN_WORLDS.find((pack) => pack.id === 'duanji') || BUILTIN_WORLDS[0];
+  if (!DEFAULT_WORLD) throw new Error('core requires at least one built-in world');
+
   const ABILITY_KEYS = DEFAULT_RULESET.attributes.map((attr) => attr.key);
   const ABILITY_LABELS = Object.fromEntries(
     DEFAULT_RULESET.attributes.map((attr) => [attr.key, attr.label || String(attr.key).toUpperCase()])

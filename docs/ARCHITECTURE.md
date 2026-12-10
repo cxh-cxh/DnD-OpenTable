@@ -59,6 +59,9 @@ DnD-Open/
 │  └─ js/
 │     ├─ core/                   # 66 个有序切片，共享一个 IIFE
 │     │  ├─ 00-base.js           # IIFE 开头、VERSION、跨切片常量
+│     │  ├─ 01-rulesets.js       # 内置规则包注册表
+│     │  ├─ 02-checks.js         # 规则包检定解析
+│     │  ├─ 03-worldviews.js     # 内置世界包注册表与 game.worldviewId 解析
 │     │  ├─ 05-utils.js          # 文本/对象/任务工具、meta 问题检测
 │     │  ├─ 06-time-utils.js     # 时钟/世界时间格式化与换算
 │     │  ├─ 07-json-utils.js     # JSON 提取、修复、解析
@@ -142,6 +145,7 @@ DnD-Open/
 │     └─ adapt.js                # 开始新战役 / 适配专家
 ├─ prompts/                      # 构建期注入 core 的通用协议 prompt 文本
 ├─ library/rulesets/             # 内置规则包：ruleset.json + prompts/*.md
+├─ library/worlds/               # 内置世界包：world.json + worldview.md（默认 duanji，可选 blackmarsh）
 ├─ test/
 │  ├─ core/                      # 14 个按域拆分的 core 测试
 │  ├─ helpers/                   # core harness、共享 fixture、action 归属
@@ -150,6 +154,7 @@ DnD-Open/
 │  ├─ bundles.mjs                # 唯一切片拼接入口
 │  ├─ prompts.mjs                # 读取 prompts/*.md，注入 core 的 __PROMPT_*__ 占位符
 │  ├─ rulesets.mjs               # 读取 library/rulesets/*，注入 __BUILTIN_RULESETS__
+│  ├─ worlds.mjs                 # 读取 library/worlds/*，注入 __BUILTIN_WORLDS__
 │  ├─ web-modules.mjs            # 顶层模块 manifest：文件、占位符、契约、依赖
 │  ├─ check-bundles.mjs          # 命名、行数、换行、重复函数名、语法检查
 │  ├─ check-docs.mjs             # 文档路径、链接、core 切片表检查
@@ -261,7 +266,7 @@ node server.mjs --open            # 本地服务并打开浏览器
 node tools/mock-server.mjs 8899   # 可选：端到端 Mock API
 ```
 
-`tools/bundles.mjs` 是 build、测试 harness 和 `tools/import-original.mjs` 的唯一拼接入口；不要绕过它直接读单个切片来模拟 core/app。`readCore()` 会先调用 `tools/rulesets.mjs` 注入 `library/rulesets/*`，再调用 `tools/prompts.mjs` 注入 `prompts/*.md`，因此 build 和 `loadCore()` 共享同一份规则包与 prompt 文本。
+`tools/bundles.mjs` 是 build、测试 harness 和 `tools/import-original.mjs` 的唯一拼接入口；不要绕过它直接读单个切片来模拟 core/app。`readCore()` 会先调用 `tools/rulesets.mjs` 注入 `library/rulesets/*`，调用 `tools/worlds.mjs` 注入 `library/worlds/*`，再调用 `tools/prompts.mjs` 注入 `prompts/*.md`，因此 build 和 `loadCore()` 共享同一份规则包、世界包与 prompt 文本。
 
 测试加载 core 用 `test/helpers/core-harness.mjs` 的 `loadCore()` / `createCoreSandbox()`；它们会把完整 bundle 放进 `node:vm`，因此顶层初始化错误会在测试时暴露。
 

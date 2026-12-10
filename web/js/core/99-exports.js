@@ -11,6 +11,7 @@
     BUILTIN_RULESETS,
     DEFAULT_RULESET_ID,
     Ruleset: DnD.Ruleset,
+    Worldview: DnD.Worldview,
     ABILITY_KEYS,
     ABILITY_LABELS,
     ABILITY_ZH,

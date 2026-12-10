@@ -116,6 +116,13 @@
           </select>
         </div>
         <div class="field">
+          <label>全局世界观</label>
+          <select class="select" id="setting-worldview">
+            ${DnD.Worldview.list().map((world) => `<option value="${attr(world.id)}" ${APP.settings.worldview === world.id ? 'selected' : ''}>${esc(world.name)}${world.license === 'CC-BY-4.0' ? '（CC BY 4.0）' : ''}</option>`).join('')}
+          </select>
+          <div class="hint">影响 DM、剧本 agent 和百科 writer 的世界观锚点；切换后当前战役也会使用新世界观。</div>
+        </div>
+        <div class="field">
           <label>DM 上下文模式</label>
           <select class="select" id="setting-contextMode">
             <option value="compact" ${APP.settings.contextMode === 'compact' ? 'selected' : ''}>精简（冒险 + 屏风）</option>
@@ -231,6 +238,14 @@
   function saveSettingsFromModals() {
     const theme = $('#setting-theme')?.value;
     if (theme) APP.settings.theme = theme;
+    const worldview = $('#setting-worldview')?.value;
+    if (worldview) {
+      APP.settings.worldview = DnD.Worldview.normalizeId(worldview);
+      if (APP.game) {
+        APP.game.worldviewId = APP.settings.worldview;
+        if (APP.game.state?.campaign) APP.game.state.campaign.worldviewId = APP.settings.worldview;
+      }
+    }
     const contextMode = $('#setting-contextMode')?.value;
     if (contextMode) APP.settings.contextMode = contextMode;
     const historyLimit = $('#setting-historyLimit')?.value;

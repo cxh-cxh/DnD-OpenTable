@@ -13,6 +13,7 @@
 | `00-base.js` | IIFE 开头、`VERSION`、跨切片常量（技能、语言、状态枚举等）；从内置规则包派生 5e 常量 |
 | `01-rulesets.js` | `DnD.Ruleset` 注册表、默认规则包解析、兼容性判断与 prompt 钩子 |
 | `02-checks.js` | 规则包检定内核：d20 vs DC、d100 roll-under、`resolveCheck`、`checkResultText` |
+| `03-worldviews.js` | `DnD.Worldview` 世界包注册表、默认 `duanji`、`game.worldviewId` 解析与 prompt 钩子 |
 | `05-utils.js` | 文本/对象/数组工具、任务/meta 工具、`isMetaQuestion` |
 | `06-time-utils.js` | 时钟/世界时间格式化与换算 |
 | `07-json-utils.js` | JSON 提取、修复、解析 |

@@ -1,0 +1,9 @@
+{
+  "format": "dnd-open-world",
+  "version": 1,
+  "id": "blackmarsh",
+  "name": "黑沼（Blackmarsh）",
+  "subtitle": "Robert Conley 的经典边境沙盒改编",
+  "license": "CC-BY-4.0",
+  "attribution": "改编自 Robert Conley《Blackmarsh》（CC BY 4.0；压缩、翻译并重组）。"
+}

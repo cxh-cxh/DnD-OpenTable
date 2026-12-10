@@ -490,6 +490,8 @@
       }
     }
     const game = DnD.Scenario.toGame(scenario);
+    game.worldviewId = DnD.Worldview.normalizeId(opts.worldviewId || scenario.worldviewId || game.worldviewId);
+    game.state.campaign.worldviewId = game.worldviewId;
     if (game.rulesetId !== scenarioRulesetId) {
       throw new Error(`游戏规则包 ${game.rulesetId} 与剧本 ${scenarioRulesetId} 不一致`);
     }
