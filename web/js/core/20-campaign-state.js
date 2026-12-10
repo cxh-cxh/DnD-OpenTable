@@ -711,7 +711,7 @@
       promptTokens + completionTokens
     ));
     if (!promptTokens && !completionTokens && !totalTokens) return null;
-    const key = ['dm', 'worldDm', 'player', 'scenario', 'character', 'adapt'].includes(role)
+    const key = ['dm', 'worldDm', 'player', 'scenario', 'character', 'adapt', 'archivist'].includes(role)
       ? role
       : 'other';
     game.usage = isPlainObject(game.usage) ? game.usage : {};

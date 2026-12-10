@@ -9,6 +9,8 @@
 | 文件 | 占位符 | 使用方 |
 |---|---|---|
 | `world-dm-protocol.md` | `__PROMPT_WORLD_DM_PROTOCOL__` | `web/js/core/82-prompt-world.js` |
+| `encyclopedia-archivist.md` | `__PROMPT_ENCYCLOPEDIA_ARCHIVIST__` | `web/js/core/46-encyclopedia.js` |
+| `encyclopedia-writer.md` | `__PROMPT_ENCYCLOPEDIA_WRITER__` | `web/js/core/46-encyclopedia.js` |
 
 DM 协议不再是通用 prompt，而是规则包的一部分：
 

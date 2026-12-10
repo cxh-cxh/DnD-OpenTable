@@ -247,3 +247,87 @@ test('encyclopedia: concept questions get a targeted lore hint', () => {
   assert.match(DnD.loreQuestionHint(game, 'main'), /encyclopedia/);
   assert.match(DnD.buildTurnHints(game, 'main', { metaHint: '[系统提示] meta' }), /encyclopedia/);
 });
+
+test('encyclopedia: archivist reply parser accepts JSON arrays and rejects junk', () => {
+  assert.deepEqual(Array.from(DnD.parseEncyclopediaArchivistReply('["白蜡溪浅滩","灰桅驿站"]')), ['白蜡溪浅滩', '灰桅驿站']);
+  assert.deepEqual(Array.from(DnD.parseEncyclopediaArchivistReply('```json\n["铜砧镇"]\n```')), ['铜砧镇']);
+  assert.deepEqual(Array.from(DnD.parseEncyclopediaArchivistReply('结果如下：["银炉城"]。')), ['银炉城']);
+  assert.deepEqual(Array.from(DnD.parseEncyclopediaArchivistReply('not json')), []);
+  assert.deepEqual(Array.from(DnD.parseEncyclopediaArchivistReply('[1,null,""]')), []);
+});
+
+test('encyclopedia: archivist candidates filter party, dedupe and attach matches', () => {
+  const game = sampleGame();
+  DnD.executeTool(game, 'encyclopedia', {
+    action: 'add',
+    term: '银炉承运公会',
+    category: '组织',
+    description: '活跃于银炉城的公會。',
+    aliases: ['承运公会']
+  });
+  game.offstageCharacters.ghost = {
+    character: DnD.normalizeCharacter(DnD.newCharacter('ghost', { name: 'Ghost' })),
+    player: { controller: 'dm', enabled: false, api: null }
+  };
+  const terms = ['Kael', 'Ghost', '银炉承运公会', '白蜡溪', '白蜡溪', '雾港'];
+  const candidates = DnD.prepareEncyclopediaArchivistCandidates(terms, game);
+  assert.deepEqual(Array.from(candidates.map((c) => c.term)), ['银炉承运公会', '白蜡溪', '雾港']);
+  assert.ok(candidates[0].matches.some((m) => m.term === '银炉承运公会'));
+  assert.equal(candidates[0].possibleDuplicate, true);
+  assert.equal(candidates[1].possibleDuplicate, false);
+});
+
+test('encyclopedia: writer context carries scenario/world but not party or battle', () => {
+  const game = sampleGame();
+  game.scenario = { title: '五日驿路', premise: '把封匣送到银炉城。' };
+  game.state.campaign.premise = '一段山路。';
+  game.state.world.currentLocation = '铜砧镇';
+  game.state.world.day = 1;
+  game.state.world.minute = 360;
+  game.state.world.inWorldDate = '丰获月 3 日';
+  game.state.world.timeOfDay = 'morning';
+  game.state.world.weather = 'clear';
+  game.worldBrief = { text: '断牙众在隘口活动。' };
+  const context = DnD.buildEncyclopediaWriterContext(game, {
+    content: { files: { 'dm/screen.md': 'SCREEN_TEXT', 'dm/adventure.md': 'ADVENTURE_TEXT' } },
+    narration: '你们在铜砧镇的公会小厅里。',
+    candidates: [{ term: '铜砧镇', matches: [], possibleDuplicate: false }]
+  });
+  assert.match(context, /五日驿路/);
+  assert.match(context, /铜砧镇/);
+  assert.match(context, /SCREEN_TEXT/);
+  assert.match(context, /你们在铜砧镇/);
+  assert.doesNotMatch(context, /Kael/);
+  assert.doesNotMatch(context, /HP 7\/7/);
+  assert.doesNotMatch(context, /battle|战斗|round/i);
+  assert.doesNotMatch(context, /inventory|背包|party|队伍/i);
+});
+
+test('encyclopedia: writer tool allowlist rejects state and player tools', () => {
+  assert.equal(DnD.encyclopediaWriterToolAllowed('world_lookup', { name: '铜砧镇' }), true);
+  assert.equal(DnD.encyclopediaWriterToolAllowed('world_read', { path: 'world/locations/copper-anvil.md', line_count: 80 }), true);
+  assert.equal(DnD.encyclopediaWriterToolAllowed('world_read', { path: 'world/locations/copper-anvil.md', line_count: 81 }), false);
+  assert.equal(DnD.encyclopediaWriterToolAllowed('world_search', { query: '铜砧', limit: 5 }), true);
+  assert.equal(DnD.encyclopediaWriterToolAllowed('world_search', { query: '铜砧', limit: 6 }), false);
+  assert.equal(DnD.encyclopediaWriterToolAllowed('get_state', { path: 'world.currentLocation' }), true);
+  assert.equal(DnD.encyclopediaWriterToolAllowed('get_state', { path: 'flags.cultExposed' }), true);
+  assert.equal(DnD.encyclopediaWriterToolAllowed('get_state', { path: 'party' }), false);
+  assert.equal(DnD.encyclopediaWriterToolAllowed('get_state', {}), false);
+  assert.equal(DnD.encyclopediaWriterToolAllowed('character', { action: 'list' }), false);
+  assert.equal(DnD.encyclopediaWriterToolAllowed('encyclopedia', { action: 'add' }), true);
+  assert.equal(DnD.encyclopediaWriterToolAllowed('encyclopedia', { action: 'delete' }), false);
+});
+
+test('encyclopedia: archivist/writer prompts and usage role are wired', () => {
+  assert.match(DnD.ENCYCLOPEDIA_ARCHIVIST_PROMPT, /只输出.*JSON/);
+  assert.match(DnD.ENCYCLOPEDIA_ARCHIVIST_PROMPT, /term/);
+  assert.match(DnD.ENCYCLOPEDIA_ARCHIVIST_PROMPT, /最多 6/);
+  assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /category/);
+  assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /description/);
+  assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /add/);
+  assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /update/);
+  const game = sampleGame();
+  DnD.addApiUsage(game, 'archivist', { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 });
+  assert.equal(game.usage.archivist.calls, 1);
+  assert.equal(game.usage.archivist.totalTokens, 15);
+});

@@ -34,6 +34,10 @@
     item: '物品'
   };
   const ENCYCLOPEDIA_TERM_PUNCTUATION = /[《》「」『』“”"'‘’·・,，。.!！?？:：;；、()（）\[\]【】]/g;
+  const ENCYCLOPEDIA_ARCHIVIST_PROMPT = __PROMPT_ENCYCLOPEDIA_ARCHIVIST__;
+  const ENCYCLOPEDIA_WRITER_PROMPT = __PROMPT_ENCYCLOPEDIA_WRITER__;
+  const ENCYCLOPEDIA_ARCHIVIST_MAX_TERMS = 6;
+  const ENCYCLOPEDIA_ARCHIVIST_MAX_CANDIDATES = 3;
 
   function normalizeEncyclopediaCategory(value) {
     const raw = oneLine(value, 40);
@@ -172,6 +176,211 @@
         .some((key) => key.includes(queryKey));
     });
     return matches.slice(0, limit);
+  }
+
+  // Model replies may wrap the array in Markdown fences or surrounding prose.
+  // Scan brackets while respecting JSON strings, then let JSON.parse reject junk.
+  function firstEncyclopediaJsonArray(text) {
+    const raw = String(text == null ? '' : text);
+    const start = raw.indexOf('[');
+    if (start < 0) return '';
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let i = start; i < raw.length; i += 1) {
+      const ch = raw[i];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (ch === '\\') escaped = true;
+        else if (ch === '"') inString = false;
+        continue;
+      }
+      if (ch === '"') inString = true;
+      else if (ch === '[') depth += 1;
+      else if (ch === ']') {
+        depth -= 1;
+        if (depth === 0) return raw.slice(start, i + 1);
+      }
+    }
+    return '';
+  }
+
+  function parseEncyclopediaArchivistReply(text) {
+    const json = firstEncyclopediaJsonArray(text);
+    if (!json) return [];
+    let parsed;
+    try {
+      parsed = JSON.parse(json);
+    } catch {
+      return [];
+    }
+    if (!Array.isArray(parsed)) return [];
+    const out = [];
+    const seen = new Set();
+    for (const value of parsed) {
+      if (typeof value !== 'string') continue;
+      const term = oneLine(value, ENCYCLOPEDIA_MAX_TERM);
+      const key = normalizeEncyclopediaTerm(term);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      out.push(term);
+      if (out.length >= ENCYCLOPEDIA_ARCHIVIST_MAX_TERMS) break;
+    }
+    return out;
+  }
+
+  // Active and offstage characters are already in the world; they must never
+  // become encyclopedia concepts, even when the archivist mistakes a name for
+  // a place or faction.
+  function encyclopediaCharacterTermKeys(game) {
+    const keys = new Set();
+    const addKey = (value) => {
+      const key = normalizeEncyclopediaTerm(value);
+      if (key) keys.add(key);
+    };
+    for (const [id, ch] of Object.entries(game?.characters || {})) {
+      addKey(id);
+      addKey(ch?.id);
+      addKey(ch?.name);
+    }
+    for (const record of Object.values(game?.offstageCharacters || {})) {
+      const ch = isPlainObject(record) ? record.character : record;
+      addKey(ch?.id);
+      addKey(ch?.name);
+    }
+    return keys;
+  }
+
+  function prepareEncyclopediaArchivistCandidates(terms, game) {
+    const characterKeys = encyclopediaCharacterTermKeys(game);
+    const seen = new Set();
+    const candidates = [];
+    for (const value of Array.isArray(terms) ? terms : []) {
+      if (candidates.length >= ENCYCLOPEDIA_ARCHIVIST_MAX_TERMS) break;
+      const term = oneLine(value, ENCYCLOPEDIA_MAX_TERM);
+      const key = normalizeEncyclopediaTerm(term);
+      if (!key || seen.has(key) || characterKeys.has(key)) continue;
+      seen.add(key);
+      const matches = encyclopediaSearch(game, { query: term, limit: 3 }).map((entry) => ({
+        id: entry.id,
+        term: entry.term,
+        category: entry.category,
+        aliases: Array.isArray(entry.aliases) ? [...entry.aliases] : [],
+        summary: oneLine(entry.description, 120)
+      }));
+      const possibleDuplicate = key.length >= 2 && matches.some((match) => (
+        [match.term, ...(match.aliases || [])].some((alias) => {
+          const aliasKey = normalizeEncyclopediaTerm(alias);
+          if (aliasKey.length < 2) return false;
+          return key.includes(aliasKey) || aliasKey.includes(key);
+        })
+      ));
+      candidates.push({ term, matches, possibleDuplicate });
+    }
+    return candidates.slice(0, ENCYCLOPEDIA_ARCHIVIST_MAX_CANDIDATES);
+  }
+
+  function buildEncyclopediaWriterContext(game, options) {
+    const opts = options || {};
+    const files = contentFiles(opts.content);
+    const campaign = game?.state?.campaign || {};
+    const scenario = isPlainObject(game?.scenario) ? game.scenario : {};
+    const lines = [];
+    const section = (title) => {
+      if (lines.length) lines.push('');
+      lines.push(`# ${title}`);
+    };
+
+    section('战役');
+    if (campaign.name) lines.push(`名称：${oneLine(campaign.name, 120)}`);
+    if (campaign.premise) lines.push(`前提：${oneLine(campaign.premise, 300)}`);
+
+    section('剧本');
+    if (scenario.title) lines.push(`标题：${oneLine(scenario.title, 120)}`);
+    const scenarioSummary = scenario.premise || scenario.summary;
+    if (scenarioSummary) lines.push(`摘要：${oneLine(scenarioSummary, 600)}`);
+    const screen = files['dm/screen.md'];
+    if (screen) lines.push('', '## DM Screen', truncate(String(screen), 1200));
+    const adventure = files['dm/adventure.md'];
+    if (adventure) lines.push('', '## 冒险', truncate(String(adventure), 800));
+
+    section('世界状态');
+    lines.push(worldLine(game.state));
+    const card = worldCampaignCardText(game, { maxChars: 1200 });
+    if (card) lines.push('', card);
+    if (game?.worldBrief?.text) lines.push('', `世界简报：${oneLine(game.worldBrief.text, 600)}`);
+
+    section('候选');
+    for (const candidate of Array.isArray(opts.candidates) ? opts.candidates : []) {
+      const term = oneLine(candidate?.term, ENCYCLOPEDIA_MAX_TERM);
+      if (!term) continue;
+      lines.push(`- ${term}`);
+      for (const match of Array.isArray(candidate.matches) ? candidate.matches : []) {
+        const aliases = (Array.isArray(match.aliases) ? match.aliases : []).filter(Boolean).join('、') || '无别名';
+        lines.push(`  - ${oneLine(match.term, ENCYCLOPEDIA_MAX_TERM)} [${normalizeEncyclopediaCategory(match.category)}] ${aliases} — ${oneLine(match.summary, 160)}`);
+      }
+    }
+
+    section('本回合叙事');
+    const narration = truncate(String(opts.narration == null ? '' : opts.narration).trim(), 2000);
+    if (narration) lines.push(narration);
+
+    let out = lines.join('\n').trim();
+    const maxChars = intOr(opts.maxChars, 0);
+    if (maxChars > 0) out = truncate(out, maxChars);
+    return out;
+  }
+
+  function parseEncyclopediaWriterReply(text) {
+    const json = firstEncyclopediaJsonArray(text);
+    if (!json) return [];
+    let parsed;
+    try {
+      parsed = JSON.parse(json);
+    } catch {
+      return [];
+    }
+    if (!Array.isArray(parsed)) return [];
+    const out = [];
+    const seen = new Set();
+    for (const value of parsed) {
+      if (!isPlainObject(value)) continue;
+      const term = oneLine(value.term, ENCYCLOPEDIA_MAX_TERM);
+      const key = normalizeEncyclopediaTerm(term);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      out.push({
+        term,
+        category: normalizeEncyclopediaCategory(value.category),
+        description: truncate(String(value.description == null ? '' : value.description).replace(/\u0000/g, '').trim(), ENCYCLOPEDIA_MAX_DESCRIPTION)
+      });
+      if (out.length >= ENCYCLOPEDIA_ARCHIVIST_MAX_CANDIDATES) break;
+    }
+    return out;
+  }
+
+  function encyclopediaWriterToolAllowed(name, args) {
+    const tool = oneLine(name, 80);
+    const a = isPlainObject(args) ? args : {};
+    if (tool === 'world_lookup') return true;
+    if (tool === 'world_read') {
+      if (a.line_count == null || a.line_count === '') return true;
+      return intOr(a.line_count, Infinity) <= 80;
+    }
+    if (tool === 'world_search') {
+      if (a.limit == null || a.limit === '') return true;
+      return intOr(a.limit, Infinity) <= 5;
+    }
+    if (tool === 'get_state') {
+      const path = oneLine(a.path, 200);
+      if (!path) return false;
+      const head = path.split('.')[0];
+      return head === 'world' || head === 'flags' || head === 'clocks';
+    }
+    if (tool === 'encyclopedia') {
+      return ['search', 'add', 'update'].includes(String(a.action || ''));
+    }
+    return false;
   }
 
   function encyclopediaThreadId(game, ctx) {
