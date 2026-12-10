@@ -245,6 +245,8 @@ test('encyclopedia: archivist reply parser accepts JSON arrays and rejects junk'
   assert.deepEqual(Array.from(DnD.parseEncyclopediaArchivistReply('结果如下：["银炉城"]。')), ['银炉城']);
   assert.deepEqual(Array.from(DnD.parseEncyclopediaArchivistReply('not json')), []);
   assert.deepEqual(Array.from(DnD.parseEncyclopediaArchivistReply('[1,null,""]')), []);
+  const many = Array.from({ length: 12 }, (_, i) => `Term ${i + 1}`);
+  assert.equal(DnD.parseEncyclopediaArchivistReply(JSON.stringify(many)).length, 10);
 });
 
 test('encyclopedia: archivist candidates filter party, dedupe and attach matches', () => {
@@ -266,6 +268,8 @@ test('encyclopedia: archivist candidates filter party, dedupe and attach matches
   assert.ok(candidates[0].matches.some((m) => m.term === '银炉承运公会'));
   assert.equal(candidates[0].possibleDuplicate, true);
   assert.equal(candidates[1].possibleDuplicate, false);
+  const manyTerms = Array.from({ length: 12 }, (_, i) => `Candidate ${i + 1}`);
+  assert.equal(DnD.prepareEncyclopediaArchivistCandidates(manyTerms, sampleGame()).length, 10);
 });
 
 test('encyclopedia: writer context carries scenario/world but not party or battle', () => {
@@ -313,7 +317,8 @@ test('encyclopedia: writer tool allowlist rejects state and player tools', () =>
 test('encyclopedia: archivist/writer prompts and usage role are wired', () => {
   assert.match(DnD.ENCYCLOPEDIA_ARCHIVIST_PROMPT, /只输出.*JSON/);
   assert.match(DnD.ENCYCLOPEDIA_ARCHIVIST_PROMPT, /term/);
-  assert.match(DnD.ENCYCLOPEDIA_ARCHIVIST_PROMPT, /最多 6/);
+  assert.match(DnD.ENCYCLOPEDIA_ARCHIVIST_PROMPT, /最多 10/);
+  assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /最多新增 10 条/);
   assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /category/);
   assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /description/);
   assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /add/);

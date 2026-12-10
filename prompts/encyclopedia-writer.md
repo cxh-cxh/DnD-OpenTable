@@ -9,5 +9,5 @@
 要求：
 - description 只写公开静态知识，不写秘密、剧情走向、真凶或未发现线索；不记常识。
 - 不输出叙述，不回复玩家；只发工具调用。
-- 最多新增 3 条；候选不足 3 个时按候选数。
+- 最多新增 10 条；候选不足 10 个时按候选数。
 - 只使用白名单工具：world_lookup、world_read、world_search、受限 get_state、encyclopedia（search/add/update）。
