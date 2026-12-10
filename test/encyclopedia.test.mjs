@@ -338,3 +338,12 @@ test('encyclopedia: archivist/writer prompts and usage role are wired', () => {
   assert.equal(game.usage.archivist.calls, 1);
   assert.equal(game.usage.archivist.totalTokens, 15);
 });
+
+test('encyclopedia: manual tool asks for a full entry', () => {
+  const tool = DnD.DM_TOOLS.find((entry) => entry.function?.name === 'encyclopedia');
+  assert.ok(tool);
+  assert.match(tool.function.description, /3–5 句/);
+  assert.match(tool.function.description, /100–200 字/);
+  assert.match(tool.function.parameters.properties.description.description, /3–5 句/);
+  assert.match(tool.function.parameters.properties.description.description, /100–200 字/);
+});
