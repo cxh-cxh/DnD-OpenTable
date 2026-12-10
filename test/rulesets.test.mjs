@@ -50,10 +50,12 @@ test('rulesets: dnd5e carries an original global worldview prompt', () => {
   const { DnD } = loadCore();
   const pack = DnD.Ruleset.get('dnd5e');
   assert.ok(pack.prompts.worldview);
-  assert.match(pack.prompts.worldview, /断脊大陆/);
-  assert.match(pack.prompts.worldview, /山脉/);
+  assert.match(pack.prompts.worldview, /黑沼|Blackmarsh/);
+  assert.match(pack.prompts.worldview, /陨星山|丘陵/);
   assert.match(pack.prompts.worldview, /帝国/);
-  assert.match(pack.prompts.worldview, /经济|贸易|金币/);
+  assert.match(pack.prompts.worldview, /硬通货|商队|viz/);
+  assert.match(pack.prompts.worldview, /Robert Conley/);
+  assert.match(pack.prompts.worldview, /CC BY 4\.0/);
   assert.ok(pack.prompts.worldview.length >= 250);
   assert.ok(pack.prompts.worldview.length <= 350);
   assert.doesNotMatch(pack.prompts.worldview, /Faerûn|Forgotten Realms|Waterdeep/);

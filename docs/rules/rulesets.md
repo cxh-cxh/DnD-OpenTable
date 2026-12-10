@@ -36,7 +36,7 @@ library/rulesets/<id>/
 
 prompt 文件的读取方式与 `tools/prompts.mjs` 一致：UTF-8、CRLF 规范成 LF、去掉恰好一个尾部换行。
 
-`dnd5e` 的 `prompts/worldview.md` 是约 300 字的原创“断脊大陆”全局世界观，覆盖地理、历史、经济、宗教/历法和当前冲突。它由 DM1、DM2、剧本 agent（单次 + 多阶段）和百科 writer 作为 `# 全局世界观` prompt 块使用；剧本/当前战役设定始终优先，它只补足未覆盖内容的风格与宏观锚点。正文是原创文本，不含 Forgotten Realms/Faerûn 等 WotC 非 SRD 设定。
+`dnd5e` 的 `prompts/worldview.md` 是约 300 字的“黑沼（Blackmarsh）”全局世界观改编本，覆盖地理、历史、经济、宗教/历法和当前冲突。它由 DM1、DM2、剧本 agent（单次 + 多阶段）和百科 writer 作为 `# 全局世界观` prompt 块使用；剧本/当前战役设定始终优先，它只补足未覆盖内容的风格与宏观锚点。正文改编自 Robert Conley 的 **Blackmarsh**（CC BY 4.0；压缩、翻译并重组），不含 Forgotten Realms/Faerûn 等 WotC 非 SRD 设定。
 
 ## 3. 构建与测试注入
 

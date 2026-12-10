@@ -40,11 +40,11 @@ test('worldfs: DM1 and DM2 prompts carry the global worldview block', () => {
   const game = sampleGame();
   const dm1 = DnD.buildDMSystemPrompt({ game, content: { files: {} }, settings: {} });
   assert.match(dm1, /# 全局世界观/);
-  assert.match(dm1, /断脊大陆/);
+  assert.match(dm1, /黑沼|Blackmarsh/);
   assert.match(dm1, /剧本与当前战役设定优先/);
   const dm2 = DnD.buildWorldDMSystemPrompt({ game, content: { files: {} }, settings: {} });
   assert.match(dm2, /# 全局世界观/);
-  assert.match(dm2, /断脊大陆/);
+  assert.match(dm2, /黑沼|Blackmarsh/);
   assert.match(dm2, /剧本与当前世界状态优先/);
 });
 

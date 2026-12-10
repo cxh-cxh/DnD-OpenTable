@@ -14,6 +14,16 @@ The rules summaries, adventure framework, gazetteer, handouts, random tables, an
 
 You are free to share and adapt this material for any purpose, provided you give appropriate credit, link to the license, and indicate if changes were made.
 
+## Ruleset worldview text
+
+`library/rulesets/dnd5e/prompts/worldview.md` is a Chinese-language condensation and adaptation of **Blackmarsh** by Robert S. Conley, published by Bat in the Attic Games. Blackmarsh is available under the **Creative Commons Attribution 4.0 International License (CC-BY-4.0)**.
+
+- Source: <https://www.batintheattic.com/blackmarsh.php>
+- License: <https://creativecommons.org/licenses/by/4.0/>
+- Changes: condensed to about 300 Chinese characters, translated, and reorganized for use as a prompt block.
+
+The adaptation is not endorsed by the original author. Blackmarsh is a system-agnostic setting; this project adapts its geography, history, factions and flavor for use with the D&D 5e SRD rules.
+
 ## Dungeons & Dragons SRD
 
 This project uses and adapts material from the **Dungeons & Dragons 5th Edition Systems Reference Document (SRD 5.1)**, which is licensed under CC-BY-4.0 by Wizards of the Coast LLC.

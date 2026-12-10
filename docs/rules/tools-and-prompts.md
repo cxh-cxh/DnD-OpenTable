@@ -34,10 +34,10 @@
 
 ## 全局世界观（worldview）
 
-- 来源：`library/rulesets/<id>/prompts/worldview.md`，`ruleset.json` 的 `prompts.worldview`；当前 `dnd5e` 包内置约 300 字的原创“断脊大陆”。
+- 来源：`library/rulesets/<id>/prompts/worldview.md`，`ruleset.json` 的 `prompts.worldview`；当前 `dnd5e` 包内置约 300 字的“黑沼（Blackmarsh）”改编本。
 - 注入：DM1、DM2、剧本 agent（单次 + 多阶段）和百科 writer 的 system prompt，以 `# 全局世界观` 块出现。
 - 优先级：剧本 / 当前战役设定 > worldSeed / 世界文件 / 已有百科 / 本回合叙事 > 世界观。世界观只补足未覆盖内容的风格与宏观锚点，不覆盖剧本事实。
-- 许可：原创文本，不含 Forgotten Realms/Faerûn 等 WotC 非 SRD 设定；不替代用户自己的世界包。
+- 许可：改编自 Robert Conley 的 **Blackmarsh**（CC BY 4.0；已压缩、翻译并重组），不含 Forgotten Realms/Faerûn 等 WotC 非 SRD 设定；不替代用户自己的世界包。
 
 ## 百科全书（encyclopedia）
 
