@@ -7,9 +7,14 @@
   // Both calls are best-effort background work: they never block or fail a turn.
   const ENCYCLOPEDIA_ARCHIVIST_DEBOUNCE_MS = 600;
   const ENCYCLOPEDIA_ARCHIVIST_MIN_TEXT = 80;
-  const ENCYCLOPEDIA_ARCHIVIST_MAX_BUFFER = 6000;
+  // Hard input ceiling from the spec: the archivist never reads more than the
+  // tail of a busy turn, and the per-thread buffer keeps exactly that window.
+  const ENCYCLOPEDIA_ARCHIVIST_MAX_TEXT = 2000;
+  const ENCYCLOPEDIA_ARCHIVIST_MAX_BUFFER = ENCYCLOPEDIA_ARCHIVIST_MAX_TEXT;
   const ENCYCLOPEDIA_ARCHIVIST_MAX_BUSY_WAITS = 20;
+  const ENCYCLOPEDIA_ARCHIVIST_BUSY_RETRY_MS = 5000;
   const ENCYCLOPEDIA_WRITER_MAX_ROUNDS = 5;
+  const ENCYCLOPEDIA_WRITER_MAX_ADDS = 3;
 
   const auditBuffers = new Map();
 
@@ -30,6 +35,7 @@
       const fn = tool.function;
       const props = fn.parameters?.properties || {};
       if (fn.name === 'world_read') {
+        fn.description = '读取 World 文件摘要/大纲或行范围（单次最多 80 行），不要一次读整份长文。';
         if (props.mode?.enum) props.mode.enum = props.mode.enum.filter((mode) => mode !== 'full');
         if (props.line_count) props.line_count.maximum = 80;
       }
@@ -128,6 +134,7 @@
       { role: 'user', content: user }
     ];
     let wrote = false;
+    let added = 0;
     let sawNativeToolCall = false;
     try {
       if (profile.toolMode !== 'text') {
@@ -150,11 +157,24 @@
             if (signal?.aborted) return { ok: false, aborted: true, wrote };
             const name = call.function?.name || '';
             const parsed = parseEncyclopediaToolArguments(call.function?.arguments);
+            const action = String(parsed.args.action || '');
+            const isAdd = name === 'encyclopedia' && action === 'add';
+            const isWrite = name === 'encyclopedia' && ['add', 'update'].includes(action);
+            if (!parsed.error) {
+              if (name === 'world_search' && (parsed.args.limit == null || parsed.args.limit === '')) {
+                parsed.args.limit = 5;
+              }
+              if (name === 'world_read' && (parsed.args.line_count == null || parsed.args.line_count === '')) {
+                parsed.args.line_count = 80;
+              }
+            }
             let out;
             if (parsed.error) {
               out = `ERROR: invalid tool arguments: ${parsed.error.message}`;
+            } else if (isAdd && added >= ENCYCLOPEDIA_WRITER_MAX_ADDS) {
+              out = `ERROR: automatic entry cap reached (${ENCYCLOPEDIA_WRITER_MAX_ADDS}); use update for aliases or skip`;
             } else if (!DnD.encyclopediaWriterToolAllowed(name, parsed.args)
-              || (finalRound && !(name === 'encyclopedia' && ['add', 'update'].includes(String(parsed.args.action || ''))))) {
+              || (finalRound && !isWrite)) {
               out = `ERROR: tool "${name}" is not allowed with these arguments`;
             } else {
               const res = DnD.executeTool(game, name, parsed.args, {
@@ -163,9 +183,8 @@
                 settings: APP.settings
               });
               out = res.result;
-              if (name === 'encyclopedia'
-                && ['add', 'update'].includes(String(parsed.args.action || ''))
-                && res.ok && !res.duplicate) {
+              if (isWrite && res.ok && !res.duplicate) {
+                if (isAdd) added += 1;
                 wroteThisRound = true;
                 wrote = true;
               }
@@ -190,7 +209,11 @@
 
   async function runEncyclopediaAudit({ game, threadId, text, signal }) {
     if (!game || APP.settings?.encyclopediaArchivist === false) return { ok: false, skipped: true };
-    const chunk = String(text == null ? '' : text).trim();
+    if (!APP.game || APP.game !== game) return { ok: false, reason: 'stale-game' };
+    const raw = String(text == null ? '' : text).trim();
+    const chunk = raw.length > ENCYCLOPEDIA_ARCHIVIST_MAX_TEXT
+      ? raw.slice(raw.length - ENCYCLOPEDIA_ARCHIVIST_MAX_TEXT)
+      : raw;
     if (!chunk || signal?.aborted) return { ok: false, skipped: true };
     try {
       const profile = DnD.ApiConfig.resolve(APP.settings.assignments.dm);
@@ -223,15 +246,16 @@
   }
 
   // Debounce per thread so a burst of narration is audited once. If the table
-  // is still generating when the timer fires, wait one more debounce window
-  // instead of interleaving a second background request with the turn.
+  // is still generating when the timer fires, retry shortly instead of
+  // interleaving a background request with the turn; a persistently busy table
+  // backs off to a longer retry and keeps the narration buffered.
   function queueEncyclopediaAudit({ game, threadId, text, signal }) {
     const chunk = String(text == null ? '' : text).trim();
     if (!game || !chunk || chunk.length < ENCYCLOPEDIA_ARCHIVIST_MIN_TEXT) return;
     const id = String(threadId || 'main');
     let entry = auditBuffers.get(id);
     if (!entry) {
-      entry = { text: '', timer: null, signal: null, busyWaits: 0 };
+      entry = { text: '', timer: null, signal: null, busyWaits: 0, busyWarned: false };
       auditBuffers.set(id, entry);
     }
     const merged = [entry.text, chunk].filter(Boolean).join('\n\n');
@@ -240,22 +264,30 @@
       : merged;
     if (signal) entry.signal = signal;
     entry.busyWaits = 0;
+    entry.busyWarned = false;
     clearTimeout(entry.timer);
 
     const tick = () => {
       entry.timer = null;
+      if (!APP.game || APP.game !== game) {
+        auditBuffers.delete(id);
+        return;
+      }
       if (entry.signal?.aborted) {
         auditBuffers.delete(id);
         return;
       }
       if (APP.busy) {
-        if (entry.busyWaits >= ENCYCLOPEDIA_ARCHIVIST_MAX_BUSY_WAITS) {
-          auditBuffers.delete(id);
-          console.warn('encyclopedia audit postponed: the table stayed busy');
-          return;
-        }
         entry.busyWaits += 1;
-        entry.timer = setTimeout(tick, ENCYCLOPEDIA_ARCHIVIST_DEBOUNCE_MS);
+        let delay = ENCYCLOPEDIA_ARCHIVIST_DEBOUNCE_MS;
+        if (entry.busyWaits >= ENCYCLOPEDIA_ARCHIVIST_MAX_BUSY_WAITS) {
+          if (!entry.busyWarned) {
+            entry.busyWarned = true;
+            console.warn('encyclopedia audit postponed: the table stayed busy; keeping narration buffered');
+          }
+          delay = ENCYCLOPEDIA_ARCHIVIST_BUSY_RETRY_MS;
+        }
+        entry.timer = setTimeout(tick, delay);
         return;
       }
       auditBuffers.delete(id);
