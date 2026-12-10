@@ -110,21 +110,6 @@
       : hint;
   }
 
-  // A concept question is the table-talk fallback: retrieve an existing entry
-  // or record a public explanation before answering. This is a prompt hint,
-  // not a mechanical settlement; the DM still decides whether the concept is
-  // public and static enough to store.
-  function loreQuestionHint(game, threadId) {
-    const lastPlayer = lastPlayerMessage(game, threadId);
-    if (!lastPlayer) return '';
-    if (lastPlayer.meta?.mode === 'action') return '';
-    const raw = String(lastPlayer.text || '').trim();
-    if (!raw) return '';
-    const asksConcept = /(?:是什么|什么是|是什么地方|是谁|什么来头|介绍一下|讲讲|说说|讲一下|解释一下|什么意思|什么组织|什么宗教|什么习俗|什么封印)/.test(raw);
-    if (!asksConcept) return '';
-    return '[系统提示] 玩家正在追问世界概念。回答前先用 `encyclopedia` 的 search 查找已有词条；没有就 add 写入公开、静态的解释，再回答。一次问了多个概念时逐个 search/add，不要合并成一条。只写公开知识，不写秘密、剧情走向或未发现线索；不记“剑/面包”这类常识。';
-  }
-
   function threadIsolationHint(game, threadId) {
     const current = DnD.threadById(game, threadId);
     if (!current) return '';
@@ -253,9 +238,8 @@
   function buildTurnHints(game, threadId, options) {
     const opts = options || {};
     if (opts.headless || opts.kickoff) return '';
-    if (opts.metaHint) return [opts.metaHint, loreQuestionHint(game, threadId)].filter(Boolean).join('\n\n');
+    if (opts.metaHint) return opts.metaHint;
     return [
-      loreQuestionHint(game, threadId),
       sceneTransitionHint(game, threadId),
       threadIsolationHint(game, threadId),
       directAiAddressHint(game, threadId),

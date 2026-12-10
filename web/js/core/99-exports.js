@@ -506,7 +506,6 @@
     aiKnowledgeHint,
     lastPlayerMessage,
     metaQuestionHint,
-    loreQuestionHint,
     threadIsolationHint,
     sceneTransitionHint,
     crossLineContactHint,

@@ -227,25 +227,16 @@ test('encyclopedia: schema exposes the fixed categories and actions', () => {
   assert.match(tool.function.parameters.properties.aliases.description, /update 时替换现有别名/);
 });
 
-test('encyclopedia: meta and table-talk prompts allow public lore writes', () => {
+test('encyclopedia: main DM prompt no longer asks for automatic entries', () => {
   const game = sampleGame();
-  const content = { files: {} };
-  const settings = { contextMode: 'compact', contentInjection: 'retrieval' };
-  const metaPrompt = DnD.buildDMSystemPrompt({ game, content, settings, meta: true, tableTalk: true });
-  assert.match(metaPrompt, /本轮是桌边 meta 问答[^\n]*encyclopedia/);
-  const talkPrompt = DnD.buildDMSystemPrompt({ game, content, settings, tableTalk: true });
-  assert.match(talkPrompt, /本轮是桌边交谈[^\n]*encyclopedia/);
-});
-
-test('encyclopedia: concept questions get a targeted lore hint', () => {
-  const game = sampleGame();
-  game.chat.push({ role: 'player', author: 'Kael', threadId: 'main', text: 'DM，白蜡溪是什么地方', meta: { mode: 'talk' } });
-  assert.match(DnD.loreQuestionHint(game, 'main'), /encyclopedia/);
-  game.chat[game.chat.length - 1].text = 'DM，我们在哪里';
-  assert.equal(DnD.loreQuestionHint(game, 'main'), '');
-  game.chat[game.chat.length - 1].text = 'DM，介绍一下承运公会';
-  assert.match(DnD.loreQuestionHint(game, 'main'), /encyclopedia/);
-  assert.match(DnD.buildTurnHints(game, 'main', { metaHint: '[系统提示] meta' }), /encyclopedia/);
+  const prompt = DnD.buildDMSystemPrompt({
+    game,
+    content: { files: {} },
+    settings: { contextMode: 'compact', contentInjection: 'retrieval' }
+  });
+  assert.doesNotMatch(prompt, /用 `encyclopedia` 补一条百科/);
+  assert.doesNotMatch(prompt, /玩家追问世界概念时/);
+  assert.equal(typeof DnD.loreQuestionHint, 'undefined');
 });
 
 test('encyclopedia: archivist reply parser accepts JSON arrays and rejects junk', () => {
