@@ -14,6 +14,7 @@
   const ENCYCLOPEDIA_ARCHIVIST_MAX_BUSY_WAITS = 20;
   const ENCYCLOPEDIA_ARCHIVIST_BUSY_RETRY_MS = 5000;
   const ENCYCLOPEDIA_WRITER_MAX_ROUNDS = 5;
+  const ENCYCLOPEDIA_WRITER_MAX_RESEARCH_ROUNDS = 2;
   const ENCYCLOPEDIA_WRITER_MAX_ADDS = 10;
 
   const auditBuffers = new Map();
@@ -89,7 +90,8 @@
 - 已有条目的明确别名或缩写用 update 追加 aliases。
 - description 只写 1–3 句公开、静态、书面的解释；不写秘密、剧情走向、真凶、未发现线索或常识。
 - 不确定时跳过；不要编造叙事和世界资料里没有的内容。
-- 需要查资料时最多查询 3 次；只使用白名单工具。
+- 需要查资料时最多查询 2 次；研究结束后在同一轮批量写入所有通过判断的候选，不要一条一条分轮写。
+- 如果系统提示还有漏写候选，只在只写轮补写；确认应跳过的不要写。
 - 完成 add/update 后停止，不要写叙述或回复玩家。`;
   }
 
@@ -136,14 +138,16 @@
     let wrote = false;
     let added = 0;
     let sawNativeToolCall = false;
+    let supplementTried = false;
+    const handledTerms = new Set();
     try {
       if (profile.toolMode !== 'text') {
         for (let round = 0; round < ENCYCLOPEDIA_WRITER_MAX_ROUNDS; round += 1) {
           if (signal?.aborted) return { ok: false, aborted: true, wrote };
-          const finalRound = round === ENCYCLOPEDIA_WRITER_MAX_ROUNDS - 1;
+          const researchRound = !wrote && !supplementTried && round < ENCYCLOPEDIA_WRITER_MAX_RESEARCH_ROUNDS;
           const result = await DnD.API.chat(profile, messages, {
-            tools: encyclopediaWriterTools(!finalRound),
-            toolChoice: finalRound ? 'required' : 'auto',
+            tools: encyclopediaWriterTools(researchRound),
+            toolChoice: researchRound || supplementTried ? 'auto' : 'required',
             maxTokens: 1200,
             signal,
             retries: 0
@@ -174,7 +178,7 @@
             } else if (isAdd && added >= ENCYCLOPEDIA_WRITER_MAX_ADDS) {
               out = `ERROR: automatic entry cap reached (${ENCYCLOPEDIA_WRITER_MAX_ADDS}); use update for aliases or skip`;
             } else if (!DnD.encyclopediaWriterToolAllowed(name, parsed.args)
-              || (finalRound && !isWrite)) {
+              || (!researchRound && !isWrite)) {
               out = `ERROR: tool "${name}" is not allowed with these arguments`;
             } else {
               const res = DnD.executeTool(game, name, parsed.args, {
@@ -185,13 +189,28 @@
               out = res.result;
               if (isWrite && res.ok && !res.duplicate) {
                 if (isAdd) added += 1;
+                const key = DnD.normalizeEncyclopediaTerm(parsed.args.term || '');
+                if (key) handledTerms.add(key);
                 wroteThisRound = true;
                 wrote = true;
               }
             }
             messages.push({ role: 'tool', tool_call_id: call.id, content: out });
           }
-          if (wroteThisRound) break;
+          if (wroteThisRound) {
+            const remaining = candidates.filter((candidate) => {
+              const key = DnD.normalizeEncyclopediaTerm(candidate.term);
+              return key && !handledTerms.has(key) && !DnD.encyclopediaFind(game, candidate.term);
+            });
+            if (!remaining.length || added >= ENCYCLOPEDIA_WRITER_MAX_ADDS || supplementTried) break;
+            supplementTried = true;
+            messages.push({
+              role: 'user',
+              content: `以下候选还没有写入：${remaining.map((candidate) => candidate.term).join('、')}。请只对仍然符合规则的候选在同一轮调用 encyclopedia add/update；确认应跳过的不要写。不要叙述。`
+            });
+            continue;
+          }
+          if (!researchRound) break;
         }
       }
       if (!wrote && !signal?.aborted && (profile.toolMode === 'text' || !sawNativeToolCall)) {
