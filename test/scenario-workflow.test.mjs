@@ -1786,6 +1786,9 @@ test('workflow prompt: stage boundaries are explicit', () => {
   assert.match(outline.system, /不写.*数值|阶段 1/);
   assert.doesNotMatch(outline.user, /scenario_set_stats/);
   assert.match(outline.user, /scenario_write_outline/);
+  assert.match(outline.system, /# 全局世界观/);
+  assert.match(outline.system, /断脊大陆/);
+  assert.match(outline.system, /用户 brief 与剧本内部设定优先/);
 
   const world = W.stagePrompt('world', buildStage2PromptDraft(W));
   assert.match(world.system, /阶段 2|世界/);

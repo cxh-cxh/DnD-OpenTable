@@ -271,6 +271,9 @@ test('scenario: the expert schema example shows a complete fallback', () => {
   assert.match(prompt, /中心戏剧冲突必须明确/);
   assert.match(prompt, /避免同功能重复/);
   assert.match(prompt, /障碍来源要多样/);
+  assert.match(prompt, /# 全局世界观/);
+  assert.match(prompt, /断脊大陆/);
+  assert.match(prompt, /用户 brief 与剧本内部设定优先/);
 });
 
 test('scenario: a scenario with a sessionPlan wires planId and title into state and log', () => {

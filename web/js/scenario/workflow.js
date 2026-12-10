@@ -6543,8 +6543,13 @@
   // invalid system message.
   function stagePrompt(stage, draft, options) {
     const key = STAGES.includes(stage) ? stage : STAGES[0];
+    const ruleset = DnD.Ruleset.default();
+    const worldview = String(ruleset?.prompts?.worldview || '').trim();
+    const worldviewBlock = worldview
+      ? `## 全局世界观\n用户 brief 与剧本内部设定优先；以下只用于补足未覆盖内容的风格与宏观锚点。\n${worldview}`
+      : '';
     return {
-      system: `${BASE_SYSTEM_PROMPT}\n\n${STAGE_SYSTEM_PROMPTS[key]}`,
+      system: [BASE_SYSTEM_PROMPT, worldviewBlock, STAGE_SYSTEM_PROMPTS[key]].filter(Boolean).join('\n\n'),
       user: buildStageUserPrompt(key, draft, options)
     };
   }

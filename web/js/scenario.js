@@ -961,7 +961,12 @@
   /* Agent prompts                                                      */
   /* ------------------------------------------------------------------ */
 
-  function systemPrompt() {
+  function systemPrompt(rulesetId) {
+    const ruleset = DnD.Ruleset.get(rulesetId) || DnD.Ruleset.default();
+    const worldview = String(ruleset?.prompts?.worldview || '').trim();
+    const worldviewBlock = worldview
+      ? ['', '## 全局世界观', '用户 brief 与剧本内部设定优先；以下只用于补足未覆盖内容的风格与宏观锚点。', worldview]
+      : [];
     return [
       '# 角色：剧本专家 agent',
       '',
@@ -975,6 +980,7 @@
       '5. 不包含真实个人信息、API Key、密码、本地文件路径或任何凭据。',
       '6. 正文默认用中文；D&D 专有名词、法术名、怪物名可保留英文并在首次出现时加中文。',
       '7. 剧本必须能“即插即用”：DM 读完 dm/ 文件即可开场，不依赖其他未提供的资料。',
+      ...worldviewBlock,
       '',
       '## JSON 结构',
       '```json',
