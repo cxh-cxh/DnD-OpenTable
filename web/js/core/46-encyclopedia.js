@@ -364,6 +364,7 @@
     const a = isPlainObject(args) ? args : {};
     if (tool === 'world_lookup') return true;
     if (tool === 'world_read') {
+      if (String(a.mode || '') === 'full') return false;
       if (a.line_count == null || a.line_count === '') return true;
       return intOr(a.line_count, Infinity) <= 80;
     }

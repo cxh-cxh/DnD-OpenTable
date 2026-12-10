@@ -298,6 +298,7 @@ test('encyclopedia: writer tool allowlist rejects state and player tools', () =>
   assert.equal(DnD.encyclopediaWriterToolAllowed('world_lookup', { name: '铜砧镇' }), true);
   assert.equal(DnD.encyclopediaWriterToolAllowed('world_read', { path: 'world/locations/copper-anvil.md', line_count: 80 }), true);
   assert.equal(DnD.encyclopediaWriterToolAllowed('world_read', { path: 'world/locations/copper-anvil.md', line_count: 81 }), false);
+  assert.equal(DnD.encyclopediaWriterToolAllowed('world_read', { path: 'world/locations/copper-anvil.md', mode: 'full' }), false);
   assert.equal(DnD.encyclopediaWriterToolAllowed('world_search', { query: '铜砧', limit: 5 }), true);
   assert.equal(DnD.encyclopediaWriterToolAllowed('world_search', { query: '铜砧', limit: 6 }), false);
   assert.equal(DnD.encyclopediaWriterToolAllowed('get_state', { path: 'world.currentLocation' }), true);

@@ -29,7 +29,10 @@
     for (const tool of tools) {
       const fn = tool.function;
       const props = fn.parameters?.properties || {};
-      if (fn.name === 'world_read' && props.line_count) props.line_count.maximum = 80;
+      if (fn.name === 'world_read') {
+        if (props.mode?.enum) props.mode.enum = props.mode.enum.filter((mode) => mode !== 'full');
+        if (props.line_count) props.line_count.maximum = 80;
+      }
       if (fn.name === 'world_search' && props.limit) props.limit.maximum = 5;
       if (fn.name === 'get_state') {
         fn.description = '读取世界状态。只允许 world.*、flags.*、clocks.* 路径；其他路径会被拒绝。';
@@ -125,6 +128,7 @@
       { role: 'user', content: user }
     ];
     let wrote = false;
+    let sawNativeToolCall = false;
     try {
       if (profile.toolMode !== 'text') {
         for (let round = 0; round < ENCYCLOPEDIA_WRITER_MAX_ROUNDS; round += 1) {
@@ -139,6 +143,7 @@
           });
           DnD.addApiUsage(game, 'archivist', result.usage);
           if (!result.toolCalls?.length) break;
+          sawNativeToolCall = true;
           messages.push({ role: 'assistant', content: result.content || null, tool_calls: result.toolCalls });
           let wroteThisRound = false;
           for (const call of result.toolCalls) {
@@ -170,7 +175,7 @@
           if (wroteThisRound) break;
         }
       }
-      if (!wrote && !signal?.aborted) {
+      if (!wrote && !signal?.aborted && (profile.toolMode === 'text' || !sawNativeToolCall)) {
         wrote = await runEncyclopediaWriterText({ game, threadId, user, profile, signal });
       }
       return { ok: true, wrote };
