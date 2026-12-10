@@ -105,7 +105,7 @@
 文本模式：不要调用工具。只输出 JSON 数组，例如 [{"term":"白蜡溪","category":"地点","description":"……"}]。没有需要写入的条目时输出 []。`
       },
       { role: 'user', content: user }
-    ], { tools: null, maxTokens: 1200, signal, retries: 0 });
+    ], { tools: null, signal, retries: 0 });
     DnD.addApiUsage(game, 'archivist', result.usage);
     const entries = DnD.parseEncyclopediaWriterReply(result.content);
     let wrote = false;
@@ -148,7 +148,6 @@
           const result = await DnD.API.chat(profile, messages, {
             tools: encyclopediaWriterTools(researchRound),
             toolChoice: researchRound || supplementTried ? 'auto' : 'required',
-            maxTokens: 1200,
             signal,
             retries: 0
           });
