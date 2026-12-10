@@ -348,6 +348,12 @@ test('encyclopedia: manual tool asks for a full entry', () => {
   assert.ok(tool);
   assert.match(tool.function.description, /3–5 句/);
   assert.match(tool.function.description, /100–200 字/);
+  assert.match(tool.function.description, /第三人称/);
+  assert.match(tool.function.description, /worldSeed/);
+  assert.match(tool.function.description, /资料不足/);
   assert.match(tool.function.parameters.properties.description.description, /3–5 句/);
   assert.match(tool.function.parameters.properties.description.description, /100–200 字/);
+  assert.match(tool.function.parameters.properties.description.description, /第三人称/);
+  assert.match(tool.function.parameters.properties.description.description, /worldSeed/);
+  assert.match(tool.function.parameters.properties.description.description, /资料不足/);
 });
