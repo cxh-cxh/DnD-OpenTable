@@ -322,7 +322,11 @@ test('encyclopedia: archivist/writer prompts and usage role are wired', () => {
   assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /3–5 句/);
   assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /100–200 字/);
   assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /地点：.*位置.*自然.*历史.*人文/);
-  assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /资料不足.*2–3 句/);
+  assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /资料不足时可以补充安全的公开背景细节/);
+  assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /worldSeed/);
+  assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /不要编造关键事实/);
+  assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /可以补充：.*地理/);
+  assert.doesNotMatch(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /资料不足时写 2–3 句/);
   assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /第三人称/);
   assert.doesNotMatch(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /1–2 句/);
   assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /最多进行 2 轮资料查询/);

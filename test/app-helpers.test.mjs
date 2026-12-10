@@ -1143,6 +1143,11 @@ test('app helpers: encyclopedia archivist agent is wired to the core contract', 
   assert.match(slice, /ENCYCLOPEDIA_WRITER_TEMPERATURE\s*=\s*0\.2/);
   assert.match(slice, /3–5 句/);
   assert.match(slice, /100–200 字/);
+  assert.match(slice, /资料不足时可以补充安全的公开背景细节/);
+  assert.match(slice, /worldSeed/);
+  assert.match(slice, /不要编造关键事实/);
+  assert.match(slice, /按系统 prompt 的类别角度/);
+  assert.doesNotMatch(slice, /地点：位置与地形|按类别选择 3–4 个稳定角度/);
   assert.doesNotMatch(slice, /description 只写 1–3 句/);
   assert.doesNotMatch(slice, /supplementTried|还没有写入/);
   assert.doesNotMatch(slice, /maxTokens:\s*1200/);
