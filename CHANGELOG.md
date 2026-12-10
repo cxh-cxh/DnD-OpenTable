@@ -18,7 +18,7 @@ All notable changes to DnD Open Table.
 ### Changed
 
 - **The main DM no longer writes encyclopedia entries automatically.** The DM prompt and the meta/table-talk lore hint no longer tell the DM to search for or add every new concept during normal narration; automatic recording now runs in the background archivist, while the `encyclopedia` tool remains available for explicit/manual search, add and update. This removes the per-turn prompt pressure and the duplicate-entry risk from two writers working at once.
-- **Encyclopedia entries now carry real context.** The archivist writer and the manual `encyclopedia` tool target 3–5 sentences / roughly 100–200 characters instead of 1–2 sentences, with category-specific guidance (for places: location, nature, history, culture and economy) and a research-first rule. Short entries are still accepted when the sources are thin; the 1200-character cap and 10-entry batch cap are unchanged.
+- **Encyclopedia entries now carry real context.** The archivist writer and the manual `encyclopedia` tool target 3–5 sentences / roughly 100–200 characters instead of the old 1–2/1–3-sentence guidance, with category-specific guidance (for places: location, nature, history, culture and economy) and a research-first rule. When the sources are thin, the writer may add safe public background detail (geography, climate, street life, daily customs, ordinary impressions) but must not invent key facts or contradict `worldSeed`, generated world files, existing entries or the turn narration. The 1200-character cap and 10-entry batch cap are unchanged.
 
 ## [0.36.0] - 2026-12-09
 
