@@ -319,6 +319,12 @@ test('encyclopedia: archivist/writer prompts and usage role are wired', () => {
   assert.match(DnD.ENCYCLOPEDIA_ARCHIVIST_PROMPT, /term/);
   assert.match(DnD.ENCYCLOPEDIA_ARCHIVIST_PROMPT, /最多 10/);
   assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /最多新增 10 条/);
+  assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /3–5 句/);
+  assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /100–200 字/);
+  assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /地点：.*位置.*自然.*历史.*人文/);
+  assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /资料不足.*2–3 句/);
+  assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /第三人称/);
+  assert.doesNotMatch(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /1–2 句/);
   assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /最多进行 2 轮资料查询/);
   assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /同一轮/);
   assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /写入轮.*(?:不要|不再).*search|写入轮.*add\/update/);
