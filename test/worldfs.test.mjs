@@ -36,6 +36,18 @@ test('worldfs: new game seeds a public campaign card and dm notes', () => {
   assert.equal(dm.scope, 'global');
 });
 
+test('worldfs: DM1 and DM2 prompts carry the global worldview block', () => {
+  const game = sampleGame();
+  const dm1 = DnD.buildDMSystemPrompt({ game, content: { files: {} }, settings: {} });
+  assert.match(dm1, /# 全局世界观/);
+  assert.match(dm1, /断脊大陆/);
+  assert.match(dm1, /剧本与当前战役设定优先/);
+  const dm2 = DnD.buildWorldDMSystemPrompt({ game, content: { files: {} }, settings: {} });
+  assert.match(dm2, /# 全局世界观/);
+  assert.match(dm2, /断脊大陆/);
+  assert.match(dm2, /剧本与当前世界状态优先/);
+});
+
 test('worldfs: migration seeds campaign notes, dm notes and npc files idempotently', () => {
   const raw = sampleGame();
   delete raw.worldFs;

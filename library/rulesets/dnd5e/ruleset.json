@@ -91,6 +91,7 @@
     { "key": "hp", "label": "HP", "zh": "生命", "min": 0 }
   ],
   "prompts": {
-    "dm": "prompts/dm.md"
+    "dm": "prompts/dm.md",
+    "worldview": "prompts/worldview.md"
   }
 }

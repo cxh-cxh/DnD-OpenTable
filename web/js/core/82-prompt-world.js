@@ -9,6 +9,14 @@
     delete campaignForWorld.rules;
     const lines = [];
     lines.push(WORLD_DM_PROTOCOL);
+    const ruleset = rulesetFor(game);
+    const worldview = String(ruleset.prompts?.worldview || '').trim();
+    if (worldview) {
+      lines.push('');
+      lines.push('# 全局世界观');
+      lines.push('剧本与当前世界状态优先；以下只用于补足未覆盖内容的风格与宏观锚点。');
+      lines.push(worldview);
+    }
     lines.push('');
     lines.push('# 当前世界状态');
     lines.push('```json');

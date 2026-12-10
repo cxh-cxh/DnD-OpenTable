@@ -46,6 +46,19 @@ test('rulesets: the dnd5e pack supplies the legacy 5e constants', () => {
   assert.match(DnD.Ruleset.agentBrief('dnd5e'), /D&D 5e SRD/);
 });
 
+test('rulesets: dnd5e carries an original global worldview prompt', () => {
+  const { DnD } = loadCore();
+  const pack = DnD.Ruleset.get('dnd5e');
+  assert.ok(pack.prompts.worldview);
+  assert.match(pack.prompts.worldview, /断脊大陆/);
+  assert.match(pack.prompts.worldview, /山脉/);
+  assert.match(pack.prompts.worldview, /帝国/);
+  assert.match(pack.prompts.worldview, /经济|贸易|金币/);
+  assert.ok(pack.prompts.worldview.length >= 250);
+  assert.ok(pack.prompts.worldview.length <= 350);
+  assert.doesNotMatch(pack.prompts.worldview, /Faerûn|Forgotten Realms|Waterdeep/);
+});
+
 test('rulesets: ids default to dnd5e and unknown ids stay visible for validation', () => {
   assert.equal(DnD.Ruleset.normalizeId(''), 'dnd5e');
   assert.equal(DnD.Ruleset.normalizeId('CoC7e'), 'coc7e');

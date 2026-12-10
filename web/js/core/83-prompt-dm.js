@@ -380,6 +380,13 @@
     stable.push('');
     stable.push('# 规则包');
     stable.push(`- ${ruleset.name}（${ruleset.id} v${ruleset.version}）${ruleset.subtitle ? ` — ${ruleset.subtitle}` : ''}`);
+    const worldview = String(ruleset.prompts?.worldview || '').trim();
+    if (worldview) {
+      stable.push('');
+      stable.push('# 全局世界观');
+      stable.push('剧本与当前战役设定优先；以下只用于补足未覆盖内容的风格与宏观锚点。');
+      stable.push(worldview);
+    }
     stable.push('');
     stable.push('# 运行说明');
     stable.push(`- 上下文模式：${mode}；内容注入：${settings?.contentInjection === 'full' || mode === 'full' ? '全量' : '按需检索'}。`);
