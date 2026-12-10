@@ -46,7 +46,7 @@
 | `43-round-battle.js` | 战斗 order 构建/复用、出场对账、`round join` 的位置与中途加入 |
 | `44-xp-awards.js` | 回合结算时的 XP 校验/发放：事件、即兴、任务、手动奖励与领取记录 |
 | `45-companion.js` | NPC 队友元数据、offstage 归档/恢复、轻量 NPC 镜像、`companion` 工具与 prompt 行 |
-| `46-encyclopedia.js` | 战役百科词条、类别、检索、`encyclopedia` 工具与聊天卡片 |
+| `46-encyclopedia.js` | 战役百科词条、类别、检索、`encyclopedia` 工具与聊天卡片；档案员/写入器 prompt、回复解析、候选过滤与写入器精简上下文 |
 | `50-tool-dispatch.js` | `executeTool` / `executeWorldTool`、角色查找、工具结果封装 |
 | `51-tool-state.js` | 掷骰、状态、日志、`tick`、时间跳跃、session、备份工具 |
 | `52-tool-quest.js` | 任务卡快照、阶段推进、`toolQuest` |

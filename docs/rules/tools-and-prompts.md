@@ -34,12 +34,27 @@
 
 ## 百科全书（encyclopedia）
 
-> **关联源码切片**：`web/js/core/46-encyclopedia.js`、`web/js/core/70-schema-core.js`、`web/js/app/89-encyclopedia.js`；测试见 `test/encyclopedia.test.mjs`。
+> **关联源码切片**：`web/js/core/46-encyclopedia.js`、`web/js/core/70-schema-core.js`、`web/js/app/89-encyclopedia.js`、`web/js/app/90-encyclopedia-archivist.js`；档案员/写入器 prompt 在 `prompts/encyclopedia-archivist.md` / `prompts/encyclopedia-writer.md`；测试见 `test/encyclopedia.test.mjs`、`test/app-helpers.test.mjs`。
 
 - 数据在 `game.state.encyclopedia`：数组，每条含 `id`、`term`、`category`、`description`、`aliases`、`createdAt`、`updatedAt`、`threadId`（内部来源字段，可能为空）。类别固定为 地点 / 组织 / 宗教 / 习俗 / 历史 / 人物 / 事件 / 物品 / 其他；常见别名（如 城市→地点、公会→组织、npc→人物）在规范化时归一，未知值落到“其他”。上限 500 条，`term` 60 字符，`description` 1200 字符，最多 6 个别名、每个 60 字符；超限会截断或拒绝。
 - 工具只有 `add` / `search` / `update` 三个动作。`add` 必须给 `term` 和 `description`，可选 `category`、`aliases`；`update` 用 `term`（也匹配别名）定位，至少改 `description` / `category` / `aliases` 之一，别名整体替换；`search` 用 `term` 作为关键词、`category` 过滤，省略关键词时列出最近词条。没有删除动作，内容变化用 `update`。
 - 去重键是规范化后的概念名与别名：忽略大小写、空白和常见标点。`add` 命中已有词条时返回 `duplicate: true` 和现有条目，不重复写入；别名命中其他词条会拒绝。同一概念不要反复添加，优先复用已有条目。
 - 只有 `add` 会在当前线发一张 `role:"encyclopedia"` 的“已添加条目”卡片（带 `entryId`、`term`、`category`，`includeInHistory:false`）；`update` 和 `search` 不发卡片。卡片通过 `threadId` 跟随当前分线，不是全桌广播。
-- 百科只收公开、静态的世界知识：可以写公开传闻和玩家已能看到的异常，但不揭示秘密、幕后原因、真凶或未发现的线索；不记“剑、面包”这类常识。优先记录之后还会被提到的地区、组织、宗教、习俗、历史、人物、事件和物品。玩家追问某个概念时，DM 先 `search`，没有才 `add`，再回答。meta / 桌边问答也允许 `encyclopedia` 的 add/update；它只写公开百科，不是剧情状态。玩家在桌边/meta 追问概念时，系统还会注入一条 lore hint，提醒 DM 先 search、没有就 add。
+- 百科只收公开、静态的世界知识：可以写公开传闻和玩家已能看到的异常，但不揭示秘密、幕后原因、真凶或未发现的线索；不记“剑、面包”这类常识。优先记录之后还会被提到的地区、组织、宗教、习俗、历史、人物、事件和物品。
+- 主 DM prompt 不再要求每回合自动 `encyclopedia add`，也不再为桌边/meta 的概念问题注入 lore hint；自动补条目由「百科档案员」在 DM 回合结束后异步完成。DM 仍可显式调用 `encyclopedia` 的 search/add/update（例如玩家直接要求补一条），meta / 桌边问答也保留这条知识写入例外；但正常叙事不依赖 DM 记忆或自觉。
 - 词条不进入 DM/玩家 prompt，也不进入 `compactState` 或 `stateDigest` 状态摘要；DM 需要时用 `encyclopedia search` 检索。这样既控制上下文预算，也避免把未公开设定或秘密随 prompt 泄漏。数据随战役存档、备份和导入导出保存。
 - 玩家入口是侧栏/输入区的“百科全书”按钮、添加卡片里的词条链接和词条弹窗；弹窗支持文本搜索、类别筛选和详情浏览，只读，不直接改状态。词条名、类别和别名必须转义；说明用 `DnD.renderMarkdown`（先转义再渲染）。UI action 只打开弹窗、切换筛选或显示详情，不自动发送消息。
+
+### 百科档案员（archivist）
+
+> 源码：`web/js/app/90-encyclopedia-archivist.js`；prompt 源文件 `prompts/encyclopedia-archivist.md`、`prompts/encyclopedia-writer.md`；core 契约、解析与过滤在 `web/js/core/46-encyclopedia.js`。修改 prompt 后跑 `node --test test/prompt-externalization.test.mjs`。
+
+- **触发与去抖**：非 headless 的 DM 回合成功且未中止后，`30-turn.js` 读取本回合新增的 DM 叙事（`chatStart` 之后）交给 `queueEncyclopediaAuditForTurn`；少于 80 字不排队。每个分线（`threadId`，缺省 `main`）各自累计并 600ms 去抖，连续叙事合并为一次审计；缓冲最多 6000 字（保留末尾）。触发时若桌面仍 `APP.busy`，每 600ms 再等一次，最多 20 次后放弃，避免与正式回合交错。
+- **档案员（term-only）**：用 DM 绑定配置（`reasoningEffort: low`、`maxTokens: 800`、`retries: 0`）调用 `ENCYCLOPEDIA_ARCHIVIST_PROMPT`，只读本回合叙事。它只输出概念名 JSON 数组（最多 6 个），不写类别、说明或剧情；坏 JSON 返回空数组。
+- **系统过滤**：`prepareEncyclopediaArchivistCandidates` 去重、丢弃空名，并排除当前角色与 offstage 角色的 id/名字（已存在的人物不能变成百科概念）；每个候选先 `encyclopedia search` 取最多 3 条现有匹配，标记可能的重复/别名，最终只保留 **3 个候选**。
+- **写入器（writer）**：仍用 DM 绑定配置，最多 **5 轮**工具调用。上下文由 `buildEncyclopediaWriterContext` 精简组装：战役名/前提、剧本标题/摘要、DM 屏风（≤1200 字）与冒险（≤800 字）、世界状态/战役卡（≤1200 字）、世界简报（≤600 字）、候选与现有匹配、本回合叙事（≤2000 字）。
+- **工具白名单**：只读世界工具 `world_lookup`、`world_read`（禁止 `mode:"full"`，`line_count` ≤80）、`world_search`（`limit` ≤5）、`get_state`（只允许 `world.*` / `flags.*` / `clocks.*`）和 `encyclopedia`（search/add/update）。最后一轮强制 `toolChoice:"required"` 且只给 `encyclopedia` 的 add/update，防止把最后一轮花在检索上；某轮写入成功后立即停止。
+- **文本模式回退**：provider 为 text 模式或原生工具模式一次工具调用都没有时，回退到无工具的 JSON 写入（最多 3 条），逐条经 `encyclopediaWriterToolAllowed` 校验后调用 `encyclopedia add`；重复条目由 core 的 `duplicate` 处理拒绝。
+- **失败处理**：整个审计是 best-effort 后台工作；任何异常只 `console.warn`，中止信号静默退出，不会让 DM 回合失败、不会自动重试，也不向玩家显示错误。写入成功后重绘并触发自动保存（仅当游戏未切换）。
+- **设置**：`encyclopediaArchivist` 默认开启（`00-base.js` 规范化为 `!== false`）；设置页“自动百科档案员（每回合一次小调用；有候选时加载精简剧本/世界上下文）”可关闭。关闭或 headless 回合不排队。
+- **用量**：档案员与写入器的每次模型调用都记到 `game.usage.archivist`（`DnD.addApiUsage(game, 'archivist', ...)`），与 `dm` / `worldDm` / `player` 分开统计；旧存档没有该字段。

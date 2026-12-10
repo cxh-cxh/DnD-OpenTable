@@ -92,7 +92,7 @@ DnD-Open/
 │     │  ├─ 43-round-battle.js   # 战斗 order、出场对账、round join
 │     │  ├─ 44-xp-awards.js      # 回合结算 XP：事件/即兴/任务/手动与领取记录
 │     │  ├─ 45-companion.js      # NPC 队友元数据、offstage 归档/恢复、轻量 NPC 镜像、`companion` 工具
-│     │  ├─ 46-encyclopedia.js   # 战役百科词条、类别、检索、`encyclopedia` 工具与聊天卡片
+│     │  ├─ 46-encyclopedia.js   # 战役百科词条、类别、检索、`encyclopedia` 工具与聊天卡片；档案员/写入器 prompt、回复解析、候选过滤与精简上下文
 │     │  ├─ 50-tool-dispatch.js  # executeTool / executeWorldTool
 │     │  ├─ 51-tool-state.js     # 掷骰、状态、tick、session、备份工具
 │     │  ├─ 52-tool-quest.js     # toolQuest 与任务卡
@@ -122,12 +122,13 @@ DnD-Open/
 │     │  ├─ 86-turn-hints.js     # DM 回合隐藏提示与 buildTurnHints
 │     │  ├─ 90-markdown.js       # 安全 Markdown
 │     │  └─ 99-exports.js        # DnD 导出表与 IIFE 收尾
-│     ├─ app/                    # 30 个 UI 切片，共享另一个 IIFE
+│     ├─ app/                    # 31 个 UI 切片，共享另一个 IIFE
 │     │  ├─ 00-base.js … 99-boot.js
 │     │  ├─ 41-scenario-workflow.js       # 分阶段创作的屏幕外壳、阶段 1 和运行循环
 │     │  ├─ 42-scenario-workflow-stages.js # 阶段 2–4 预览、自动推进和需重做
 │     │  ├─ 43-scenario-workflow-review.js # 阶段 5 摘要、全稿修订与保存/导出
-│     │  └─ 89-encyclopedia.js            # 百科弹窗、搜索/类别筛选、详情与添加卡片
+│     │  ├─ 89-encyclopedia.js            # 百科弹窗、搜索/类别筛选、详情与添加卡片
+│     │  └─ 90-encyclopedia-archivist.js  # 自动百科档案员：回合后去抖审计、候选过滤、写入器、用量
 │     ├─ api.js                  # OpenAI-compatible / Anthropic 适配器
 │     ├─ character.js            # 角色卡 schema、角色库、角色专家；server 模式走文件
 │     ├─ config.js               # 供应商模板、密钥库、绑定解析
@@ -194,6 +195,7 @@ DnD-Open/
 | 角色属性、派生值、HP/治疗/XP | `web/js/core/12-character.js`、`web/js/core/55-tool-character.js` | `test/core/character-inventory.test.mjs` |
 | NPC 队友、offstage 归档、轻量 NPC 镜像 | `web/js/core/45-companion.js`、`41-save.js`、`83-prompt-dm.js` | `test/companions.test.mjs` |
 | 百科词条、`encyclopedia`、去重检索 | `web/js/core/46-encyclopedia.js`、`web/js/core/70-schema-core.js`、`web/js/app/89-encyclopedia.js` | `test/encyclopedia.test.mjs` |
+| 自动百科档案员、候选过滤、写入器上下文 | `web/js/app/90-encyclopedia-archivist.js`、`web/js/core/46-encyclopedia.js` | `test/app-helpers.test.mjs`、`test/encyclopedia.test.mjs` |
 | 背包、装备、物品提示、信息物品追加 | `web/js/core/13-inventory.js`、`web/js/core/56-tool-inventory.js` | `test/core/character-inventory.test.mjs` |
 | 阅读、语言门槛、阅读结算、书籍工具 | `web/js/core/14-reading.js`、`57-book-reading.js`、`58-book-start.js`、`59-tool-book.js` | `test/reading.test.mjs` |
 | AI 记忆、计划、SAY/DO/INTENT 解析 | `web/js/core/15-memory-plan.js`、`60-tool-memory-plan.js` | `test/core/prompts.test.mjs` |

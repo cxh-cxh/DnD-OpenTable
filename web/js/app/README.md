@@ -51,6 +51,7 @@ Architecture overview and “change X → read Y” live in
 | `86-new-game-import.js` | Save import |
 | `88-content.js` | Content browser, logs, notes |
 | `89-encyclopedia.js` | Encyclopedia browser: chat card, search/category filters, entry detail |
+| `90-encyclopedia-archivist.js` | Automatic archivist: post-turn debounced audit, term-only candidates, trimmed-context writer (5 rounds, read-only world tools) and `usage.archivist` |
 | `99-boot.js` | Boot, debug hook, IIFE close |
 
 `40-scenario.js` owns the library and entry point, `41-scenario-workflow.js` the workflow shell and Stage 1, `42-scenario-workflow-stages.js` Stages 2–4, and `43-scenario-workflow-review.js` Stage 5.
