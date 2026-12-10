@@ -332,6 +332,8 @@ test('encyclopedia: archivist/writer prompts and usage role are wired', () => {
   assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /最多进行 2 轮资料查询/);
   assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /同一轮/);
   assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /写入轮.*(?:不要|不再).*search|写入轮.*add\/update/);
+  assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /写入轮只允许调用 encyclopedia 的 add\/update/);
+  assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /立刻改用 add\/update/);
   assert.doesNotMatch(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /漏写候选|补写/);
   assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /category/);
   assert.match(DnD.ENCYCLOPEDIA_WRITER_PROMPT, /description/);

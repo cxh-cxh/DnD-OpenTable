@@ -1147,6 +1147,8 @@ test('app helpers: encyclopedia archivist agent is wired to the core contract', 
   assert.match(slice, /worldSeed/);
   assert.match(slice, /不要编造关键事实/);
   assert.match(slice, /按系统 prompt 的类别角度/);
+  assert.match(slice, /写入轮只允许 encyclopedia 的 add\/update/);
+  assert.match(slice, /立刻改用 add\/update/);
   assert.doesNotMatch(slice, /地点：位置与地形|按类别选择 3–4 个稳定角度/);
   assert.doesNotMatch(slice, /description 只写 1–3 句/);
   assert.doesNotMatch(slice, /supplementTried|还没有写入/);
