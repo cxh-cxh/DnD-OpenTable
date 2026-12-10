@@ -1140,7 +1140,7 @@ test('app helpers: encyclopedia archivist agent is wired to the core contract', 
   assert.match(slice, /ENCYCLOPEDIA_ARCHIVIST_DEBOUNCE_MS\s*=\s*600/);
   assert.match(slice, /ENCYCLOPEDIA_WRITER_MAX_ADDS\s*=\s*10/);
   assert.match(slice, /ENCYCLOPEDIA_WRITER_MAX_RESEARCH_ROUNDS\s*=\s*2/);
-  assert.match(slice, /还没有写入/);
+  assert.doesNotMatch(slice, /supplementTried|还没有写入/);
   assert.doesNotMatch(slice, /maxTokens:\s*1200/);
   assert.match(slice, /DnD\.ENCYCLOPEDIA_ARCHIVIST_PROMPT/);
   assert.match(slice, /DnD\.ENCYCLOPEDIA_WRITER_PROMPT/);
