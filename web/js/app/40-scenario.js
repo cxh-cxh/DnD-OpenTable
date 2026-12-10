@@ -589,8 +589,9 @@
       Math.floor((contextBudget - maxTokens) * 3.5)
     ));
     const promptInput = { ...input, sourceText: DnD.str(input.sourceText || '', sourceBudget) };
+    const worldviewId = DnD.Worldview.normalizeId(APP.settings.worldview);
     let messages = [
-      { role: 'system', content: DnD.Scenario.systemPrompt(APP.settings.worldview) },
+      { role: 'system', content: DnD.Scenario.systemPrompt(worldviewId) },
       { role: 'user', content: DnD.Scenario.generationPrompt(promptInput) }
     ];
     const signal = job.controller.signal;
@@ -649,7 +650,7 @@
     const now = DnD.nowIso();
     scenario = DnD.Scenario.normalize({
       ...check.scenario,
-      worldviewId: APP.settings.worldview,
+      worldviewId,
       origin: {
         kind: input.mode === 'research' ? 'research' : input.mode === 'file' ? 'file' : 'agent',
         model: profile.model,

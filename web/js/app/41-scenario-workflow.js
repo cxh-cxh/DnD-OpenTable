@@ -1113,7 +1113,7 @@
     }
     const draft = DnD.ScenarioWorkflow.createDraft(
       brief,
-      { origin: { kind: 'agent', model: profile.model, providerId: profile.providerId } }
+      { origin: { kind: 'agent', model: profile.model, providerId: profile.providerId }, worldviewId: APP.settings.worldview }
     );
     let saved = draft;
     try {

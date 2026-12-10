@@ -1184,8 +1184,10 @@ test('app helpers: worldview setting is exposed in game settings', () => {
   assert.match(files['00-base.js'], /worldview: 'duanji'/);
   assert.match(files['00-base.js'], /DnD\.Worldview\.normalizeId\(s\.worldview\)/);
   assert.match(files['80-settings.js'], /setting-worldview/);
-  assert.match(files['80-settings.js'], /APP\.settings\.worldview = DnD\.Worldview\.normalizeId/);
-  assert.match(files['80-settings.js'], /APP\.game\.worldviewId = APP\.settings\.worldview/);
+  assert.match(files['80-settings.js'], /APP\.game\?\.worldviewId \|\| APP\.settings\.worldview/);
+  assert.match(files['80-settings.js'], /data-current=/);
+  assert.match(files['80-settings.js'], /APP\.game\.worldviewId = nextWorldview/);
+  assert.match(files['80-settings.js'], /if \(!APP\.game \|\| changed\) APP\.settings\.worldview = nextWorldview/);
 });
 
 test('app helpers: DM turns queue one debounced encyclopedia audit', () => {

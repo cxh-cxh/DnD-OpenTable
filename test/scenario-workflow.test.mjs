@@ -33,6 +33,7 @@ function sampleScenario() {
     format: 'dnd-open-scenario',
     version: 1,
     id: 'sample-scenario',
+    worldviewId: 'blackmarsh',
     title: 'Sample Scenario',
     subtitle: 'A mill mystery',
     author: 'Test Author',
@@ -248,6 +249,8 @@ test('workflow: saved scenario maps into outline/world/details/stats', () => {
   assert.equal(draft.stages.stats.data.sessionPlan.length, 2);
   assert.equal(draft.baseScenarioId, 'sample-scenario');
   assert.equal(draft.currentStage, 'review');
+  assert.equal(draft.worldviewId, 'blackmarsh');
+  assert.match(W.stagePrompt('outline', draft).system, /黑沼|Blackmarsh/);
 
   // seed.quests.sessions is the quest→session truth.
   assert.deepEqual([...draft.stages.outline.data.quests[0].sessionIds], ['s1', 's2']);
@@ -271,6 +274,7 @@ test('workflow: saved scenario maps into outline/world/details/stats', () => {
   // Assembly must not lose the mapped files, notes, stats or book mechanics.
   const assembled = W.assembleScenario(draft);
   assert.equal(assembled.baseScenarioId, undefined);
+  assert.equal(assembled.worldviewId, 'blackmarsh');
   assert.equal(assembled.files['dm/secrets.md'], draft.stages.details.data.files['dm/secrets.md']);
   assert.equal(Object.keys(assembled.files).length, 3);
   assert.equal(assembled.seed.dmNotes, 'The bell is a warning, not a summon.');
@@ -1789,7 +1793,9 @@ test('workflow prompt: stage boundaries are explicit', () => {
   assert.match(outline.system, /# 全局世界观/);
   assert.match(outline.system, /断脊大陆/);
   assert.match(outline.system, /用户 brief 与剧本内部设定优先/);
-  const blackmarsh = W.stagePrompt('outline', buildOutlineDraft(W), { worldviewId: 'blackmarsh' });
+  const blackmarshDraft = buildOutlineDraft(W);
+  blackmarshDraft.worldviewId = 'blackmarsh';
+  const blackmarsh = W.stagePrompt('outline', blackmarshDraft);
   assert.match(blackmarsh.system, /黑沼|Blackmarsh/);
   assert.doesNotMatch(blackmarsh.system, /断脊大陆/);
 

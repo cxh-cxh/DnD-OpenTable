@@ -469,6 +469,7 @@
       version: VERSION,
       id: oneLine(input.id, 120) || newDraftId(),
       mode: MODES.includes(input.mode) ? input.mode : 'create',
+      worldviewId: DnD.Worldview.normalizeId(input.worldviewId),
       brief: normalizeBrief(input.brief),
       status: DRAFT_STATUSES.includes(input.status) ? input.status : 'active',
       currentStage: STAGES.includes(input.currentStage) ? input.currentStage : STAGES[0],
@@ -498,6 +499,7 @@
       version: VERSION,
       id: newDraftId(),
       mode: MODES.includes(input.mode) ? input.mode : (MODES.includes(opts.mode) ? opts.mode : 'create'),
+      worldviewId: DnD.Worldview.normalizeId(opts.worldviewId || input.worldviewId),
       brief: normalizeBrief(input),
       status: 'active',
       currentStage: STAGES[0],
@@ -1564,7 +1566,8 @@
       notes: ''
     }, {
       origin,
-      sources: asList(origin.sourceUrls).map((url) => ({ url }))
+      sources: asList(origin.sourceUrls).map((url) => ({ url })),
+      worldviewId: scenario.worldviewId
     });
     draft.baseScenarioId = oneLine(scenario.id, MAX_SCENARIO_ID);
 
@@ -2793,6 +2796,7 @@
 
     const assembled = {
       ...meta,
+      worldviewId: draft.worldviewId,
       start,
       seed,
       worldSeed,
@@ -6543,7 +6547,7 @@
   // invalid system message.
   function stagePrompt(stage, draft, options) {
     const key = STAGES.includes(stage) ? stage : STAGES[0];
-    const world = DnD.Worldview.get(options?.worldviewId) || DnD.Worldview.default();
+    const world = DnD.Worldview.get(draft?.worldviewId || options?.worldviewId) || DnD.Worldview.default();
     const worldview = String(world?.worldview || '').trim();
     const worldviewBlock = worldview
       ? `## 全局世界观\n用户 brief 与剧本内部设定优先；以下只用于补足未覆盖内容的风格与宏观锚点。\n${worldview}`
@@ -6727,7 +6731,10 @@
     const singleCap = toolResultLimits(stage, opts.contextWindow).single;
     const maxRounds = DnD.clamp(DnD.intOr(opts.maxRounds, roundCap), 1, roundCap);
 
-    const prompt = stagePrompt(stage, currentDraft, { feedback: opts.feedback, worldviewId: opts.worldviewId });
+    const prompt = stagePrompt(stage, currentDraft, {
+      feedback: opts.feedback,
+      worldviewId: currentDraft.worldviewId || opts.worldviewId
+    });
     // History is context, the brief is the instruction: the current user brief
     // (including feedback) must stay the last user message.
     const messages = [

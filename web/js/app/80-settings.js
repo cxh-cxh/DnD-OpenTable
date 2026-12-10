@@ -105,6 +105,7 @@
     }
     if (APP.apiScreenOpen) closeApiScreen();
     const activeTab = tab === 'players' ? 'game' : (tab || 'game');
+    const selectedWorldview = DnD.Worldview.normalizeId(APP.game?.worldviewId || APP.settings.worldview);
     const gameTab = APP.game ? `
       <div class="form-grid">
         <div class="field">
@@ -117,8 +118,8 @@
         </div>
         <div class="field">
           <label>全局世界观</label>
-          <select class="select" id="setting-worldview">
-            ${DnD.Worldview.list().map((world) => `<option value="${attr(world.id)}" ${APP.settings.worldview === world.id ? 'selected' : ''}>${esc(world.name)}${world.license === 'CC-BY-4.0' ? '（CC BY 4.0）' : ''}</option>`).join('')}
+          <select class="select" id="setting-worldview" data-current="${attr(selectedWorldview)}">
+            ${DnD.Worldview.list().map((world) => `<option value="${attr(world.id)}" ${selectedWorldview === world.id ? 'selected' : ''}>${esc(world.name)}${world.license === 'CC-BY-4.0' ? '（CC BY 4.0）' : ''}</option>`).join('')}
           </select>
           <div class="hint">影响 DM、剧本 agent 和百科 writer 的世界观锚点；切换后当前战役也会使用新世界观。</div>
         </div>
@@ -238,13 +239,19 @@
   function saveSettingsFromModals() {
     const theme = $('#setting-theme')?.value;
     if (theme) APP.settings.theme = theme;
-    const worldview = $('#setting-worldview')?.value;
+    const worldviewSelect = $('#setting-worldview');
+    const worldview = worldviewSelect?.value;
     if (worldview) {
-      APP.settings.worldview = DnD.Worldview.normalizeId(worldview);
+      const nextWorldview = DnD.Worldview.normalizeId(worldview);
+      const changed = nextWorldview !== String(worldviewSelect.dataset.current || '');
       if (APP.game) {
-        APP.game.worldviewId = APP.settings.worldview;
-        if (APP.game.state?.campaign) APP.game.state.campaign.worldviewId = APP.settings.worldview;
+        APP.game.worldviewId = nextWorldview;
+        if (APP.game.state?.campaign) APP.game.state.campaign.worldviewId = nextWorldview;
       }
+      // The open game is authoritative for itself; the setting is the default
+      // for new scenarios/games. Only change the default when the user changed
+      // the selector (or when there is no game to inherit from).
+      if (!APP.game || changed) APP.settings.worldview = nextWorldview;
     }
     const contextMode = $('#setting-contextMode')?.value;
     if (contextMode) APP.settings.contextMode = contextMode;
