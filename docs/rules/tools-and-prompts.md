@@ -19,13 +19,6 @@
 - DM prompt 必须保持“稳定块 → `PROMPT_CACHE_MARKER` → 动态块”的顺序。稳定块放 DM 协议（含固定的世界风格与一致性规则）、运行说明、内容索引、按需冒险材料、战役笔记和文本工具目录；动态块放状态摘要、时钟、分线、pending/计划、队伍和 session 日志。不要把每回合都变的时间戳或完整状态树放回稳定块。
 - 冒险内容默认按需检索：`buildContentBrief` 只注入屏风、开场、分线记录、后台事件和当前地点/队伍/任务相关章节；其余内容必须留在内容索引里，由 `search_content` / `read_content` 读取。`contentInjection="full"` 只是显式的全量回退。
 - 上下文预算由 app 的 `makeTurnContext` 执行：估算 system + 历史 + 工具 schema + 本轮消息，超出时按内容预算 → 历史 → 精简模式 → 历史 4 条的顺序降级；如果仍然超出，UI 必须显示“仍超出”。不要静默超预算。
-
-### 全局世界观（worldview）
-
-- 来源：`library/rulesets/<id>/prompts/worldview.md`，`ruleset.json` 的 `prompts.worldview`；当前 `dnd5e` 包内置约 300 字的原创“断脊大陆”。
-- 注入：DM1、DM2、剧本 agent（单次 + 多阶段）和百科 writer 的 system prompt，以 `# 全局世界观` 块出现。
-- 优先级：剧本 / 当前战役设定 > worldSeed / 世界文件 / 已有百科 / 本回合叙事 > 世界观。世界观只补足未覆盖内容的风格与宏观锚点，不覆盖剧本事实。
-- 许可：原创文本，不含 Forgotten Realms/Faerûn 等 WotC 非 SRD 设定；不替代用户自己的世界包。
 - API 适配器改动后检查：OpenAI 工具调用、Anthropic tool_use/tool_result、代理、超时/重试、CORS 错误提示。
 - 生存资源工具目录必须动态注入：`dmToolsFor(game)` 在关闭时返回原 `DM_TOOLS`，开启时才追加 `survival` 并给 `tick`/`thread`/`inventory`/`request_time_skip` 补字段；`textToolCatalog(tools)` 接收目录。DM 动态块只在开启时加入生存表，玩家 prompt 只给自己的值，World DM（DM2）序列化 `campaign` 时去掉 `rules`。`thread` 的 `wait` 描述必须说明中档/长档、`interruptAt`、`continue` 和 `self_sufficient`；`wait` 中断提示带 `continue-wait` 按钮。详见 [`survival.md`](survival.md) 与 [`threads.md`](threads.md)。
 - API 用量按角色累计在 `game.usage`：`dm`（DM1）、`worldDm`（DM2）、`player`（AI 玩家）以及专家角色；字段含 prompt/completion/total/cachedPromptTokens/calls。旧存档没有历史用量；不要把消息长度估算当精确值。
@@ -38,6 +31,13 @@
 - session card 的事件段与每张事件卡都必须保留“参考节拍，不是必做清单；按玩家行动决定是否发生；事件未发生不发放 XP”的警告，防止 DM 为了触发事件或发放 XP 强行推进剧情；事件跳过不阻塞 `advance_session`。
 - 新写的 sessionPlan 中每个 session 必须有完整的 allback：xp 覆盖全部固定类别、dc 覆盖全部档位、enemy 覆盖 minion/standard/elite/boss；Scenario.validate 会拒绝缺项，不再依赖归一化默认值。无 sessionPlan 的旧存档仍可加载和游玩，但不能用于开始新战役。
 - 关键检定与关键敌人只从当前 session 计划取数：`roll_check`（以及兼容旧调用的 `roll_dice`）的 `check_id`（`s1-insight` 或裸 id）/`dc_tier`/`dc` 三选一，前者查 `keyChecks` 并附带 DM-only 的成功/失败提示，后者查 `fallback.dc`，无 `sessionPlan` 时拒绝；预设 DC 不硬结算后果。`npc add` 的 `session_enemy_id` 精确复制 `keyEnemies` 的 statblock，`fallback_role` 要求 DM 提供实际 hp/ac/attacks（可选 cr/xp）并校验落在 `fallback.enemy[role]` 范围内；两者只创建实例，不自动开战也不发 XP，HP/AC/状态仍由 `npc` 工具追踪。
+
+## 全局世界观（worldview）
+
+- 来源：`library/rulesets/<id>/prompts/worldview.md`，`ruleset.json` 的 `prompts.worldview`；当前 `dnd5e` 包内置约 300 字的原创“断脊大陆”。
+- 注入：DM1、DM2、剧本 agent（单次 + 多阶段）和百科 writer 的 system prompt，以 `# 全局世界观` 块出现。
+- 优先级：剧本 / 当前战役设定 > worldSeed / 世界文件 / 已有百科 / 本回合叙事 > 世界观。世界观只补足未覆盖内容的风格与宏观锚点，不覆盖剧本事实。
+- 许可：原创文本，不含 Forgotten Realms/Faerûn 等 WotC 非 SRD 设定；不替代用户自己的世界包。
 
 ## 百科全书（encyclopedia）
 
