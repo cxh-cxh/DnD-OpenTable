@@ -1150,6 +1150,14 @@ test('app helpers: encyclopedia archivist agent is wired to the core contract', 
   assert.match(files['00-base.js'], /encyclopediaArchivist: true/);
 });
 
+test('app helpers: DM turns queue one debounced encyclopedia audit', () => {
+  assert.match(files['30-turn.js'], /queueEncyclopediaAudit/);
+  assert.match(files['30-turn.js'], /auditChatStart/);
+  assert.match(files['30-turn.js'], /APP\.settings\.encyclopediaArchivist !== false/);
+  assert.match(files['80-settings.js'], /setting-encyclopediaArchivist/);
+  assert.match(files['80-settings.js'], /encyclopediaArchivist/);
+});
+
 test('app helpers: new messages keep the reader position and offer a jump button', () => {
   const renderChat = bodyOf(files['10-render.js'], 'renderChat');
   assert.match(files['10-render.js'], /function updateChatJump/);

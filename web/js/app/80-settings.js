@@ -175,6 +175,9 @@
         <div class="field span-2">
           <label class="checkbox"><input type="checkbox" id="setting-showDice" ${APP.settings.showDiceBreakdown ? 'checked' : ''}> 在骰子卡上显示逐颗骰子明细</label>
         </div>
+        <div class="field span-2">
+          <label class="checkbox"><input type="checkbox" id="setting-encyclopediaArchivist" ${APP.settings.encyclopediaArchivist !== false ? 'checked' : ''}> 自动百科档案员（每回合一次小调用；有候选时加载精简剧本/世界上下文）</label>
+        </div>
       </div>
       <div class="form-actions"><button class="btn btn-primary" type="button" data-action="save-settings">保存游戏设置</button></div>
     ` : '<div class="empty">先载入一场战役。</div>';
@@ -250,6 +253,8 @@
     if (sideCycles) APP.settings.sideLineCycles = sideCycles.checked;
     const showDice = $('#setting-showDice');
     if (showDice) APP.settings.showDiceBreakdown = showDice.checked;
+    const archivistToggle = $('#setting-encyclopediaArchivist');
+    if (archivistToggle) APP.settings.encyclopediaArchivist = !!archivistToggle.checked;
     const survivalToggle = $('#setting-survival');
     if (survivalToggle && !survivalToggle.disabled && APP.game) {
       DnD.setSurvivalEnabled(APP.game, survivalToggle.checked);

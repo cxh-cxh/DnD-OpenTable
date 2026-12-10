@@ -44,6 +44,7 @@
   async function runDMTurn(options) {
     if (!APP.game) return { ok: false, reason: 'no-game' };
     const opts = options || {};
+    const auditChatStart = APP.game.chat.length; // archivist reads only this turn's narration
     if (APP.busy && !opts.headless && !opts.internal) {
       // A battle handoff can legitimately begin at the tail of the turn that
       // opened the round. Keep the busy result (the caller retries) without a
@@ -377,6 +378,11 @@
             detail: '战斗结算回合必须用 round next 结束当前行动者；所有行动者结束后用 round resolve(2) 结算本轮。本轮保持未结算，系统会自动重试。'
           }
         });
+      }
+
+      if (!opts.headless && !turnFailed && !APP.lastTurnAborted && APP.settings.encyclopediaArchivist !== false) {
+        const text = APP.game.chat.slice(auditChatStart).filter((m) => m.role === 'dm' && String(m.text || '').trim()).map((m) => String(m.text)).join('\n\n').trim();
+        if (text.length >= 80) queueEncyclopediaAudit({ game: APP.game, threadId: turnThreadId, text, signal: controller.signal });
       }
 
       if (!turnFailed && !APP.lastTurnAborted && limits.tableTalkQueue.length) {
