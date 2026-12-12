@@ -35,4 +35,5 @@ library/characters/*.json
 !library/characters/torvald.json
 library/scenarios/*
 !library/scenarios/five-days-post-road/
+!library/scenarios/siege/
 

@@ -637,7 +637,7 @@ test('worldfs: re-adding a deleted NPC restores the archived file', () => {
 test('worldfs: session card lists event index without full descriptions', () => {
   const game = eventScenarioGame();
   const card = DnD.sessionCardLines(game).join('\n');
-  assert.match(card, /参考节拍，不是必做清单；事件未发生不发放 XP；按玩家行动决定是否发生/);
+  assert.match(card, /参考节拍，不是必做清单；事件不是队列，不要按列表顺序自动推进；事件未发生不发放 XP；按玩家行动决定是否发生/);
   assert.match(card, /world\/events\/plan-s1--e1\.md/);
   assert.match(card, /触发：Session 1；磨坊；Nessa；谈判/);
   assert.doesNotMatch(card, /FULL_EVENT_DESCRIPTION/);
@@ -663,7 +663,7 @@ test('prompts: DM1 hides plan event cards but keeps runtime events; DM2 keeps bo
   assert.match(dm2, /world\/events\/0001-runtime\.md/);
   const prompt = DnD.buildDMSystemPrompt({ game, content: { files: {} }, settings: {} });
   assert.match(prompt, /world\/events\/0001-runtime\.md/);
-  assert.match(prompt, /参考节拍，不是必做清单；事件未发生不发放 XP；按玩家行动决定是否发生/);
+  assert.match(prompt, /参考节拍，不是必做清单；事件不是队列，不要按列表顺序自动推进；事件未发生不发放 XP；按玩家行动决定是否发生/);
   const thread = game.state.threads.find((entry) => entry.id === game.state.activeThreadId);
   DnD.worldPin(game, { path: 'world/events/plan-s1--e1.md', threadId: game.state.activeThreadId });
   DnD.worldPin(game, { path: 'world/events/0001-runtime.md', threadId: game.state.activeThreadId });

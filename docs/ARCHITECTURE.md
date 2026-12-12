@@ -57,7 +57,7 @@ DnD-Open/
 │  ├─ index.html                 # 模板；__APP_CSS__ / __CORE_JS__ 占位符由 build 替换
 │  ├─ css/app.css                # 全部样式
 │  └─ js/
-│     ├─ core/                   # 66 个有序切片，共享一个 IIFE
+│     ├─ core/                   # 67 个有序切片，共享一个 IIFE
 │     │  ├─ 00-base.js           # IIFE 开头、VERSION、跨切片常量
 │     │  ├─ 01-rulesets.js       # 内置规则包注册表
 │     │  ├─ 02-checks.js         # 规则包检定解析
@@ -109,6 +109,7 @@ DnD-Open/
 │     │  ├─ 60-tool-memory-plan.js
 │     │  ├─ 61-tool-scene.js     # 场景、narrate、round
 │     │  ├─ 62-tool-world.js     # DM2 世界工具
+│     │  ├─ 63-tool-shop.js      # shop 商店目录卡与历史格式
 │     │  ├─ 70-schema-core.js    # DM_TOOLS_CORE
 │     │  ├─ 71-schema-social.js  # DM_TOOLS_SOCIAL
 │     │  ├─ 72-schema-campaign.js
@@ -125,7 +126,7 @@ DnD-Open/
 │     │  ├─ 86-turn-hints.js     # DM 回合隐藏提示与 buildTurnHints
 │     │  ├─ 90-markdown.js       # 安全 Markdown
 │     │  └─ 99-exports.js        # DnD 导出表与 IIFE 收尾
-│     ├─ app/                    # 31 个 UI 切片，共享另一个 IIFE
+│     ├─ app/                    # 32 个 UI 切片，共享另一个 IIFE
 │     │  ├─ 00-base.js … 99-boot.js
 │     │  ├─ 41-scenario-workflow.js       # 分阶段创作的屏幕外壳、阶段 1 和运行循环
 │     │  ├─ 42-scenario-workflow-stages.js # 阶段 2–4 预览、自动推进和需重做
@@ -202,6 +203,7 @@ DnD-Open/
 | 百科词条、`encyclopedia`、去重检索 | `web/js/core/46-encyclopedia.js`、`web/js/core/70-schema-core.js`、`web/js/app/89-encyclopedia.js` | `test/encyclopedia.test.mjs` |
 | 自动百科档案员、候选过滤、写入器上下文 | `web/js/app/90-encyclopedia-archivist.js`、`web/js/core/46-encyclopedia.js` | `test/app-helpers.test.mjs`、`test/encyclopedia.test.mjs` |
 | 背包、装备、物品提示、信息物品追加 | `web/js/core/13-inventory.js`、`web/js/core/56-tool-inventory.js` | `test/core/character-inventory.test.mjs` |
+| 商店目录卡、`shop` 工具、AI/DM 历史格式 | `web/js/core/63-tool-shop.js`、`web/js/app/11-shop-render.js`、`web/js/core/84-prompt-player.js`、`web/js/core/85-prompt-history.js` | `test/core/state-tools.test.mjs`、`test/chat-history.test.mjs` |
 | 阅读、语言门槛、阅读结算、书籍工具 | `web/js/core/14-reading.js`、`57-book-reading.js`、`58-book-start.js`、`59-tool-book.js` | `test/reading.test.mjs` |
 | AI 记忆、计划、SAY/DO/INTENT 解析 | `web/js/core/15-memory-plan.js`、`60-tool-memory-plan.js` | `test/core/prompts.test.mjs` |
 | campaign 结构、状态路径、旧存档迁移 | `web/js/core/20-campaign-state.js`、`41-save.js` | `test/core/state-tools.test.mjs`、`test/core/markdown-export.test.mjs` |
@@ -216,7 +218,7 @@ DnD-Open/
 | DM 协议、工具目录、缓存标记 | `web/js/core/80-protocols.js`、`83-prompt-dm.js` | `test/core/prompts.test.mjs` |
 | 按需内容检索、内容预算 | `web/js/core/81-content-brief.js`、`83-prompt-dm.js` | `test/core/prompts.test.mjs` |
 | 世界 DM（DM2）prompt/行为 | `web/js/core/82-prompt-world.js`、`62-tool-world.js`、`web/js/app/32-world-turn.js` | `test/core/world.test.mjs` |
-| AI 玩家 prompt 与信息隔离 | `web/js/core/84-prompt-player.js`、`web/js/app/33-party-turn.js` | `test/core/prompts.test.mjs` |
+| 剧本玩家身份、AI 玩家 prompt 与信息隔离 | `web/js/core/83-prompt-dm.js`、`84-prompt-player.js`、`web/js/scenario.js`、`web/js/app/33-party-turn.js` | `test/core/prompts.test.mjs`、`test/scenario.test.mjs` |
 | DM 历史裁剪 | `web/js/core/85-prompt-history.js` | `test/core/prompts.test.mjs` |
 | Markdown 渲染/XSS | `web/js/core/90-markdown.js` | `test/core/markdown-export.test.mjs` |
 | `DnD.*` 导出 API | `web/js/core/99-exports.js` | `test/structure.test.mjs` |

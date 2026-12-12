@@ -905,7 +905,17 @@
     for (const entry of round.participants) {
       const ch = game.characters?.[entry.id];
       if (!ch) continue;
-      const attacks = uniqueStrings((ch.attacks || []).map((attack) => attack?.name), 8, 80);
+      const equipped = (ch.inventory || [])
+        .filter((item) => item.slot === 'weapon' && item.equipped)
+        .map((item) => {
+          const bits = [`${item.name}${item.damage ? ` ${item.damage}` : ''}${item.damageType ? ` ${item.damageType}` : ''}`];
+          const effects = (item.effects || []).slice(0, 2).map(equipmentEffectSummary);
+          if (effects.length) bits.push(`（${effects.join('，')}）`);
+          return bits.join('');
+        });
+      const attacks = equipped.length
+        ? uniqueStrings(equipped, 8, 120)
+        : uniqueStrings((ch.attacks || []).map((attack) => attack?.name), 8, 80);
       const { infoNames, otherNames, otherTotal } = roundEquipmentItemNames(ch, entry);
       const otherTruncated = otherTotal > otherNames.length
         ? `…（另有 ${otherTotal - otherNames.length} 件其他物品，完整清单用 character show）`
@@ -1052,6 +1062,7 @@
     round.rejections = [];
     round.warnings = [];
     round.updatedAt = nowIso();
+    if (round.mode === 'battle') cleanupCombatNpcs(game, threadId, { battleEnd: true });
     touchGame(game);
     return round;
   }

@@ -415,7 +415,6 @@
     });
     return true;
   }
-
   async function startPendingOpen(threadId) {
     const runtime = roundRuntime(threadId);
     const pending = runtime.pendingOpen;
@@ -425,7 +424,6 @@
     if (active && active.id === pending.roundId) await startRound(pending);
     return true;
   }
-
   function submitRoundAction(text) {
     const game = APP.game;
     if (!game) return false;
@@ -1194,6 +1192,7 @@
       }
       maybeAutoResolveRound(thread.id);
     }
+    await ensureMergedLineRound();
     if (recovered) toast('恢复未完成回合；AI 会重新表态或按计划回退');
     scheduleSave();
     renderLive();

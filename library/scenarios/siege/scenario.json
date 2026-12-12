@@ -1,0 +1,4822 @@
+{
+  "format": "dnd-open-scenario",
+  "version": 1,
+  "id": "siege",
+  "rulesetId": "dnd5e",
+  "worldviewId": "duanji",
+  "title": "围攻",
+  "subtitle": "Greyford 秋暮围城",
+  "author": "DnD Open Table contributors",
+  "license": "CC-BY-4.0",
+  "sourceUrl": "",
+  "tags": [
+    "open-world",
+    "siege",
+    "undead",
+    "sandbox",
+    "holy-sword",
+    "exploration"
+  ],
+  "level": {
+    "min": 1,
+    "max": 8
+  },
+  "players": "3–5",
+  "sessions": "1（长战役）",
+  "language": "中文",
+  "tone": "秋雨、泥泞、亡灵围城；开放探索与真实代价。NPC 合作务实，不搞内斗；玩家违法会转为敌对。",
+  "premise": "White Crow River 河谷的边镇 Greyford 被 Morkan Ash 的亡灵军团围困。小队受内陆 Ironcliff Council 任命，作为 Greyford 自由人从 Ironcliff 赶来增援；援军只有你们。探索河谷、训练民兵、守住 Oathstone，并拼出百年前圣剑 Dawnbreak 的真相。",
+  "playerIdentity": "玩家小队是 Greyford 的“自由人”（Freemen of Greyford）：不隶属 Greyford Hall、民兵、行会或神庙，也不占民兵编制；只对 Ironcliff Council 的守城任命负责。在城镇防务的议事与协调中，他们与守备队长 Oswin Tarr 同级，不是他的下属；但民兵的日常指挥仍属 Oswin，玩家不能绕过他直接调动民兵。玩家可以协助管理城镇防务，但镇公所、Mara、Oswin 或镇民不能强行安排他们守夜、巡逻、送信、训练、参加仪式或远征；请求/雇佣/交易必须由玩家自愿接受，拒绝不自动敌对（违法除外）。",
+  "start": {
+    "currentLocation": "South Gate / White Crow Bridge",
+    "region": "White Crow River 河谷，Blackstone Pass 西侧",
+    "inWorldDate": "落叶月 3 日，1148",
+    "timeOfDay": "傍晚",
+    "weather": "秋风夹雨",
+    "sessionTitle": "秋暮围城",
+    "opening": "秋雨从 Blackstone Pass 的方向压过来，把 Greyford 的南门浇成一片泥。你们带着 Ironcliff Council 的任命书，从内陆一路赶到 White Crow Bridge；桥头的守卫先看任命，再看你们身后的路，像是在确认后面还有没有第二支队伍。\n\nPip 从门楼跑下来，披风上全是水。他说南岸又出现了黑鸟，滩地上有尸体；Oswin Tarr 已经封了南门，Mara Vane 在 Greyford Hall 等你们。城门开了一条缝，里面的 White Crow Market 湿得发亮，民兵在搬拒马，铁匠铺的烟囱还亮着，Temple of the Three Oaths 的门开着。镇子里没有惊慌的哭喊，只有一种被压低的忙碌。\n\n守卫把任命书还给领队，退开一步。Pip 把一枚磨得发亮的旧铜币塞进领队手里，说这是 Greyford 的渡口钱，能保一次平安。雨从门楼的檐口滴下来，在你们脚边砸出小坑。Pip 看看你们，又看看南岸的黑云，等你们决定：先进城见 Mara，还是先去桥头看看那些尸体。",
+    "items": [
+      {
+        "id": "start-commission",
+        "name": "Ironcliff Council Commission",
+        "quantity": 1,
+        "icon": "📜",
+        "tags": [
+          "信息",
+          "委托函",
+          "任务",
+          "议会"
+        ],
+        "description": "Ironcliff Council 的任命书，盖有议会火漆印。持书者作为边防特使协助 Greyford 守城，并具有 Greyford 自由人（Freemen of Greyford）身份：不隶属镇公所、民兵、行会或神庙，只对 Ironcliff Council 负责；在防务议事中与 Oswin Tarr 同级，但不是他的下属。可调用 Council Liaison 的应急补给，并可向 Sera Whitlock 申请公文、信使和守城经费。任命不授予永久民兵指挥权；调度民兵需与 Oswin Tarr 协商，镇公所也不能强行安排玩家参与城镇事务。",
+        "source": "scenario"
+      },
+      {
+        "id": "start-council-credit",
+        "name": "Council Letter of Credit",
+        "quantity": 1,
+        "icon": "✉️",
+        "tags": [
+          "信息",
+          "公文",
+          "议会"
+        ],
+        "description": "Sera Whitlock 签发的议会信用状。凭此可在 Council Liaison 领取首次 50 gp/人的守城经费；每次领取需要一段简短守城报告。它不是普通商店现金，不能直接花用。",
+        "source": "scenario"
+      },
+      {
+        "id": "start-ferry-token",
+        "name": "Greyford Ferry Token",
+        "quantity": 1,
+        "icon": "🪙",
+        "tags": [
+          "纪念品",
+          "故事"
+        ],
+        "description": "一枚磨得发亮的旧铜币，Pip 说是 Greyford 的渡口钱，能保一次平安。没有实际魔法效果；镇民看到它，会知道你们是受接纳的援军。",
+        "source": "scenario"
+      }
+    ],
+    "itemRecipients": "human"
+  },
+  "seed": {
+    "quests": [
+      {
+        "id": "defend-greyford",
+        "title": "守住 Greyford",
+        "status": "active",
+        "category": "main",
+        "objective": "在围攻中守住 Greyford、保护 Oathstone，并撑到援军或最终决战。",
+        "reward": "Greyford Hall 的正式承认、500 gp、镇民的信任。",
+        "notes": "主任务。每波袭击后与 Greyford Hall 更新；城镇核心失守即失败。",
+        "xp": 4000,
+        "xpScope": "party",
+        "giver": "mara-vane",
+        "sessions": [
+          "s1-siege"
+        ]
+      },
+      {
+        "id": "reforge-dawnbreak",
+        "title": "重铸 Dawnbreak",
+        "status": "active",
+        "category": "main",
+        "objective": "找回 Dawnblade、Oathring、Homeward Stone，并按照真实方法重铸圣剑。",
+        "reward": "Dawnbreak（可装备的 +2 longsword）、Seren Dawn 的传承。",
+        "notes": "线索分散，伪方法会失败；真实方法在 dm/reforging.md；完成后发放 dawnbreak-reforged（可装备的 +2 longsword），失败发 dawnbreak-false。",
+        "xp": 4000,
+        "xpScope": "party",
+        "giver": "bella-grey",
+        "sessions": [
+          "s1-siege"
+        ]
+      }
+    ],
+    "npcs": [],
+    "books": [
+      {
+        "id": "white-crow-chronicle",
+        "title": "The White Crow Chronicle",
+        "subtitle": "Greyford 与 Dawnbreak 的旧史",
+        "author": "Greyford Library 辑",
+        "language": "中文",
+        "minutes": 90,
+        "description": "一本边镇旧志，记 Greyford 的建镇、Seren Dawn 的最后一战和 Dawnbreak 断裂后的分藏。书页有删改，关于“剑沉泉底”的一段与其它记录矛盾。",
+        "possible_effects": "读完可获得 Greyford 历史与 Dawnbreak 三主件的基本线索；在图书馆、神庙和旧矿调查时有据可引。",
+        "tags": [
+          "history",
+          "dawnbreak",
+          "library"
+        ],
+        "check": {
+          "ability": "int",
+          "skill": "history",
+          "dc": 12,
+          "timing": "completion",
+          "scope": "group"
+        },
+        "save": null,
+        "on_complete": {
+          "xp": 100,
+          "abilities": {},
+          "spells": [],
+          "features": [
+            "greyford-history"
+          ],
+          "tags": [
+            "read:white-crow-chronicle"
+          ],
+          "notes": "可引用 Greyford 旧称和 Seren Dawn 的传说。"
+        },
+        "discoveries": [
+          {
+            "id": "dawnbreak-three-pieces",
+            "label": "剑断成三件",
+            "kind": "confirmed",
+            "prompt": "旧志说剑断成三件，但没有说三件分别在哪。",
+            "text": "Dawnbreak 断裂后分为 Dawnblade（剑身）、Oathring（剑格）和 Homeward Stone（剑首）；旧志只明确剑身在旧矿。"
+          },
+          {
+            "id": "seren-last-stand",
+            "label": "Seren 的最后一战",
+            "kind": "confirmed",
+            "prompt": "为什么 Seren Dawn 没有把剑带回 Greyford？",
+            "text": "Seren Dawn 在 Blackstone Pass 附近与 Morkan Ash 同归于尽；剑断后由第一代守墓人分藏。"
+          },
+          {
+            "id": "sword-in-spring-false",
+            "label": "“剑沉泉底”是删改段",
+            "kind": "inferred",
+            "prompt": "这一段的墨色和前后不一致；谁改过？",
+            "text": "“剑完整地沉在 Sunken Bell Spring” 是后来添改的句子；泉底只有剑首线索，真正的剑身在 Old Mine。"
+          },
+          {
+            "id": "homeward-riddle",
+            "label": "“剑首归乡”不是送回 Greyford",
+            "kind": "inferred",
+            "prompt": "“归乡”是指把剑送回镇上吗？",
+            "text": "不是。归乡石是剑首；真正的“归乡”是持剑者记得自己为何守土。把剑送回 Greyford 是后来的误读，和“剑沉泉底”一样不可靠。"
+          }
+        ],
+        "repeatable": false,
+        "locations": [
+          "greyford-library",
+          "three-oaths-temple"
+        ],
+        "origin": "scenario",
+        "scenarioId": "siege"
+      },
+      {
+        "id": "beacon-forge-ledger",
+        "title": "The Beacon Forge Ledger",
+        "subtitle": "Old Beacon 星铁炉工事录",
+        "author": "Elias Vane 的助手",
+        "language": "中文",
+        "minutes": 120,
+        "description": "一本被水浸过的工事录，记录 Old Beacon 的 Star-iron Forge 如何点火、如何淬火。最后几页被撕掉。",
+        "possible_effects": "读完可知道重铸需要星铁炉、银桦炭、活水和黎明；但工事录没有写骨、誓词和自愿条件。",
+        "tags": [
+          "forge",
+          "dawnbreak",
+          "tower"
+        ],
+        "check": {
+          "ability": "int",
+          "skill": "arcana",
+          "dc": 14,
+          "timing": "completion",
+          "scope": "group"
+        },
+        "save": null,
+        "on_complete": {
+          "xp": 120,
+          "abilities": {},
+          "spells": [],
+          "features": [
+            "beacon-forge"
+          ],
+          "tags": [
+            "read:beacon-forge-ledger"
+          ],
+          "notes": "可向 Dagna 或 Bella 引用。"
+        },
+        "discoveries": [
+          {
+            "id": "forge-fuel",
+            "label": "银桦炭与活水",
+            "kind": "confirmed",
+            "prompt": "工事录反复说“炭要银桦，水要活水”，为什么？",
+            "text": "Star-iron Forge 需要 Silver Birch Wood 的银桦炭作燃料，用 Sunken Bell Spring 内殿的活水淬火；普通炭和水会让剑脆裂。"
+          },
+          {
+            "id": "dawn-window",
+            "label": "黎明窗口",
+            "kind": "confirmed",
+            "prompt": "为什么淬火必须在晨光越过山口时？",
+            "text": "星铁在晨光越过 Blackstone Pass 的那一刻最稳定；错过要等下一个黎明。"
+          },
+          {
+            "id": "missing-pages",
+            "label": "被撕掉的最后几页",
+            "kind": "inferred",
+            "prompt": "谁撕掉了骨和誓词的部分？",
+            "text": "最后几页记录“骨为脊、誓为魂”，但被 Ash Choir 撕走；真文在 Rookery Abbey。"
+          },
+          {
+            "id": "oath-ring-clue",
+            "label": "剑格是誓箍",
+            "kind": "inferred",
+            "prompt": "为什么剑格不能随便配？",
+            "text": "Oathring 不是装饰；它把三愿箍在剑上。三愿顺序必须是守土、护民、不矜；顺序错，箍会裂。缺页的“骨为脊、誓为魂”要和猎歌的“骨为脊、木为衣”对照，才能补全剑柄与誓词。"
+          }
+        ],
+        "repeatable": false,
+        "locations": [
+          "greyford-library",
+          "fallen-tower",
+          "old-beacon"
+        ],
+        "origin": "scenario",
+        "scenarioId": "siege"
+      },
+      {
+        "id": "three-oaths",
+        "title": "The Three Oaths",
+        "subtitle": "三誓神庙的仪礼抄本",
+        "author": "Temple of the Three Oaths",
+        "language": "中文",
+        "minutes": 60,
+        "description": "神庙的仪礼抄本，写着守土、护民、不矜三愿。Greyford 的抄本把第二、三愿顺序调换了，还在页边加了一句“复仇亦誓”。",
+        "possible_effects": "读完可知道三愿的大意；但直接照抄本念会失败。真文在 Rookery Abbey。",
+        "tags": [
+          "religion",
+          "dawnbreak",
+          "temple"
+        ],
+        "check": {
+          "ability": "int",
+          "skill": "religion",
+          "dc": 13,
+          "timing": "completion",
+          "scope": "group"
+        },
+        "save": null,
+        "on_complete": {
+          "xp": 80,
+          "abilities": {},
+          "spells": [],
+          "features": [
+            "three-oaths"
+          ],
+          "tags": [
+            "read:three-oaths"
+          ],
+          "notes": "可用来对照 Rookery Abbey 的真文。"
+        },
+        "discoveries": [
+          {
+            "id": "three-oaths-order",
+            "label": "三愿的顺序",
+            "kind": "inferred",
+            "prompt": "抄本的顺序为什么和神庙石碑不一致？",
+            "text": "石碑刻的是守土、护民、不矜；抄本把护民和不矜调换了，并在页边加了“复仇亦誓”。"
+          },
+          {
+            "id": "willing-blood",
+            "label": "愿血不是祭血",
+            "kind": "inferred",
+            "prompt": "页边有一句“血须自愿”，被墨涂过。",
+            "text": "重铸需要自愿守城者的一滴血，不需要死亡；强迫或杀戮会让剑拒绝。"
+          }
+        ],
+        "repeatable": false,
+        "locations": [
+          "three-oaths-temple",
+          "rookery-abbey"
+        ],
+        "origin": "scenario",
+        "scenarioId": "siege"
+      },
+      {
+        "id": "silver-birch-hunt",
+        "title": "The Silver Birch Hunt",
+        "subtitle": "银桦林猎歌与炭窑札记",
+        "author": "北岸猎人",
+        "language": "中文",
+        "minutes": 60,
+        "description": "一首猎歌和几页炭窑札记。猎歌里有“骨为脊，木为衣，水为魂，火为誓”，但最后一句被改成“月银为骨”。",
+        "possible_effects": "读完可知道银桦炭的烧法和 Dawnbreak 的“骨、木、水、誓”四要素；但月银那句是假的。",
+        "tags": [
+          "nature",
+          "dawnbreak",
+          "birch"
+        ],
+        "check": {
+          "ability": "wis",
+          "skill": "survival",
+          "dc": 13,
+          "timing": "completion",
+          "scope": "group"
+        },
+        "save": null,
+        "on_complete": {
+          "xp": 80,
+          "abilities": {},
+          "spells": [],
+          "features": [
+            "silver-birch-hunt"
+          ],
+          "tags": [
+            "read:silver-birch-hunt"
+          ],
+          "notes": "可向 Birch Mother 或猎人引用。"
+        },
+        "discoveries": [
+          {
+            "id": "charcoal-kiln",
+            "label": "银桦炭的烧法",
+            "kind": "confirmed",
+            "prompt": "炭窑为什么必须封火？",
+            "text": "银桦炭要在封闭炭窑里闷烧，不能见明火；开放火焰会把银桦的灵性烧掉。"
+          },
+          {
+            "id": "bone-wood-water-oath",
+            "label": "四要素",
+            "kind": "confirmed",
+            "prompt": "猎歌里的骨、木、水、誓分别指什么？",
+            "text": "骨是 Warden's Bone，木是银桦木，水是 Sunken Bell Spring 的活水，誓是三愿。"
+          },
+          {
+            "id": "moon-silver-false",
+            "label": "“月银为骨”是假句",
+            "kind": "inferred",
+            "prompt": "月银是护符材料，怎么可能是剑骨？",
+            "text": "月银用于 Moon-silver Charm 和圣水器，不是剑身或剑骨；这一句是后人误传。"
+          },
+          {
+            "id": "metaphor-decoding",
+            "label": "猎歌的隐喻",
+            "kind": "inferred",
+            "prompt": "“骨为脊、木为衣、水为魂、火为誓”到底指什么？",
+            "text": "骨是 Warden's Bone，木是银桦木，水是 Sunken Bell Spring 的活水，火是 Star-iron Forge 的炉火与三愿。‘月银为骨’是后人改句；月银只用于护符/圣水器。骨必须由守墓人自愿赠予，强夺会碎。"
+          }
+        ],
+        "repeatable": false,
+        "locations": [
+          "silver-birch-wood",
+          "broken-oar"
+        ],
+        "origin": "scenario",
+        "scenarioId": "siege"
+      },
+      {
+        "id": "miners-handbook",
+        "title": "The Miner's Handbook",
+        "subtitle": "断脊矿脉与深库札记",
+        "author": "Greyford 矿工公会",
+        "language": "中文",
+        "minutes": 90,
+        "description": "矿工公会的旧手册，记 Old Mine 的通风、毒气和星铁库。封底有 Miner's Seal 的拓印。",
+        "possible_effects": "读完可知道 Old Mine 下层毒气、深库和矿工印章；也能认出 Star-iron Key 的用途。",
+        "tags": [
+          "mine",
+          "dawnbreak",
+          "undercroft"
+        ],
+        "check": {
+          "ability": "int",
+          "skill": "investigation",
+          "dc": 12,
+          "timing": "completion",
+          "scope": "group"
+        },
+        "save": null,
+        "on_complete": {
+          "xp": 80,
+          "abilities": {},
+          "spells": [],
+          "features": [
+            "miners-handbook"
+          ],
+          "tags": [
+            "read:miners-handbook"
+          ],
+          "notes": "可向 Dagna 或矿工遗属引用。"
+        },
+        "discoveries": [
+          {
+            "id": "mine-gas",
+            "label": "下层墓气",
+            "kind": "confirmed",
+            "prompt": "为什么火把会变绿？",
+            "text": "Old Mine 下层的墓气会让火焰变绿并使人头晕；银桦炭能过滤/中和。"
+          },
+          {
+            "id": "deep-vault",
+            "label": "星铁深库",
+            "kind": "confirmed",
+            "prompt": "深库门上的印章是什么？",
+            "text": "深库由矿工公会印章封住；Miner's Seal 在 Undercroft 的旧神龛里。"
+          },
+          {
+            "id": "star-iron-key",
+            "label": "Star-iron Key 的用途",
+            "kind": "inferred",
+            "prompt": "钥匙上的星形刻痕和修道院圣物室有关？",
+            "text": "Star-iron Key 打开 Rookery Abbey 圣物室的星铁锁；矿工公会曾为修道院修过锁。"
+          }
+        ],
+        "repeatable": false,
+        "locations": [
+          "old-mine",
+          "greyford-library"
+        ],
+        "origin": "scenario",
+        "scenarioId": "siege"
+      },
+      {
+        "id": "fallen-tower-notebooks",
+        "title": "The Fallen Tower Notebooks",
+        "subtitle": "Elias Vane 的星象与钟锤笔记",
+        "author": "Elias Vane",
+        "language": "中文",
+        "minutes": 120,
+        "description": "塔主 Elias Vane 的笔记，记星图、Still-bell Hammer 和 Old Beacon 的黎明对齐。字迹越来越乱。",
+        "possible_effects": "读完可知道 Still-bell Hammer 能停住沉钟、星图能找 Old Beacon 的小路，以及重铸的黎明窗口。",
+        "tags": [
+          "arcana",
+          "dawnbreak",
+          "tower"
+        ],
+        "check": {
+          "ability": "int",
+          "skill": "arcana",
+          "dc": 15,
+          "timing": "completion",
+          "scope": "group"
+        },
+        "save": null,
+        "on_complete": {
+          "xp": 120,
+          "abilities": {},
+          "spells": [
+            "detect magic"
+          ],
+          "features": [
+            "tower-star-chart"
+          ],
+          "tags": [
+            "read:fallen-tower-notebooks"
+          ],
+          "notes": "可向 Bella 或 Dagna 引用。"
+        },
+        "discoveries": [
+          {
+            "id": "still-bell-hammer",
+            "label": "Still-bell Hammer",
+            "kind": "confirmed",
+            "prompt": "这把锤子为什么能停钟？",
+            "text": "Still-bell Hammer 是 Elias 为沉钟神龛造的；敲在钟沿能让钟声停一昼夜，也能让 River Ghost 退缩。"
+          },
+          {
+            "id": "beacon-hidden-path",
+            "label": "Old Beacon 的小路",
+            "kind": "confirmed",
+            "prompt": "星图上的虚线是什么？",
+            "text": "星图显示 Old Beacon 北侧有一条旧石阶，可以绕过外门；没有 Beacon Writ 也能进。"
+          },
+          {
+            "id": "dawn-alignment",
+            "label": "黎明对齐",
+            "kind": "confirmed",
+            "prompt": "晨星和 Blackstone Pass 对齐时会发生什么？",
+            "text": "秋末第一次霜降后，晨光越过 Blackstone Pass 的瞬间是星铁最稳定的淬火窗口。"
+          }
+        ],
+        "repeatable": false,
+        "locations": [
+          "fallen-tower",
+          "greyford-library"
+        ],
+        "origin": "scenario",
+        "scenarioId": "siege"
+      },
+      {
+        "id": "ash-choir-codex",
+        "title": "The Ash Choir Codex",
+        "subtitle": "Ash Choir 的赞美诗与仪式残页",
+        "author": "The Ash Choir",
+        "language": "中文",
+        "minutes": 90,
+        "description": "一本黑皮赞美诗集，夹着 Morkan Ash 的仪式残页。里面有一些真话，也有一个致命的伪方法。",
+        "possible_effects": "读完可知道护命匣的存在和 Morkan Ash 的复活计划；但“用护命匣附魔普通剑”是陷阱。",
+        "tags": [
+          "cult",
+          "dawnbreak",
+          "morkan-ash"
+        ],
+        "check": {
+          "ability": "int",
+          "skill": "religion",
+          "dc": 15,
+          "timing": "completion",
+          "scope": "group"
+        },
+        "save": null,
+        "on_complete": {
+          "xp": 100,
+          "abilities": {},
+          "spells": [],
+          "features": [
+            "ash-choir-codex"
+          ],
+          "tags": [
+            "read:ash-choir-codex"
+          ],
+          "notes": "阅读本身有被 Morkan Ash 察觉的风险；DM 可让 clock ritual +1。"
+        },
+        "discoveries": [
+          {
+            "id": "phylactery-exists",
+            "label": "护命匣存在",
+            "kind": "confirmed",
+            "prompt": "赞美诗里反复说“灰烬之杯”，那是什么？",
+            "text": "Morkan Ash 的护命匣是一只黑铁杯，藏在 Mourning Gorge 深处的旧矿井；不毁杯，他会再次回来。"
+          },
+          {
+            "id": "phylactery-sword-false",
+            "label": "护命匣附魔是陷阱",
+            "kind": "inferred",
+            "prompt": "为什么仪式要求“把杯中的灰涂在剑上”？",
+            "text": "这是把剑变成 Morkan Ash 的导管；用护命匣附魔会造出受他控制的诅咒剑。"
+          },
+          {
+            "id": "ritual-clock",
+            "label": "仪式进度",
+            "kind": "confirmed",
+            "prompt": "赞美诗的最后一段为什么每天多一行？",
+            "text": "Ash Choir 的仪式每天推进；如果玩家长期无视，Morkan Ash 会完成亡灵潮。"
+          }
+        ],
+        "repeatable": false,
+        "locations": [
+          "rookery-abbey",
+          "mourning-gorge"
+        ],
+        "origin": "scenario",
+        "scenarioId": "siege"
+      },
+      {
+        "id": "bitterroot-herbal",
+        "title": "The Bitterroot Herbal",
+        "subtitle": "White Crow 河谷草药与战地救护",
+        "author": "Vera Moss",
+        "language": "中文",
+        "minutes": 60,
+        "description": "Vera 的草药手册，记银桦露、沉钟苔、抗寒药和战地救护。页边有她给民兵写的剂量。",
+        "possible_effects": "读完可获得草药学知识，能更安全地采集银桦露/沉钟苔，并帮助民兵减少伤亡。",
+        "tags": [
+          "medicine",
+          "nature",
+          "town"
+        ],
+        "check": {
+          "ability": "wis",
+          "skill": "medicine",
+          "dc": 12,
+          "timing": "completion",
+          "scope": "group"
+        },
+        "save": null,
+        "on_complete": {
+          "xp": 60,
+          "abilities": {},
+          "spells": [],
+          "features": [
+            "herbalism"
+          ],
+          "tags": [
+            "read:bitterroot-herbal"
+          ],
+          "notes": "可向 Vera 或民兵引用。"
+        },
+        "discoveries": [
+          {
+            "id": "silver-birch-dew",
+            "label": "银桦露",
+            "kind": "confirmed",
+            "prompt": "银桦露为什么只在月雾里采？",
+            "text": "银桦露在月雾中凝结；采集需要 Survival 或草药学，否则会惊动 Birch Mother。"
+          },
+          {
+            "id": "wounded-militia",
+            "label": "民兵伤亡",
+            "kind": "confirmed",
+            "prompt": "为什么同样的伤，民兵比冒险者更难救？",
+            "text": "民兵缺训练和装备；玩家可以通过训练/装备/药品降低袭击后的伤亡。"
+          }
+        ],
+        "repeatable": false,
+        "locations": [
+          "bitterroot-apothecary",
+          "silver-birch-wood"
+        ],
+        "origin": "scenario",
+        "scenarioId": "siege"
+      },
+      {
+        "id": "militia-drill-book",
+        "title": "The Militia Drill Book",
+        "subtitle": "Greyford 守城操典",
+        "author": "Oswin Tarr",
+        "language": "中文",
+        "minutes": 60,
+        "description": "Oswin 的守城操典，记城门岗位、火油、拒马、民兵轮换和巷战分区。书页上有 Renn 的批注。",
+        "possible_effects": "读完可提高民兵训练效率，知道南门、市场、神庙和 Old Keep 的防守要点。",
+        "tags": [
+          "militia",
+          "siege",
+          "town"
+        ],
+        "check": {
+          "ability": "int",
+          "skill": "history",
+          "dc": 12,
+          "timing": "completion",
+          "scope": "group"
+        },
+        "save": null,
+        "on_complete": {
+          "xp": 60,
+          "abilities": {},
+          "spells": [],
+          "features": [
+            "militia-drill"
+          ],
+          "tags": [
+            "read:militia-drill-book"
+          ],
+          "notes": "训练民兵时给优势或降低时间。"
+        },
+        "discoveries": [
+          {
+            "id": "gate-defense",
+            "label": "城门岗位",
+            "kind": "confirmed",
+            "prompt": "为什么南门不能只靠民兵？",
+            "text": "南门桥面太宽，需要拒马、火油和至少两名老兵；否则 ghoul 会直接冲进市场。"
+          },
+          {
+            "id": "street-zones",
+            "label": "巷战分区",
+            "kind": "confirmed",
+            "prompt": "Old Keep 失守前，哪条街最重要？",
+            "text": "White Crow Market 到 Old Keep 的石阶是最后补给线；守住它，平民才能撤进旧堡。"
+          }
+        ],
+        "repeatable": false,
+        "locations": [
+          "militia-yard",
+          "old-keep"
+        ],
+        "origin": "scenario",
+        "scenarioId": "siege"
+      },
+      {
+        "id": "ferry-ledger",
+        "title": "The Ferry Ledger",
+        "subtitle": "White Crow River 渡口账本",
+        "author": "Captain Sable",
+        "language": "中文",
+        "minutes": 60,
+        "description": "一本被水泡过的账本，记沉船、河闸和 Undercroft 水门的走法。最后一页画着铅箱的位置。",
+        "possible_effects": "读完可知道 Homeward Stone 在铅箱、River Gate Key 在船长室，以及 Undercroft 水门的机关。",
+        "tags": [
+          "river",
+          "dawnbreak",
+          "ferry"
+        ],
+        "check": {
+          "ability": "int",
+          "skill": "investigation",
+          "dc": 14,
+          "timing": "completion",
+          "scope": "group"
+        },
+        "save": null,
+        "on_complete": {
+          "xp": 80,
+          "abilities": {},
+          "spells": [],
+          "features": [
+            "ferry-ledger"
+          ],
+          "tags": [
+            "read:ferry-ledger"
+          ],
+          "notes": "可向 Captain Sable 或 Nessa 引用。"
+        },
+        "discoveries": [
+          {
+            "id": "homeward-stone-lead-box",
+            "label": "铅箱里的 Homeward Stone",
+            "kind": "confirmed",
+            "prompt": "为什么剑首要放在铅箱里？",
+            "text": "Homeward Stone 会感应亡灵；铅箱能压住它的光，避免被 Morkan Ash 找到。"
+          },
+          {
+            "id": "river-gate-key",
+            "label": "River Gate Key 的位置",
+            "kind": "confirmed",
+            "prompt": "船长室的红绳上挂着什么？",
+            "text": "River Gate Key 在沉船船长室；它能打开 Undercroft 水门和河闸。"
+          }
+        ],
+        "repeatable": false,
+        "locations": [
+          "sunken-ferry",
+          "broken-oar"
+        ],
+        "origin": "scenario",
+        "scenarioId": "siege"
+      }
+    ],
+    "clocks": {
+      "siege": {
+        "label": "Morkan Ash 的围攻升级",
+        "value": 1,
+        "max": 20
+      },
+      "militia": {
+        "label": "Greyford 民兵战备",
+        "value": 1,
+        "max": 6
+      },
+      "breach": {
+        "label": "Greyford 破损/巷战",
+        "value": 0,
+        "max": 6
+      },
+      "ritual": {
+        "label": "Morkan Ash 的仪式进度",
+        "value": 0,
+        "max": 6
+      }
+    },
+    "flags": {
+      "ironcliffCommission": true,
+      "dawnblade": false,
+      "oathring": false,
+      "homewardStone": false,
+      "silverBirchCharcoal": false,
+      "livingWater": false,
+      "wardensBone": false,
+      "trueOath": false,
+      "forgeOpen": false,
+      "militiaTrained": false,
+      "signalTower": false,
+      "greyfordHostile": false,
+      "councilStipend": {
+        "perMember": 50,
+        "periodDays": 5,
+        "lastPaidDay": 1,
+        "arrears": 0
+      },
+      "greyfordDefenseFund": 100
+    },
+    "dmNotes": "《围攻 / Siege》是单 session 开放世界框架：Greyford 是 hub，10 个外围地点按锁钥关系连接，4 个时钟施压。不要写 NPC 针对玩家的阴谋/背叛/内斗；本地 NPC 敌意只来自玩家违法或外部操控。真实重铸法在 dm/reforging.md，玩家可见文件只给碎片。\n\n复活规则见 dm/resurrection.md；民兵战略/战术分层见 dm/militia.md。\n\n玩家小队是 Greyford 的“自由人”：不隶属镇公所、民兵、行会或神庙，也不占民兵编制；只对 Ironcliff Council 的守城任命负责，在防务议事中与 Oswin Tarr 同级，不是他的下属。玩家可以协助管理城镇防务，但 Mara、Oswin 或任何镇民都不能强行安排玩家守夜、巡逻、送信、训练、参加仪式或远征；请求/雇佣/交易必须由玩家自愿接受，拒绝不自动敌对（违法除外）。\n\n剧本没有覆盖到的玩家行为（例如未列出的工作、临时买卖、非标准装备用法、即兴社交），DM 可以按常识和世界设定自行裁决，不需要先找到对应规则条目。DM 也可以自行添加合理的装备、敌人、事件、物品、价格和后果；只要与既有世界、等级、资源、时间线和 NPC 性格一致，并用现有工具记录（inventory/quest/npc/clock/log_event/world）。不要因为“剧本没写”直接拒绝玩家。\n\n开场固定在 South Gate / White Crow Bridge：只演到守卫检查任命、Pip 报信、城门打开/关闭，不要自动把队伍带到 Greyford Hall、酒馆或任务发布处；让玩家自己决定先进城还是先去南岸。\n\n支线任务不在 seed.quests 里，开局不要发布；玩家发现后再用 quest add 加入（ID、目标、奖励见 dm/side-quests.md）。开局物品已由 start.items 自动放入主控玩家（人类）背包：Ironcliff Council Commission、Council Letter of Credit、Greyford Ferry Token；不要重复发放。\n\n玩家明确接受 NPC 的具体委托/承诺（找失踪者、护送、调查、送信、守夜等）时，立即用 quest add 发布任务，即使没有奖励；至少写 title/objective/giver，reward 可空。不要只把委托留在叙述里。"
+  },
+  "worldSeed": {
+    "locations": [
+      {
+        "id": "greyford",
+        "title": "Greyford",
+        "summary": "White Crow River 渡口旁的边镇，约 1,200 人；旧帝国边堡发展而来。",
+        "body": "# Greyford\n\nGreyford 是 White Crow River 上最后一座能过车的桥镇，也是 Blackstone Pass 西侧唯一的补给点。旧帝国边堡的钟楼仍立在镇中心，钟楼下的 Oathstone 被视为城镇的根。\n\n镇子靠桥、渡口、伐木、铁矿和过路商队为生。本地权力属于 Greyford Hall：镇长 Mara Vane、长老会和守备队长 Oswin Tarr 共同主事。Ironcliff Council 只在镇上设了一间小小的 Council Liaison，负责公文、封存补给和向内地报信。\n\n围城开始后，Greyford 的每一处设施都不是布景：铁匠要铁，民兵要训练，神庙要药，酒馆要消息，旧堡要人守。\n\n玩家的身份是 Greyford 的“自由人”：不隶属镇公所、民兵、行会或神庙，只向 Ironcliff Council 负责；在防务事务上与 Oswin Tarr 同级，可以协助管理城镇防务，但镇公所不能强行安排他们参与城镇事务。",
+        "aliases": [
+          "Greyford 镇",
+          "渡口镇"
+        ],
+        "tags": [],
+        "meta": {
+          "region": "White Crow River 河谷，Blackstone Pass 西侧",
+          "type": "border-town",
+          "role": "hub",
+          "threat": "safe",
+          "level": 1
+        },
+        "visibility": "players",
+        "secret": false
+      },
+      {
+        "id": "undercroft",
+        "title": "Undercroft",
+        "summary": "Greyford 地下的旧排水道与走私通道，连接酒馆地窖、旧矿、河闸和 Old Keep。",
+        "body": "# Undercroft\n\nGreyford 的旧排水道在旧帝国时期修建，后来被矿工、走私者和逃难者反复改建。酒馆 The Broken Oar 的地窖有一道被木箱遮住的暗门；旧堡的储藏室和南门河闸也能通向这里。\n\n地下道分三层：上层是干燥的砖拱和旧储藏室；中层是水声不断的排水渠；下层是通往 Old Mine 和河闸的旧矿道。Oath-Eater 在隐藏神龛里徘徊，The Undercroft Lurker 盘踞在 flooded tunnel，The Rat Prince 的族群在废弃货仓里做窝。\n\n这是攻城的捷径，也是撤离路线；但第一次探索时，玩家不应该知道所有出口。",
+        "aliases": [
+          "旧排水道",
+          "地下道"
+        ],
+        "tags": [],
+        "meta": {
+          "region": "Greyford 地下",
+          "type": "dungeon",
+          "dungeon": true,
+          "threat": "medium",
+          "level": 2,
+          "dangerTier": "T1",
+          "recommendedLevel": {
+            "min": 1,
+            "max": 3
+          },
+          "avoidableBoss": true
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "sunken-bell-spring",
+        "title": "Sunken Bell Spring",
+        "summary": "White Crow River 沼泽中的淹水圣泉，钟声会在夜里招来溺亡者。",
+        "body": "# Sunken Bell Spring\n\nWhite Crow River 的支流在这里漫成沼泽。旧帝国时代，河畔有一座钟楼神龛；地基沉入水下后，钟仍会在夜里响。当地人说，钟声是在数淹死的人；也有人说，钟声是在叫活人下去。\n\n外层是齐膝的冷水和芦苇，散落着旧钟楼碎石；内层是水下神龛，只有让钟声正确回应或被 Still-bell Hammer 停住，才能安全进入。Drowned Bell Deacon 守着内殿，The Bellringer 在外层敲钟。\n\n泉底没有完整的 Dawnbreak；这里只有活水、Moon-silver Charm 和关于淬火的线索。",
+        "aliases": [
+          "沉钟泉",
+          "沉钟沼泽"
+        ],
+        "tags": [],
+        "meta": {
+          "region": "White Crow River 沼泽",
+          "type": "shrine",
+          "dungeon": true,
+          "threat": "medium",
+          "level": 3,
+          "dangerTier": "T2",
+          "recommendedLevel": {
+            "min": 2,
+            "max": 4
+          },
+          "avoidableBoss": true
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "silver-birch-wood",
+        "title": "Silver Birch Wood",
+        "summary": "白桦与月雾覆盖的林地；树灵、猎人和 Birch Mother 的领地。",
+        "body": "# Silver Birch Wood\n\nSilver Birch Wood 的树皮在月光下像薄银。林缘的猎人小屋已经空了，屋里的猎歌仍被风吹得作响。越往里走，雾越浓，普通火把只能照出三步。\n\nBirch Mother 把林地当成自己的花园；她不是无条件敌对，但会索取代价。林中有炭窑、旧猎径和一座被树根吞掉的石冢。银桦炭是旧矿下层毒气的解药，也是 Dawnbreak 重铸的燃料。\n\n林地的秘密是“骨为脊，木为衣，水为魂，火为誓”；但猎歌的版本被改过，有一句是假的。",
+        "aliases": [
+          "银桦林"
+        ],
+        "tags": [],
+        "meta": {
+          "region": "White Crow River 北岸林地",
+          "type": "forest",
+          "dungeon": true,
+          "threat": "medium",
+          "level": 3,
+          "dangerTier": "T3",
+          "recommendedLevel": {
+            "min": 3,
+            "max": 5
+          },
+          "avoidableBoss": true
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "old-mine",
+        "title": "Old Mine",
+        "summary": "断脊矿脉的废弃矿井；毒气、塌方和不肯离开的矿工。",
+        "body": "# Old Mine\n\nThe Old Mine 曾经供应 Greyford 的铁矿和银矿。帝国崩溃后，矿道被一层层封死；最深处是星铁库，传说只有矿工公会的印章能打开。\n\n上层还能走人，下层充满墓气和沼气；没有银桦炭，火把会突然变绿，队伍会开始头晕。Buried Foreman 在下层巡逻，The Crystal Maw 盘踞在 flooded shaft，The Gas Ghoul 在通风井附近游荡。\n\n矿里有 Dawnblade、Star-iron Key、星铁锭和 Starfire Rune·矿。这里也是 Greyford 铁匠最想要的资源点。",
+        "aliases": [
+          "旧矿",
+          "断脊旧矿"
+        ],
+        "tags": [],
+        "meta": {
+          "region": "Greyford 东北山地",
+          "type": "mine",
+          "dungeon": true,
+          "threat": "hard",
+          "level": 4,
+          "dangerTier": "T3",
+          "recommendedLevel": {
+            "min": 4,
+            "max": 5
+          }
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "fallen-tower",
+        "title": "Fallen Tower",
+        "summary": "旧帝国法师的废弃塔；星象机关仍在运转。",
+        "body": "# Fallen Tower\n\nThe Fallen Tower 是旧帝国星术师 Elias Vane 的塔。塔身断成两截，下半截埋在山坡里，上半截靠星象机关悬着。塔内的星图仍指向 Blackstone Pass 和 Old Beacon。\n\n下层档案被符文石板锁住；上层有 Still-bell Hammer、星图和法术书。The Orrery Guardian 守着星象厅，The Apprentice's Echo 在档案层重复着最后一次实验。\n\n塔里的线索关于“黎明、晨星与淬火时机”，但它不告诉你骨和誓词。",
+        "aliases": [
+          "法师塔",
+          "晴岚塔"
+        ],
+        "tags": [],
+        "meta": {
+          "region": "Greyford 西北丘陵",
+          "type": "tower",
+          "dungeon": true,
+          "threat": "hard",
+          "level": 4,
+          "dangerTier": "T3",
+          "recommendedLevel": {
+            "min": 4,
+            "max": 5
+          },
+          "avoidableBoss": true
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "rookery-abbey",
+        "title": "Rookery Abbey",
+        "summary": "三誓神庙的旧修道院；现在被 Ash Choir 占据。",
+        "body": "# Rookery Abbey\n\nRookery Abbey 曾是 Temple of the Three Oaths 的修道院，百年前 Seren Dawn 在此守灵。现在钟楼里住满黑鸦，地下室里是 Ash Choir 的祭坛。\n\nThe Ash Abbot 把圣物室改成自己的王座；The Silent Sister 仍在回廊里数着阵亡者的名字；The Choir Master 训练 cultists 唱赞美 Morkan Ash 的圣歌。\n\n圣物室里有 Oathring、三誓真文和 Warden's Sigil；星铁锁需要 Old Mine 的 Star-iron Key。这里也是玩家第一次能确认“正确三愿顺序”的地方。",
+        "aliases": [
+          "修道院",
+          "鸦巢修道院"
+        ],
+        "tags": [],
+        "meta": {
+          "region": "Greyford 南岸丘陵",
+          "type": "abbey",
+          "dungeon": true,
+          "threat": "hard",
+          "level": 5,
+          "dangerTier": "T4",
+          "recommendedLevel": {
+            "min": 5,
+            "max": 6
+          }
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "mist-barrows",
+        "title": "Mist Barrows",
+        "summary": "旧帝国守墓人的坟冢；雾里站着第一代守墓人的影子。",
+        "body": "# Mist Barrows\n\nMist Barrows 是 Greyford 第一代守墓人及其部下的坟冢。石圈在雾里时隐时现，每一座冢前都刻着名字；有些名字被风磨掉了。\n\nThe Warden's Shadow 在中央冢守着 Warden's Bone；The Gravebound 在侧冢带着一群 ghoul。守墓人不会无条件给骨：他要队伍念完阵亡者名单，并承诺守土护民。\n\n侧冢有陪葬宝藏和一条关于“骨不可强夺”的线索；如果玩家强夺，骨会在重铸时碎掉。",
+        "aliases": [
+          "雾冢",
+          "古墓群"
+        ],
+        "tags": [],
+        "meta": {
+          "region": "Greyford 西南高地",
+          "type": "barrows",
+          "dungeon": true,
+          "threat": "hard",
+          "level": 4,
+          "dangerTier": "T4",
+          "recommendedLevel": {
+            "min": 4,
+            "max": 6
+          },
+          "avoidableBoss": true
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "sunken-ferry",
+        "title": "Sunken Ferry",
+        "summary": "White Crow River 河湾的沉船与走私者巢；Captain Sable 的船还在。",
+        "body": "# Sunken Ferry\n\nWhite Crow River 的一处回水湾沉着一艘旧渡船。船身的一半露出水面，另一半被河泥吞掉。Captain Sable 的走私者把这里当仓库；The River Ghost 的沉船在更深处。\n\n铅箱里有 Homeward Stone，船长室有 River Gate Key；走私者账本记录着河闸和 Undercroft 水门的走法。Captain Sable 是活人，可以谈判、收买或威胁；她不是镇民，也不是玩家的内应。\n\n夜里，河面会起雾，The River Ghost 的船员会从水里爬上来。",
+        "aliases": [
+          "沉船渡口",
+          "河湾沉船"
+        ],
+        "tags": [],
+        "meta": {
+          "region": "White Crow River 下游",
+          "type": "wreck",
+          "dungeon": true,
+          "threat": "medium",
+          "level": 3,
+          "dangerTier": "T2",
+          "recommendedLevel": {
+            "min": 2,
+            "max": 4
+          },
+          "avoidableBoss": true
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "old-beacon",
+        "title": "Old Beacon",
+        "summary": "Blackstone Pass 西侧山顶的旧帝国烽火台；Star-iron Forge 还在炉心里。",
+        "body": "# Old Beacon\n\nOld Beacon 是旧帝国用来点燃烽火的石塔，塔顶能看见 Blackstone Pass 和 Mourning Gorge。塔下的 Star-iron Forge 是 Greyford 唯一能处理星铁的地方，也是 Dawnbreak 重铸的仪式场。\n\nThe Beacon Warden 守着炉门，The Ash Priest 带着 cultists 在塔顶举行仪式；如果玩家不阻止，他们会把炉心献给 Morkan Ash。\n\n炉心需要三枚 Starfire Rune（矿、塔、修道院）才能点燃；外门可以用 Beacon Writ 打开，也可以从塔的星图找小路或攀爬。",
+        "aliases": [
+          "旧烽火台",
+          "烽火台"
+        ],
+        "tags": [],
+        "meta": {
+          "region": "Blackstone Pass 西侧山顶",
+          "type": "fortress",
+          "dungeon": true,
+          "threat": "deadly",
+          "level": 6,
+          "dangerTier": "T5",
+          "recommendedLevel": {
+            "min": 6,
+            "max": 8
+          },
+          "avoidableBoss": true
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "mourning-gorge",
+        "title": "Mourning Gorge",
+        "summary": "Blackstone Pass 东侧的峡谷；Morkan Ash 的营地与护命匣所在。",
+        "body": "# Mourning Gorge\n\nMourning Gorge 是 Blackstone Pass 东侧的一道黑石峡谷。风从峡谷里吹出来时带着灰和哭声；谷底扎着 Morkan Ash 的营地，帐篷、尸车和黑旗一直排到山壁下。\n\nMorkan Ash 在谷底的主帐；The Grave Marshal 统领 wights，The Bone Colossus 守在隘口，The Ash Choir 在祭坛旁唱诵。护命匣不在主帐：它藏在峡谷深处的一口旧矿井里，由 Morkan Ash 的影子看管。\n\n玩家可以从一开始就来这里，但会被碾碎；DM 要给足危险信号，不替玩家关门。",
+        "aliases": [
+          "悲叹峡谷",
+          "黑石隘营地"
+        ],
+        "tags": [],
+        "meta": {
+          "region": "Blackstone Pass 东侧",
+          "type": "enemy-camp",
+          "dungeon": true,
+          "threat": "deadly",
+          "level": 8,
+          "secret": true,
+          "dangerTier": "T6",
+          "recommendedLevel": {
+            "min": 8,
+            "max": 8
+          },
+          "avoidableBoss": true
+        },
+        "visibility": "dm",
+        "secret": true
+      },
+      {
+        "id": "greyford-hall",
+        "title": "Greyford Hall",
+        "summary": "镇公所与长老会所在地；本地主任务、镇民会议和防御决议都在这里。",
+        "body": "# Greyford Hall\n\nGreyford Hall 是旧堡前庭的一栋石木建筑，议事厅墙上挂着 Greyford 的旧地图和阵亡者名单。Mara Vane 在这里主持镇民会议，Oswin Tarr 在这里领受守城任务。\n\n玩家可以在这里接受 defend-greyford、报告袭击、申请民兵、分配物资和召开善后会议。玩家违法或伤害平民后，这里会转为敌对。",
+        "aliases": [
+          "镇公所",
+          "议事厅"
+        ],
+        "tags": [],
+        "meta": {
+          "facility": true,
+          "parent": "greyford",
+          "type": "facility",
+          "threat": "safe",
+          "level": 1,
+          "region": "Greyford"
+        },
+        "visibility": "players",
+        "secret": false
+      },
+      {
+        "id": "council-liaison",
+        "title": "Council Liaison",
+        "summary": "Ironcliff Council 驻 Greyford 的小联络处；负责公文、封存补给和求援。",
+        "body": "# Council Liaison\n\n联络处只有两间房：一间办公，一间存放封条完好的补给箱。Sera Whitlock 是常驻文书，她认识小队的任命书，也能把消息送回 Ironcliff。\n\n这里可以验证任命、领取 2–3 箱应急补给、发送公文和请求援军。没有信号塔时，求援会在最终决战之后才得到回复；修好信号塔后，援军能在总攻中延迟到达。",
+        "aliases": [
+          "联络处"
+        ],
+        "tags": [],
+        "meta": {
+          "facility": true,
+          "parent": "greyford",
+          "type": "facility",
+          "threat": "safe",
+          "level": 1,
+          "region": "Greyford"
+        },
+        "visibility": "players",
+        "secret": false
+      },
+      {
+        "id": "broken-oar",
+        "title": "The Broken Oar",
+        "summary": "镇口酒馆；传闻、雇佣兵和地窖暗门都在这里。",
+        "body": "# The Broken Oar\n\n酒馆门口挂着半只船桨，楼下是酒桌和炉火，楼上有四间客房。Nessa Ford 是店主，左手缺两根手指；她记得每个空手离开的客人，也记得谁欠了酒钱。\n\n这里可以打听传闻（真/半真/假）、招募雇佣兵、请客换情报；地窖有一道被木箱遮住的暗门，通向 Undercroft。围城期间，酒馆是镇民交换消息和恐惧的地方。",
+        "aliases": [
+          "断桨酒馆"
+        ],
+        "tags": [],
+        "meta": {
+          "facility": true,
+          "parent": "greyford",
+          "type": "facility",
+          "threat": "safe",
+          "level": 1,
+          "region": "Greyford"
+        },
+        "visibility": "players",
+        "secret": false
+      },
+      {
+        "id": "greyford-library",
+        "title": "Greyford Library",
+        "summary": "旧档案馆与图书馆；Dawnbreak 传说、旧矿图和三誓抄本都在这里。",
+        "body": "# Greyford Library\n\n图书馆由旧帝国税所改建，书架上有一半是账本。Bella Grey 是馆长，她愿意帮认真研究的人，但不喜欢把书借出馆外。\n\n这里可以研究 Dawnbreak、Greyford 历史、旧矿和 Blackstone Pass；受限档案需要 Bella 的信任。玩家可以读 White Crow Chronicle、Beacon Forge Ledger 和 The Three Oaths 的抄本；神庙抄本有一处被改过。",
+        "aliases": [
+          "图书馆"
+        ],
+        "tags": [],
+        "meta": {
+          "facility": true,
+          "parent": "greyford",
+          "type": "facility",
+          "threat": "safe",
+          "level": 1,
+          "region": "Greyford"
+        },
+        "visibility": "players",
+        "secret": false
+      },
+      {
+        "id": "emberhand-smithy",
+        "title": "Emberhand Smithy",
+        "summary": "Dagna Emberhand 的铁匠铺；买装备、修装备、鉴定残片。",
+        "body": "# Emberhand Smithy\n\n炉火从早到晚不灭，墙上挂着矿工送来的旧铁牌。Dagna Emberhand 是 Greyford 最好的铁匠，也是唯一敢说“普通炉火处理不了星铁”的人。\n\n这里可以买武器/护甲、修理、给民兵打造装备、鉴定 Dawnbreak 残片。她可以告诉玩家 Old Beacon 的 Star-iron Forge 才是重铸地点；如果玩家拿伪方法来找她，她会指出炉温和材料不对。",
+        "aliases": [
+          "铁匠铺"
+        ],
+        "tags": [],
+        "meta": {
+          "facility": true,
+          "parent": "greyford",
+          "type": "facility",
+          "threat": "safe",
+          "level": 1,
+          "region": "Greyford"
+        },
+        "visibility": "players",
+        "secret": false
+      },
+      {
+        "id": "militia-yard",
+        "title": "Militia Yard",
+        "summary": "Old Keep 前的校场与民兵营；训练、装备、分配守城位置。",
+        "body": "# Militia Yard\n\n校场在 Old Keep 前，泥地里插着木桩和草人。Oswin Tarr 在这里操练民兵，Renn Cole 负责点名和分发装备。\n\n玩家可以在这里花费时间/金币训练民兵、分配城门、修复工事、招募雇佣兵。民兵不会随队外出；他们守墙、拖住杂兵、在巷战中提供支援。`militia` 时钟表示整体战备。",
+        "aliases": [
+          "校场",
+          "民兵营"
+        ],
+        "tags": [],
+        "meta": {
+          "facility": true,
+          "parent": "greyford",
+          "type": "facility",
+          "threat": "safe",
+          "level": 1,
+          "region": "Greyford"
+        },
+        "visibility": "players",
+        "secret": false
+      },
+      {
+        "id": "three-oaths-temple",
+        "title": "Temple of the Three Oaths",
+        "summary": "Greyford 的神庙；治疗、移除诅咒、圣水、祝福和辨认伪誓。",
+        "body": "# Temple of the Three Oaths\n\n神庙不大，主殿供着三块没有神像的石碑：守土、护民、不矜。Elias Dawn 是主祭，他愿意治疗伤员，但不喜欢把神术当商品讨价还价。\n\n这里可以治疗、移除诅咒、买圣水、祝福武器、辨认伪誓和三誓抄本。神庙的 The Three Oaths 抄本有一处被改动；Elias 不知道，直到玩家拿 Rookery Abbey 的真文对照。",
+        "aliases": [
+          "神庙",
+          "三誓神庙"
+        ],
+        "tags": [],
+        "meta": {
+          "facility": true,
+          "parent": "greyford",
+          "type": "facility",
+          "threat": "safe",
+          "level": 1,
+          "region": "Greyford"
+        },
+        "visibility": "players",
+        "secret": false
+      },
+      {
+        "id": "bitterroot-apothecary",
+        "title": "Bitterroot Apothecary",
+        "summary": "Vera Moss 的药铺；药水、解毒剂、医疗包和救助伤员。",
+        "body": "# Bitterroot Apothecary\n\n药铺里永远有苦味和干花味。Vera Moss 把药草按疗效和价格分成三排；围城越久，第三排越贵。\n\n这里可以买治疗药水、解毒剂、医疗包和抗寒/抗病药；也可以请 Vera 救治民兵和平民，降低袭击后的伤亡。她需要银桦露或沉钟苔时，会请玩家去危险地点采集。",
+        "aliases": [
+          "药铺"
+        ],
+        "tags": [],
+        "meta": {
+          "facility": true,
+          "parent": "greyford",
+          "type": "facility",
+          "threat": "safe",
+          "level": 1,
+          "region": "Greyford"
+        },
+        "visibility": "players",
+        "secret": false
+      },
+      {
+        "id": "white-crow-market",
+        "title": "White Crow Market",
+        "summary": "Greyford 的市场与货栈；补给、战利品、劳工和围城物价。",
+        "body": "# White Crow Market\n\n市场在桥头，平日卖鱼、麦、铁器和河货。Harlan Ford 是市场代表，也是渡口生意的合伙人；他爱钱，但不卖城。\n\n这里可以买补给、卖战利品、雇佣劳工修工事、购买/出售马匹和河运服务。围城越久，粮食、铁器、药和马越贵；玩家可以用战利品、任务奖励或民兵保护换折扣。",
+        "aliases": [
+          "市场"
+        ],
+        "tags": [],
+        "meta": {
+          "facility": true,
+          "parent": "greyford",
+          "type": "facility",
+          "threat": "safe",
+          "level": 1,
+          "region": "Greyford"
+        },
+        "visibility": "players",
+        "secret": false
+      },
+      {
+        "id": "ford-stables",
+        "title": "Ford Stables",
+        "summary": "渡口马厩与信使站；马匹、信使、向 Ironcliff Council 求援。",
+        "body": "# Ford Stables\n\n马厩在桥头，Tun 是负责人；他话不多，但知道每匹马能跑多远。信使从这里的鸽笼和驿马出发。\n\n这里可以租马、买马、寄养、派信使；修好信号塔后，求援消息能在总攻前送到 Ironcliff。没有信号塔时，信使要绕路，回复会迟到。",
+        "aliases": [
+          "马厩",
+          "信使站"
+        ],
+        "tags": [],
+        "meta": {
+          "facility": true,
+          "parent": "greyford",
+          "type": "facility",
+          "threat": "safe",
+          "level": 1,
+          "region": "Greyford"
+        },
+        "visibility": "players",
+        "secret": false
+      },
+      {
+        "id": "south-gate",
+        "title": "South Gate / White Crow Bridge",
+        "summary": "Greyford 南门与 White Crow Bridge；敌人主攻方向，也是桥头阵地。",
+        "body": "# South Gate / White Crow Bridge\n\n南门控制着 White Crow Bridge，是 Greyford 最容易被攻的方向。门楼上有旧投石机和一口报警钟；桥面可以破坏，也可以设拒马。\n\n玩家可以在这里布防、修桥/破桥、设置火油和路障、分配民兵。第一波和第二波袭击通常从这里来；如果南门失守，敌人会进入 White Crow Market。",
+        "aliases": [
+          "南门"
+        ],
+        "tags": [],
+        "meta": {
+          "facility": true,
+          "parent": "greyford",
+          "type": "facility",
+          "threat": "safe",
+          "level": 1,
+          "region": "Greyford"
+        },
+        "visibility": "players",
+        "secret": false
+      },
+      {
+        "id": "old-keep",
+        "title": "Old Keep",
+        "summary": "Greyford 的核心：旧堡钟楼与 Oathstone；最终巷战和核心失守判定。",
+        "body": "# Old Keep\n\nOld Keep 是旧帝国边堡的残存主楼，钟楼下的 Oathstone 是 Greyford 的根。钟声一响，全镇都能听见；钟楼失守，Oathstone 就会裂。\n\n最终巷战在这里；玩家可以在这里布置最后的防线、疏散平民、保护 Oathstone。`breach` 到 6 或 DM 判定 Old Keep 核心失守，任务失败。",
+        "aliases": [
+          "旧堡"
+        ],
+        "tags": [],
+        "meta": {
+          "facility": true,
+          "parent": "greyford",
+          "type": "facility",
+          "threat": "safe",
+          "level": 1,
+          "region": "Greyford"
+        },
+        "visibility": "players",
+        "secret": false
+      },
+      {
+        "id": "greyford-mill",
+        "title": "Greyford Mill",
+        "summary": "White Crow River 边的水磨坊；面粉、补给和失踪学徒的线索。",
+        "body": "# Greyford Mill\n\nThe mill 在 White Crow River 的支流上，水轮从早转到晚。Tomas Reed 是磨坊主，他的儿子在围城前失踪。\n\n这里可以提供面粉、补给和磨坊修复任务；修好磨坊后，Greyford 的粮食压力下降，民兵士气上升。失踪学徒的线索从这里开始。",
+        "aliases": [
+          "磨坊"
+        ],
+        "tags": [],
+        "meta": {
+          "facility": true,
+          "parent": "greyford",
+          "type": "facility",
+          "threat": "safe",
+          "level": 1,
+          "region": "Greyford"
+        },
+        "visibility": "players",
+        "secret": false
+      }
+    ],
+    "routes": [
+      {
+        "id": "route-greyford-sunken-bell",
+        "title": "沼泽小径",
+        "summary": "greyford → sunken-bell-spring",
+        "aliases": [],
+        "tags": [
+          "route"
+        ],
+        "body": "# 沼泽小径\n\n从 Greyford 南门沿 White Crow River 支流走，过两座木桥后进入芦苇荡。路标是旧钟楼的半截石柱；涨水时不能走车。",
+        "meta": {
+          "from": "greyford",
+          "to": "sunken-bell-spring",
+          "danger": "unsafe",
+          "minutes": 180,
+          "encounterChance": 25,
+          "waypoints": [
+            {
+              "atTravelMinute": 90,
+              "name": "第一座木桥",
+              "stop": true
+            }
+          ]
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "route-greyford-silver-birch",
+        "title": "北岸猎径",
+        "summary": "greyford → silver-birch-wood",
+        "aliases": [],
+        "tags": [
+          "route"
+        ],
+        "body": "# 北岸猎径\n\n沿河北岸的猎径，穿过白桦林缘。白天有猎人标记，夜里雾会把标记盖住。",
+        "meta": {
+          "from": "greyford",
+          "to": "silver-birch-wood",
+          "danger": "unsafe",
+          "minutes": 150,
+          "encounterChance": 20,
+          "waypoints": [
+            {
+              "atTravelMinute": 75,
+              "name": "北岸猎径岔口",
+              "stop": false
+            }
+          ]
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "route-greyford-old-mine",
+        "title": "矿车道",
+        "summary": "greyford → old-mine",
+        "aliases": [],
+        "tags": [
+          "route"
+        ],
+        "body": "# 矿车道\n\n旧矿车轨从 Greyford 东侧一直铺到山脚。前半段还能走车，后半段要步行；塌方处有旧矿工的记号。",
+        "meta": {
+          "from": "greyford",
+          "to": "old-mine",
+          "danger": "unsafe",
+          "minutes": 120,
+          "encounterChance": 20,
+          "waypoints": [
+            {
+              "atTravelMinute": 60,
+              "name": "矿车道塌方",
+              "stop": true
+            }
+          ]
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "route-greyford-fallen-tower",
+        "title": "塔山小径",
+        "summary": "greyford → fallen-tower",
+        "aliases": [],
+        "tags": [
+          "route"
+        ],
+        "body": "# 塔山小径\n\n向西北上坡，穿过碎石和枯草。塔尖在晴天可见；雨天只能靠星图或向导。",
+        "meta": {
+          "from": "greyford",
+          "to": "fallen-tower",
+          "danger": "unsafe",
+          "minutes": 180,
+          "encounterChance": 25,
+          "waypoints": [
+            {
+              "atTravelMinute": 90,
+              "name": "塔山碎石坡",
+              "stop": false
+            }
+          ]
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "route-greyford-rookery",
+        "title": "南岸古道",
+        "summary": "greyford → rookery-abbey",
+        "aliases": [],
+        "tags": [
+          "route"
+        ],
+        "body": "# 南岸古道\n\n沿 White Crow River 南岸的旧修道院古道，经过废弃的果园和石桥。黑鸦在塔楼附近盘旋。",
+        "meta": {
+          "from": "greyford",
+          "to": "rookery-abbey",
+          "danger": "unsafe",
+          "minutes": 240,
+          "encounterChance": 30,
+          "waypoints": [
+            {
+              "atTravelMinute": 120,
+              "name": "南岸果园",
+              "stop": true
+            }
+          ]
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "route-greyford-mist-barrows",
+        "title": "高地石圈路",
+        "summary": "greyford → mist-barrows",
+        "aliases": [],
+        "tags": [
+          "route"
+        ],
+        "body": "# 高地石圈路\n\n向西南上高地，经过牧羊人的石圈。雾从坟冢之间升起；夜里更难辨认方向。",
+        "meta": {
+          "from": "greyford",
+          "to": "mist-barrows",
+          "danger": "unsafe",
+          "minutes": 210,
+          "encounterChance": 30,
+          "waypoints": [
+            {
+              "atTravelMinute": 105,
+              "name": "牧羊人石圈",
+              "stop": true
+            }
+          ]
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "route-greyford-sunken-ferry",
+        "title": "河湾水路",
+        "summary": "greyford → sunken-ferry",
+        "aliases": [],
+        "tags": [
+          "route"
+        ],
+        "body": "# 河湾水路\n\n从 Greyford 渡口坐小船或沿河岸走，到 White Crow River 的回水湾。沉船的桅杆在低水位时露出水面。",
+        "meta": {
+          "from": "greyford",
+          "to": "sunken-ferry",
+          "danger": "unsafe",
+          "minutes": 90,
+          "encounterChance": 20,
+          "waypoints": [
+            {
+              "atTravelMinute": 45,
+              "name": "回水湾",
+              "stop": false
+            }
+          ]
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "route-greyford-old-beacon",
+        "title": "烽火台山道",
+        "summary": "greyford → old-beacon",
+        "aliases": [],
+        "tags": [
+          "route"
+        ],
+        "body": "# 烽火台山道\n\n向 Blackstone Pass 方向上山，经过旧哨站和碎石坡。山顶风大，夜里能看见 Mourning Gorge 的火光。",
+        "meta": {
+          "from": "greyford",
+          "to": "old-beacon",
+          "danger": "unsafe",
+          "minutes": 300,
+          "encounterChance": 35,
+          "waypoints": [
+            {
+              "atTravelMinute": 150,
+              "name": "旧哨站",
+              "stop": true
+            }
+          ]
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "route-greyford-mourning-gorge",
+        "title": "黑石隘道",
+        "summary": "greyford → mourning-gorge",
+        "aliases": [],
+        "tags": [
+          "route"
+        ],
+        "body": "# 黑石隘道\n\n穿过 Blackstone Pass 的旧商道，直通 Mourning Gorge。沿途有逃难者、尸体和 Morkan Ash 的斥候；这是最危险的一条路。",
+        "meta": {
+          "from": "greyford",
+          "to": "mourning-gorge",
+          "danger": "unsafe",
+          "minutes": 360,
+          "encounterChance": 50,
+          "waypoints": [
+            {
+              "atTravelMinute": 180,
+              "name": "Blackstone Pass 石桥",
+              "stop": true
+            }
+          ]
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "route-silver-birch-mist-barrows",
+        "title": "林间捷径",
+        "summary": "silver-birch-wood → mist-barrows",
+        "aliases": [],
+        "tags": [
+          "route"
+        ],
+        "body": "# 林间捷径\n\nSilver Birch Wood 与 Mist Barrows 之间的旧猎径，只有熟悉林地的人能找到。它绕开 Greyford，适合偷袭或撤离。",
+        "meta": {
+          "from": "silver-birch-wood",
+          "to": "mist-barrows",
+          "danger": "unsafe",
+          "minutes": 120,
+          "encounterChance": 25,
+          "waypoints": [
+            {
+              "atTravelMinute": 60,
+              "name": "旧猎径",
+              "stop": false
+            }
+          ]
+        },
+        "visibility": "dm",
+        "secret": false
+      }
+    ],
+    "npcs": [
+      {
+        "id": "mara-vane",
+        "title": "Mara Vane",
+        "summary": "Greyford 镇长；务实、疲惫，把镇子的生存放在面子前面。",
+        "body": "Mara Vane 四十多岁，灰发，手上总有墨迹。她愿意接受 Ironcliff Council 的任命，也会直说“援军只有你们”。她不会背刺玩家；如果玩家违法，她会依法转为敌对。她把玩家当 Greyford 自由人，会请求协助，但不会强行派活；被拒绝时只会记在心里，不会因此敌对。",
+        "aliases": [],
+        "tags": [],
+        "meta": {
+          "npcId": "mara-vane",
+          "locationId": "greyford-hall",
+          "facility": true
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "oswin-tarr",
+        "title": "Oswin Tarr",
+        "summary": "守备队长；严厉、直率，最关心民兵和城门。",
+        "body": "Oswin Tarr 在旧堡校场长大，见过太多边境冲突。他一开始怀疑外来者，但只要玩家认真守城，他就愿意让玩家协助调度和训练民兵。他把玩家当作同级的 Greyford 自由人，不是可以呼来喝去的下属；民兵的日常指挥仍在他手上，合作需要协商或 Mara 授权。他不搞阴谋。",
+        "aliases": [],
+        "tags": [],
+        "meta": {
+          "npcId": "oswin-tarr",
+          "locationId": "militia-yard",
+          "facility": true
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "bella-grey",
+        "title": "Bella Grey",
+        "summary": "图书馆长；好奇、谨慎，知道 Greyford 的旧历史。",
+        "body": "Bella Grey 把图书馆当成自己的堡垒。她愿意帮玩家研究 Dawnbreak，但要求玩家尊重书籍和事实。她知道神庙抄本和修道院真文可能不一致。",
+        "aliases": [],
+        "tags": [],
+        "meta": {
+          "npcId": "bella-grey",
+          "locationId": "greyford-library",
+          "facility": true
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "dagna-emberhand",
+        "title": "Dagna Emberhand",
+        "summary": "铁匠；直脾气，最恨别人把星铁当普通铁。",
+        "body": "Dagna 的炉火从不熄。她能鉴定 Dawnbreak 残片，也会明确告诉玩家：镇上的炉火不够热，Old Beacon 的 Star-iron Forge 才是重铸地点。",
+        "aliases": [],
+        "tags": [],
+        "meta": {
+          "npcId": "dagna-emberhand",
+          "locationId": "emberhand-smithy",
+          "facility": true
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "elias-dawn",
+        "title": "Elias Dawn",
+        "summary": "三誓神庙主祭；温和、坚定，愿意为伤员和难民开门。",
+        "body": "Elias 相信三誓不是装饰。他会治疗、驱散、辨认伪誓；如果玩家拿神庙抄本当真文，他会困惑，但不会故意误导。",
+        "aliases": [],
+        "tags": [],
+        "meta": {
+          "npcId": "elias-dawn",
+          "locationId": "three-oaths-temple",
+          "facility": true
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "nessa-ford",
+        "title": "Nessa Ford",
+        "summary": "The Broken Oar 店主；耳朵灵，嘴也快。",
+        "body": "Nessa 左手缺两根手指，围裙上总有酒味。她知道 Greyford 的大部分传闻，也认识几个愿意为钱守城的雇佣兵。她不会出卖玩家。",
+        "aliases": [],
+        "tags": [],
+        "meta": {
+          "npcId": "nessa-ford",
+          "locationId": "broken-oar",
+          "facility": true
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "vera-moss",
+        "title": "Vera Moss",
+        "summary": "药师；冷静、实际，对伤员一视同仁。",
+        "body": "Vera 的药铺在围城时最忙。她需要银桦露和沉钟苔，也会提醒玩家：药不是无限的。",
+        "aliases": [],
+        "tags": [],
+        "meta": {
+          "npcId": "vera-moss",
+          "locationId": "bitterroot-apothecary",
+          "facility": true
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "harlan-ford",
+        "title": "Harlan Ford",
+        "summary": "市场代表；爱钱，但知道城破了钱也没用。",
+        "body": "Harlan 在桥头市场做生意，嘴甜，账算得快。他会随围城涨价，但也会给守城者折扣；他不卖城。",
+        "aliases": [],
+        "tags": [],
+        "meta": {
+          "npcId": "harlan-ford",
+          "locationId": "white-crow-market",
+          "facility": true
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "renn-cole",
+        "title": "Renn Cole",
+        "summary": "民兵军士；年轻、认真，负责点名和守城岗位。",
+        "body": "Renn 记得每个民兵的名字。玩家训练民兵时，他会帮忙；他会在巷战中守住 Old Keep 的门。",
+        "aliases": [],
+        "tags": [],
+        "meta": {
+          "npcId": "renn-cole",
+          "locationId": "militia-yard",
+          "facility": true
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "pip",
+        "title": "Pip",
+        "summary": "年轻斥候；跑得快，话多，怕黑但不说。",
+        "body": "Pip 熟悉 Greyford 周边的猎径和矿道。他能带路、传递消息、发现伏击；夜里会明显紧张。",
+        "aliases": [],
+        "tags": [],
+        "meta": {
+          "npcId": "pip",
+          "locationId": "south-gate",
+          "facility": true
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "tun",
+        "title": "Tun",
+        "summary": "Ford Stables 负责人；寡言，懂马和信使路线。",
+        "body": "Tun 知道哪条路能绕开 Mourning Gorge 的斥候。他会帮玩家派信使、修信号塔、准备马匹。",
+        "aliases": [],
+        "tags": [],
+        "meta": {
+          "npcId": "tun",
+          "locationId": "ford-stables",
+          "facility": true
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "sera-whitlock",
+        "title": "Sera Whitlock",
+        "summary": "Ironcliff Council 驻 Greyford 文书；谨慎、守程序。",
+        "body": "Sera 负责验证任命、封存补给和发送公文。她不能指挥镇公所，也不会背刺玩家；她的限制是程序、距离和优先级。",
+        "aliases": [],
+        "tags": [],
+        "meta": {
+          "npcId": "sera-whitlock",
+          "locationId": "council-liaison",
+          "facility": true
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "tomas-reed",
+        "title": "Tomas Reed",
+        "summary": "Greyford Mill 磨坊主；焦虑，想知道儿子下落。",
+        "body": "Tomas 的儿子在围城前失踪。他愿意用磨坊的存粮和修复工作换取队伍帮忙；他不是阴谋家，只是一个父亲。",
+        "aliases": [],
+        "tags": [],
+        "meta": {
+          "npcId": "tomas-reed",
+          "locationId": "greyford-mill",
+          "facility": true
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "morkan-ash",
+        "title": "Morkan Ash",
+        "summary": "死灵法师；百年前被 Seren Dawn 斩杀，如今带着军团回来。",
+        "body": "Morkan Ash 记得 Dawnbreak，也记得自己怎么死。他想要圣剑碎片来完成复活仪式；他傲慢、耐心、把活人当资源。",
+        "aliases": [],
+        "tags": [],
+        "meta": {
+          "npcId": "morkan-ash",
+          "locationId": "mourning-gorge"
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "ash-abbot",
+        "title": "The Ash Abbot",
+        "summary": "Rookery Abbey 的邪教首领；把 Morkan Ash 当神。",
+        "body": "The Ash Abbot 曾是三誓神庙的修士，后来把三誓改写成对 Morkan Ash 的赞美。他守着 Oathring 和一份被篡改的真文。",
+        "aliases": [],
+        "tags": [],
+        "meta": {
+          "npcId": "ash-abbot",
+          "locationId": "rookery-abbey"
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "birch-mother",
+        "title": "Birch Mother",
+        "summary": "Silver Birch Wood 的 green hag；把林地当花园。",
+        "body": "Birch Mother 不急着杀人；她喜欢交易、试探和看人犯错。她知道银桦炭和 Warden's Bone 的传说，但会故意说错一句。",
+        "aliases": [],
+        "tags": [],
+        "meta": {
+          "npcId": "birch-mother",
+          "locationId": "silver-birch-wood"
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "drowned-bell-deacon",
+        "title": "Drowned Bell Deacon",
+        "summary": "Sunken Bell Spring 的 wight；仍在主持没有信徒的仪式。",
+        "body": "Drowned Bell Deacon 曾负责钟楼神龛。他被淹死后仍在敲钟，把每个靠近的人当成迟到的信徒。",
+        "aliases": [],
+        "tags": [],
+        "meta": {
+          "npcId": "drowned-bell-deacon",
+          "locationId": "sunken-bell-spring"
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "orrery-guardian",
+        "title": "The Orrery Guardian",
+        "summary": "Fallen Tower 的 helmed horror；守着星象厅。",
+        "body": "Orrery Guardian 是 Elias Vane 留下的守卫。它不回答问题，只阻止未经许可的人碰星图；符文石板能让它停手。",
+        "aliases": [],
+        "tags": [],
+        "meta": {
+          "npcId": "orrery-guardian",
+          "locationId": "fallen-tower"
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "warden-shadow",
+        "title": "The Warden's Shadow",
+        "summary": "Mist Barrows 的 wraith；第一代守墓人的影子。",
+        "body": "Warden's Shadow 记得每个葬在这里的名字。它要队伍念完名单、承诺守土护民，才愿意交出 Warden's Bone。",
+        "aliases": [],
+        "tags": [],
+        "meta": {
+          "npcId": "warden-shadow",
+          "locationId": "mist-barrows"
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "river-ghost",
+        "title": "The River Ghost",
+        "summary": "Sunken Ferry 深处的 wraith；沉船船长的怨念。",
+        "body": "River Ghost 守着沉船里的铅箱。它不谈判；但它怕 Still-bell Hammer 的钟声和 Silver Birch Wood 的月银护符。",
+        "aliases": [],
+        "tags": [],
+        "meta": {
+          "npcId": "river-ghost",
+          "locationId": "sunken-ferry"
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "beacon-warden",
+        "title": "The Beacon Warden",
+        "summary": "Old Beacon 的 helmed horror；守着 Star-iron Forge。",
+        "body": "Beacon Warden 只认三枚 Starfire Rune 和炉心仪式。它不关心谁赢，只关心炉子不被滥用。",
+        "aliases": [],
+        "tags": [],
+        "meta": {
+          "npcId": "beacon-warden",
+          "locationId": "old-beacon"
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "oath-eater",
+        "title": "The Oath-Eater",
+        "summary": "Undercroft 隐藏神龛里的 wight；背弃旧誓的守誓者。",
+        "body": "Oath-Eater 曾是 Greyford 的守誓者，后来在旧帝国崩溃时背弃誓言。它守着 Miner's Seal 和 Rune Tablet，也守着一段关于 Oathstone 的真相。",
+        "aliases": [],
+        "tags": [],
+        "meta": {
+          "npcId": "oath-eater",
+          "locationId": "undercroft"
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "captain-sable",
+        "title": "Captain Sable",
+        "summary": "Sunken Ferry 的走私者头目；活人，可以谈判。",
+        "body": "Sable 不崇拜 Morkan Ash，也不关心 Greyford 的存亡；她只关心船、货和退路。玩家可以收买她、威胁她，或帮她解决 River Ghost。",
+        "aliases": [],
+        "tags": [],
+        "meta": {
+          "npcId": "captain-sable",
+          "locationId": "sunken-ferry"
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "grave-marshal",
+        "title": "The Grave Marshal",
+        "summary": "Mourning Gorge 的 wight 副官；Morkan Ash 的战场指挥官。",
+        "body": "Grave Marshal 管着营地的巡逻和尸车。它不会谈判；但它知道护命匣的位置，也怕被 Dawnbreak 的晨光烧到。",
+        "aliases": [],
+        "tags": [],
+        "meta": {
+          "npcId": "grave-marshal",
+          "locationId": "mourning-gorge"
+        },
+        "visibility": "dm",
+        "secret": false
+      }
+    ],
+    "factions": [
+      {
+        "id": "ironcliff-council",
+        "title": "Ironcliff Council",
+        "summary": "内陆城市 Ironcliff 的市议会；小队的任命者，离 Greyford 约十天路程。",
+        "body": "# Ironcliff Council\n\nIroncliff Council 是内陆城市的议事机构，负责边境防务拨款和援军调度。它给 Greyford 的只有任命、少量补给和“援军随后就到”的承诺。\n\n议会不是反派，也不会背刺玩家；它的限制是距离、程序和优先级。小队是它派出的全部增援。",
+        "aliases": [],
+        "tags": [],
+        "meta": {
+          "goal": "守住边境、控制 Blackstone Pass、把损失限制在可接受范围。",
+          "stance": " distant patron / 合作但资源有限"
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "greyford-hall",
+        "title": "Greyford Hall",
+        "summary": "Greyford 的镇公所、长老会和守备队；本地实际主事者。",
+        "body": "# Greyford Hall\n\nGreyford Hall 由镇长 Mara Vane、长老会和守备队长 Oswin Tarr 共同主事。镇民对外来者总体信任、合作、务实。\n\n它不会搞宫廷阴谋；玩家违法或伤害平民时，它会依法转为敌对。镇公所的目标是让 Greyford 撑过围城。",
+        "aliases": [],
+        "tags": [],
+        "meta": {
+          "goal": "守住 Greyford、保护 Oathstone、减少平民伤亡。",
+          "stance": "local authority / 合作，除非玩家违法"
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "ash-choir",
+        "title": "The Ash Choir",
+        "summary": "Morkan Ash 的邪教；把死灵法师当神，渗透河谷和难民。",
+        "body": "# The Ash Choir\n\nThe Ash Choir 崇拜 Morkan Ash，认为亡灵是“不再饥饿的选民”。他们渗透 Rookery Abbey、Sunken Ferry 和难民队伍，但不控制 Greyford Hall。\n\n邪教是外部威胁；被他们操控的 NPC 是受害者，不是预谋背叛玩家的镇民。",
+        "aliases": [],
+        "tags": [],
+        "meta": {
+          "goal": "完成 Morkan Ash 的复活仪式，把 Greyford 变成亡灵城。",
+          "stance": "hostile"
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "river-smugglers",
+        "title": "River Smugglers",
+        "summary": "White Crow River 的走私者网络；Captain Sable 是其中一支。",
+        "body": "# River Smugglers\n\n走私者不崇拜 Morkan Ash，也不效忠 Greyford；他们只关心船、货和退路。Captain Sable 可以谈判、收买或威胁。\n\n他们可以提供 River Gate Key、补给和撤离路线，但不会为玩家送命。",
+        "aliases": [],
+        "tags": [],
+        "meta": {
+          "goal": "保住船、货和退路；在围城中赚一笔。",
+          "stance": "neutral / 可交易"
+        },
+        "visibility": "dm",
+        "secret": false
+      }
+    ],
+    "books": [
+      {
+        "id": "white-crow-chronicle",
+        "title": "The White Crow Chronicle",
+        "summary": "Greyford 与 Dawnbreak 的旧史 · Greyford Library 辑",
+        "body": "# The White Crow Chronicle\n\n一本边镇旧志，记 Greyford 的建镇、Seren Dawn 的最后一战和 Dawnbreak 断裂后的分藏。书页有删改，关于“剑沉泉底”的一段与其它记录矛盾。\n\n可能效果：读完可获得 Greyford 历史与 Dawnbreak 三主件的基本线索；在图书馆、神庙和旧矿调查时有据可引。",
+        "aliases": [],
+        "tags": [
+          "book"
+        ],
+        "meta": {},
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "beacon-forge-ledger",
+        "title": "The Beacon Forge Ledger",
+        "summary": "Old Beacon 星铁炉工事录 · Elias Vane 的助手",
+        "body": "# The Beacon Forge Ledger\n\n一本被水浸过的工事录，记录 Old Beacon 的 Star-iron Forge 如何点火、如何淬火。最后几页被撕掉。\n\n可能效果：读完可知道重铸需要星铁炉、银桦炭、活水和黎明；但工事录没有写骨、誓词和自愿条件。",
+        "aliases": [],
+        "tags": [
+          "book"
+        ],
+        "meta": {},
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "three-oaths",
+        "title": "The Three Oaths",
+        "summary": "三誓神庙的仪礼抄本 · Temple of the Three Oaths",
+        "body": "# The Three Oaths\n\n神庙的仪礼抄本，写着守土、护民、不矜三愿。Greyford 的抄本把第二、三愿顺序调换了，还在页边加了一句“复仇亦誓”。\n\n可能效果：读完可知道三愿的大意；但直接照抄本念会失败。真文在 Rookery Abbey。",
+        "aliases": [],
+        "tags": [
+          "book"
+        ],
+        "meta": {},
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "silver-birch-hunt",
+        "title": "The Silver Birch Hunt",
+        "summary": "银桦林猎歌与炭窑札记 · 北岸猎人",
+        "body": "# The Silver Birch Hunt\n\n一首猎歌和几页炭窑札记。猎歌里有“骨为脊，木为衣，水为魂，火为誓”，但最后一句被改成“月银为骨”。\n\n可能效果：读完可知道银桦炭的烧法和 Dawnbreak 的“骨、木、水、誓”四要素；但月银那句是假的。",
+        "aliases": [],
+        "tags": [
+          "book"
+        ],
+        "meta": {},
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "miners-handbook",
+        "title": "The Miner's Handbook",
+        "summary": "断脊矿脉与深库札记 · Greyford 矿工公会",
+        "body": "# The Miner's Handbook\n\n矿工公会的旧手册，记 Old Mine 的通风、毒气和星铁库。封底有 Miner's Seal 的拓印。\n\n可能效果：读完可知道 Old Mine 下层毒气、深库和矿工印章；也能认出 Star-iron Key 的用途。",
+        "aliases": [],
+        "tags": [
+          "book"
+        ],
+        "meta": {},
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "fallen-tower-notebooks",
+        "title": "The Fallen Tower Notebooks",
+        "summary": "Elias Vane 的星象与钟锤笔记 · Elias Vane",
+        "body": "# The Fallen Tower Notebooks\n\n塔主 Elias Vane 的笔记，记星图、Still-bell Hammer 和 Old Beacon 的黎明对齐。字迹越来越乱。\n\n可能效果：读完可知道 Still-bell Hammer 能停住沉钟、星图能找 Old Beacon 的小路，以及重铸的黎明窗口。",
+        "aliases": [],
+        "tags": [
+          "book"
+        ],
+        "meta": {},
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "ash-choir-codex",
+        "title": "The Ash Choir Codex",
+        "summary": "Ash Choir 的赞美诗与仪式残页 · The Ash Choir",
+        "body": "# The Ash Choir Codex\n\n一本黑皮赞美诗集，夹着 Morkan Ash 的仪式残页。里面有一些真话，也有一个致命的伪方法。\n\n可能效果：读完可知道护命匣的存在和 Morkan Ash 的复活计划；但“用护命匣附魔普通剑”是陷阱。",
+        "aliases": [],
+        "tags": [
+          "book"
+        ],
+        "meta": {},
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "bitterroot-herbal",
+        "title": "The Bitterroot Herbal",
+        "summary": "White Crow 河谷草药与战地救护 · Vera Moss",
+        "body": "# The Bitterroot Herbal\n\nVera 的草药手册，记银桦露、沉钟苔、抗寒药和战地救护。页边有她给民兵写的剂量。\n\n可能效果：读完可获得草药学知识，能更安全地采集银桦露/沉钟苔，并帮助民兵减少伤亡。",
+        "aliases": [],
+        "tags": [
+          "book"
+        ],
+        "meta": {},
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "militia-drill-book",
+        "title": "The Militia Drill Book",
+        "summary": "Greyford 守城操典 · Oswin Tarr",
+        "body": "# The Militia Drill Book\n\nOswin 的守城操典，记城门岗位、火油、拒马、民兵轮换和巷战分区。书页上有 Renn 的批注。\n\n可能效果：读完可提高民兵训练效率，知道南门、市场、神庙和 Old Keep 的防守要点。",
+        "aliases": [],
+        "tags": [
+          "book"
+        ],
+        "meta": {},
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "ferry-ledger",
+        "title": "The Ferry Ledger",
+        "summary": "White Crow River 渡口账本 · Captain Sable",
+        "body": "# The Ferry Ledger\n\n一本被水泡过的账本，记沉船、河闸和 Undercroft 水门的走法。最后一页画着铅箱的位置。\n\n可能效果：读完可知道 Homeward Stone 在铅箱、River Gate Key 在船长室，以及 Undercroft 水门的机关。",
+        "aliases": [],
+        "tags": [
+          "book"
+        ],
+        "meta": {},
+        "visibility": "dm",
+        "secret": false
+      }
+    ],
+    "lore": [
+      {
+        "id": "seren-dawn",
+        "title": "Seren Dawn",
+        "summary": "Greyford 第一代守墓人，百年前用 Dawnbreak 斩杀 Morkan Ash。",
+        "body": "# Seren Dawn\n\nSeren Dawn 是旧帝国边堡的骑士，也是 Greyford 第一代守墓人。她在 Blackstone Pass 与 Morkan Ash 同归于尽；Dawnbreak 在最后一击中断裂。\n\n她的骨葬在 Mist Barrows；她的誓言刻在 Rookery Abbey。镇民记得她，但版本已经混入了宗教改写。",
+        "aliases": [],
+        "tags": [
+          "lore"
+        ],
+        "meta": {},
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "dawnbreak-legend",
+        "title": "Dawnbreak 的传说",
+        "summary": "圣剑断裂、分藏与重铸的民间版本。",
+        "body": "# Dawnbreak\n\nDawnbreak 由旧帝国星铁铸成，剑身叫 Dawnblade，剑格叫 Oathring，剑首叫 Homeward Stone。传说它只在守土护民时发光。\n\n真实重铸法被拆成多份线索；民间版本混有“剑沉泉底”“月银为骨”“护命匣附魔”等错误说法。",
+        "aliases": [],
+        "tags": [
+          "lore"
+        ],
+        "meta": {},
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "oathstone",
+        "title": "Oathstone",
+        "summary": "Old Keep 钟楼下的守誓石；Greyford 的核心。",
+        "body": "# Oathstone\n\nOathstone 是旧帝国边堡的誓约石，刻着 Greyford 建镇时的守土誓。钟楼失守、Oathstone 碎裂，城镇防线就会崩溃，死者会从墓园和河底站起。\n\nMorkan Ash 想要 Oathstone，不只是为了摧毁 Greyford；它也是他复活仪式的一部分。",
+        "aliases": [],
+        "tags": [
+          "lore"
+        ],
+        "meta": {},
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "greyford-founding",
+        "title": "Greyford 的建镇",
+        "summary": "旧帝国边堡、渡口和守墓人传统。",
+        "body": "# Greyford 的建镇\n\nGreyford 建在 White Crow River 唯一的车渡旁，旧帝国在这里设边堡和守墓人。帝国崩溃后，守墓人传统变成镇公所和民兵。\n\n镇民对外来者总体信任，因为 Greyford 靠过路商队和边境援军活着；但这种信任不是无条件的。",
+        "aliases": [],
+        "tags": [
+          "lore"
+        ],
+        "meta": {},
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "ash-choir",
+        "title": "The Ash Choir",
+        "summary": "Morkan Ash 的邪教与渗透方式。",
+        "body": "# The Ash Choir\n\nThe Ash Choir 认为亡灵是不再饥饿的选民。他们用难民、商队和旧修道院渗透河谷，但不控制 Greyford Hall。\n\n邪教的探子是外部威胁；被操控的镇民是受害者。玩家可以救他们，而不是揭穿一个预谋反派。",
+        "aliases": [],
+        "tags": [
+          "lore"
+        ],
+        "meta": {},
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "morkan-ash",
+        "title": "Morkan Ash",
+        "summary": "百年前被斩的死灵法师，如今带着军团回来。",
+        "body": "# Morkan Ash\n\nMorkan Ash 曾是旧帝国的战争法师，在帝国崩溃后靠亡灵军团割据 Blackstone Pass。Seren Dawn 用 Dawnbreak 杀了他，但护命匣没有毁。\n\n他记得 Dawnbreak，也记得自己怎么死；他想要碎片、Oathstone 和一场足够大的死亡来完成复活。",
+        "aliases": [],
+        "tags": [
+          "lore"
+        ],
+        "meta": {},
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "white-crow-river",
+        "title": "White Crow River",
+        "summary": "Greyford 的母亲河，也是亡灵和走私者的通道。",
+        "body": "# White Crow River\n\nWhite Crow River 从断脊山脉东流，穿过 Greyford 的桥和沼泽。春汛能淹掉南岸，秋末水位低时沉船会露出桅杆。\n\n河上有走私者、沉船和溺亡者；Morkan Ash 的军团也从下游运尸。",
+        "aliases": [],
+        "tags": [
+          "lore"
+        ],
+        "meta": {},
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "silver-birch",
+        "title": "Silver Birch Wood",
+        "summary": "月雾、树灵和银桦炭的林地。",
+        "body": "# Silver Birch Wood\n\nSilver Birch Wood 的树皮在月光下像薄银。Birch Mother 把林地当花园；她不急着杀人，但会索取代价。\n\n银桦炭是 Old Mine 下层毒气的解药，也是 Dawnbreak 重铸的燃料；银桦木是剑柄的外衣。",
+        "aliases": [],
+        "tags": [
+          "lore"
+        ],
+        "meta": {},
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "mist-barrows",
+        "title": "Mist Barrows",
+        "summary": "第一代守墓人和阵亡者的坟冢。",
+        "body": "# Mist Barrows\n\nMist Barrows 的石圈在雾里时隐时现。每一座冢前刻着名字；有些名字被风磨掉了。\n\nWarden's Shadow 守着 Warden's Bone；骨必须自愿赠予，不能强夺。",
+        "aliases": [],
+        "tags": [
+          "lore"
+        ],
+        "meta": {},
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "undercroft",
+        "title": "The Undercroft",
+        "summary": "Greyford 地下的旧排水道、走私通道和旧矿道。",
+        "body": "# The Undercroft\n\nUndercroft 在 Greyford 地下，连接酒馆地窖、旧矿、河闸和 Old Keep。上层是旧储藏室，中层是排水渠，下层是旧矿道。\n\nOath-Eater 在隐藏神龛里；Miner's Seal 和 Rune Tablet 也在那里。这是攻城的捷径，也是撤离路线。",
+        "aliases": [],
+        "tags": [
+          "lore"
+        ],
+        "meta": {},
+        "visibility": "dm",
+        "secret": false
+      }
+    ],
+    "handouts": [
+      {
+        "id": "commission",
+        "title": "Ironcliff Council 任命书",
+        "summary": "小队从内陆带来的任命书；授予 Greyford 自由人身份。",
+        "body": "# Ironcliff Council 任命书\n\n致 Greyford 镇公所：\n\n持书者受 Ironcliff Council 任命，作为边防特使协助 Greyford 守城，并授予 **Greyford 自由人（Freemen of Greyford）** 身份。\n\n自由人不隶属 Greyford Hall、民兵、行会或神庙，也不占民兵编制；他们只对 Ironcliff Council 的守城任命负责，通过 Council Liaison 与议会联系。在城镇防务的议事与协调中，自由人与守备队长 Oswin Tarr 同级，不是他的下属；但民兵的日常指挥链仍属 Oswin Tarr，自由人不得绕过他直接调动民兵。\n\n自由人可以协助管理城镇防务：参加防务会议、提出部署建议、训练或装备民兵、在 Mara Vane 或 Oswin Tarr 同意下协调城门与工事。\n\nIroncliff 的援军将在道路允许时出发。Greyford 应自行组织防务，保护 Oathstone 与平民。特使在 Greyford 期间的食宿由镇公所安排；紧急情况下可向 Council Liaison 申请公文与信使。\n\nGreyford Hall、镇民和任何本地组织不得强行安排自由人参与城镇事务；守夜、巡逻、送信、训练、仪式、远征等请求必须由自由人自愿接受。拒绝请求不构成违法，也不自动招致敌对，只会影响对方的态度、报酬或信任。\n\n自由人违法时，Greyford 仍可依法追究。\n\n——Ironcliff Council\n落叶月 1 日，1148\n",
+        "aliases": [],
+        "tags": [
+          "handout"
+        ],
+        "meta": {},
+        "visibility": "players",
+        "secret": false
+      },
+      {
+        "id": "town-map",
+        "title": "Greyford 与河谷地图",
+        "summary": "玩家可见的地图与图例。",
+        "body": "# Greyford 与河谷地图\n\n```\n                 [Old Beacon]\n                      |\n                 Blackstone Pass\n                      |\n                 [Mourning Gorge]\n\n[Silver Birch Wood] --- [Fallen Tower]\n        |                    |\n        |              [Old Mine]\n        |                    |\n        +---- [Greyford] ----+\n              /   |   \\\n   [Sunken Bell]  |   [Rookery Abbey]\n        |         |          |\n        |   [White Crow River]\n        |         |          |\n   [Sunken Ferry] +---- [Mist Barrows]\n\nGreyford 内部：\nSouth Gate / White Crow Bridge\n  → White Crow Market\n  → Temple of the Three Oaths\n  → Greyford Hall\n  → Old Keep / Oathstone\n  → The Broken Oar（传闻：地窖深处有旧道，未确认）\n  → Greyford Library / Emberhand Smithy / Militia Yard / Bitterroot Apothecary / Ford Stables / Greyford Mill\n```\n\n图例：◆ 已探索；◇ 传闻；✕ 危险；? 未确认；⌂ 城镇设施。\n\n镇民说：南岸古道最近不太平；Old Mine 下层有绿火；Silver Birch Wood 的雾会让人绕圈；Mist Barrows 的守墓人不喜欢陌生人。\n",
+        "aliases": [],
+        "tags": [
+          "handout"
+        ],
+        "meta": {},
+        "visibility": "players",
+        "secret": false
+      },
+      {
+        "id": "rumors",
+        "title": "The Broken Oar 传闻",
+        "summary": "酒馆里能听到的传闻（玩家可见版本）。",
+        "body": "# The Broken Oar 传闻\n\n> 这些是酒馆里能听到的话。有些是真的，有些不是；自己判断。\n\n1. “沉钟泉底下有整把圣剑。”——老渔夫说。他说这话时没看你的眼睛。\n2. “旧矿最深处有星铁，只有矿工印章能开门。”——矿工遗属说。她手里有一块旧矿牌。\n3. “修道院的钟楼里还有活人。”——Pip 说。他说完就去看南门了。\n4. “雾冢的守墓人要名单，不是钱。”——Nessa 说。她给你添了半杯酒，没收费。\n5. “沉船的船长只认河闸钥匙。”——一个走私者说。他手上有一道新伤。\n6. “Old Beacon 的炉子能烧星铁，但要有三枚符文。”——Dagna 说。她说完就回铁匠铺了。\n7. “Morkan Ash 的护命匣是一只黑铁杯。”——一个醉汉说。他笑得太大声。\n8. “神庙的抄本被人改过。”——Bella 说。她说完就把书合上了。\n9. “月银能重铸圣剑。”——一个卖护符的商人说。他的护符看起来很像真的。\n10. “从峡谷直接斩首，战争就结束了。”——一个没去过峡谷的年轻人说。旁边的人都安静了。\n\nNessa 的提醒：“消息不值钱，能验证的消息才值钱。”\n",
+        "aliases": [],
+        "tags": [
+          "handout"
+        ],
+        "meta": {},
+        "visibility": "players",
+        "secret": false
+      },
+      {
+        "id": "wanted-notice",
+        "title": "磨坊学徒悬赏",
+        "summary": "Tomas Reed 的寻人启事。",
+        "body": "# 寻人启事\n\nTomas Reed 之子、Greyford Mill 学徒，于落叶月前失踪。\n\n最后一次有人看见他，是在南岸古道方向。他穿着磨坊的灰围裙，左袖有面粉印，随身带着一小袋麦种。\n\n如有消息，请联系 Greyford Mill 的 Tomas Reed。酬谢：面粉、修补磨坊，或 20 gp。\n\n——Tomas Reed\n\n（纸角有 Pip 的字：“南岸最近有黑鸦。别一个人去。”）\n",
+        "aliases": [],
+        "tags": [
+          "handout"
+        ],
+        "meta": {},
+        "visibility": "players",
+        "secret": false
+      },
+      {
+        "id": "oath-rubbing",
+        "title": "三愿拓片（残缺）",
+        "summary": "从神庙石碑上拓下的残缺文字。",
+        "body": "# 三愿拓片（残缺）\n\n从 Temple of the Three Oaths 的石碑上拓下：\n\n```\n……守土……\n\n……不矜……\n\n……护民……\n```\n\n碑角被凿掉；页边有人用不同墨色补了四个字：\n\n> 复仇亦誓\n\nElias Dawn 说，这块碑是 Greyford 建镇时立的；拓片是几十年前一个抄写员做的。他不确定为什么顺序和石碑不一致。\n\n（你注意到“复仇亦誓”的墨色比正文新，像是后来添的。）\n",
+        "aliases": [],
+        "tags": [
+          "handout"
+        ],
+        "meta": {},
+        "visibility": "players",
+        "secret": false
+      },
+      {
+        "id": "militia-roster",
+        "title": "Greyford 民兵名单",
+        "summary": "民兵名字、岗位和战备状态。",
+        "body": "# Greyford 民兵名单\n\n队长：Oswin Tarr\n军士：Renn Cole\n斥候：Pip\n\n> 玩家小队不在民兵编制内：他们是 Greyford 自由人，在防务议事中与 Oswin 同级，可以协助，但不能被强行派活。\n\n| 岗位 | 人数 | 备注 |\n|---|---|---|\n| South Gate / White Crow Bridge | 12 | 含 2 名老兵；桥面太宽，需要拒马 |\n| 河闸 | 6 | 夜班多；最近有人听到水下动静 |\n| Old Keep | 8 | 守 Oathstone；Renn 亲自带 |\n| White Crow Market | 4 | 疏散/补给线 |\n| Temple of the Three Oaths | 4 | 避难所/伤员 |\n| Greyford Hall | 2 | 传令/文书 |\n\n备注：民兵不缺勇气，缺训练、装备和睡眠。Renn 记得每个人的名字；他说“点名的时候少一个，我都能听出来”。\n",
+        "aliases": [],
+        "tags": [
+          "handout"
+        ],
+        "meta": {},
+        "visibility": "players",
+        "secret": false
+      },
+      {
+        "id": "job-board",
+        "title": "Greyford 工作与悬赏",
+        "summary": "围城期间的合法工作、悬赏、议会经费和卖货渠道。",
+        "body": "# Greyford 工作与悬赏\n\n> 围城期间，Greyford Hall 和各家设施会雇人。价格是参考；危险工作可能更高，缺料/缺钱时也可能用物资、折扣或欠条支付。\n>\n> 这些是工作、悬赏和交易，不是征召。玩家是 Greyford 自由人，可以拒绝任何工作或委托；镇公所和 NPC 不能强行派活。拒绝只影响报酬、态度或信任，不自动敌对（违法除外）。\n\n## 定期经费\n\nIroncliff Council 的守城经费由 Sera Whitlock 在 Council Liaison 发放：每 5 天一次，50 gp/人；需要一段简短的守城报告。信号塔没修好时可能晚到。\n\n## 日常工作\n\n| 工作 | 找谁 | 报酬 | 时间 | 备注 |\n|---|---|---|---|---|\n| 城墙值夜 | Oswin / Renn | 5 gp/天 | 1 天 | 夜里可能有事发生 |\n| 修墙/修屋顶 | Harlan / Tomas | 2 gp/天（熟练）或 8 sp/天（杂工） | 1 天 | 可抵下一次修复费用 |\n| 信使/护送 | Sera / Tun | 15–40 gp/趟 | 1–2 天 | 有遭遇风险 |\n| 采集/捕鱼 | Vera / Tomas | 1d4 gp 物资 | 半天 | 可自用、捐给难民或出售 |\n| 药师助手 | Vera | 10 gp/天 | 半天 | 可换药水折扣 |\n| 铁匠助手 | Dagna | 3 gp/天 | 1 天 | 可换装备折扣 |\n| 抄写/研究 | Bella | 10 gp/天 | 1 天 | 可换受限档案权限 |\n| 马厩帮手 | Tun | 1 gp/天 | 1 天 | 租马/买马折扣 |\n| 酒馆帮工 | Nessa | 5 sp/晚 | 一晚 | 额外得到一条传闻 |\n| 神庙服务 | Elias | 捐赠抵扣 10–25 gp | 半天 | 可换治疗/圣水折扣 |\n| 训练民兵 | Oswin / Renn | 无现金 | 1 天 | 提升民兵战备 |\n\n## 悬赏\n\nGreyford Hall 和 Ironcliff Council 会为有名有姓的威胁付 25–100 gp：邪教头目、亡灵副官、破坏行动的带队者。需要证据或见证；普通杂兵不按人头计价。\n\n## 卖东西\n\n- **Harlan / White Crow Market**：普通武器、护甲、工具、旧银器；现金有限，围城时更少。\n- **Dagna / Emberhand Smithy**：星铁、旧矿钢、武器护甲；更愿意用打造折扣换材料。\n- **Vera / Bitterroot Apothecary**：药材、银桦露、沉钟苔。\n- **Elias / Temple**：圣物归还换信任和祝福；神庙不买来历不明的圣物。\n- **Captain Sable**：走私货和“不问来路”的货；这是违法渠道，被 Greyford Hall 发现会有后果。\n\n## 注意\n\n- 每人每天最多接 1 份工作；同一工作在一个 5 天周期内最多做 2 次，第二次报酬减半。\n- 危险工作的报酬在完成后发，不在接任务时发。\n- 围城越久，物价越高，商人现金越少；用物资、折扣、欠条和人脉也能成交。",
+        "aliases": [],
+        "tags": [
+          "handout",
+          "economy",
+          "jobs"
+        ],
+        "meta": {},
+        "visibility": "players",
+        "secret": false
+      },
+      {
+        "id": "forge-rubbing",
+        "title": "Star-iron Forge 炉账（残页拓片）",
+        "summary": "Old Beacon 炉账残页与背面的猎歌；重铸线索的碎片。",
+        "body": "# Star-iron Forge 炉账（残页拓片）\n\n> 从 Old Beacon 的炉账上拓下的残页。纸边被烧过，背面有一首炭笔抄的猎歌。字迹和纸色对不上，像是两个人先后写的。\n\n## 正面：炉账\n\n七担银桦炭，三枚星火符。\n\n一槽活水，银器盛；铁器盛，水死。\n\n晨光越 Blackstone Pass 时淬火；早一刻脆，晚一刻暗。\n\n剑格三愿为箍；顺序错，箍裂。\n\n剑首归乡石；铅箱压光。\n\n骨、血、誓词：缺页。\n\n## 背面：猎歌\n\n骨为脊，木为衣，\n\n水为魂，火为誓。\n\n月银为骨——（这一句被炭笔划掉，旁边写着：“错。月银是给活人的。”）\n\n剑首归乡，剑格守誓，\n\n晨光过山，铁心不死。\n\n## 页边批注\n\n“骨不是随便的骨头。守墓人给，才叫骨；抢来的，烧出来是灰。”\n\n“剑格上的誓，顺序不能反。反了，箍就裂。”",
+        "aliases": [],
+        "tags": [
+          "handout",
+          "dawnbreak",
+          "forge",
+          "clue"
+        ],
+        "meta": {},
+        "visibility": "players",
+        "secret": false
+      }
+    ],
+    "items": [
+      {
+        "id": "moon-silver-charm",
+        "title": "Moon-silver Charm",
+        "summary": "银月护符；通过 Silver Birch Wood 月雾的钥匙。",
+        "body": "一枚月银护符，表面刻着白桦叶。它不提供攻击加值，但能让月雾暂时退开。",
+        "aliases": [],
+        "tags": [
+          "item"
+        ],
+        "meta": {
+          "item": {
+            "name": "Moon-silver Charm",
+            "slot": "accessory",
+            "tier": 1,
+            "effects": [
+              {
+                "kind": "save",
+                "value": "+1",
+                "target": "fear",
+                "note": "对恐惧/魅惑的豁免 +1（DM 裁决）"
+              }
+            ],
+            "price": 120,
+            "description": "月银护符，银桦叶纹。"
+          },
+          "spawn": {
+            "source": "location",
+            "trigger": "在 Sunken Bell Spring 内殿取得",
+            "location": "sunken-bell-spring",
+            "eventId": "s1-bell-inner",
+            "sessionId": "s1-siege",
+            "once": true
+          }
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "still-bell-hammer",
+        "title": "Still-bell Hammer",
+        "summary": "能让沉钟停摆的旧锤；也是对抗 River Ghost 的工具。",
+        "body": "锤头刻着旧帝国钟楼的纹章。敲在钟沿上，钟声会停一昼夜。",
+        "aliases": [],
+        "tags": [
+          "item"
+        ],
+        "meta": {
+          "item": {
+            "name": "Still-bell Hammer",
+            "slot": "weapon",
+            "weaponType": "warhammer",
+            "tier": 2,
+            "damage": "1d8+1",
+            "damageType": "bludgeoning",
+            "weaponProperties": [
+              "versatile"
+            ],
+            "range": "melee",
+            "effects": [
+              {
+                "kind": "attack",
+                "value": "+1",
+                "note": "命中 +1；伤害已含在 1d8+1 中"
+              },
+              {
+                "kind": "condition",
+                "value": "silence",
+                "target": "bell",
+                "note": "可停住沉钟/钟声类效果"
+              }
+            ],
+            "price": 250,
+            "description": "旧帝国钟楼纹章的锤子。"
+          },
+          "spawn": {
+            "source": "location",
+            "trigger": "在 Fallen Tower 档案层取得",
+            "location": "fallen-tower",
+            "eventId": "s1-tower-archive",
+            "sessionId": "s1-siege",
+            "once": true
+          }
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "rune-tablet",
+        "title": "Rune Tablet",
+        "summary": "Fallen Tower 地下档案的钥匙；刻着星象符文。",
+        "body": "一块薄石板，符文会在月光下发光。它能让 Fallen Tower 的星象机关停手。",
+        "aliases": [],
+        "tags": [
+          "item"
+        ],
+        "meta": {
+          "item": {
+            "name": "Rune Tablet",
+            "tier": 1,
+            "effects": [
+              {
+                "kind": "other",
+                "value": "解除星象机关",
+                "note": "Fallen Tower 档案层"
+              }
+            ],
+            "price": 80,
+            "description": "刻着星象符文的薄石板。"
+          },
+          "spawn": {
+            "source": "location",
+            "trigger": "在 Undercroft 隐藏神龛取得",
+            "location": "undercroft",
+            "eventId": "s1-undercroft-seal",
+            "sessionId": "s1-siege",
+            "once": true
+          }
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "miners-seal",
+        "title": "Miner's Seal",
+        "summary": "矿工公会印章；打开 Old Mine 深库。",
+        "body": "一枚沉甸甸的铜印，刻着断脊矿脉的旧号。",
+        "aliases": [],
+        "tags": [
+          "item"
+        ],
+        "meta": {
+          "item": {
+            "name": "Miner's Seal",
+            "tier": 1,
+            "effects": [
+              {
+                "kind": "other",
+                "value": "打开 Old Mine 深库",
+                "note": "矿工公会封印"
+              }
+            ],
+            "price": 60,
+            "description": "刻着旧矿号的铜印。"
+          },
+          "spawn": {
+            "source": "location",
+            "trigger": "在 Undercroft 矿工神龛取得",
+            "location": "undercroft",
+            "eventId": "s1-undercroft-seal",
+            "sessionId": "s1-siege",
+            "once": true
+          }
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "star-iron-key",
+        "title": "Star-iron Key",
+        "summary": "打开 Rookery Abbey 圣物室的星铁锁。",
+        "body": "一把冷得不像铁的钥匙，星形齿痕。",
+        "aliases": [],
+        "tags": [
+          "item"
+        ],
+        "meta": {
+          "item": {
+            "name": "Star-iron Key",
+            "tier": 1,
+            "effects": [
+              {
+                "kind": "other",
+                "value": "打开 Rookery Abbey 圣物室",
+                "note": "星铁锁"
+              }
+            ],
+            "price": 100,
+            "description": "星形齿痕的星铁钥匙。"
+          },
+          "spawn": {
+            "source": "location",
+            "trigger": "在 Old Mine 深库取得",
+            "location": "old-mine",
+            "eventId": "s1-mine-vault",
+            "sessionId": "s1-siege",
+            "once": true
+          }
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "wardens-sigil",
+        "title": "Warden's Sigil",
+        "summary": "打开 Mist Barrows 封印石的守墓人徽记。",
+        "body": "一枚旧银徽记，背面刻着第一代守墓人的名字。",
+        "aliases": [],
+        "tags": [
+          "item"
+        ],
+        "meta": {
+          "item": {
+            "name": "Warden's Sigil",
+            "slot": "accessory",
+            "tier": 1,
+            "effects": [
+              {
+                "kind": "other",
+                "value": "打开 Mist Barrows 封印石",
+                "note": "守墓人徽记"
+              }
+            ],
+            "price": 90,
+            "description": "旧银守墓人徽记。"
+          },
+          "spawn": {
+            "source": "location",
+            "trigger": "在 Rookery Abbey 圣物室取得",
+            "location": "rookery-abbey",
+            "eventId": "s1-abbey-reliquary",
+            "sessionId": "s1-siege",
+            "once": true
+          }
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "river-gate-key",
+        "title": "River Gate Key",
+        "summary": "打开 Undercroft 水门与河闸。",
+        "body": "一把长柄铜钥匙，柄上缠着防水油布。",
+        "aliases": [],
+        "tags": [
+          "item"
+        ],
+        "meta": {
+          "item": {
+            "name": "River Gate Key",
+            "tier": 1,
+            "effects": [
+              {
+                "kind": "other",
+                "value": "打开 Undercroft 水门/河闸",
+                "note": "撤离与包抄捷径"
+              }
+            ],
+            "price": 70,
+            "description": "长柄铜钥匙。"
+          },
+          "spawn": {
+            "source": "location",
+            "trigger": "在 Sunken Ferry 船长室取得",
+            "location": "sunken-ferry",
+            "eventId": "s1-ferry-pommel",
+            "sessionId": "s1-siege",
+            "once": true
+          }
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "starfire-rune-mine",
+        "title": "Starfire Rune — Mine",
+        "summary": "Old Beacon 炉心的第一枚符文（矿）。",
+        "body": "一块黑铁符文，中心有星形凹槽；靠近炉心会发热。",
+        "aliases": [],
+        "tags": [
+          "item"
+        ],
+        "meta": {
+          "item": {
+            "name": "Starfire Rune — Mine",
+            "tier": 2,
+            "effects": [
+              {
+                "kind": "other",
+                "value": "Old Beacon 炉心符文",
+                "note": "三枚之一"
+              }
+            ],
+            "price": 0,
+            "description": "黑铁符文，星形凹槽。"
+          },
+          "spawn": {
+            "source": "location",
+            "trigger": "在 Old Mine 深库取得",
+            "location": "old-mine",
+            "eventId": "s1-mine-vault",
+            "sessionId": "s1-siege",
+            "once": true
+          }
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "starfire-rune-tower",
+        "title": "Starfire Rune — Tower",
+        "summary": "Old Beacon 炉心的第二枚符文（塔）。",
+        "body": "一块银灰符文，边缘有星图刻度。",
+        "aliases": [],
+        "tags": [
+          "item"
+        ],
+        "meta": {
+          "item": {
+            "name": "Starfire Rune — Tower",
+            "tier": 2,
+            "effects": [
+              {
+                "kind": "other",
+                "value": "Old Beacon 炉心符文",
+                "note": "三枚之一"
+              }
+            ],
+            "price": 0,
+            "description": "银灰星图符文。"
+          },
+          "spawn": {
+            "source": "location",
+            "trigger": "在 Fallen Tower 档案层取得",
+            "location": "fallen-tower",
+            "eventId": "s1-tower-archive",
+            "sessionId": "s1-siege",
+            "once": true
+          }
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "starfire-rune-abbey",
+        "title": "Starfire Rune — Abbey",
+        "summary": "Old Beacon 炉心的第三枚符文（誓）。",
+        "body": "一块暗金符文，刻着三愿的缩写。",
+        "aliases": [],
+        "tags": [
+          "item"
+        ],
+        "meta": {
+          "item": {
+            "name": "Starfire Rune — Abbey",
+            "tier": 2,
+            "effects": [
+              {
+                "kind": "other",
+                "value": "Old Beacon 炉心符文",
+                "note": "三枚之一"
+              }
+            ],
+            "price": 0,
+            "description": "暗金三愿符文。"
+          },
+          "spawn": {
+            "source": "location",
+            "trigger": "在 Rookery Abbey 圣物室取得",
+            "location": "rookery-abbey",
+            "eventId": "s1-abbey-reliquary",
+            "sessionId": "s1-siege",
+            "once": true
+          }
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "beacon-writ",
+        "title": "Beacon Writ",
+        "summary": "打开 Old Beacon 外门的烽火令。",
+        "body": "一块黑铁令牌，刻着旧帝国烽火台的编号。",
+        "aliases": [],
+        "tags": [
+          "item"
+        ],
+        "meta": {
+          "item": {
+            "name": "Beacon Writ",
+            "tier": 1,
+            "effects": [
+              {
+                "kind": "other",
+                "value": "打开 Old Beacon 外门",
+                "note": "烽火令"
+              }
+            ],
+            "price": 0,
+            "description": "黑铁烽火令。"
+          },
+          "spawn": {
+            "source": "location",
+            "trigger": "在 Mourning Gorge 主帐取得",
+            "location": "mourning-gorge",
+            "eventId": "s1-mourning-gorge",
+            "sessionId": "s1-siege",
+            "once": true
+          }
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "dawnblade-blade",
+        "title": "Dawnblade (Blade)",
+        "summary": "Dawnbreak 的剑身残片。",
+        "body": "一段仍然温热的星铁剑身，断口像晨光。它没有剑柄，但能感应亡灵。",
+        "aliases": [],
+        "tags": [
+          "item"
+        ],
+        "meta": {
+          "item": {
+            "name": "Dawnblade (Blade)",
+            "tier": 3,
+            "effects": [
+              {
+                "kind": "other",
+                "value": "Dawnbreak 主件",
+                "note": "重铸材料"
+              }
+            ],
+            "price": 0,
+            "description": "温热的星铁剑身残片。"
+          },
+          "spawn": {
+            "source": "location",
+            "trigger": "在 Old Mine 深库取得",
+            "location": "old-mine",
+            "eventId": "s1-mine-vault",
+            "sessionId": "s1-siege",
+            "once": true
+          }
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "oathring",
+        "title": "Oathring",
+        "summary": "Dawnbreak 的剑格残片。",
+        "body": "一圈银灰金属，内侧刻着三愿的首字。",
+        "aliases": [],
+        "tags": [
+          "item"
+        ],
+        "meta": {
+          "item": {
+            "name": "Oathring",
+            "tier": 3,
+            "effects": [
+              {
+                "kind": "other",
+                "value": "Dawnbreak 主件",
+                "note": "重铸材料"
+              }
+            ],
+            "price": 0,
+            "description": "内侧刻着三愿的剑格。"
+          },
+          "spawn": {
+            "source": "location",
+            "trigger": "在 Rookery Abbey 圣物室取得",
+            "location": "rookery-abbey",
+            "eventId": "s1-abbey-reliquary",
+            "sessionId": "s1-siege",
+            "once": true
+          }
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "homeward-stone",
+        "title": "Homeward Stone",
+        "summary": "Dawnbreak 的剑首残片。",
+        "body": "一颗温润的灰白石头，握在手里会想起家。",
+        "aliases": [],
+        "tags": [
+          "item"
+        ],
+        "meta": {
+          "item": {
+            "name": "Homeward Stone",
+            "tier": 3,
+            "effects": [
+              {
+                "kind": "other",
+                "value": "Dawnbreak 主件",
+                "note": "重铸材料"
+              }
+            ],
+            "price": 0,
+            "description": "温润的灰白剑首石。"
+          },
+          "spawn": {
+            "source": "location",
+            "trigger": "在 Sunken Ferry 铅箱取得",
+            "location": "sunken-ferry",
+            "eventId": "s1-ferry-pommel",
+            "sessionId": "s1-siege",
+            "once": true
+          }
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "dawnbreak-reforged",
+        "title": "Dawnbreak (Reforged)",
+        "summary": "重铸后的圣剑；可装备的 +2 longsword，对亡灵/邪魔额外 1d8 光耀，对 Morkan Ash 有 Dawnbrand 特效。",
+        "body": "# Dawnbreak (Reforged)\n\n真正的 Dawnbreak：+2 longsword，1d8+2 radiant（双手 1d10+2），对亡灵/邪魔额外 1d8 radiant。持剑者对抗恐惧的豁免有优势；剑发出 30 尺明亮光照与 30 尺微光。\n\n对 Morkan Ash 有特殊效果 Dawnbrand：每轮第一次命中他时，他必须做 DC 17 Cha save；失败则直到他下回合结束不能使用传奇动作/传送/回血；若此时降到 0 HP，他 1d4 天内不能重组，即使护命匣仍在。\n\n这是一把可装备、可攻击的武器，不是剧情开关。用 `inventory equip` 装备；攻击写 `1d20+...+2`，伤害写 `1d8+2`，对亡灵/邪魔再加 `1d8`。系统不会自动加值，DM 在掷骰/角色卡里体现。",
+        "aliases": [],
+        "tags": [
+          "item"
+        ],
+        "meta": {
+          "item": {
+            "name": "Dawnbreak (Reforged)",
+            "slot": "weapon",
+            "weaponType": "longsword",
+            "tier": 4,
+            "damage": "1d8+2",
+            "damageType": "radiant",
+            "weaponProperties": [
+              "versatile"
+            ],
+            "range": "melee",
+            "effects": [
+              {
+                "kind": "attack",
+                "value": "+2",
+                "note": "命中 +2"
+              },
+              {
+                "kind": "damage",
+                "value": "+2",
+                "note": "伤害 +2，已含在 1d8+2 中；双手 1d10+2"
+              },
+              {
+                "kind": "damage",
+                "value": "+1d8 radiant vs undead/fiends",
+                "note": "对亡灵与邪魔额外 1d8 光耀"
+              },
+              {
+                "kind": "save",
+                "value": "advantage",
+                "target": "fear",
+                "note": "持剑者对抗恐惧的豁免有优势"
+              },
+              {
+                "kind": "other",
+                "value": "Dawnlight",
+                "note": "30 尺明亮光照 + 30 尺微光；亡灵/邪魔在明亮光照内不能隐身"
+              },
+              {
+                "kind": "other",
+                "value": "Dawnbrand vs Morkan Ash",
+                "note": "每轮第一次用 Dawnbreak 命中 Morkan Ash 时，他 DC 17 Cha save；失败则直到他下回合结束不能使用传奇动作/传送/回血；若此时降到 0 HP，1d4 天内不能重组（即使护命匣仍在）。"
+              }
+            ],
+            "price": 0,
+            "description": "凝固晨光的 +2 圣剑；对亡灵/邪魔额外 1d8 光耀。",
+            "tags": [
+              "weapon",
+              "longsword",
+              "holy",
+              "dawnbreak"
+            ]
+          },
+          "spawn": {
+            "source": "quest",
+            "trigger": "按真实方法在 Old Beacon 重铸完成",
+            "questId": "reforge-dawnbreak",
+            "location": "old-beacon",
+            "eventId": "s1-reforging",
+            "sessionId": "s1-siege",
+            "once": true
+          }
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "star-iron-blade",
+        "title": "Star-iron Blade",
+        "summary": "用 Old Mine 星铁打的 +1 长剑。",
+        "body": "剑身有细密的星纹，比普通钢剑轻。",
+        "aliases": [],
+        "tags": [
+          "item"
+        ],
+        "meta": {
+          "item": {
+            "name": "Star-iron Blade",
+            "slot": "weapon",
+            "weaponType": "longsword",
+            "tier": 2,
+            "damage": "1d8+1",
+            "damageType": "slashing",
+            "weaponProperties": [
+              "versatile"
+            ],
+            "range": "melee",
+            "effects": [
+              {
+                "kind": "attack",
+                "value": "+1",
+                "note": "命中 +1；伤害已含在 1d8+1 中，双手 1d10+1"
+              }
+            ],
+            "price": 450,
+            "description": "星纹长剑。"
+          },
+          "spawn": {
+            "source": "quest",
+            "trigger": "在 Emberhand Smithy 发现 Dagna 的星铁委托后，给她星铁锭打造",
+            "questId": "",
+            "location": "emberhand-smithy",
+            "sessionId": "s1-siege",
+            "once": true
+          }
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "wardens-shield",
+        "title": "Warden's Shield",
+        "summary": "守墓人风格的 +1 盾牌。",
+        "body": "盾面刻着 Greyford 第一代守墓人的名字；边缘有旧银包角。",
+        "aliases": [],
+        "tags": [
+          "item"
+        ],
+        "meta": {
+          "item": {
+            "name": "Warden's Shield",
+            "slot": "shield",
+            "tier": 2,
+            "effects": [
+              {
+                "kind": "ac",
+                "value": "+1",
+                "note": "额外 AC +1（DM 裁决）"
+              }
+            ],
+            "price": 350,
+            "description": "旧银包角的守墓人盾。"
+          },
+          "spawn": {
+            "source": "location",
+            "trigger": "在 Mist Barrows 侧冢取得",
+            "location": "mist-barrows",
+            "eventId": "s1-wardens-bone",
+            "sessionId": "s1-siege",
+            "once": true
+          }
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "silver-birch-bow",
+        "title": "Silver Birch Bow",
+        "summary": "银桦木制的 +1 长弓。",
+        "body": "弓身是银桦木，弦在月光下泛银。",
+        "aliases": [],
+        "tags": [
+          "item"
+        ],
+        "meta": {
+          "item": {
+            "name": "Silver Birch Bow",
+            "slot": "weapon",
+            "weaponType": "longbow",
+            "tier": 2,
+            "damage": "1d8+1",
+            "damageType": "piercing",
+            "weaponProperties": [
+              "two-handed"
+            ],
+            "range": "ranged",
+            "effects": [
+              {
+                "kind": "attack",
+                "value": "+1",
+                "note": "命中 +1；伤害已含在 1d8+1 中"
+              }
+            ],
+            "price": 380,
+            "description": "银桦木长弓。"
+          },
+          "spawn": {
+            "source": "location",
+            "trigger": "完成 Silver Birch Wood 炭窑任务",
+            "location": "silver-birch-wood",
+            "eventId": "s1-birch-kiln",
+            "sessionId": "s1-siege",
+            "once": true
+          }
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "revivify-scroll",
+        "title": "Scroll of Revivify",
+        "summary": "极低概率在探索中发现的稀有复活卷轴；非战斗时复活一名死亡队友。",
+        "aliases": [
+          "复活卷轴"
+        ],
+        "tags": [
+          "item",
+          "revive",
+          "scroll",
+          "consumable"
+        ],
+        "body": "# Scroll of Revivify\n\n一张用银墨写在薄羊皮上的复活卷轴。它不会固定出现在某个房间；只有在玩家彻底搜索隐藏宝箱、暗格、沉船铅箱或古墓侧室时，才有极低概率发现（每个地点最多一次 d100，99–00；全战役最多 1 张）。读完最后一行时，卷轴会自燃；目标尸体完整，且只能在非战斗时使用。卷轴不限制死亡时间。\n\n系统：用 `character revive` 的 `method:\"scroll\"`、`item_id:\"revivify-scroll\"`、`cost:\"Scroll of Revivify\"`。",
+        "meta": {
+          "item": {
+            "name": "Scroll of Revivify",
+            "tags": [
+              "revive",
+              "scroll",
+              "consumable"
+            ],
+            "tier": 2,
+            "effects": [
+              {
+                "kind": "other",
+                "value": "revive",
+                "note": "非战斗时复活一名死亡队友；消耗卷轴"
+              }
+            ],
+            "price": 500,
+            "description": "银墨羊皮复活卷轴；读完即燃。"
+          },
+          "spawn": {
+            "source": "exploration",
+            "trigger": "彻底搜索隐藏宝箱/暗格/沉船铅箱/古墓侧室；每个地点最多一次 d100，99–00 发现；全战役最多 1 张",
+            "location": "",
+            "eventId": "",
+            "sessionId": "s1-siege",
+            "once": true
+          }
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "greyford-watch-spear",
+        "title": "Greyford Watch Spear",
+        "summary": "Greyford 民兵制式短矛；便宜、可靠、可投掷。",
+        "body": "白蜡木杆，矛头是旧矿钢打的。民兵队里最常见的武器；Oswin 说它不漂亮，但能让第一次上墙的人手里有东西。",
+        "aliases": [],
+        "tags": [
+          "item"
+        ],
+        "meta": {
+          "item": {
+            "name": "Greyford Watch Spear",
+            "slot": "weapon",
+            "weaponType": "spear",
+            "tier": 1,
+            "damage": "1d6",
+            "damageType": "piercing",
+            "weaponProperties": [
+              "thrown",
+              "versatile"
+            ],
+            "range": "melee",
+            "effects": [],
+            "price": 2,
+            "description": "白蜡木杆、旧矿钢矛头的民兵短矛。",
+            "tags": [
+              "weapon",
+              "spear",
+              "militia"
+            ]
+          },
+          "spawn": {
+            "source": "shop",
+            "trigger": "Emberhand Smithy 或 Militia Yard 常备；围城时可能优先配给民兵",
+            "location": "emberhand-smithy",
+            "eventId": "",
+            "sessionId": "",
+            "once": false
+          }
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "boiled-leather-cuirass",
+        "title": "Boiled Leather Cuirass",
+        "summary": "民兵和斥候常穿的轻甲；便宜，能挡一次要命的划伤。",
+        "body": "硬化的皮革胸甲，内衬旧布。Dagna 说它挡不住战锤，但能挡住大多数亡灵抓挠。",
+        "aliases": [],
+        "tags": [
+          "item"
+        ],
+        "meta": {
+          "item": {
+            "name": "Boiled Leather Cuirass",
+            "slot": "armor",
+            "tier": 1,
+            "effects": [
+              {
+                "kind": "ac",
+                "value": "12 + Dex",
+                "note": "轻甲；不适用于重甲限制，由 DM 裁决"
+              }
+            ],
+            "price": 25,
+            "description": "硬化皮革胸甲，轻便但只能提供基础防护。",
+            "tags": [
+              "armor",
+              "light"
+            ]
+          },
+          "spawn": {
+            "source": "shop",
+            "trigger": "Emberhand Smithy 常备",
+            "location": "emberhand-smithy",
+            "eventId": "",
+            "sessionId": "",
+            "once": false
+          }
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "militia-shield",
+        "title": "Militia Shield",
+        "summary": "Greyford 民兵的旧木盾；包铁边，能挡一下。",
+        "body": "木盾正面画着褪色的白鸦，边缘包着旧铁。不是魔法盾，但一面盾就是一面盾。",
+        "aliases": [],
+        "tags": [
+          "item"
+        ],
+        "meta": {
+          "item": {
+            "name": "Militia Shield",
+            "slot": "shield",
+            "tier": 1,
+            "effects": [
+              {
+                "kind": "ac",
+                "value": "+2",
+                "note": "持盾时 AC +2"
+              }
+            ],
+            "price": 10,
+            "description": "包铁边的旧木盾，正面有褪色白鸦。",
+            "tags": [
+              "shield",
+              "militia"
+            ]
+          },
+          "spawn": {
+            "source": "shop",
+            "trigger": "Emberhand Smithy 或 Militia Yard 常备",
+            "location": "emberhand-smithy",
+            "eventId": "",
+            "sessionId": "",
+            "once": false
+          }
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "silvered-longsword",
+        "title": "Silvered Longsword",
+        "summary": "镀银长剑；对银易伤或怕银的亡灵更有效。",
+        "body": "剑身镀了一层薄银，边缘在雨里发暗。Dagna 做这种剑时从不问客人为什么需要。",
+        "aliases": [],
+        "tags": [
+          "item"
+        ],
+        "meta": {
+          "item": {
+            "name": "Silvered Longsword",
+            "slot": "weapon",
+            "weaponType": "longsword",
+            "tier": 1,
+            "damage": "1d8",
+            "damageType": "slashing",
+            "weaponProperties": [
+              "versatile"
+            ],
+            "range": "melee",
+            "effects": [
+              {
+                "kind": "other",
+                "value": "silvered",
+                "note": "武器镀银；DM 裁决对银易伤/抗性的效果"
+              }
+            ],
+            "price": 110,
+            "description": "镀银长剑，剑身有细密银纹。",
+            "tags": [
+              "weapon",
+              "longsword",
+              "silvered"
+            ]
+          },
+          "spawn": {
+            "source": "shop",
+            "trigger": "Emberhand Smithy 常备；围城后期可能断货",
+            "location": "emberhand-smithy",
+            "eventId": "",
+            "sessionId": "",
+            "once": false
+          }
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "potion-of-healing",
+        "title": "Potion of Healing",
+        "summary": "标准治疗药水；恢复 2d4+2 HP。",
+        "body": "一小瓶红色药水，闻起来像铁锈和蜂蜜。Vera 说别等倒下再喝；围城时她的第三排货架会先空。",
+        "aliases": [],
+        "tags": [
+          "item"
+        ],
+        "meta": {
+          "item": {
+            "name": "Potion of Healing",
+            "slot": "",
+            "tier": 1,
+            "heal": "2d4+2",
+            "effects": [
+              {
+                "kind": "other",
+                "value": "heal 2d4+2",
+                "note": "消耗时先用 roll_dice 掷出治疗量，再 consume 传入 heal；固定值可直接 consume"
+              }
+            ],
+            "price": 50,
+            "description": "红色治疗药水；恢复 2d4+2 HP。",
+            "tags": [
+              "consumable",
+              "potion",
+              "healing"
+            ]
+          },
+          "spawn": {
+            "source": "shop",
+            "trigger": "Bitterroot Apothecary 常备；围城时涨价或断货",
+            "location": "bitterroot-apothecary",
+            "eventId": "",
+            "sessionId": "",
+            "once": false
+          }
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "oathsworn-chain",
+        "title": "Oathsworn Chain",
+        "summary": "旧帝国守誓者式样的 +1 链甲；中甲。",
+        "body": "链环上刻着细小的守誓纹，肩甲内侧有一段被磨掉的旧名。Dagna 说这种甲不是给逃兵穿的。",
+        "aliases": [],
+        "tags": [
+          "item"
+        ],
+        "meta": {
+          "item": {
+            "name": "Oathsworn Chain",
+            "slot": "armor",
+            "tier": 2,
+            "effects": [
+              {
+                "kind": "ac",
+                "value": "15 + Dex (max 2)",
+                "note": "中甲；含 +1 护甲加值"
+              }
+            ],
+            "price": 500,
+            "description": "刻着守誓纹的 +1 链甲。",
+            "tags": [
+              "armor",
+              "medium",
+              "oathsworn"
+            ]
+          },
+          "spawn": {
+            "source": "shop",
+            "trigger": "玩家 4 级后由 Dagna 订做；围城缺料时延迟",
+            "location": "emberhand-smithy",
+            "eventId": "",
+            "sessionId": "",
+            "once": false
+          }
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "dagnas-battleaxe",
+        "title": "Dagna's Battleaxe",
+        "summary": "Dagna 亲手打的 +1 战斧；结实、平衡、没有花饰。",
+        "body": "斧刃上有细密的锻打纹，握柄缠着旧皮。Dagna 说这把斧子不是艺术品，是给要活着回来的人用的。",
+        "aliases": [],
+        "tags": [
+          "item"
+        ],
+        "meta": {
+          "item": {
+            "name": "Dagna's Battleaxe",
+            "slot": "weapon",
+            "weaponType": "battleaxe",
+            "tier": 2,
+            "damage": "1d8+1",
+            "damageType": "slashing",
+            "weaponProperties": [
+              "versatile"
+            ],
+            "range": "melee",
+            "effects": [
+              {
+                "kind": "attack",
+                "value": "+1",
+                "note": "命中 +1；伤害已含在 1d8+1 中，双手 1d10+1"
+              }
+            ],
+            "price": 450,
+            "description": "Dagna 亲手锻打的 +1 战斧。",
+            "tags": [
+              "weapon",
+              "battleaxe",
+              "dagna"
+            ]
+          },
+          "spawn": {
+            "source": "shop",
+            "trigger": "玩家 4 级后由 Dagna 出售/订做",
+            "location": "emberhand-smithy",
+            "eventId": "",
+            "sessionId": "",
+            "once": false
+          }
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "star-iron-warblade",
+        "title": "Star-iron Warblade",
+        "summary": "用星铁重打的 +2 长剑；Dagna 的后期精品。",
+        "body": "剑身有星纹，重量却像一根树枝。Dagna 只在 Old Beacon 炉火点燃后才肯打这种剑；她说镇上的炉子会毁掉星铁。",
+        "aliases": [],
+        "tags": [
+          "item"
+        ],
+        "meta": {
+          "item": {
+            "name": "Star-iron Warblade",
+            "slot": "weapon",
+            "weaponType": "longsword",
+            "tier": 3,
+            "damage": "1d8+2",
+            "damageType": "slashing",
+            "weaponProperties": [
+              "versatile"
+            ],
+            "range": "melee",
+            "effects": [
+              {
+                "kind": "attack",
+                "value": "+2",
+                "note": "命中 +2；伤害已含在 1d8+2 中，双手 1d10+2"
+              }
+            ],
+            "price": 2000,
+            "description": "星纹 +2 长剑，轻得像树枝。",
+            "tags": [
+              "weapon",
+              "longsword",
+              "star-iron"
+            ]
+          },
+          "spawn": {
+            "source": "quest",
+            "trigger": "后期带星铁和 2,000 gp 找 Dagna；需要 Old Beacon 炉火已点燃",
+            "questId": "",
+            "location": "emberhand-smithy",
+            "eventId": "",
+            "sessionId": "",
+            "once": true
+          }
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "oathkeeper-plate",
+        "title": "Oathkeeper Plate",
+        "summary": "Old Beacon 旧军械库的 +2 板甲；重甲，需要 STR 15。",
+        "body": "黑铁板甲，接缝里嵌着星铁片，胸口刻着三愿的缩写。它属于旧帝国的守誓者，不是 Greyford 民兵的制式装备。",
+        "aliases": [],
+        "tags": [
+          "item"
+        ],
+        "meta": {
+          "item": {
+            "name": "Oathkeeper Plate",
+            "slot": "armor",
+            "tier": 3,
+            "requirements": {
+              "attributes": {
+                "str": 15
+              }
+            },
+            "effects": [
+              {
+                "kind": "ac",
+                "value": "20",
+                "note": "重甲 +2；STR 15 才能正常穿戴"
+              }
+            ],
+            "price": 2500,
+            "description": "嵌星铁的 +2 黑铁板甲，胸口有三愿缩写。",
+            "tags": [
+              "armor",
+              "heavy",
+              "oathkeeper"
+            ]
+          },
+          "spawn": {
+            "source": "location",
+            "trigger": "Old Beacon 旧军械库；点燃炉心或通过 Beacon Warden 后取得",
+            "location": "old-beacon",
+            "eventId": "",
+            "sessionId": "",
+            "once": true
+          }
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "dawnbreak-false",
+        "title": "Dawnbreak (Flawed)",
+        "summary": "伪 Dawnbreak；能用，但只是一把 +1 longsword，没有晨光。",
+        "body": "用错误方法拼合的星铁剑。它能当一把 +1 longsword 使用，但剑身没有晨光，剑格里的三愿是断的。Morkan Ash 能感应它；它不能破坏护命匣。",
+        "aliases": [
+          "伪 Dawnbreak"
+        ],
+        "tags": [
+          "item"
+        ],
+        "meta": {
+          "item": {
+            "name": "Dawnbreak (Flawed)",
+            "slot": "weapon",
+            "weaponType": "longsword",
+            "tier": 2,
+            "damage": "1d8+1",
+            "damageType": "slashing",
+            "weaponProperties": [
+              "versatile"
+            ],
+            "range": "melee",
+            "effects": [
+              {
+                "kind": "attack",
+                "value": "+1",
+                "note": "命中 +1；伤害已含在 1d8+1 中"
+              },
+              {
+                "kind": "other",
+                "value": "false dawnbreak",
+                "note": "无光耀；Morkan Ash 能感应；不能破坏护命匣"
+              }
+            ],
+            "price": 0,
+            "description": "没有晨光的伪圣剑；+1 longsword。",
+            "tags": [
+              "weapon",
+              "longsword",
+              "dawnbreak",
+              "flawed"
+            ]
+          },
+          "spawn": {
+            "source": "quest",
+            "trigger": "重铸失败/半成品时发放；真实重铸不要发这一把",
+            "questId": "reforge-dawnbreak",
+            "location": "old-beacon",
+            "eventId": "s1-reforging",
+            "sessionId": "s1-siege",
+            "once": true
+          }
+        },
+        "visibility": "dm",
+        "secret": false
+      },
+      {
+        "id": "silver-birch-warbow",
+        "title": "Silver Birch Warbow",
+        "summary": "银桦木与星铁重制的 +2 长弓；后期远程角色的主武器。",
+        "body": "弓身是银桦木，弓梢嵌着星铁片。拉满时弦音像一声很远的钟。Dagna 说这弓不是给守墙民兵的，是给要一箭打断攻城指挥的人用的。",
+        "aliases": [],
+        "tags": [
+          "item"
+        ],
+        "meta": {
+          "item": {
+            "name": "Silver Birch Warbow",
+            "slot": "weapon",
+            "weaponType": "longbow",
+            "tier": 3,
+            "damage": "1d8+2",
+            "damageType": "piercing",
+            "weaponProperties": [
+              "two-handed",
+              "ranged"
+            ],
+            "range": "ranged",
+            "effects": [
+              {
+                "kind": "attack",
+                "value": "+2",
+                "note": "命中 +2；伤害已含在 1d8+2 中"
+              }
+            ],
+            "price": 2200,
+            "description": "银桦木与星铁重制的 +2 长弓。",
+            "tags": [
+              "weapon",
+              "longbow",
+              "silver-birch",
+              "star-iron"
+            ]
+          },
+          "spawn": {
+            "source": "quest",
+            "trigger": "后期带银桦木、星铁和 2,200 gp 找 Dagna 重制；需要 Old Beacon 炉火已点燃",
+            "questId": "",
+            "location": "emberhand-smithy",
+            "eventId": "",
+            "sessionId": "",
+            "once": true
+          }
+        },
+        "visibility": "dm",
+        "secret": false
+      }
+    ]
+  },
+  "sessionPlan": [
+    {
+      "id": "s1-siege",
+      "number": 1,
+      "title": "秋暮围城",
+      "summary": "从 Ironcliff Council 的任命到 Greyford 的最后一夜：探索河谷、拼出 Dawnbreak 的真相、守住 Oathstone。",
+      "nextId": "",
+      "xpBudget": 34000,
+      "keyEvents": [
+        {
+          "id": "s1-arrival",
+          "label": "南门与任命",
+          "kind": "social",
+          "trigger": "队伍抵达 Greyford 南门，携带 Ironcliff Council 任命书。",
+          "description": "秋雨傍晚，南门守卫核对任命；Pip 带来第一波袭击的预警。玩家决定先见镇公所、去酒馆还是查看南岸。",
+          "questId": "defend-greyford",
+          "xp": 300,
+          "once": true
+        },
+        {
+          "id": "s1-council",
+          "label": "Greyford Hall 的会议",
+          "kind": "social",
+          "trigger": "队伍进入 Greyford Hall 议事厅。",
+          "description": "Mara Vane、Oswin Tarr 和 Sera Whitlock 说明 Greyford 的处境：援军只有小队，民兵需要训练，Oathstone 不能失守。玩家获得主任务和地图。\n\n线索：Mara 的阵亡名单上有南门民兵的名字；Oswin 说河闸夜班只有六个人，换防不够。",
+          "questId": "defend-greyford",
+          "xp": 300,
+          "once": true
+        },
+        {
+          "id": "s1-first-warning",
+          "label": "黑鸟与南岸的尸体",
+          "kind": "exploration",
+          "trigger": "第一波袭击前 1–2 天，南岸出现黑鸟和尸体。",
+          "description": "玩家可以侦察南岸、追问 Pip、或忽略预警；忽略会让第一波袭击更猛。",
+          "questId": "defend-greyford",
+          "xp": 200,
+          "once": true
+        },
+        {
+          "id": "s1-tavern-rumors",
+          "label": "The Broken Oar 的传闻",
+          "kind": "social",
+          "trigger": "队伍在 The Broken Oar 打听消息。",
+          "description": "Nessa 提供真/半真/假的传闻；玩家可以请客、交换消息、招募雇佣兵。地窖暗门通向 Undercroft。",
+          "questId": "",
+          "xp": 200,
+          "once": true
+        },
+        {
+          "id": "s1-library-research",
+          "label": "Greyford Library 的旧档",
+          "kind": "investigation",
+          "trigger": "队伍研究 Dawnbreak、Greyford 历史或 Old Mine。",
+          "description": "Bella Grey 提供 White Crow Chronicle 和 Beacon Forge Ledger；玩家可以交叉验证剑身、剑格、剑首和重铸条件。\n\n线索：The White Crow Chronicle 说剑身在 Old Mine；Beacon Forge Ledger 说炉在 Old Beacon；两本书都没有写全骨/誓词。",
+          "questId": "reforge-dawnbreak",
+          "xp": 300,
+          "once": true
+        },
+        {
+          "id": "s1-undercroft-entrance",
+          "label": "酒馆地窖下的 Undercroft",
+          "kind": "exploration",
+          "trigger": "队伍发现 Broken Oar 地窖的暗门。",
+          "description": "玩家进入 Undercroft 上层，遇到旧储藏室、走私者记号和水声；可以选择继续深入或先回城准备。",
+          "questId": "defend-greyford",
+          "xp": 300,
+          "once": true
+        },
+        {
+          "id": "s1-undercroft-seal",
+          "label": "Miner's Seal 与 Rune Tablet",
+          "kind": "exploration",
+          "trigger": "队伍进入 Undercroft 隐藏神龛。",
+          "description": "Oath-Eater 守着 Miner's Seal、Rune Tablet 和一段 Oathstone 真相；玩家可以战斗、驱散或完成旧誓仪式。\n\n替代路径：用旧誓仪式（Religion DC 15）可以让 Oath-Eater 退开，不必战斗；强夺 Miner's Seal 会惊动整个地下道。",
+          "questId": "defend-greyford",
+          "xp": 400,
+          "once": true
+        },
+        {
+          "id": "s1-bell-spring",
+          "label": "Sunken Bell Spring 的钟声",
+          "kind": "exploration",
+          "trigger": "队伍抵达 White Crow River 沼泽。",
+          "description": "The Bellringer 在雾里敲钟；玩家可以用 White Crow Chronicle 的钟谱、Still-bell Hammer 或潜行接近。错误回应会招来溺亡者。",
+          "questId": "reforge-dawnbreak",
+          "xp": 400,
+          "once": true
+        },
+        {
+          "id": "s1-bell-inner",
+          "label": "内殿的活水",
+          "kind": "exploration",
+          "trigger": "钟声被正确回应或停住后，队伍进入水下内殿。",
+          "description": "Drowned Bell Deacon 守着活水；玩家可以战斗、完成钟楼仪式或偷取活水。Moon-silver Charm 在这里。",
+          "questId": "reforge-dawnbreak",
+          "xp": 500,
+          "once": true
+        },
+        {
+          "id": "s1-silver-birch",
+          "label": "Silver Birch Wood 的月雾",
+          "kind": "exploration",
+          "trigger": "队伍进入 Silver Birch Wood。",
+          "description": "月雾让普通火把失效；Moon-silver Charm 能开一条路。Birch Mother 会试探玩家，可能要求交易或回答猎歌。",
+          "questId": "reforge-dawnbreak",
+          "xp": 400,
+          "once": true
+        },
+        {
+          "id": "s1-birch-kiln",
+          "label": "银桦炭窑",
+          "kind": "exploration",
+          "trigger": "队伍找到林中的旧炭窑。",
+          "description": "炭窑需要封闭闷烧；The Thorn-Crowned Stag 守着炭窑。玩家可以安抚、驱赶或战斗，取得银桦炭和银桦木。",
+          "questId": "reforge-dawnbreak",
+          "xp": 400,
+          "once": true
+        },
+        {
+          "id": "s1-old-mine",
+          "label": "Old Mine 的毒气",
+          "kind": "exploration",
+          "trigger": "队伍进入 Old Mine 下层。",
+          "description": "墓气让火把变绿；没有银桦炭，玩家会头晕/力竭。The Buried Foreman 在巡逻，The Crystal Maw 在 flooded shaft。",
+          "questId": "reforge-dawnbreak",
+          "xp": 400,
+          "once": true
+        },
+        {
+          "id": "s1-mine-vault",
+          "label": "Dawnblade 的星铁库",
+          "kind": "exploration",
+          "trigger": "Miner's Seal 打开 Old Mine 深库。",
+          "description": "Dawnblade、Star-iron Key 和 Starfire Rune·矿在星铁匣里；The Gas Ghoul 或深库机关可能触发。",
+          "questId": "reforge-dawnbreak",
+          "xp": 600,
+          "once": true
+        },
+        {
+          "id": "s1-fallen-tower",
+          "label": "Fallen Tower 的星象机关",
+          "kind": "exploration",
+          "trigger": "队伍进入 Fallen Tower。",
+          "description": "星象机关会攻击未经许可的人；Rune Tablet 能让它停手。The Orrery Guardian 守着星象厅。",
+          "questId": "reforge-dawnbreak",
+          "xp": 400,
+          "once": true
+        },
+        {
+          "id": "s1-tower-archive",
+          "label": "Still-bell Hammer 与星图",
+          "kind": "exploration",
+          "trigger": "Rune Tablet 打开塔内档案层。",
+          "description": "Still-bell Hammer、星图、Starfire Rune·塔和法术书在这里；The Apprentice's Echo 可以对话/超度。",
+          "questId": "reforge-dawnbreak",
+          "xp": 500,
+          "once": true
+        },
+        {
+          "id": "s1-rookery-abbey",
+          "label": "Rookery Abbey 的邪教",
+          "kind": "exploration",
+          "trigger": "队伍进入 Rookery Abbey。",
+          "description": "Ash Choir 在唱诵；The Ash Abbot 守着圣物室，The Silent Sister 在回廊数名字。玩家可以潜行、伪装或正面进攻。",
+          "questId": "reforge-dawnbreak",
+          "xp": 400,
+          "once": true
+        },
+        {
+          "id": "s1-abbey-reliquary",
+          "label": "Oathring 与三誓真文",
+          "kind": "exploration",
+          "trigger": "Star-iron Key 打开 Rookery Abbey 圣物室。",
+          "description": "Oathring、三誓真文、Warden's Sigil 和 Starfire Rune·誓在这里；The Silent Sister 可能要求玩家先安葬死者。",
+          "questId": "reforge-dawnbreak",
+          "xp": 600,
+          "once": true
+        },
+        {
+          "id": "s1-mist-barrows",
+          "label": "Mist Barrows 的守墓人",
+          "kind": "exploration",
+          "trigger": "Warden's Sigil 打开 Mist Barrows 封印石。",
+          "description": "The Warden's Shadow 在中央冢；The Gravebound 在侧冢。雾中战斗有劣势，除非玩家念名单或举灯。",
+          "questId": "reforge-dawnbreak",
+          "xp": 400,
+          "once": true
+        },
+        {
+          "id": "s1-wardens-bone",
+          "label": "Warden's Bone 的自愿赠予",
+          "kind": "social",
+          "trigger": "队伍完成守墓人的条件。",
+          "description": "守墓人要求念完阵亡者名单并承诺守土护民；完成后 Warden's Bone 自愿赠予。强夺会让骨碎裂。\n\n失败推进：强夺 Warden's Bone 会让骨碎裂；玩家可以用赎罪仪式补救，但代价高，且 Shadow 不再合作。",
+          "questId": "",
+          "xp": 600,
+          "once": true
+        },
+        {
+          "id": "s1-sunken-ferry",
+          "label": "Sunken Ferry 的沉船",
+          "kind": "exploration",
+          "trigger": "队伍找到 White Crow River 回水湾的沉船。",
+          "description": "Captain Sable 的走私者可能谈判、收买或敌对；The River Ghost 在更深处。玩家需要河图、向导或 River Gate Key。",
+          "questId": "reforge-dawnbreak",
+          "xp": 400,
+          "once": true
+        },
+        {
+          "id": "s1-ferry-pommel",
+          "label": "Homeward Stone 与 River Gate Key",
+          "kind": "exploration",
+          "trigger": "队伍打开沉船船长室的铅箱。",
+          "description": "Homeward Stone 在铅箱里，River Gate Key 在红绳上；The River Ghost 或船长机关会阻止强取。",
+          "questId": "reforge-dawnbreak",
+          "xp": 500,
+          "once": true
+        },
+        {
+          "id": "s1-old-beacon",
+          "label": "Old Beacon 的星铁炉",
+          "kind": "exploration",
+          "trigger": "队伍抵达 Blackstone Pass 西侧山顶。",
+          "description": "The Beacon Warden 守着炉门，The Ash Priest 在塔顶举行仪式；玩家可以用 Beacon Writ、星图小路或攀爬进入。",
+          "questId": "reforge-dawnbreak",
+          "xp": 500,
+          "once": true
+        },
+        {
+          "id": "s1-forge-ready",
+          "label": "三枚 Starfire Rune 归位",
+          "kind": "exploration",
+          "trigger": "三枚 Starfire Rune 放入 Old Beacon 炉心。",
+          "description": "炉心点燃，Star-iron Forge 可用了；The Ash Priest 会尝试阻止，Morkan Ash 也能感应到。",
+          "questId": "reforge-dawnbreak",
+          "xp": 600,
+          "once": true
+        },
+        {
+          "id": "s1-reforging",
+          "label": "Dawnbreak 重铸仪式",
+          "kind": "exploration",
+          "trigger": "队伍在秋末第一次霜降后的黎明，按真实方法重铸 Dawnbreak。",
+          "description": "需要 Dawnblade、Oathring、Homeward Stone、银桦炭、活水、Warden's Bone、银桦木、三愿、自愿之血和晨光。任何一项错误都会失败。重铸完成后按 `dm/equipment.md` 发放 `dawnbreak-reforged`：它是可装备的 +2 longsword，不是剧情道具；失败则发 `dawnbreak-false`。重铸不会触发总攻；Morkan Ash 会派副官/斥候来夺剑，DM 可加一次夺剑袭击，但不推进总攻。",
+          "questId": "reforge-dawnbreak",
+          "xp": 1000,
+          "once": true
+        },
+        {
+          "id": "s1-assault-1",
+          "label": "第一波：试探",
+          "kind": "combat",
+          "trigger": "小队抵达后不久；siege 1–4。",
+          "description": "少量僵尸/骷髅和 Ash Choir 侦察兵试探南门；民兵第一次上墙。玩家可以指挥、出战或两者兼顾。",
+          "questId": "defend-greyford",
+          "xp": 500,
+          "once": true
+        },
+        {
+          "id": "s1-assault-2",
+          "label": "第二波：夜袭",
+          "kind": "combat",
+          "trigger": "第一波之后；siege 5–8。",
+          "description": "ghoul、skeleton 和 cultists 夜袭；可能突破外墙进入 White Crow Market。玩家要守门、救火、保护平民。",
+          "questId": "defend-greyford",
+          "xp": 700,
+          "once": true
+        },
+        {
+          "id": "s1-assault-3",
+          "label": "第三波：断粮与袭扰",
+          "kind": "combat",
+          "trigger": "第二波之后；siege 9–12。",
+          "description": "敌军不撞城墙，而是袭击粮车、信号塔和河上小船，逼守军出城。玩家可以护送、伏击、让 Captain Sable 运补给或修信号塔；不亲自去也可能只是损失一车粮/信号塔被砸。",
+          "questId": "defend-greyford",
+          "xp": 400,
+          "once": true
+        },
+        {
+          "id": "s1-assault-4",
+          "label": "第四波：攻城",
+          "kind": "combat",
+          "once": true,
+          "questId": "defend-greyford",
+          "trigger": "第三波之后；siege 13–16。",
+          "description": "Blackstone Pass 方向整夜有鼓声；敌军用尸车/攻城锤撞南门，同时从 Undercroft 水门渗透。玩家要守门、清地下道、保护 Oathstone；Old Keep 可能受损。",
+          "xp": 900
+        },
+        {
+          "id": "s1-assault-5",
+          "label": "第五波：破城 / 巷战",
+          "kind": "combat",
+          "once": true,
+          "questId": "defend-greyford",
+          "trigger": "breach 5+，或第四波未击退，或 siege 17–19；若 breach <5 可以只是佯攻。",
+          "description": "市场起火，敌人进入街道放火、抓平民、切断补给。玩家要守住 White Crow Market → Temple → Old Keep 的石阶；民兵只做支援，不逐个跑回合。",
+          "xp": 1100
+        },
+        {
+          "id": "s1-final-assault",
+          "label": "总攻：最终决战（被迫）",
+          "kind": "combat",
+          "trigger": "仅在 siege 20，或 ritual 6，或 DM 判定玩家完全放弃/拖到无法挽回时发生；重铸 Dawnbreak 不触发。",
+          "description": "这是玩家行动太慢导致的被迫决战；正常流程是玩家主动去 Mourning Gorge 打败 Morkan Ash。总攻在 Old Keep/Oathstone：亡灵潮 + Morkan Ash（若他在城里）或 Grave Marshal 指挥。",
+          "questId": "defend-greyford",
+          "xp": 1500,
+          "once": true
+        },
+        {
+          "id": "s1-refugees",
+          "label": "难民与探子",
+          "kind": "social",
+          "trigger": "一批难民在袭击后抵达南门。",
+          "description": "难民求入城；其中混入 Ash Choir 探子。玩家可以接纳、甄别、拒绝或另寻安置；镇民本身不知情。",
+          "questId": "",
+          "xp": 300,
+          "once": true
+        },
+        {
+          "id": "s1-stolen-relic",
+          "label": "失窃的圣徽",
+          "kind": "investigation",
+          "trigger": "Temple of the Three Oaths 发现圣徽不见。",
+          "description": "助祭为救孩子偷走，或 Ash Choir 探子偷走；玩家可以调查、谈判或追回。不是神庙内部害玩家。",
+          "questId": "",
+          "xp": 300,
+          "once": true
+        },
+        {
+          "id": "s1-signal-tower",
+          "label": "信号塔",
+          "kind": "exploration",
+          "trigger": "队伍决定修复渡口信号塔或派信使求援。",
+          "description": "需要材料、时间和一次危险的外出；修好后 Ironcliff 援军能在总攻中延迟到达。",
+          "questId": "",
+          "xp": 400,
+          "once": true
+        },
+        {
+          "id": "s1-miller-apprentice",
+          "label": "磨坊学徒",
+          "kind": "investigation",
+          "trigger": "Tomas Reed 请求队伍寻找失踪的儿子。",
+          "description": "线索指向 Rookery Abbey 或 Undercroft；学徒被 Ash Choir 胁迫，不是镇民针对玩家的阴谋。",
+          "questId": "",
+          "xp": 400,
+          "once": true
+        },
+        {
+          "id": "s1-mourning-gorge",
+          "label": "Mourning Gorge 的营地",
+          "kind": "exploration",
+          "trigger": "队伍进入 Mourning Gorge。",
+          "description": "营地有 Grave Marshal、Bone Colossus 和 Ash Choir；玩家可以潜行、侦察、偷 Beacon Writ 或正面进攻。",
+          "questId": "defend-greyford",
+          "xp": 600,
+          "once": true
+        },
+        {
+          "id": "s1-morkan-ash",
+          "label": "Morkan Ash 的终局",
+          "kind": "combat",
+          "trigger": "队伍面对 Morkan Ash 或他的护命匣。",
+          "description": "Morkan Ash 至少三阶段；护命匣在峡谷旧矿井。玩家可以毁杯、打断仪式或用 Dawnbreak 决战。",
+          "questId": "defend-greyford",
+          "xp": 1500,
+          "once": true
+        }
+      ],
+      "keyChecks": [
+        {
+          "id": "s1-check-south-gate",
+          "label": "观察南门守卫",
+          "eventId": "s1-arrival",
+          "success": "Pip 的紧张和南岸黑鸟说明袭击将近；玩家获得预警。",
+          "failure": "玩家只看到普通换岗；第一波袭击时准备不足。",
+          "note": "",
+          "type": "check",
+          "ability": "wis",
+          "skill": "insight",
+          "dc": 13
+        },
+        {
+          "id": "s1-check-council",
+          "label": "读懂镇公所的恐惧",
+          "eventId": "s1-council",
+          "success": "Mara 和 Oswin 不是不信任玩家，而是怕 Greyford 撑不住；玩家能更有效地分配任务。",
+          "failure": "玩家把镇公所的谨慎误当成隐瞒；合作变慢。",
+          "note": "",
+          "type": "check",
+          "ability": "wis",
+          "skill": "insight",
+          "dc": 14
+        },
+        {
+          "id": "s1-check-rumors",
+          "label": "在酒馆套话",
+          "eventId": "s1-tavern-rumors",
+          "success": "Nessa 给出真/半真/假的传闻，并指出哪条值得追。",
+          "failure": "玩家得到一堆互相矛盾的传闻；需要再花时间验证。",
+          "note": "",
+          "type": "check",
+          "ability": "cha",
+          "skill": "persuasion",
+          "dc": 12
+        },
+        {
+          "id": "s1-check-library",
+          "label": "在图书馆查旧档",
+          "eventId": "s1-library-research",
+          "success": "Bella 找到 White Crow Chronicle 和 Beacon Forge Ledger 的关键页。",
+          "failure": "只找到目录和借阅记录；研究时间增加。",
+          "note": "",
+          "type": "check",
+          "ability": "int",
+          "skill": "investigation",
+          "dc": 13
+        },
+        {
+          "id": "s1-check-undercroft",
+          "label": "发现地窖暗门",
+          "eventId": "s1-undercroft-entrance",
+          "success": "玩家找到 Broken Oar 地窖的暗门和 Undercroft 上层路线。",
+          "failure": "玩家只找到旧酒桶；需要再搜索或问 Nessa。",
+          "note": "",
+          "type": "check",
+          "ability": "wis",
+          "skill": "perception",
+          "dc": 14
+        },
+        {
+          "id": "s1-check-bell",
+          "label": "回应沉钟",
+          "eventId": "s1-bell-spring",
+          "success": "正确的钟谱/Still-bell Hammer 让钟声停住，溺亡者安静。",
+          "failure": "钟声招来更多溺亡者；内殿入口暂时关闭。",
+          "note": "",
+          "type": "check",
+          "ability": "int",
+          "skill": "religion",
+          "dc": 14
+        },
+        {
+          "id": "s1-check-birch",
+          "label": "穿过月雾",
+          "eventId": "s1-silver-birch",
+          "success": "Moon-silver Charm 让月雾退开；Birch Mother 愿意谈。",
+          "failure": "玩家在雾里绕圈；遭遇狼群或 shadow。",
+          "note": "",
+          "type": "check",
+          "ability": "wis",
+          "skill": "survival",
+          "dc": 14
+        },
+        {
+          "id": "s1-check-mine",
+          "label": "判断矿井毒气",
+          "eventId": "s1-old-mine",
+          "success": "玩家识别墓气，正确使用银桦炭/通风井。",
+          "failure": "玩家吸入墓气；exhaustion 或中毒。",
+          "note": "",
+          "type": "check",
+          "ability": "int",
+          "skill": "investigation",
+          "dc": 15
+        },
+        {
+          "id": "s1-check-tower",
+          "label": "读懂星象机关",
+          "eventId": "s1-fallen-tower",
+          "success": "Rune Tablet/Arcana 让星象机关停手，档案层打开。",
+          "failure": "星象机关攻击；玩家被逼退或受伤。",
+          "note": "",
+          "type": "check",
+          "ability": "int",
+          "skill": "arcana",
+          "dc": 15
+        },
+        {
+          "id": "s1-check-abbey",
+          "label": "辨认三誓真文",
+          "eventId": "s1-abbey-reliquary",
+          "success": "玩家发现神庙抄本顺序错误，确认真实三愿。",
+          "failure": "玩家把抄本当真相；重铸时剑会碎。",
+          "note": "",
+          "type": "check",
+          "ability": "int",
+          "skill": "religion",
+          "dc": 15
+        },
+        {
+          "id": "s1-check-barrows",
+          "label": "说服守墓人",
+          "eventId": "s1-wardens-bone",
+          "success": "玩家念完名单并承诺守土护民；Warden's Bone 自愿赠予。",
+          "failure": "守墓人拒绝；玩家只能空手离开或强夺（骨会碎）。",
+          "note": "",
+          "type": "check",
+          "ability": "cha",
+          "skill": "persuasion",
+          "dc": 15
+        },
+        {
+          "id": "s1-check-ferry",
+          "label": "找到铅箱",
+          "eventId": "s1-ferry-pommel",
+          "success": "玩家在船长室找到铅箱和 River Gate Key。",
+          "failure": "玩家只找到空箱；River Ghost 被惊动。",
+          "note": "",
+          "type": "check",
+          "ability": "int",
+          "skill": "investigation",
+          "dc": 14
+        },
+        {
+          "id": "s1-check-forge",
+          "label": "校准重铸仪式",
+          "eventId": "s1-reforging",
+          "success": "玩家按真实方法完成重铸，Dawnbreak 成型。",
+          "failure": "仪式失败；材料受损，需要重新准备。",
+          "note": "",
+          "type": "check",
+          "ability": "int",
+          "skill": "arcana",
+          "dc": 16
+        },
+        {
+          "id": "s1-check-assault",
+          "label": "预判袭击方向",
+          "eventId": "s1-first-warning",
+          "success": "玩家判断第一波会攻南门，提前布防。",
+          "failure": "玩家把兵力放错城门；南门压力增大。",
+          "note": "",
+          "type": "check",
+          "ability": "wis",
+          "skill": "perception",
+          "dc": 14
+        }
+      ],
+      "keyEnemies": [
+        {
+          "id": "s1-enemy-bell-deacon",
+          "label": "Drowned Bell Deacon",
+          "eventId": "s1-bell-inner",
+          "trigger": "玩家进入内殿或强行取活水。",
+          "count": 1,
+          "role": "boss",
+          "cr": 4,
+          "xp": 1100,
+          "hp": 45,
+          "ac": 14,
+          "attacks": [
+            {
+              "name": "Bell Toll",
+              "bonus": 5,
+              "damage": "2d6+2"
+            },
+            {
+              "name": "Drowned Grasp",
+              "bonus": 4,
+              "damage": "1d8+2"
+            }
+          ],
+          "notes": "利用钟声和水位；可被正确钟谱削弱。"
+        },
+        {
+          "id": "s1-enemy-bellringer",
+          "label": "The Bellringer",
+          "eventId": "s1-bell-spring",
+          "trigger": "玩家靠近外层钟楼或错误回应钟声。",
+          "count": 1,
+          "role": "elite",
+          "cr": 2,
+          "xp": 450,
+          "hp": 28,
+          "ac": 13,
+          "attacks": [
+            {
+              "name": "Spectral Bell",
+              "bonus": 4,
+              "damage": "1d8+1"
+            }
+          ],
+          "notes": "可用钟谱送走，不必须战斗。"
+        },
+        {
+          "id": "s1-enemy-birch-mother",
+          "label": "Birch Mother",
+          "eventId": "s1-silver-birch",
+          "trigger": "玩家进入深林或破坏炭窑。",
+          "count": 1,
+          "role": "boss",
+          "cr": 5,
+          "xp": 1800,
+          "hp": 60,
+          "ac": 15,
+          "attacks": [
+            {
+              "name": "Thorn Lash",
+              "bonus": 6,
+              "damage": "1d8+3"
+            },
+            {
+              "name": "Charm",
+              "bonus": 5,
+              "damage": "0"
+            }
+          ],
+          "notes": "利用树林和魅惑；可谈判。"
+        },
+        {
+          "id": "s1-enemy-thorn-stag",
+          "label": "The Thorn-Crowned Stag",
+          "eventId": "s1-birch-kiln",
+          "trigger": "玩家靠近炭窑或惊动林地。",
+          "count": 1,
+          "role": "elite",
+          "cr": 3,
+          "xp": 700,
+          "hp": 38,
+          "ac": 14,
+          "attacks": [
+            {
+              "name": "Gore",
+              "bonus": 5,
+              "damage": "2d6+2"
+            }
+          ],
+          "notes": "可安抚/驱赶；守护炭窑。"
+        },
+        {
+          "id": "s1-enemy-buried-foreman",
+          "label": "The Buried Foreman",
+          "eventId": "s1-old-mine",
+          "trigger": "玩家进入下层矿道。",
+          "count": 1,
+          "role": "boss",
+          "cr": 5,
+          "xp": 1800,
+          "hp": 65,
+          "ac": 15,
+          "attacks": [
+            {
+              "name": "Pickaxe",
+              "bonus": 6,
+              "damage": "2d6+3"
+            }
+          ],
+          "notes": "利用矿车和塌方；可被矿工印章安抚。"
+        },
+        {
+          "id": "s1-enemy-crystal-maw",
+          "label": "The Crystal Maw",
+          "eventId": "s1-mine-vault",
+          "trigger": "玩家进入 flooded shaft 或打开深库。",
+          "count": 1,
+          "role": "elite",
+          "cr": 3,
+          "xp": 700,
+          "hp": 45,
+          "ac": 13,
+          "attacks": [
+            {
+              "name": "Acid Pseudopod",
+              "bonus": 4,
+              "damage": "2d6"
+            }
+          ],
+          "notes": "可绕开；守星铁脉。"
+        },
+        {
+          "id": "s1-enemy-orrery-guardian",
+          "label": "The Orrery Guardian",
+          "eventId": "s1-fallen-tower",
+          "trigger": "玩家进入星象厅且无 Rune Tablet。",
+          "count": 1,
+          "role": "boss",
+          "cr": 5,
+          "xp": 1800,
+          "hp": 60,
+          "ac": 16,
+          "attacks": [
+            {
+              "name": "Star Blade",
+              "bonus": 6,
+              "damage": "1d10+3"
+            }
+          ],
+          "notes": "Rune Tablet 可停手；守星图。"
+        },
+        {
+          "id": "s1-enemy-apprentice-echo",
+          "label": "The Apprentice's Echo",
+          "eventId": "s1-tower-archive",
+          "trigger": "玩家进入档案层或触碰旧实验。",
+          "count": 1,
+          "role": "elite",
+          "cr": 3,
+          "xp": 700,
+          "hp": 35,
+          "ac": 13,
+          "attacks": [
+            {
+              "name": "Arcane Bolt",
+              "bonus": 5,
+              "damage": "2d6"
+            }
+          ],
+          "notes": "可以对话/超度；守法术书。"
+        },
+        {
+          "id": "s1-enemy-ash-abbot",
+          "label": "The Ash Abbot",
+          "eventId": "s1-rookery-abbey",
+          "trigger": "玩家进入圣物室或打断唱诵。",
+          "count": 1,
+          "role": "boss",
+          "cr": 5,
+          "xp": 1800,
+          "hp": 65,
+          "ac": 15,
+          "attacks": [
+            {
+              "name": "Ash Staff",
+              "bonus": 6,
+              "damage": "1d8+3"
+            },
+            {
+              "name": "Necrotic Chant",
+              "bonus": 5,
+              "damage": "2d6"
+            }
+          ],
+          "notes": "可利用 cultists 和回廊；守 Oathring。"
+        },
+        {
+          "id": "s1-enemy-silent-sister",
+          "label": "The Silent Sister",
+          "eventId": "s1-abbey-reliquary",
+          "trigger": "玩家进入回廊或打扰死者。",
+          "count": 1,
+          "role": "elite",
+          "cr": 3,
+          "xp": 700,
+          "hp": 35,
+          "ac": 13,
+          "attacks": [
+            {
+              "name": "Sorrowful Touch",
+              "bonus": 5,
+              "damage": "2d6"
+            }
+          ],
+          "notes": "尊重死者/完成仪式可避免。"
+        },
+        {
+          "id": "s1-enemy-warden-shadow",
+          "label": "The Warden's Shadow",
+          "eventId": "s1-mist-barrows",
+          "trigger": "玩家进入中央冢或强夺骨。",
+          "count": 1,
+          "role": "boss",
+          "cr": 6,
+          "xp": 2300,
+          "hp": 70,
+          "ac": 16,
+          "attacks": [
+            {
+              "name": "Grave Blade",
+              "bonus": 7,
+              "damage": "2d8+3"
+            }
+          ],
+          "notes": "念名单/承诺可避免；守 Warden's Bone。"
+        },
+        {
+          "id": "s1-enemy-gravebound",
+          "label": "The Gravebound",
+          "eventId": "s1-wardens-bone",
+          "trigger": "玩家进入侧冢或惊动 ghouls。",
+          "count": 1,
+          "role": "elite",
+          "cr": 4,
+          "xp": 1100,
+          "hp": 45,
+          "ac": 14,
+          "attacks": [
+            {
+              "name": "Claw",
+              "bonus": 5,
+              "damage": "2d6+2"
+            }
+          ],
+          "notes": "侧冢可绕；守陪葬宝藏。"
+        },
+        {
+          "id": "s1-enemy-river-ghost",
+          "label": "The River Ghost",
+          "eventId": "s1-sunken-ferry",
+          "trigger": "玩家进入沉船深处或打开铅箱。",
+          "count": 1,
+          "role": "boss",
+          "cr": 6,
+          "xp": 2300,
+          "hp": 75,
+          "ac": 16,
+          "attacks": [
+            {
+              "name": "Drowned Cutlass",
+              "bonus": 7,
+              "damage": "2d6+3"
+            }
+          ],
+          "notes": "怕 Still-bell Hammer/月银护符；守 Homeward Stone。"
+        },
+        {
+          "id": "s1-enemy-captain-sable",
+          "label": "Captain Sable",
+          "eventId": "s1-ferry-pommel",
+          "trigger": "玩家与走私者敌对或强夺钥匙。",
+          "count": 1,
+          "role": "elite",
+          "cr": 4,
+          "xp": 1100,
+          "hp": 50,
+          "ac": 15,
+          "attacks": [
+            {
+              "name": "Cutlass",
+              "bonus": 5,
+              "damage": "1d8+3"
+            },
+            {
+              "name": "Hand Crossbow",
+              "bonus": 4,
+              "damage": "1d6+2"
+            }
+          ],
+          "notes": "可谈判/收买；不是镇民。"
+        },
+        {
+          "id": "s1-enemy-beacon-warden",
+          "label": "The Beacon Warden",
+          "eventId": "s1-old-beacon",
+          "trigger": "玩家无符文进入炉门。",
+          "count": 1,
+          "role": "boss",
+          "cr": 6,
+          "xp": 2300,
+          "hp": 80,
+          "ac": 17,
+          "attacks": [
+            {
+              "name": "Forge Hammer",
+              "bonus": 7,
+              "damage": "2d8+4"
+            }
+          ],
+          "notes": "只认三枚符文；可绕后/停手。"
+        },
+        {
+          "id": "s1-enemy-ash-priest",
+          "label": "The Ash Priest",
+          "eventId": "s1-forge-ready",
+          "trigger": "玩家点燃炉心或打断塔顶仪式。",
+          "count": 1,
+          "role": "elite",
+          "cr": 4,
+          "xp": 1100,
+          "hp": 48,
+          "ac": 14,
+          "attacks": [
+            {
+              "name": "Flame Staff",
+              "bonus": 5,
+              "damage": "2d6+2"
+            }
+          ],
+          "notes": "可打断仪式/绕后。"
+        },
+        {
+          "id": "s1-enemy-oath-eater",
+          "label": "The Oath-Eater",
+          "eventId": "s1-undercroft-seal",
+          "trigger": "玩家进入隐藏神龛或触碰 Miner's Seal。",
+          "count": 1,
+          "role": "boss",
+          "cr": 4,
+          "xp": 1100,
+          "hp": 50,
+          "ac": 14,
+          "attacks": [
+            {
+              "name": "Oath Blade",
+              "bonus": 5,
+              "damage": "1d8+3"
+            }
+          ],
+          "notes": "可利用旧誓仪式；守 Miner's Seal/Rune Tablet。"
+        },
+        {
+          "id": "s1-enemy-grave-marshal",
+          "label": "The Grave Marshal",
+          "eventId": "s1-assault-5",
+          "trigger": "第三波袭击或 Mourning Gorge 巡逻。",
+          "count": 1,
+          "role": "elite",
+          "cr": 5,
+          "xp": 1800,
+          "hp": 60,
+          "ac": 15,
+          "attacks": [
+            {
+              "name": "Grave Sword",
+              "bonus": 6,
+              "damage": "2d6+3"
+            }
+          ],
+          "notes": "Morkan Ash 的副官；可在营地避开。"
+        },
+        {
+          "id": "s1-enemy-morkan-ash",
+          "label": "Morkan Ash",
+          "eventId": "s1-morkan-ash",
+          "trigger": "玩家面对 Morkan Ash 或护命匣。",
+          "count": 1,
+          "role": "boss",
+          "cr": 10,
+          "xp": 5900,
+          "hp": 160,
+          "ac": 17,
+          "attacks": [
+            {
+              "name": "Necrotic Staff",
+              "bonus": 8,
+              "damage": "2d8+4"
+            },
+            {
+              "name": "Grave Touch",
+              "bonus": 7,
+              "damage": "3d8"
+            }
+          ],
+          "notes": "三阶段；护命匣在峡谷旧矿井。"
+        },
+        {
+          "id": "s1-enemy-supply-ghouls",
+          "label": "断粮队（ghoul pack）",
+          "eventId": "s1-assault-3",
+          "trigger": "玩家护送粮车或追袭扰队时出现。",
+          "count": 4,
+          "role": "standard",
+          "cr": 1,
+          "xp": 200,
+          "hp": 22,
+          "ac": 13,
+          "attacks": [
+            {
+              "name": "Claw",
+              "bonus": 4,
+              "damage": "2d4+2"
+            }
+          ],
+          "notes": "优先拖走粮食/马匹，不恋战。"
+        },
+        {
+          "id": "s1-enemy-siege-ogre",
+          "label": "攻城尸兽（ogre zombie）",
+          "eventId": "s1-assault-4",
+          "trigger": "第四波攻城时撞门/推尸车。",
+          "count": 1,
+          "role": "elite",
+          "cr": 3,
+          "xp": 700,
+          "hp": 45,
+          "ac": 12,
+          "attacks": [
+            {
+              "name": "Slam",
+              "bonus": 6,
+              "damage": "2d8+4"
+            }
+          ],
+          "notes": "动作慢，怕火/晨光；守门民兵可用火油。"
+        }
+      ],
+      "fallback": {
+        "xp": {
+          "none": 0,
+          "flavor": 5,
+          "dialogue_minor": 10,
+          "dialogue_key": 20,
+          "investigation": 15,
+          "confrontation": 25,
+          "combat_minor": 25,
+          "combat_major": 50,
+          "side_quest_event": 25,
+          "main_quest_event": 50
+        },
+        "dc": {
+          "very_easy": 5,
+          "easy": 10,
+          "medium": 15,
+          "hard": 20,
+          "very_hard": 25
+        },
+        "enemy": {
+          "minion": {
+            "cr": {
+              "min": 0,
+              "max": 0.25
+            },
+            "xp": {
+              "min": 10,
+              "max": 25
+            },
+            "hp": {
+              "min": 4,
+              "max": 9
+            },
+            "ac": {
+              "min": 10,
+              "max": 12
+            },
+            "attacks": [
+              {
+                "name": "Claw",
+                "bonus": 2,
+                "damage": "1d4"
+              }
+            ]
+          },
+          "standard": {
+            "cr": {
+              "min": 0.5,
+              "max": 2
+            },
+            "xp": {
+              "min": 50,
+              "max": 450
+            },
+            "hp": {
+              "min": 9,
+              "max": 30
+            },
+            "ac": {
+              "min": 11,
+              "max": 14
+            },
+            "attacks": [
+              {
+                "name": "Spear",
+                "bonus": 4,
+                "damage": "1d6+2"
+              }
+            ]
+          },
+          "elite": {
+            "cr": {
+              "min": 3,
+              "max": 5
+            },
+            "xp": {
+              "min": 700,
+              "max": 1800
+            },
+            "hp": {
+              "min": 35,
+              "max": 70
+            },
+            "ac": {
+              "min": 14,
+              "max": 16
+            },
+            "attacks": [
+              {
+                "name": "Slam",
+                "bonus": 6,
+                "damage": "1d8+3"
+              }
+            ]
+          },
+          "boss": {
+            "cr": {
+              "min": 6,
+              "max": 8
+            },
+            "xp": {
+              "min": 2300,
+              "max": 3900
+            },
+            "hp": {
+              "min": 70,
+              "max": 120
+            },
+            "ac": {
+              "min": 16,
+              "max": 18
+            },
+            "attacks": [
+              {
+                "name": "Necrotic Touch",
+                "bonus": 7,
+                "damage": "2d8+4"
+              }
+            ]
+          }
+        }
+      },
+      "questIds": [
+        "defend-greyford",
+        "reforge-dawnbreak"
+      ]
+    }
+  ],
+  "origin": {
+    "kind": "sample",
+    "model": "",
+    "providerId": "",
+    "fileName": "",
+    "sourceUrls": [],
+    "notes": "分阶段工作流；单 session 开放世界；完整版。",
+    "createdAt": "2026-12-11T00:00:00.000Z"
+  },
+  "createdAt": "2026-12-11T00:00:00.000Z",
+  "updatedAt": "2026-12-11T17:43:58.819Z",
+  "fileList": [
+    "dm/adventure.md",
+    "dm/assaults.md",
+    "dm/danger.md",
+    "dm/economy.md",
+    "dm/enemy-operations.md",
+    "dm/equipment.md",
+    "dm/factions.md",
+    "dm/lock-key.md",
+    "dm/maps.md",
+    "dm/militia.md",
+    "dm/reforging.md",
+    "dm/resurrection.md",
+    "dm/screen.md",
+    "dm/secrets.md",
+    "dm/side-quests.md",
+    "dm/sites/fallen-tower.md",
+    "dm/sites/mist-barrows.md",
+    "dm/sites/mourning-gorge.md",
+    "dm/sites/old-beacon.md",
+    "dm/sites/old-mine.md",
+    "dm/sites/rookery-abbey.md",
+    "dm/sites/silver-birch-wood.md",
+    "dm/sites/sunken-bell-spring.md",
+    "dm/sites/sunken-ferry.md",
+    "dm/sites/undercroft.md",
+    "dm/town.md",
+    "dm/world.md",
+    "players/commission.md",
+    "players/evacuation-plan.md",
+    "players/forge-rubbing.md",
+    "players/job-board.md",
+    "players/militia-roster.md",
+    "players/oath-rubbing.md",
+    "players/rumors.md",
+    "players/town-map.md",
+    "players/wanted-notice.md"
+  ]
+}

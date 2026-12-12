@@ -311,6 +311,65 @@ test('character: sample library cards carry a level 2–20 progression', (t) => 
   }
 });
 
+test('character: sample cards use structured equipment instead of attacks', () => {
+  const { DnD } = loadCharacter();
+  const ids = ['aelira', 'bram', 'maro', 'rilla', 'torvald'];
+  let checked = 0;
+  for (const id of ids) {
+    const file = path.join(ROOT, 'library', 'characters', `${id}.json`);
+    if (!fs.existsSync(file)) continue;
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.equal(raw.attacks, undefined, `${id} should not carry attacks`);
+    assert.equal(raw.equipment, undefined, `${id} should not carry equipment strings`);
+    assert.ok((raw.inventory || []).every((item) => item.tier === undefined), `${id} should not store DM-only tier`);
+    for (const weapon of (raw.inventory || []).filter((item) => item.slot === 'weapon')) {
+      assert.ok(weapon.weaponType, `${id}/${weapon.name} weaponType`);
+      assert.match(weapon.damage || '', /^\d+d\d+/, `${id}/${weapon.name} damage`);
+      assert.ok(weapon.damageType, `${id}/${weapon.name} damageType`);
+      assert.ok(Array.isArray(weapon.weaponProperties), `${id}/${weapon.name} weaponProperties`);
+      assert.ok(weapon.range, `${id}/${weapon.name} range`);
+    }
+    for (const armor of (raw.inventory || []).filter((item) => item.slot === 'armor' || item.slot === 'shield')) {
+      assert.ok(Array.isArray(armor.effects) && armor.effects.length, `${id}/${armor.name} effects`);
+    }
+    const check = DnD.Character.validate(raw);
+    assert.equal(check.ok, true, `${id} should validate`);
+    assert.ok(!check.warnings.some((warning) => /缺少 damage|属性需求/.test(warning)), `${id} equipment warning`);
+    checked++;
+  }
+  assert.ok(checked >= 3);
+});
+
+test('character: prompt enforces the structured equipment format', () => {
+  const { DnD } = loadCharacter();
+  const prompt = DnD.Character.systemPrompt({ rulesetId: 'dnd5e' });
+  assert.match(prompt, /不要输出 `attacks`/);
+  assert.match(prompt, /weaponType/);
+  assert.match(prompt, /weaponProperties/);
+  assert.match(prompt, /requirements/);
+  assert.match(prompt, /只有属性需求|没有职业限制/);
+  assert.match(prompt, /effects/);
+  assert.match(prompt, /quantity/);
+  assert.match(prompt, /不要写 `tier`/);
+
+  const example = JSON.parse(prompt.split('```json')[1].split('```')[0]);
+  assert.equal('attacks' in example, false);
+  assert.equal(example.inventory[0].weaponProperties[0], 'versatile');
+  assert.equal(example.inventory[1].effects[0].kind, 'ac');
+  assert.equal(example.card.mode, 'free');
+  assert.ok(example.inventory.every((item) => item.tier === undefined));
+
+  const card = DnD.Character.normalize(sampleCard());
+  const review = DnD.Character.reviewPrompt(card, []);
+  assert.match(review, /attacks/);
+  assert.match(review, /weaponProperties/);
+  assert.match(review, /effects/);
+
+  const repair = DnD.Character.repairPrompt(['missing'], card);
+  assert.match(repair, /attacks/);
+  assert.match(repair, /weaponProperties/);
+});
+
 test('character: cards are independent and can join multiple campaigns', () => {
   const { DnD } = loadCharacter();
   const card = DnD.Character.normalize(sampleCard());

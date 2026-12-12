@@ -89,8 +89,14 @@ test('gameToMarkdown includes party, sessions, and transcript', () => {
   const game = sampleGame();
   DnD.pushChat(game, { role: 'player', characterId: 'kael', text: 'I look around.' });
   DnD.pushChat(game, { role: 'dm', text: 'Dust and old stone.' });
+  DnD.executeTool(game, 'shop', {
+    vendor: 'Dagna Emberhand',
+    store: 'Emberhand Smithy',
+    items: [{ name: 'Potion of Healing', description: '恢复 2d4+2 HP', price: '50 gp' }]
+  }, { content: CONTENT });
   const md = DnD.gameToMarkdown(game);
   assert.match(md, /Kael/);
   assert.match(md, /I look around/);
+  assert.match(md, /🛒/);
   assert.match(md, /Session 日志/);
 });

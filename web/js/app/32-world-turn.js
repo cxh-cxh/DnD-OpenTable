@@ -56,6 +56,7 @@
     const settings = APP.settings;
     const beforeClock = DnD.worldClockSnapshot(APP.game.state.world);
     const working = DnD.deepClone(APP.game);
+    const worldTurnBudget = { events: 0 };
     const signal = opts.signal || APP.abort?.signal;
     let mode = profile.toolMode === 'text' ? 'text' : 'native';
     const buildMessages = (textMode) => [
@@ -122,7 +123,7 @@
               const parsed = parseToolArguments(call);
               const res = parsed.error
                 ? { ok: false, result: `ERROR: ${name} 的参数不是合法 JSON：${parsed.error.message}` }
-                : DnD.executeWorldTool(working, name, parsed.args, { content: contentForGame(working), settings, worldTurn: true, timeSkip: !!opts.timeSkip });
+                : DnD.executeWorldTool(working, name, parsed.args, { content: contentForGame(working), settings, worldTurn: true, worldTurnBudget, timeSkip: !!opts.timeSkip });
               if (name === 'world_brief' && res.ok && !opts.timeSkip) briefed = true;
               apiMessages.push({ role: 'tool', tool_call_id: call.id, content: res.result });
             }
@@ -144,7 +145,7 @@
               const args = parseToolArguments(call);
               const res = args.error
                 ? { ok: false, result: `ERROR: ${name} 的参数不是合法 JSON：${args.error.message}` }
-                : DnD.executeWorldTool(working, name, args.args, { content: contentForGame(working), settings, worldTurn: true, timeSkip: !!opts.timeSkip });
+                : DnD.executeWorldTool(working, name, args.args, { content: contentForGame(working), settings, worldTurn: true, worldTurnBudget, timeSkip: !!opts.timeSkip });
               if (name === 'world_brief' && res.ok && !opts.timeSkip) briefed = true;
               results.push(res.result);
             }

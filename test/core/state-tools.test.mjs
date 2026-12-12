@@ -38,6 +38,10 @@ test('game: tool mutations write persistent state and audit logs', () => {
 
   res = DnD.executeTool(game, 'clock', { action: 'set', name: 'awakening', value: 3, max: 6 }, { content: CONTENT });
   assert.equal(game.state.clocks.awakening.value, 3);
+  assert.ok(
+    game.worldLog.some((entry) => entry.kind === 'clock' && /awakening/.test(entry.summary)),
+    'clock changes are auditable in the world log'
+  );
 
   res = DnD.executeTool(game, 'character', { action: 'damage', id: 'kael', amount: 5 }, { content: CONTENT });
   assert.equal(res.ok, true);
@@ -84,6 +88,37 @@ test('game: tool mutations write persistent state and audit logs', () => {
   res = DnD.executeTool(noPlan, 'new_session', { title: 'Ignored' }, { content: CONTENT });
   assert.equal(res.ok, false);
   assert.match(res.result, /sessionPlan|计划/);
+});
+
+test('clock: updating a global clock keeps it global', () => {
+  const game = sampleGame();
+  let res = DnD.executeTool(game, 'clock', {
+    action: 'set', name: 'siege', value: 1, max: 20, thread_id: 'global'
+  }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(game.state.clocks.siege.threadId, '');
+
+  res = DnD.executeTool(game, 'clock', {
+    action: 'set', name: 'siege', value: 2
+  }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(game.state.clocks.siege.threadId, '', 'updating must not bind a global clock to the active line');
+});
+
+test('clock: updating a line clock keeps its line and new clocks default to the active line', () => {
+  const game = threadGame();
+  const lineId = game.state.activeThreadId;
+  let res = DnD.executeTool(game, 'clock', {
+    action: 'set', name: 'alarm', value: 1
+  }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(game.state.clocks.alarm.threadId, lineId);
+
+  res = DnD.executeTool(game, 'clock', {
+    action: 'set', name: 'alarm', value: 2
+  }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(game.state.clocks.alarm.threadId, lineId);
 });
 
 test('campaign: player/AI roster and controllers lock after the first play message', () => {
@@ -163,6 +198,38 @@ test('tools: content reading and search', () => {
 
   res = DnD.executeTool(game, 'read_content', { path: 'config/providers.json' }, { content: CONTENT });
   assert.equal(res.ok, false);
+});
+
+test('tools: shop renders a catalog card without mutating inventory or currency', () => {
+  const game = sampleGame();
+  const before = JSON.stringify(game.characters.kael.inventory);
+  const res = DnD.executeTool(game, 'shop', {
+    vendor: 'Dagna Emberhand',
+    store: 'Emberhand Smithy',
+    location: 'Greyford',
+    kind: 'sells',
+    items: [
+      { name: 'Greyford Watch Spear', description: '民兵制式长矛', price: '2 gp' },
+      { name: 'Potion of Healing', description: '恢复 2d4+2 HP', price: 50 }
+    ],
+    note: '围城时可能涨价。'
+  }, { content: CONTENT, threadId: game.state.activeThreadId });
+  assert.equal(res.ok, true);
+  assert.equal(res.shopEvent.threadId, game.state.activeThreadId);
+  const card = game.chat.at(-1);
+  assert.equal(card.role, 'shop');
+  assert.equal(card.meta.vendor, 'Dagna Emberhand');
+  assert.equal(card.meta.store, 'Emberhand Smithy');
+  assert.equal(card.meta.kind, 'sells');
+  assert.equal(card.meta.items.length, 2);
+  assert.equal(card.meta.items[1].price, '50 gp');
+  assert.equal(card.meta.note, '围城时可能涨价。');
+  assert.match(res.result, /仅展示/);
+  assert.equal(JSON.stringify(game.characters.kael.inventory), before);
+
+  const empty = DnD.executeTool(game, 'shop', { vendor: 'Dagna', items: [] }, { content: CONTENT });
+  assert.equal(empty.ok, false);
+  assert.match(empty.result, /at least one item/);
 });
 
 test('tools: narrate sends a visible mid-turn DM message to the active thread', () => {

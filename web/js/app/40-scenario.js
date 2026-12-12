@@ -147,6 +147,7 @@
         </div>
       </div>
       <div class="scenario-premise">${DnD.renderMarkdown(scenario.premise || '')}</div>
+      ${scenario.playerIdentity ? `<div class="scenario-premise"><b>玩家身份</b><div>${DnD.renderMarkdown(scenario.playerIdentity)}</div></div>` : ''}
       <div class="scenario-meta-grid">
         <div><span>规则包</span><b>${esc(rulesetName(scenario.rulesetId))}</b></div>
         <div><span>开场地点</span><b>${esc(scenario.start.currentLocation)}</b></div>
@@ -392,6 +393,10 @@
         <div class="field"><label>等级下限</label><input class="input" type="number" id="scenarioLevelMin" value="1" min="1" max="20"></div>
         <div class="field"><label>等级上限</label><input class="input" type="number" id="scenarioLevelMax" value="3" min="1" max="20"></div>
         <div class="field"><label>预计 session 数</label><input class="input" id="scenarioSessions" value="2–4" autocomplete="off"></div>
+        <div class="field"><label>结构</label><select class="select" id="scenarioStructure">
+          <option value="linear">线性剧情</option>
+          <option value="open">开放世界 / 沙盒</option>
+        </select></div>
         ${fileField}
         <div class="field span-2"><label>额外要求（可选）</label><textarea class="textarea" id="scenarioNotes" rows="2" placeholder="例如：不要道德困境；必须有龙；控制在 2 场内；适合新手 DM。"></textarea></div>
       </div>
@@ -465,6 +470,7 @@
       tone: String(scenarioFieldValue('scenarioTone') || '').trim(),
       players: String(scenarioFieldValue('scenarioPlayers') || '').trim(),
       sessions: String(scenarioFieldValue('scenarioSessions') || '').trim(),
+      structure: String(scenarioFieldValue('scenarioStructure') || 'linear').trim(),
       language: String(scenarioFieldValue('scenarioLanguage') || '中文').trim(),
       levelMin: DnD.intOr(scenarioFieldValue('scenarioLevelMin'), 1),
       levelMax: DnD.intOr(scenarioFieldValue('scenarioLevelMax'), 3),
@@ -647,6 +653,7 @@
       check = DnD.Scenario.validate(scenario);
     }
     if (!check.ok) throw new Error(`剧本校验失败：${check.problems.join(' ')}`);
+    for (const warning of check.warnings || []) appendScenarioLog(`节奏提示：${warning}`, 'warn');
     const now = DnD.nowIso();
     scenario = DnD.Scenario.normalize({
       ...check.scenario,
@@ -722,6 +729,7 @@
         <div class="scenario-draft-layout">
           <section class="scenario-draft-preview">
             ${check.ok ? '' : `<div class="notice bad">${check.problems.map(esc).join('<br>')}</div>`}
+            ${(check.warnings || []).length ? `<div class="notice">${check.warnings.map((warning) => `节奏提示：${esc(warning)}`).join('<br>')}</div>` : ''}
             <div class="scenario-draft-meta">
               <div><span>副标题</span><b>${esc(scenario.subtitle || '—')}</b></div>
               <div><span>作者</span><b>${esc(scenario.author || '—')}</b></div>
@@ -803,6 +811,7 @@
       check = DnD.Scenario.validate(scenario);
     }
     if (!check.ok) throw new Error(`修改后的剧本校验失败：${check.problems.join(' ')}`);
+    for (const warning of check.warnings || []) appendScenarioLog(`节奏提示：${warning}`, 'warn');
     const now = DnD.nowIso();
     return DnD.Scenario.normalize({
       ...check.scenario,

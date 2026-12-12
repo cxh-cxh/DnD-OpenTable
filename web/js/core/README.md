@@ -2,7 +2,7 @@
 
 `web/js/core/` 是 DnD-Open 的 UI-free 引擎：骰子、campaign 状态、角色、背包、阅读、World FS、分线、任务、传讯、工具、prompt、Markdown 和存档。
 
-66 个切片按文件名数字前缀排序，由 `tools/bundles.mjs` 的 `readSlices()` 直接 `join('')` 拼成一个完整 bundle。build、测试 harness 和 `tools/import-original.mjs` 都只通过这个入口读取 core，因此三者永远不会对切片顺序产生分歧。
+67 个切片按文件名数字前缀排序，由 `tools/bundles.mjs` 的 `readSlices()` 直接 `join('')` 拼成一个完整 bundle。build、测试 harness 和 `tools/import-original.mjs` 都只通过这个入口读取 core，因此三者永远不会对切片顺序产生分歧。
 
 架构总览和“改什么读哪里”见 [docs/ARCHITECTURE.md](../../../docs/ARCHITECTURE.md)。
 
@@ -22,7 +22,7 @@
 | `10-dice.js` | 骰子表达式解析、随机数、`rollOutcome` 成功/失败判定 |
 | `11-progression.js` | XP 阈值/等级换算、`canLevelUp`、角色 `progression` 归一化、`basicProgression` 基础路线、生命骰查询 |
 | `12-character.js` | 规则包属性/资源/技能规范化、5e 兼容同步、角色卡、派生值、伤害/治疗/XP |
-| `13-inventory.js` | 物品规范化、背包增删改、装备同步、旧 `equipment` 迁移 |
+| `13-inventory.js` | 物品规范化、背包增删改、装备字段/需求/效果、攻击档案、旧 `equipment` 迁移 |
 | `14-reading.js` | 语言别名、书籍定义、阅读记录与进度规范化 |
 | `15-memory-plan.js` | AI 记忆、计划、玩家 SAY/DO/INTENT 回复解析 |
 | `16-survival.js` | 饱腹/精力状态、衰减、补充、阈值标签、wait 分段恢复/暂停、时间跳跃结算与 prompt/UI helper |
@@ -54,16 +54,17 @@
 | `53-tool-npc.js` | `toolNpc` 与 NPC 世界文件双写 |
 | `54-tool-thread.js` | `toolThread`（含 `thread merge`）、`toolClock` |
 | `55-tool-character.js` | `toolCharacter` |
-| `56-tool-inventory.js` | `toolInventory`、背包变更提示气泡 |
+| `56-tool-inventory.js` | `toolInventory`、预设发放、背包变更提示气泡 |
 | `57-book-reading.js` | 书籍状态、阅读检定/豁免、固定效果与发现结算 |
 | `58-book-start.js` | `bookStart`：语言门槛、`thread wait`、共享进度 |
 | `59-tool-book.js` | `toolBook` |
 | `60-tool-memory-plan.js` | `toolMemory`、`toolPlan` |
 | `61-tool-scene.js` | 内容工具、`set_scene`、`show_handout`、`narrate`、`round` |
 | `62-tool-world.js` | DM2 世界工具：快照、时间、天气、NPC/clock/flag、事件、简报 |
+| `63-tool-shop.js` | `shop` 工具、商店目录卡数据、AI/DM 历史压缩格式 |
 | `70-schema-core.js` | `DM_TOOLS_CORE`：掷骰、状态、日志、tick、时间跳跃、session、备份 |
 | `71-schema-social.js` | `DM_TOOLS_SOCIAL`：任务、NPC、分线、传讯、时钟、角色 |
-| `72-schema-campaign.js` | `DM_TOOLS_CAMPAIGN`：背包、书籍、记忆、计划 |
+| `72-schema-campaign.js` | `DM_TOOLS_CAMPAIGN`：背包、商店、书籍、记忆、计划 |
 | `73-schema-scene.js` | `DM_TOOLS_SCENE`：内容检索、场景、手札、叙述、回合、AI 征询 |
 | `74-schema-world.js` | `DM_TOOLS_WORLD`：World FS 索引、读取、写入、归档 |
 | `75-schema-world-dm2.js` | `WORLD_TOOLS`：世界 DM 专用 schema（不拆分） |

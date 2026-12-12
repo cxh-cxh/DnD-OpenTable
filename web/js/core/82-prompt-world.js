@@ -53,6 +53,14 @@
     lines.push('');
     lines.push('# 内容索引');
     lines.push(contentIndexText(content));
+    const files = contentFiles(content);
+    const scenarioRules = String(files['dm/world.md'] || files['dm/screen.md'] || '').trim();
+    if (scenarioRules) {
+      lines.push('');
+      lines.push('# 剧本世界层规则（优先于通用习惯）');
+      lines.push('以下内容来自当前剧本速查。只把它用于世界层；忽略其中面向 DM1/PC 的开场、战斗和场景指令。');
+      lines.push(truncate(scenarioRules, 4000));
+    }
     lines.push('');
     lines.push(worldManifestText(game, { threadId: '*', maxChars: 3000 }));
     const changes = worldChangesText(game, { limit: 5, threadId: '*' });
@@ -62,13 +70,16 @@
     }
     lines.push('');
     lines.push('# 最近世界日志');
-    const recent = recentWorldLog(game, { limit: 60 });
-    lines.push(recent.length ? truncate(recent.map(formatWorldLogEntry).join('\n\n'), 16000) : '（还没有世界日志。）');
+    // Keep the automatic log window focused on recent continuity. DM2 can read
+    // older entries with `read_world_log`; a large auto-injected novel makes it
+    // continue the previous scene instead of settling only what is due.
+    const recent = recentWorldLog(game, { limit: 30 });
+    lines.push(recent.length ? truncate(recent.map(formatWorldLogEntry).join('\n\n'), 8000) : '（还没有世界日志。）');
     lines.push('');
     lines.push('# 世界回合任务');
-    lines.push('- 读取自上次世界回合以来的日志，判断 NPC、阵营、天气、时钟和地点应该发生什么。');
+    lines.push('- 读取自上次世界回合以来的日志，只结算已经排定/到期的进程；没有到期进程时保持现状，不要新增剧情钩子。');
     lines.push('- 只推进世界层；不要替玩家或 AI 玩家行动，不要写对话。');
-    lines.push('- 结束时必须调用 `world_brief`。');
+    lines.push('- 结束时必须调用 `world_brief`；没有变化就写安静简报。');
     if (textMode) {
       lines.push('');
       lines.push(TEXT_TOOL_PROTOCOL);

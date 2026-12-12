@@ -384,7 +384,27 @@
       if (!character.proficiency.skills.length) warnings.push('还没有选择技能熟练。');
       if (!character.proficiency.saves.length) warnings.push('还没有选择豁免熟练。');
     }
-    if (!character.attacks.length) warnings.push('还没有写攻击或常用动作。');
+    if (character.attacks.length) {
+      warnings.push('检测到旧 attacks 字段；攻击应由已装备武器派生，请删除 attacks 并把武器写入 inventory。');
+    }
+    if (!character.attacks.length && !(character.inventory || []).some((item) => item.slot === 'weapon' && item.equipped)) {
+      warnings.push('还没有已装备武器（旧 attacks 也没有）；角色卡会显示 Unarmed，攻击方式应由初始武器决定。');
+    }
+    const equippedWeapons = (character.inventory || []).filter((item) => item.slot === 'weapon' && item.equipped);
+    const incompleteWeapon = equippedWeapons.find((item) => !item.damage || !item.damageType || !item.weaponType || !Array.isArray(item.weaponProperties));
+    if (incompleteWeapon) {
+      const missing = ['damage', 'damageType', 'weaponType', 'weaponProperties'].filter((key) => {
+        const value = incompleteWeapon[key];
+        return key === 'weaponProperties' ? !Array.isArray(value) : !value;
+      });
+      warnings.push(`已装备武器「${incompleteWeapon.name}」缺少 ${missing.join(' / ')}；攻击档案会使用默认值，建议让角色专家补全。`);
+    }
+    for (const weapon of equippedWeapons) {
+      const requirement = DnD.checkEquipmentRequirements(character, weapon);
+      if (!requirement.ok) {
+        warnings.push(`已装备武器「${weapon.name}」不满足属性需求：${requirement.missing.join('、')}；请让 DM 确认或调整装备。`);
+      }
+    }
     if (!character.features.length) warnings.push('还没有写职业/种族特性。');
     if (!character.personality.traits && !character.personality.ideals && !character.personality.bonds && !character.personality.flaws) {
       warnings.push('还没有写性格（特质/理想/羁绊/缺陷）。');
@@ -799,14 +819,20 @@
         attributes: Object.fromEntries((ruleset.attributes || []).map((attr) => [attr.key, attr.default ?? 50])),
         resources: Object.fromEntries((ruleset.resources || []).map((res) => [res.key, { current: res.initial ?? 0, max: res.max ?? res.initial ?? 0, temp: 0 }])),
         skills: Object.fromEntries((skillKeys.length ? skillKeys.slice(0, 4) : ['example_skill']).map((key) => [key, 50])),
-        attacks: [{ name: '武器/动作', bonus: 0, damage: '1d6', notes: '' }],
-        inventory: [{ name: '物品', tags: ['tag'], description: '1–2 句。' }],
+        inventory: [{ name: '武器', tags: ['武器'], slot: 'weapon', equipped: true, weaponType: 'longsword', damage: '1d6', damageType: 'slashing', weaponProperties: [], range: 'melee', description: '1–2 句世界内描述。' }],
         features: ['特性或职业能力'],
         personality: { traits: '', ideals: '', bonds: '', flaws: '' },
         notes: '外观、习惯、关系与剧情钩子。'
       }, null, 2),
       '```',
       '把最终卡放在 `<character_json>` 里；如果仍需要玩家确认，则用 `<character_turn>` 的 `final:true` + `character` 字段。',
+      '',
+      '## 装备格式（必须遵守）',
+      '- 不要输出 `attacks` 或旧 `equipment` 字符串数组；攻击由已装备武器派生。',
+      '- 武器：`slot:"weapon"`、`equipped`、`weaponType`、`damage`（只写骰式）、`damageType`、`weaponProperties`（小写英文数组）、`range`；`requirements` 只用当前规则包的属性键，值为 1–30。',
+      '- 护甲/盾牌：用 `slot`、`equipped` 和 `effects` 写 AC 等结构化效果（`effects` 只是物品字段，不要生成顶层 AC）；description 只写世界内描述。',
+      '- 弹药/可堆叠物品用 `quantity`，名字不要带数量前缀；药水/消耗品用 `heal`（如适用）。',
+      '- `tier`、`source`、`presetId` 是 DM 内部字段，不要输出；旧 `properties` 不是武器属性，武器属性只能用 `weaponProperties`。',
       '',
       '## 质量要求',
       '- 角色动机、能力和资源要互相支持；不要只写数值。',
@@ -824,9 +850,9 @@
       name: '角色名',
       race: 'Human',
       class: 'Fighter',
-      subclass: '可选',
+      subclass: '',
       level: 1,
-      background: '背景（自由模式写“通用”）',
+      background: '通用',
       alignment: 'True Neutral',
       abilities: { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 },
       proficiency: {
@@ -842,11 +868,10 @@
         hp: { current: 11, max: 11, temp: 0 },
         hitDice: { total: '1d10', remaining: 1 }
       },
-      attacks: [{ name: 'Longsword', bonus: 5, damage: '1d8+3 slashing', notes: '' }],
       inventory: [
-        { name: 'Longsword', tags: ['武器', '近战'], slot: 'weapon', equipped: true, description: '1d8+3 挥砍。' },
-        { name: 'Chain Mail', tags: ['护甲', '重甲'], slot: 'armor', equipped: true, description: 'AC 16。' },
-        { name: 'Potion of Healing', tags: ['消耗品', '治疗'], heal: '2d4+2', description: '恢复 2d4+2 HP。' },
+        { name: 'Longsword', tags: ['武器', '近战'], slot: 'weapon', equipped: true, weaponType: 'longsword', damage: '1d8', damageType: 'slashing', weaponProperties: ['versatile'], range: 'melee', description: '标准长剑，剑身有使用痕迹。' },
+        { name: 'Chain Mail', tags: ['护甲', '重甲'], slot: 'armor', equipped: true, requirements: { attributes: { str: 13 } }, effects: [{ kind: 'ac', value: '16' }], description: '链甲（重甲），保养良好。' },
+        { name: 'Potion of Healing', tags: ['消耗品', '治疗'], heal: '2d4+2', description: '一小瓶红色药液，闻起来有铁锈和草药味。' },
         { name: 'Elara 的便条', tags: ['信息'], description: '“地窖第三块砖后。”' },
         { name: '手绘村庄地图', tags: ['信息', '地图'], description: '【村庄】方位：上北。图例：S=南门；M=市场；T=钟楼。路线：S→M→T。' }
       ],
@@ -874,12 +899,12 @@
       personality: { traits: '', ideals: '', bonds: '', flaws: '' },
       notes: '外观、习惯、人际关系、可被 DM 利用的钩子。',
       card: {
-        mode: 'free | scenario | manual',
+        mode: 'free',
         concept: '一句话概念',
         tags: ['frontline', 'noble'],
-        scenarioId: '仅剧情模式填写',
-        scenarioTitle: '仅剧情模式填写',
-        scenarioLevel: '例如 1–3'
+        scenarioId: '',
+        scenarioTitle: '',
+        scenarioLevel: ''
       }
     };
     return [
@@ -895,7 +920,7 @@
       '5. 校验手填角色卡时，先输出 <character_review>简短中文检查结果</character_review>，再输出 <character_json>完整修正版</character_json>。',
       '6. 不包含真实个人信息、API Key、密码、本地文件路径或任何凭据。不要复制受版权保护的长段原文。',
       '7. 中文为主；D&D 专有名词、职业、法术、怪物名可保留英文。',
-      '8. 角色必须能在 D&D 5e 规则下直接运行：属性 1–30、等级 1–20、HP/AC/熟练/攻击/背包齐全。',
+      '8. 角色必须能在 D&D 5e 规则下直接运行：属性 1–30、等级 1–20、HP/AC/熟练/已装备武器/背包齐全。',
       '',
       '## 职业与生命骰',
       '- Barbarian d12, Fighter/Paladin/Ranger d10, Bard/Cleric/Druid/Monk/Rogue/Warlock d8, Sorcerer/Wizard d6。',
@@ -906,17 +931,31 @@
       JSON.stringify(schema, null, 2),
       '```',
       '',
+      '## 装备格式（必须遵守）',
+      '- 不要输出 `attacks`：攻击档案由已装备武器派生。也不要输出旧 `equipment` 字符串数组。',
+      '- 武器：`slot:"weapon"`、`equipped`、`weaponType`、`damage`（只写骰式，如 `1d8`、`1d8+1`；不要写伤害类型、命中加值或总伤害）、`damageType`、`weaponProperties`（小写英文数组：finesse / light / heavy / two-handed / versatile / reach / thrown / ranged / ammunition / loading / special）、`range`（`melee`，或 `20/60`、`80/320`）。',
+      '- 护甲/盾牌：`slot:"armor"` 或 `"shield"`、`equipped`，用 `effects` 写 AC 等结构化效果，例如 `[{ "kind": "ac", "value": "16" }]` 或 `[{ "kind": "ac", "value": "+2" }]`；description 只写世界内描述，不写“AC 16”这类数值。',
+      '- 属性需求只写 `requirements: { "attributes": { "str": 13 } }`，值为 1–30；装备没有职业限制，不要写 classes / excludeClasses。',
+      '- 消耗品/药水用 `heal` 写骰式或固定值；description 只写世界内描述。',
+      '- 弹药和可堆叠物品用 `quantity` 表示数量，名字不要带数量前缀（name 写 `Arrows`，quantity 写 40）。',
+      '- `tier`、`source`、`presetId` 是 DM 内部字段，不要输出。',
+      '- 旧字段 `properties` 不是武器属性；武器属性只能用 `weaponProperties`。',
+      '- 每件物品必须有 `name`、`tags`、`description`；`slot` 只给可装备物品，普通物品不要写 `slot` 或 `equipped`。',
+      '',
       '## 数值要求',
       '- 技能与豁免使用小写英文键：athletics、perception、sleight of hand、str、dex 等。',
       '- HP 用职业生命骰 + CON 调整值计算；1 级取满骰，升级取平均值或合理值。',
-      '- AC 要与装备一致（无甲 10 + DEX，轻甲/中甲/重甲按规则）。',
+      '- AC 是创建时的初始参考值，要与初始装备一致（无甲 10 + DEX，轻甲/中甲/重甲按规则）；系统不会在游戏中自动重算，DM 会按装备与状态裁决。',
       '- 施法者填写 spells.ability，并给出 saveDC、attackBonus、cantrips、known、slots。',
-      '- 至少 2 条 features、1 个可用攻击或常用动作、3 件 inventory；每件物品写 name、tags、description，描述保持 1–2 句。',
-      '- 武器/护甲/盾牌/饰品类物品设置 slot（weapon/armor/shield/accessory）；equipped 只标记创建时已经穿在身上的初始装备。普通物品不要写 slot 或 equipped。',
+      '- 至少 2 条 features、1 件已装备武器、3 件 inventory；每件物品写 name、tags、description，描述保持 1–2 句。',
+      '- 武器/护甲/盾牌/饰品类物品设置 slot（weapon/armor/shield/accessory）；武器必须有 weaponType、damage、damageType、weaponProperties、range；护甲/盾牌用 effects 写 AC 等效果；属性需求只写 requirements.attributes，装备没有职业限制。equipped 只标记创建时已经穿在身上的初始装备。普通物品不要写 slot 或 equipped。',
+      '- 不要写 `tier` 或“稀有度等级”：`tier` 是 DM 内部节奏信息，角色创建界面不应出现。',
       '- 信息物品（笔记、密码、暗号）把内容放在 description 里；不要另造隐藏字段。描述必须自包含：换一个上下文也能读懂。地图/示意图用符号+图例+地点/路线，不要只写“一张地图”。',
       '- 至少写 2 条 personality（特质/理想/羁绊/缺陷中的任意组合）。',
       '- notes 里写外观、习惯、与剧情可连接的钩子；不要写 DM 秘密。',
       '- 自由模式背景写“通用”；剧情模式背景要与剧本设定契合，但不要绑定到具体战役进度。',
+      '- `subclass` 没有时留空字符串，不要写“可选”。',
+      '- `card.mode` 只能是 `free` / `scenario` / `manual`：自由模式用 `free`，剧情模式用 `scenario`，手填校验保留原值；剧情模式填 `scenarioId`、`scenarioTitle`、`scenarioLevel`，自由模式留空字符串。',
       '',
       '## 升级路线（progression）与创建时补全',
       '- progression 是「目标等级 → 升级条目」的映射，键为 2–20 的等级；它让角色能在游戏内升级，不用 DM 重新生成角色卡。',
@@ -1233,7 +1272,9 @@
       '检查重点：',
       '- `rulesetId` 是否是当前规则包；`attributes` 是否只包含规则包声明的键。',
       '- `resources` 是否是 `{ current, max, temp }`，是否在规则包范围内。',
-      '- `skills` 是否是数值 map；攻击、背包、特性、性格和 notes 是否完整。',
+      '- `skills` 是否是数值 map；已装备武器、背包、特性、性格和 notes 是否完整。',
+      '- 不要保留 `attacks` 或旧 `equipment` 数组；武器检查 weaponType/damage/damageType/weaponProperties/range，护甲/盾牌用 effects，requirements 只用当前规则包属性键，弹药/消耗品用 quantity。',
+      '- 不要出现 `tier`、`source`、`presetId`；旧 `properties` 不是武器属性，必须改成 `weaponProperties`。',
       '- 不要添加 5e 的六项 abilities、level、spells、proficiency、DM 秘密或战役进度。',
       '',
       (Array.isArray(problems) && problems.length)
@@ -1277,6 +1318,7 @@
       '- 保留原 id 和 card 的 mode/concept/tags/scenario 来源；不要编造来源。',
       '- 不要引入 5e 的六项 abilities、level、spells、proficiency 或 progression。',
       '- 属性/资源/技能必须符合规则包。',
+      '- 保持结构化装备格式：不要新增 attacks/tier；武器用 weaponProperties/damage/damageType/range，护甲/盾牌用 effects，requirements 只用当前规则包属性键，弹药/消耗品用 quantity。',
       '',
       '现在只输出 <character_json>...</character_json>。'
     ].join('\n');
@@ -1295,6 +1337,7 @@
       '',
       '修正要求：',
       '- 只修 attributes/resources/skills 和缺失字段；不要引入 5e 的六项 abilities、level、spells、proficiency 或 progression。',
+      '- 删除 attacks/equipment/tier；武器补 weaponType/damage/damageType/weaponProperties/range，护甲/盾牌用 effects，requirements 只用当前规则包属性键，弹药/消耗品用 quantity。',
       '',
       '请只输出修正后的完整 <character_json>...</character_json>。不要解释。'
     ].join('\n');
@@ -1314,7 +1357,12 @@
       '- progression 是否按种族和职业补齐到覆盖范围；施法者 spells.slots 是否为该等级全量快照；子职/ASI 是否在正确等级；未定分支是否用 choices。',
       '- 六项属性是否 1–30；HP/AC/先攻/熟练加值/被动察觉是否一致。',
       '- 技能与豁免是否使用小写英文键；是否存在不存在的技能。',
-      '- 攻击、背包、特性、法术是否与职业和等级匹配；背包物品是否有 name、tags、简短 description，装备类物品是否有 slot。',
+      '- 不要保留 `attacks` 或旧 `equipment` 数组：攻击必须由已装备武器派生；把旧攻击转成结构化 inventory 武器，重复或纯叙述项删除。',
+      '- 每件武器检查 `weaponType`、`damage`、`damageType`、`weaponProperties`、`range`；`damage` 只能是骰式；旧 `properties` 必须改成 `weaponProperties`。',
+      '- 护甲/盾牌检查 `slot`、`equipped`、`effects`；把 AC 等数值从 description 移到 `effects`，description 只保留世界内描述。',
+      '- 每件物品检查 `name`、`tags`、简短 `description`；装备类物品必须有 `slot`；背包、特性、法术与职业和等级匹配。',
+      '- `requirements` 只允许 `attributes`（1–30），不要 classes/excludeClasses；不要出现 `tier`、`source`、`presetId`。',
+      '- 弹药和可堆叠物品用 `quantity`，名字不要带数量前缀；药水用 `heal`。',
       '- 性格（特质/理想/羁绊/缺陷）和 notes 是否足以让 DM 使用。',
       '- 不要添加战役进度、DM 秘密、其他角色秘密或玩家控制者。',
       '',
@@ -1362,6 +1410,7 @@
       '- 保留原 id 和 card 的 mode/concept/tags/scenario 来源；不要编造来源。',
       '- 如果玩家要求“更强/更弱/更黑暗/换职业/增加剧情钩子”，要落实到具体数值与文字。',
       '- 如果修改了种族、职业、等级或子职，同步重建 progression，保持种族/职业特性与等级一致。',
+      '- 保持结构化装备格式：不要新增 `attacks`/`tier`；武器用 weaponProperties/damage/damageType/range，护甲/盾牌用 effects，requirements 只写 attributes，弹药/消耗品用 quantity。',
       '- 数值必须仍然可运行。',
       '',
       '现在只输出 <character_json>...</character_json>。'
@@ -1383,6 +1432,9 @@
       '',
       '修正要求：',
       '- 按角色的种族和职业补全 progression；缺路线或与等级不符时重建到覆盖范围。',
+      '- 删除 `attacks`、旧 `equipment` 和 `tier`；把攻击与装备转成结构化 inventory。',
+      '- 武器补 weaponType/damage/damageType/weaponProperties/range；damage 只写骰式；旧 properties 改成 weaponProperties。',
+      '- 护甲/盾牌用 effects 写 AC 等效果；requirements 只写 attributes；弹药/消耗品用 quantity，药水用 heal。',
       '',
       '请只输出修正后的完整 <character_json>...</character_json>。不要解释。'
     ].filter(Boolean).join('\n');

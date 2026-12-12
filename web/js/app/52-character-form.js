@@ -37,7 +37,6 @@
     APP.characterFormCreatedAt = original?.createdAt || '';
     const ruleset = DnD.Ruleset.get(c.rulesetId) || DnD.Ruleset.default();
     const generic = ruleset.id !== 'dnd5e';
-    const attacks = (c.attacks || []).map((a) => [a.name, DnD.signed(a.bonus), a.damage, a.notes].filter(Boolean).join(' | ')).join('\n');
     const slots = Object.entries(c.spells?.slots || {}).map(([l, n]) => `${l}:${n}`).join(', ');
     const check = (list, value) => (Array.isArray(list) ? list : []).includes(value);
     const classOptions = Object.keys(DnD.CLASS_HIT_DICE).map((name) => `<option>${name[0].toUpperCase() + name.slice(1)}</option>`).join('');
@@ -91,10 +90,10 @@
             <div class="character-check-grid">${skillChecks}</div>
           </details>`}
           <details class="character-form-section" open>
-            <summary>攻击、装备与特性</summary>
+            <summary>装备与特性</summary>
             <div class="form-grid">
-              <div class="field span-2"><label>攻击（每行：名称 | 命中加值 | 伤害 | 备注）</label><textarea class="textarea mono" name="attacks" rows="4" placeholder="Longsword | +5 | 1d8+3 slashing | 单手">${esc(attacks)}</textarea></div>
-              <div class="field span-2"><label>背包（每行：数量× 名字 | 词条（逗号分隔，可留空） | 简短描述）</label><textarea class="textarea mono" name="inventory" rows="5" placeholder="Longsword | 武器, 近战 | 1d8+3 挥砍&#10;2× Potion of Healing | 消耗品, 治疗 | 恢复 2d4+2 HP&#10;20× 箭 | 弹药 | 一捆箭&#10;Elara 的便条 | 信息 | “地窖第三块砖后。”">${esc(inventoryToLines(c.inventory))}</textarea><div class="hint">数量前缀可写 <code>2× 药水</code> 或 <code>2x 药水</code>；不带数量默认 1。同名、同词条、同描述的消耗品/弹药会自动堆叠，装备和书籍不自动堆叠。描述保持 1–2 句；信息物品必须自包含。多行地图用 \n 表示换行。带「武器/护甲/盾牌/饰品」词条或明显装备名的物品会自动标记为可装备；游戏中装备/卸下需要 DM 确认。</div></div>
+              <div class="field span-2"><div class="hint">攻击方式由已装备武器决定：在背包里添加带「武器」词条（或能自动识别为武器）的物品，游戏中由 DM 确认装备后，角色卡会按该武器的伤害、类型和属性显示攻击档案。这里不再手填攻击加值。</div></div>
+              <div class="field span-2"><label>背包（每行：数量× 名字 | 词条（逗号分隔，可留空） | 简短描述）</label><textarea class="textarea mono" name="inventory" rows="5" placeholder="Longsword | 武器, 近战 | 剑身有旧蚀痕&#10;2× Potion of Healing | 消耗品, 治疗 | 恢复 2d4+2 HP&#10;20× 箭 | 弹药 | 一捆箭&#10;Elara 的便条 | 信息 | “地窖第三块砖后。”">${esc(inventoryToLines(c.inventory))}</textarea><div class="hint">数量前缀可写 <code>2× 药水</code> 或 <code>2x 药水</code>；不带数量默认 1。同名、同词条、同描述的消耗品/弹药会自动堆叠，装备和书籍不自动堆叠。描述保持 1–2 句；装备数值、需求与效果由 DM 或角色专家写入结构化字段，编辑这一行不会清空它们。游戏中装备/卸下需要 DM 确认。</div></div>
               <div class="field span-2"><label>特性（每行一条）</label><textarea class="textarea" name="features" rows="5" placeholder="Second Wind&#10;Action Surge">${esc((c.features || []).join('\n'))}</textarea></div>
             </div>
           </details>
@@ -195,20 +194,6 @@
     }).filter(Boolean);
   }
 
-  function parseCharacterAttacks(value) {
-    return characterLines(value).map((line) => {
-      const parts = line.split('|').map((s) => s.trim());
-      const bonusText = parts[1] || '';
-      const bonus = Number(String(bonusText).replace(/[^0-9+-]/g, '')) || 0;
-      return {
-        name: parts[0] || 'Attack',
-        bonus,
-        damage: parts[2] || '',
-        notes: parts[3] || ''
-      };
-    });
-  }
-
   function parseSpellSlots(value) {
     const out = {};
     for (const part of String(value || '').split(/[,;]/)) {
@@ -283,7 +268,7 @@
         ...(original?.combat?.statusDetails ? { statusDetails: original.combat.statusDetails } : {}),
         ...(original?.combat?.exhaustion !== undefined ? { exhaustion: original.combat.exhaustion } : {})
       },
-      attacks: parseCharacterAttacks(fd.get('attacks')),
+      attacks: Array.isArray(original?.attacks) ? original.attacks : [],
       inventory: mergeInventoryMeta(parseInventoryLines(fd.get('inventory')), original?.inventory),
       features: characterLines(fd.get('features')),
       spells: genericForm

@@ -66,6 +66,7 @@
         worldviewId: normalizeWorldviewId(opts.worldviewId),
         tone: opts.tone || 'Heroic fantasy, real stakes, no fudged dice.',
         premise: opts.premise || '',
+        playerIdentity: opts.playerIdentity || '',
         createdAt: ts,
         updatedAt: ts,
         lastPlayed: null
@@ -106,7 +107,8 @@
       links: [],
       dispatches: [],
       cycle: null,
-      cycleNumber: 0
+      cycleNumber: 0,
+      lootAwards: {}
     };
   }
 
@@ -119,6 +121,7 @@
     c.campaign.worldviewId = normalizeWorldviewId(c.campaign.worldviewId);
     c.campaign.system = c.campaign.system || (rulesetById(c.campaign.rulesetId) || defaultRuleset()).name;
     c.campaign.tone = c.campaign.tone || 'Heroic fantasy, real stakes, no fudged dice.';
+    c.campaign.playerIdentity = truncate(String(c.campaign.playerIdentity || ''), 2000);
     c.campaign.createdAt = c.campaign.createdAt || nowIso();
     c.campaign.updatedAt = c.campaign.updatedAt || nowIso();
     c.campaign.lastPlayed = c.campaign.lastPlayed || null;
@@ -172,6 +175,19 @@
     c.encyclopedia = normalizeEncyclopedia(c.encyclopedia);
     c.cycle = normalizeCycle(c.cycle);
     c.cycleNumber = Math.max(0, intOr(c.cycleNumber, c.cycle?.number || 0));
+    c.lootAwards = isPlainObject(c.lootAwards) ? c.lootAwards : {};
+    for (const [key, value] of Object.entries(c.lootAwards)) {
+      if (!isPlainObject(value)) {
+        delete c.lootAwards[key];
+        continue;
+      }
+      c.lootAwards[key] = {
+        at: oneLine(value.at, 40),
+        to: oneLine(value.to, 80),
+        itemId: oneLine(value.itemId, 80),
+        count: Math.max(0, intOr(value.count, 0))
+      };
+    }
     return c;
   }
 

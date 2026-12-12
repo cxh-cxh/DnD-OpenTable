@@ -25,14 +25,14 @@ library/
   README.md             # 用户数据说明，可提交
 ```
 
-- 角色仍是 `<id>.json`；剧本是**目录包**。`scenario.json` 只存 `format/version/id/title/premise/start/seed/worldSeed/sessionPlan/origin/createdAt/updatedAt` 等大纲字段，`files` 正文放在 `dm/`、`players/` 下的真实文件里。
+- 角色仍是 `<id>.json`；剧本是**目录包**。`scenario.json` 只存 `format/version/id/title/premise/playerIdentity/start/seed/worldSeed/sessionPlan/origin/createdAt/updatedAt` 等大纲字段，`files` 正文放在 `dm/`、`players/` 下的真实文件里。`playerIdentity` 是玩家队伍的固定身份/权限，开局写入 `campaign.playerIdentity`，并注入 DM 与 AI 玩家 prompt。
 - 文件内容是**规范化后的内层对象**，不写导出包装、不写 `exportedAt`；`createdAt` / `updatedAt` 保留。规范化条目本身可带顶层 `format` / `version`，所以不需要再包一层。
 - `{ format, version, character|scenario }` 包装只是 `PUT` / 导入的**传输信封**：`DnD.FileLibrary.put()` 发送包装，服务端 `validatePayload` 解包后落盘；`GET` / `list` 返回的 `item` 是内层对象，客户端不再解包。
 - id 必须匹配 `^[a-z0-9][a-z0-9._-]{0,120}$`；`init` 保留；`.`、`..`、斜杠、反斜杠、控制字符、Windows 设备名（`CON`、`NUL`、`COM1`…）都拒绝。客户端生成 id 时用 `DnD.slugify` 等安全规则，写不进去就报错，不静默改名。
 - 旧版 `library/scenarios/<id>.json`（`files` 内嵌）继续可读；保存/删除时清理旧文件，转换工具见 `tools/migrate-scenario-packages.mjs`。
 - 目录名 stem 是规范 id；`scenario.json` 内 id 不一致时以目录名为准，并记 `internal id differs from filename`。
 - 剧本文件路径只允许 `dm/`、`players/` 下的 `.md`/`.txt`；单包最多 48 个文件、单文件 200,000 字符、总计 500,000 字符、总计 8MB。`scenario.json` 的 `fileList` 记录写入时的文件清单；读取时缺文件只 warning，不自动用别的来源覆盖。
-- 内置剧本不再存在；仓库自带三个样例包作为普通文件库条目，可编辑、复制、删除。
+- 内置剧本不再存在；仓库自带两个公开样例包（《五日驿路》《围攻》）作为普通文件库条目，可编辑、复制、删除。
 
 ## 3. 首次迁移与 `.initialized`
 

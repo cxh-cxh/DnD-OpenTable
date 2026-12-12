@@ -494,6 +494,9 @@
     if (!opts.headless && opts.cycle !== false && !turnFailed && !APP.lastTurnAborted && !metaHint && !tableTalk) {
       await runSideLineCycle();
     }
+    if (!opts.headless && !turnFailed && !APP.lastTurnAborted && !metaHint && !tableTalk) {
+      await ensureMergedLineRound();
+    }
     return {
       ok: !turnFailed && !APP.lastTurnAborted,
       aborted: !!APP.lastTurnAborted,
@@ -899,7 +902,7 @@
       limits.levelUpQueue.push(res.deferred.payload || {});
       return levelUpDeferredMessage(res.result, res.deferred.payload || {});
     }
-    if (res.narrated || res.questEvent) renderLive({ forceScroll: true });
+    if (res.narrated || res.questEvent || res.shopEvent) renderLive({ forceScroll: true });
 
     if (res.deferred?.type === 'round') {
       const d = res.deferred;

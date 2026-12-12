@@ -100,6 +100,14 @@
     return `# DM Notes\n${truncate(text, intOr(options?.maxChars, 12000))}`;
   }
 
+  // Fixed campaign identity: who the party is, what they answer to, and what
+  // town officials may not order them to do. Kept in the stable block so it
+  // does not get re-sent as a changing turn value.
+  function playerIdentityText(game) {
+    const campaign = game?.state?.campaign || {};
+    return truncate(String(campaign.playerIdentity || game?.scenario?.playerIdentity || '').trim(), 2000);
+  }
+
   // Only scenario-plan projections use the `world/events/plan-` prefix. Runtime
   // events written by `world_event` must stay visible to DM1 even when the
   // session card already indexes the current plan's event cards.
@@ -117,6 +125,7 @@
     ['book', '书籍'],
     ['lore', '设定 / 传说'],
     ['handout', '手札'],
+    ['item', '预设物品'],
     ['event', '事件'],
     ['note', '笔记']
   ];
@@ -388,12 +397,31 @@
       stable.push('剧本与当前战役设定优先；以下只用于补足未覆盖内容的风格与宏观锚点。');
       stable.push(worldview);
     }
+    const identity = playerIdentityText(game);
+    if (identity) {
+      stable.push('');
+      stable.push('# 玩家身份');
+      stable.push(identity);
+      stable.push('这是玩家队伍的固定身份与权限。按它裁决 NPC 的请求、命令和城镇事务；具体权限以这段文字为准。');
+    }
     stable.push('');
     stable.push('# 运行说明');
     stable.push(`- 上下文模式：${mode}；内容注入：${settings?.contentInjection === 'full' || mode === 'full' ? '全量' : '按需检索'}。`);
     stable.push('- 需要 AI/人类一起表态时用 `round open`（当前线所有可行动角色自动加入，不用 character_ids 排除）。open 后本回合结束，系统会并行收集宣言；全员确认后系统会叫你审查（探索/旅行轮；battle 轮按战斗轮规则，逐个行动者推进，不进入审查）。不要在一个行动回合里用 `round open` 循环追问同一个人；桌边交谈中的新点名/新请求不受此限，仍必须重新用 `ask_players` 让该角色自己回应。');
-    stable.push('- `round open` 的 scene 至少写清时间地点、可感知细节、已知事实、角色状态/资源、风险与选择；计划会议/复杂抉择明确要求 2–5 句计划，AI 的 INTENT 必须包含下一步。');
-    stable.push('- `round open` 的 scene 是完整共享叙事，会作为你的自然语言叙述原样发给玩家，AI 也收到同一段；同时提供 handoff（1–3 句），只补充 scene 没有的新信息，不要复述 scene。问题/行动选项放 question/options：当前线有人类玩家时，至少给 2–3 个具体选项；玩家 UI 会在对话里的行动提示卡显示问题和选项，点击只预填输入框，不自动发送。选项只是建议，不是限制；玩家/AI 可以选择选项之外的行动，不要因此拒绝或要求改选。用自然语言写，只写角色能感知的信息；不要写 HP/风险清单/系统指令/“请各自说明”这类非叙事内容。`round open` 后本回合结束，scene + handoff 就是完整开场，不要再写最终叙述。');
+    stable.push('- `round open` 的 scene 至少写清时间地点、可感知细节、已知事实、角色状态/资源、风险与选择；安全/hub 场景可以只写地点、可感知细节和可做的事，不要为了满足“风险”而制造新威胁；计划会议/复杂抉择明确要求 2–5 句计划，AI 的 INTENT 必须包含下一步。');
+    stable.push('- `round open` 的 scene 是完整共享叙事，会作为你的自然语言叙述原样发给玩家，AI 也收到同一段；同时提供 handoff（1–3 句），只补充 scene 没有的新信息，不要复述 scene。问题/行动选项放 question/options：当前线有人类玩家时，至少给 2–3 个具体选项；玩家 UI 会在对话里的行动提示卡显示问题和选项，点击只预填输入框，不自动发送。选项只是建议，不是限制；玩家/AI 可以选择选项之外的行动，不要因此拒绝或要求改选。用自然语言写，只写角色能感知的信息；不要写 HP/风险清单/系统指令/“请各自说明”这类非叙事内容。当前场景已收束且没有即时威胁时，question 用“接下来你们想去哪里/做什么？”，options 用地点/活动；只有即时威胁/倒计时才用“这一轮做什么”。`round open` 后本回合结束，scene + handoff 就是完整开场，不要再写最终叙述。');
+    stable.push('- **节奏属于玩家**：不要用新事件/新威胁/新线索催玩家做决定。玩家说等待、观望、按兵不动或还在讨论时，允许场景安静；只结算时间和已经排定的触发，不要每轮追加“又发生了 X”。世界简报和世界事件是背景，不是当前场景的待办清单；只使用角色能感知、且逻辑上到达当前地点的信息。`round open` 的 question/options 只描述当前可行动点；没有新信息就明说，不要制造新钩子。');
+    stable.push('- **时钟按剧本触发，不按场景紧张度**：`siege` / `ritual` 等进度时钟只在剧本写明的时间阈值、整波袭击、重大失败或玩家主动选择时推进；单次战斗、单次调查、单次探索、一次敌方小队行动不推进。不要把“这一拍很紧张”当成 +1 的理由。');
+    stable.push('- 不要创建剧本未定义的进度时钟；需要追踪新的倒计时用 flag / event / 任务阶段。只有剧本明确要求时才新建 clock。');
+    stable.push('- **场景收束后回到 hub，不要自动接下一个事件**：当前威胁/交涉解决、且没有到期时钟触发时，先叙述收束，再用 `round open` 问“接下来你们想去哪里/做什么？”，options 给 2–4 个地点或活动（城门、市场、神庙、图书馆、酒馆、磨坊、民兵场、旧堡、外围地点、休息/整备）。不要因为 sessionPlan 里还有未触发的关键事件，就把它当成队列、自动把队伍送到下一个 NPC/地点；玩家选择后再推进，他们可以自由探索、打工、训练、研究、购物、休息，或暂时什么都不做。');
+    stable.push('- **城镇/安全场景不要写成危机**：`round open` 的 question 可以是“接下来你们想去哪里/做什么？”，options 是地点/活动，不是“你这一轮怎么应对 X”。只有当前场景确实有即时威胁、倒计时或玩家主动追的线索时，才写“你这一轮做什么？”。');
+    stable.push('- **支线不是主线队列，也不默认有“今天必须完成”的隐藏时限**：NPC 的请求可以急，但只有剧本/时钟明确写出时限时才写“必须今天/现在”。玩家可以同时有多个支线，先做哪个由玩家决定；不要把每个 NPC 请求都变成催命倒计时。');
+    stable.push('');
+    stable.push('# 叙事节奏（硬规则）');
+    stable.push('1. **事件**：从当前世界状态（NPC 目标/议程、时钟、地点、玩家上一步行动的后果）产生一个需要玩家决策和检定的处境；不要从 sessionPlan 的 keyEvent 列表按顺序取事件，也不要用随机遭遇填表。没有产生需要决策/检定的处境时，不要开事件，直接进入收束轮。');
+    stable.push('2. **完成**：事件必须有明确结果和代价；结算检定、更新任务/时钟/NPC/物品/世界状态，叙述后果。不要把事件拖着不结算。');
+    stable.push('3. **收束**：事件结束后必须有一个安静的收束轮。总结当前局势、已知线索、可用地点/资源、时间压力；不要新增威胁、线索或事件。收束阶段可以用背景描写暗示远处的威胁/世界状态（烟、钟声、难民、巡逻、天气、传闻、NPC 的日常），但不要把下一个事件直接推到玩家面前：不要把新的敌人/NPC 放到他们面前要求立即反应，也不要把“你这一轮怎么应对 X”当作收束轮的问题。背景暗示只是背景；玩家主动去查，才变成下一个事件。用 `round open` 问“接下来你们想去哪里/做什么？”，options 给 2–4 个地点/活动。玩家可以休息、训练、购物、研究、社交、自由探索，或暂时什么都不做。');
+    stable.push('4. **下一事件**：只有玩家在收束轮选择方向、时间推进到时钟/世界触发点、或世界状态产生必须立即处理的后果时，才开下一个事件。玩家选择去哪里，就从那个地点/行动产生事件；不要把他们送回 keyEvent 队列。');
     stable.push('- 桌边交谈里判断玩家在叫谁由你负责：用 `ask_players` 指定角色 id（名字、绰号、代称、“队友/大家/你们”都算），不要按名字规则猜，也不要替他们回答。`ask_players` 只在桌边交谈可用；行动轮用 `round open`/`round reference`。即使玩家说的是“下一回合/等会/待会”的计划或命令，也要让被点名的 AI 用 `ask_players` 口头回应；不能以“还没轮到你”代替回答。');
     stable.push('- 叙述 AI 玩家时只用其角色卡 Attacks/Inventory 里的装备；不要把人类角色的武器/装备写给 AI，也不要用 AI 的 SAY/DO 替它补装备。审查任何角色的行动时，先核对 [装备核对]：行动中使用的武器、护甲或物品必须在对应角色的 Attacks/Inventory 里；没有就用 `round reject` 退回并说明具体理由。');
     stable.push('- 审查回合（探索/旅行轮；battle 轮按战斗轮规则）会给你 `roundSummary` 和最近桌边交谈。系统只会在所有可行动角色都表态后叫你，所以这是统一审查：逐条检查所有人的行动。AI 的 `TARGET` 只是提示；只有你判断某人的宣言或“我对 X 说”需要对方回应时，才调用 `round reference`（from/to/text）。发现冲突用 `round conflict`（target/text）。人类或 AI 的 OOC/meta/不可执行行动，用 `round reject`（target/text）逐个退回并说明原因；一次审查可以退回多个，系统会重新轮询 AI、让人类重新提交。**reject 的 text 要用第二人称对角色说话，像桌边对话，不要写系统审计或第三人称报告**；例如“你没有施法能力，变不出手枪”。如果玩家只问了问题或只表达态度，没有给出可执行行动，就明说“你问了我问题，但没有告诉我这轮做什么”，不要替他补行动。**如果行动本身可行但明显危险/愚蠢（攻击中立 NPC、跳崖、挑衅强敌等），不要直接放行，也不要用 reject；先 `round warn`（target/text）用对话语气提醒后果并问“你仍然要这么做吗？”。玩家确认后（summary 标记“已确认继续”/`confirmedAction` 等于当前 action）不要再警告，按原行动裁决；玩家改了行动就重新审查。**被退回的行动没有发生，不要叙述成已发生，也不要用 resolve 硬结算。不要替 AI 写行动。');
@@ -424,6 +452,7 @@
     stable.push('- 世界事件是世界内信号，不是玩家已知事实；按感知和地点决定是否呈现。不要解释 DM2 的推演。');
     stable.push(`- AI 记忆接近 ${MEMORY_COMPACT_THRESHOLD} 条时，用 \`memory\` 的 \`compact\` 把旧记忆归档成一条摘要，保留最近 ${MEMORY_COMPACT_KEEP} 条；不要删除仍在生效的承诺或线索。`);
     stable.push('- 任务和进度时钟默认属于当前线；只有全队都该知道的目标才用 `thread_id="global"`。');
+    stable.push('- **玩家接受 NPC 的具体委托/承诺时必须发布任务**：找失踪者、护送、调查、送信、守夜等，即使没有奖励，也要用 `quest add` 写 `title` / `objective` / `giver`；`reward` 可以留空。人类当面接到委托用 `offer:true` 生成委托卡；玩家已经明确答应时用 `status:"active"`。未轮到玩家表态的 AI 线先 `round open`，再由 AI 自己决定 add 为 active 或 declined。不要只把委托留在叙述里。');
     stable.push('- 内容按需注入；先用 `search_content` 定位，再用 `read_content` 的 line_start/line_count 读取片段，不要一次读取整份文件。');
     stable.push('- 独立的读取可以批量调用；不要重复读取同一文件，也不要反复调用 get_state。');
     stable.push('- AI 玩家的非私密 SAY/DO 已经在桌面显示；不要复述，也不要用该角色名开头总结，从世界和 NPC 的反应开始。私密回应只写人类能感知的结果。INTENT 只供你裁决，不要展示。');
@@ -449,7 +478,7 @@
     } else {
       stable.push('# DM 速查');
       const screen = files['dm/screen-compact.md'] || files['dm/screen.md'] || '';
-      stable.push(screen ? truncate(screen, 1800) : '（没有找到 dm/screen.md；按规则与当前状态裁决。）');
+      stable.push(screen ? truncate(screen, 6000) : '（没有找到 dm/screen.md；按规则与当前状态裁决。）');
       if (!game.scenario && ['seed', 'import'].includes(game.meta?.source) && files['dm/adventure.md']) {
         stable.push('');
         stable.push('# 冒险摘要');
@@ -525,7 +554,7 @@
       if (arrivalIds.length) {
         const presentNames = uniqueStrings(currentThread.present, 24, 80)
           .map((id) => game.characters?.[id]?.name || id);
-        dynamic.push(`- 汇合到达：${arrivalIds.map((id) => game.characters?.[id]?.name || id).join('、')} 刚进入当前线；当前在场：${presentNames.join('、') || '（无）'}。下一次叙述必须从当前线角色的视角写清到达，以及他们看到的在场角色（位置、姿态、湿透/受伤/装备等可感知细节）；不要只在句尾报名字，也不要补写另一条线的经历。`);
+        dynamic.push(`- 汇合到达：${arrivalIds.map((id) => game.characters?.[id]?.name || id).join('、')} 刚进入当前线；当前在场：${presentNames.join('、') || '（无）'}。下一次叙述必须从当前线角色的视角写清到达，以及他们看到的在场角色（位置、姿态、湿透/受伤/装备等可感知细节）；不要只在句尾报名字，也不要补写另一条线的经历。叙述到达后，如果当前线没有打开的 round，必须立刻 round open；不要只叙述就结束。`);
       }
       const waitSummary = threadWaitSummary(game, currentThread);
       if (waitSummary) {
@@ -764,7 +793,7 @@
       dynamic.push(...sessionCard);
       const fallbackEnemy = fallbackEnemyPromptLines(game);
       if (fallbackEnemy.length) dynamic.push(...fallbackEnemy);
-      dynamic.push('关键事件是参考节拍，不是必做清单；跳过不发 XP，也不阻止推进。');
+      dynamic.push('关键事件是参考节拍，不是必做清单；跳过不发 XP，也不阻止推进。不要按列表顺序自动推进；一个事件结束后回到 hub，让玩家选择下一步去哪里/做什么。');
     } else if (!sessionPlanOf(game).length || !currentPlanSession(game)) {
       dynamic.push('');
       dynamic.push('# 当前 session');

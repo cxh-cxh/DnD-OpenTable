@@ -57,6 +57,12 @@
   const ITEM_SLOT_LABELS = { ...(DEFAULT_RULESET.inventory?.slotLabels || {}) };
   const MAX_ITEM_UPDATES = 20;
   const MAX_UPDATE_TEXT = 600;
+  const MAX_ITEM_EFFECTS = 12;
+  const MAX_ITEM_WEAPON_PROPERTIES = 10;
+  const MAX_ITEM_EFFECT_TEXT = 120;
+  const MAX_ITEM_EFFECT_NOTE = 200;
+  const EQUIPMENT_SOURCES = ['dm', 'scenario', 'legacy'];
+  const EQUIPMENT_EFFECT_KINDS = ['attack', 'damage', 'ac', 'save', 'check', 'initiative', 'speed', 'hp', 'other'];
   const MAX_BOOKS = 200;
   const MAX_BOOK_DISCOVERIES = 20;
   const MAX_BOOK_RESULTS = 50;
@@ -182,7 +188,7 @@
     evening: 1200,
     night: 1320
   };
-  const WORLD_LOG_KINDS = ['scene', 'decision', 'combat', 'travel', 'npc', 'discovery', 'world', 'tick', 'time-skip', 'other'];
+  const WORLD_LOG_KINDS = ['scene', 'decision', 'combat', 'travel', 'npc', 'discovery', 'world', 'clock', 'tick', 'time-skip', 'other'];
   const MAX_WORLD_LOG = 1000;
   const MAX_WORLD_EVENTS = 200;
   const MAX_WORLD_BRIEF = 4000;
@@ -211,7 +217,7 @@
   const MAX_JOURNEY_EVENTS = 20;
   const MAX_TRAVEL_CHECKPOINT_RESPONSES = 24;
   const WORLD_FS_VERSION = 1;
-  const WORLD_KINDS = ['location', 'route', 'map', 'npc', 'faction', 'book', 'lore', 'quest', 'event', 'brief', 'note', 'handout', 'session'];
+  const WORLD_KINDS = ['location', 'route', 'map', 'npc', 'faction', 'book', 'lore', 'quest', 'event', 'brief', 'note', 'handout', 'session', 'item'];
   const WORLD_KIND_PREFIX = {
     location: 'world/locations/',
     route: 'world/routes/',
@@ -225,7 +231,8 @@
     brief: 'world/briefs/',
     note: 'world/notes/',
     handout: 'world/handouts/',
-    session: 'world/sessions/'
+    session: 'world/sessions/',
+    item: 'world/items/'
   };
   const MAX_WORLD_FILE_CHARS = 50000;
   const MAX_WORLD_SUMMARY_CHARS = 500;
@@ -242,5 +249,7 @@
   const DEFAULT_WORLD_MANIFEST_CHARS = 4000;
   const DEFAULT_WORLD_WORKING_SET_CHARS = 3000;
   const DEFAULT_SESSION_TAIL_CHARS = 1500;
+  const SESSION_LOOT_INDEX_MAX = 6;
+  const SESSION_LOOT_INDEX_CHARS = 900;
   const WORLD_SCOPES = ['global', 'thread'];
   const WORLD_VISIBILITIES = ['dm', 'players'];

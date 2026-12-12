@@ -93,6 +93,29 @@ test('npc: damage/heal and conditions update the auxiliary HP state', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(npc.conditions)), ['prone']);
 });
 
+test('npc: fallback random enemies are removed when the battle closes', () => {
+  const game = challengeGame();
+  const added = DnD.executeTool(game, 'npc', {
+    action: 'add', fallback_role: 'standard', hp: 12, ac: 13,
+    attacks: [{ name: 'Claw', bonus: 4, damage: '1d6+1' }],
+    in_scene: true
+  }, { threadId: 'main', content: { files: {} } });
+  assert.equal(added.ok, true);
+  const npc = game.state.npcs.find((entry) => entry.tags?.includes('enemy'));
+  assert.equal(npc.removeAfterBattle, true);
+  const round = DnD.roundOpen(game, 'main', {
+    mode: 'battle',
+    scene: 'The creature lunges.',
+    order: [
+      { kind: 'character', id: 'kael', side: 'party' },
+      { kind: 'npc', id: npc.id, side: 'enemy' }
+    ]
+  });
+  assert.ok(round);
+  DnD.roundClose(game, 'main');
+  assert.equal(game.state.npcs.some((entry) => entry.id === npc.id), false);
+});
+
 test('npc: plain add writes ac and attacks without hp', () => {
   const game = challengeGame();
   const res = DnD.executeTool(game, 'npc', {

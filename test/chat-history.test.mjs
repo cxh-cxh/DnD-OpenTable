@@ -8,6 +8,7 @@ import { loadCore } from './helpers/core-harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const RENDER = fs.readFileSync(path.join(ROOT, 'web', 'js', 'app', '10-render.js'), 'utf8');
+const SHOP_RENDER = fs.readFileSync(path.join(ROOT, 'web', 'js', 'app', '11-shop-render.js'), 'utf8');
 const MODALS = fs.readFileSync(path.join(ROOT, 'web', 'js', 'app', '34-modals.js'), 'utf8');
 
 function loadRender() {
@@ -28,6 +29,7 @@ function loadRender() {
   context.questStageMark = () => '';
   context.questEventStagesHtml = () => '';
   vm.runInContext(RENDER, context, { filename: '10-render.js' });
+  vm.runInContext(SHOP_RENDER, context, { filename: '11-shop-render.js' });
   vm.runInContext(MODALS, context, { filename: '34-modals.js' });
   return context;
 }
@@ -142,6 +144,37 @@ test('chat history: historical quest cards use their snapshot, not live state', 
   assert.doesNotMatch(html, /Live title/);
   assert.doesNotMatch(html, /已接受/);
   assert.doesNotMatch(html, /quest-offer-fill/);
+});
+
+test('chat history: shop cards render items, prices and escaped descriptions', () => {
+  const { APP, messageHtml } = loadRender();
+  APP.game = { state: { quests: [], dispatches: [] }, characters: {}, activeCharacterId: 'kael' };
+  const message = {
+    id: 'shop-1',
+    role: 'shop',
+    ts: '2026-01-01T00:00:00Z',
+    text: 'Emberhand Smithy（Dagna Emberhand）的出售目录（2 项）',
+    meta: {
+      vendor: 'Dagna Emberhand',
+      store: 'Emberhand Smithy',
+      location: 'Greyford',
+      kind: 'sells',
+      items: [
+        { name: 'Greyford Watch Spear', description: '民兵制式长矛', price: '2 gp' },
+        { name: 'Potion of Healing', description: '<b>red</b> flask', price: '50 gp' }
+      ],
+      note: '围城时可能涨价。'
+    }
+  };
+  const html = messageHtml(APP.game, message);
+  assert.match(html, /msg-shop/);
+  assert.match(html, /Emberhand Smithy（Dagna Emberhand）/);
+  assert.match(html, /Greyford/);
+  assert.match(html, /2 gp/);
+  assert.match(html, /50 gp/);
+  assert.match(html, /&lt;b&gt;red&lt;\/b&gt; flask/);
+  assert.doesNotMatch(html, /<b>red<\/b>/);
+  assert.match(html, /围城时可能涨价/);
 });
 
 test('chat history: historical dispatch cards use their snapshot, not live state', () => {

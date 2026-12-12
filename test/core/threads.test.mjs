@@ -218,6 +218,8 @@ test('threads: moving the last character marks an empty source for merge and rec
   }, { content: CONTENT });
   assert.equal(merge.ok, true);
   assert.match(merge.result, /汇合到达/);
+  assert.match(merge.result, /round open/);
+  assert.match(merge.result, /不要只叙述/);
   assert.ok(side.pendingArrivals.includes('kael'));
   assert.equal(main.status, 'closed');
 

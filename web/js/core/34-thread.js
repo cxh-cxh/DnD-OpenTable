@@ -370,7 +370,7 @@
     // about the content, not because they stood in that line. They may appear
     // inside a visited line's history, but cannot be the only reason to list
     // a line the character never physically entered.
-    const presenceRoles = new Set(['dm', 'player', 'ai-player', 'round-question', 'battle-start', 'handout', 'reading']);
+    const presenceRoles = new Set(['dm', 'player', 'ai-player', 'round-question', 'battle-start', 'handout', 'reading', 'shop']);
     for (let index = 0; index < chat.length; index += 1) {
       const message = chat[index];
       const threadId = oneLine(message?.threadId, 80);

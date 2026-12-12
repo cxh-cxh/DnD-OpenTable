@@ -154,6 +154,8 @@ test('app helpers: round manager owns async declarations and auto resolve', () =
   assert.match(source, /Promise\.allSettled/);
   assert.match(source, /roundSummary/);
   assert.match(source, /roundBeginEdit/);
+  assert.match(bodyOf(files['20-actions.js'], 'ensureKickoffRound'), /DnD\.roundOpen\(game, threadId, \{ scene, question, options, mode: 'explore' \}\)/);
+  assert.match(bodyOf(files['20-actions.js'], 'kickoff'), /ensureKickoffRound\(\)/);
 
   const index = fs.readFileSync(path.join(ROOT, 'web', 'index.html'), 'utf8');
   assert.match(index, /id="roundStrip"/);
@@ -430,6 +432,25 @@ test('app helpers: resolved rounds auto-open the next round', () => {
   assert.doesNotMatch(round, /\['traveling', 'paused'\]\.includes\(journey\.status\)/);
   assert.match(round, /roundCanAct\(game, humanId\)/);
   assert.match(round, /auto-open|自动开下一轮/i);
+});
+
+test('app helpers: a merged line with pending arrivals opens a fallback round', () => {
+  const round = files['31-round.js'];
+  const fallback = bodyOf(files['20-actions.js'], 'ensureMergedLineRound');
+  assert.match(fallback, /pendingArrivals/);
+  assert.match(fallback, /DnD\.roundOpen/);
+  assert.match(fallback, /startRound/);
+  assert.match(fallback, /clearThreadArrivals/);
+  assert.match(round, /ensureMergedLineRound\(\)/);
+  const turn = files['30-turn.js'];
+  assert.match(turn, /ensureMergedLineRound\(\)/);
+});
+
+test('app helpers: shop cards have a dedicated render slice', () => {
+  assert.match(files['10-render.js'], /if \(m\.role === 'shop'\) return shopMessageHtml\(m\)/);
+  assert.match(files['11-shop-render.js'], /function shopMessageHtml/);
+  assert.match(files['11-shop-render.js'], /shop-item-price/);
+  assert.doesNotMatch(files['10-render.js'], /function shopMessageHtml/);
 });
 
 test('app helpers: AI declarations have a watchdog and stale-payload recovery', () => {

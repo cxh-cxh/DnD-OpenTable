@@ -149,6 +149,10 @@
     return files;
   }
 
+  function normalizeStartItemRecipients(value) {
+    return value === 'all' ? 'all' : 'human';
+  }
+
   function normalizeStart(raw) {
     const s = raw || {};
     return {
@@ -158,7 +162,9 @@
       timeOfDay: oneLine(s.timeOfDay || s.time, 60) || 'morning',
       weather: oneLine(s.weather, 100) || 'clear',
       sessionTitle: oneLine(s.sessionTitle || s.title, 160) || 'Session 1',
-      opening: str(s.opening, 8000)
+      opening: str(s.opening, 8000),
+      items: DnD.normalizeInventory(Array.isArray(s.items) ? s.items : []),
+      itemRecipients: normalizeStartItemRecipients(s.itemRecipients || s.itemsTo)
     };
   }
 
@@ -228,7 +234,8 @@
     ['factions', 'faction'],
     ['books', 'book'],
     ['lore', 'lore'],
-    ['handouts', 'handout']
+    ['handouts', 'handout'],
+    ['items', 'item']
   ];
 
   function normalizeWorldSeedEntity(raw, index, kind) {
@@ -476,6 +483,7 @@
       language: oneLine(s.language, 40) || '中文',
       tone: str(s.tone, 1000),
       premise: str(s.premise, 4000),
+      playerIdentity: str(s.playerIdentity, 2000),
       start: normalizeStart(s.start),
       seed: normalizeSeed(s.seed),
       worldSeed: normalizeWorldSeed(s.worldSeed),
@@ -490,8 +498,10 @@
   function validate(raw) {
     const s = normalize(raw);
     const problems = [];
+    const warnings = [];
     if (!s.title || s.title === '未命名剧本') problems.push('缺少剧本标题（title）。');
     if (!s.premise) problems.push('缺少一句话前提（premise）。');
+    if (!s.playerIdentity) warnings.push('缺少玩家身份（playerIdentity）；AI 玩家 prompt 不会收到队伍身份。');
     if (!DnD.Ruleset.get(s.rulesetId)) problems.push(`未知规则包：${s.rulesetId}。`);
     const inlineAdventure = s.files['dm/adventure.md'];
     if (!inlineAdventure || inlineAdventure.length < 200) {
@@ -501,8 +511,27 @@
     if (!Object.keys(s.files).length) problems.push('剧本没有任何文件。');
     const total = Object.values(s.files).reduce((n, body) => n + body.length, 0);
     if (total > MAX_TOTAL_CHARS) problems.push(`剧本文件总长度超过 ${MAX_TOTAL_CHARS} 字符。`);
+    const tierBand = DnD.equipmentTierBand({ scenario: s }, { level: s.level.min });
+    for (const entity of s.worldSeed.items || []) {
+      const item = DnD.isPlainObject(entity.meta?.item) ? entity.meta.item : null;
+      if (!item) {
+        warnings.push(`预设物品 ${entity.id} 缺少 meta.item；发放时无法复制结构数值。`);
+        continue;
+      }
+      if (item.damage && !DnD.normalizeInventoryItem({ name: 'preset', damage: item.damage }).damage) {
+        warnings.push(`预设物品 ${entity.id} 的 damage 不是合法骰式：${item.damage}。`);
+      }
+      const requirementProblem = DnD.validateEquipmentRequirementsInput(item.requirements, { rulesetId: s.rulesetId });
+      if (requirementProblem) warnings.push(`预设物品 ${entity.id}：${requirementProblem}`);
+      const effectsProblem = DnD.validateEquipmentEffectsInput(item.effects);
+      if (effectsProblem) warnings.push(`预设物品 ${entity.id}：${effectsProblem}`);
+      const tier = DnD.normalizeEquipmentTier(item.tier);
+      if (tier > tierBand.max) {
+        warnings.push(`预设物品 ${entity.id} 的 tier ${tier} 高于剧本等级 ${s.level.min} 的建议上限 ${tierBand.max}；可以作为关键奖励，但请确认节奏。`);
+      }
+    }
     problems.push(...validateSessionPlan(raw.sessionPlan));
-    return { ok: problems.length === 0, problems, scenario: s };
+    return { ok: problems.length === 0, problems, warnings, scenario: s };
   }
 
   function validateFallback(raw, prefix) {
@@ -740,6 +769,7 @@
       language: s.language,
       tone: s.tone,
       premise: s.premise,
+      playerIdentity: s.playerIdentity,
       start: s.start,
       origin: s.origin,
       fileCount: Object.keys(s.files).length,
@@ -881,6 +911,7 @@
       rulesetId: s.rulesetId,
       tone: s.tone || 'Heroic fantasy, real stakes, no fudged dice.',
       premise: s.premise,
+      playerIdentity: s.playerIdentity,
       currentLocation: s.start.currentLocation,
       region: s.start.region,
       inWorldDate: s.start.inWorldDate,
@@ -899,6 +930,36 @@
       stateOut.session.title = s.sessionPlan[0].title;
     }
     return stateOut;
+  }
+
+  // Scenario-authored opening items. `start.itemRecipients` is `human` by
+  // default; `all` gives every attached character a copy. Existing items with
+  // the same name are left alone so a card can ship its own commission copy.
+  function applyStartingItems(game, characters, options) {
+    const opts = options || {};
+    const scenario = game && DnD.isPlainObject(game.scenario) ? game.scenario : (opts.scenario || {});
+    const start = DnD.isPlainObject(scenario.start) ? scenario.start : {};
+    const items = Array.isArray(start.items) ? start.items : [];
+    const list = Array.isArray(characters)
+      ? characters.filter(Boolean)
+      : Object.values(characters || {}).filter(Boolean);
+    if (!items.length || !list.length) return [];
+    const humanId = oneLine(opts.humanId, 120);
+    const isHuman = (character) => game?.players?.[character.id]?.controller === 'human';
+    const recipients = normalizeStartItemRecipients(start.itemRecipients);
+    const targets = recipients === 'all'
+      ? list
+      : [list.find((character) => character.id === humanId) || list.find(isHuman) || list[0]];
+    return targets.filter(Boolean).map((character) => {
+      const current = Array.isArray(character.inventory) ? character.inventory : [];
+      const existingNames = new Set(current.map((item) => String(item.name || '').toLowerCase()));
+      const additions = items.filter((item) => !existingNames.has(String(item.name || '').toLowerCase()));
+      if (additions.length) {
+        character.inventory = DnD.normalizeInventory([...current, ...additions]);
+        character.equipment = character.inventory.map((item) => item.name);
+      }
+      return character.id;
+    });
   }
 
   function toGame(raw) {
@@ -1003,6 +1064,7 @@
         language: '中文',
         tone: '基调',
         premise: '2–4 句前提，玩家一开始能知道什么',
+        playerIdentity: '2–5 句：玩家队伍在开局世界中的身份、隶属/不隶属关系、权限，以及哪些城镇事务不能被强行安排；玩家可见。',
         start: {
           currentLocation: '开场地点',
           region: '区域',
@@ -1010,7 +1072,9 @@
           timeOfDay: 'dusk',
           weather: 'cold mist',
           sessionTitle: 'Session 1 标题',
-          opening: '给 DM 的开场旁白/镜头，2–5 段'
+          opening: '给 DM 的开场旁白/镜头，2–5 段',
+          items: [{ id: 'start-letter', name: '委托函', quantity: 1, tags: ['信息', '委托函'], description: '玩家可见的委托内容。' }],
+          itemRecipients: 'human'
         },
         seed: {
           quests: [{ id: 'quest-id', title: '任务', status: 'active', objective: '目标', reward: '奖励', xp: 0, xpScope: 'party', notes: '备注' }],
@@ -1040,7 +1104,8 @@
           factions: [],
           books: [],
           lore: [],
-          handouts: [{ id: 'notice-id', title: '告示', summary: '玩家可见告示', body: '# 告示\\n\\n正文' }]
+          handouts: [{ id: 'notice-id', title: '告示', summary: '玩家可见告示', body: '# 告示\\n\\n正文' }],
+          items: [{ id: 'ember-sword', title: '余烬长剑', summary: 'DM 可见的预设装备', body: '## 来历与发现方式\\n\\n完成铁匠委托后交付。', tags: ['weapon'], meta: { item: { name: '余烬长剑', slot: 'weapon', tier: 2, weaponType: 'greatsword', damage: '2d6', damageType: 'slashing', weaponProperties: ['heavy', 'two-handed'], range: 'melee', requirements: { attributes: { str: 13 } }, effects: [{ kind: 'attack', value: '+1' }], description: '剑身余温不散。' }, spawn: { source: 'quest', trigger: '完成铁匠委托后交付', sessionId: 'session-1', once: true } } }]
         },
         sessionPlan: [{
           id: 'session-1',
@@ -1124,11 +1189,12 @@
       '- 不要写 players/memory/；那是具体角色自己的记忆。',
       '',
       '## worldSeed（可选）',
-      '- 只填开局关键实体：地点、路线、关键 NPC、派系、书籍、lore、handouts；不要填 events/session。',
+      '- 只填开局关键实体：地点、路线、关键 NPC、派系、书籍、lore、handouts、预设装备；不要填 events/session。',
+      '- `items` 是 DM 可见的预设战利品：结构化物品放 `meta.item`（含 tier、weaponType、damage、damageType、weaponProperties、range、requirements、effects、price），触发信息放 `meta.spawn`（source/trigger/questId/sessionId/eventId/location/once）。tier 只给 DM 看，不要写进物品 description 或玩家可见文本。',
       '- `routes` 可选；`meta.from` 必须与出发地点字符串一致，`meta.to` 与目的地一致；`waypoints` 用 `atTravelMinute`，`stop:true` 时到点暂停。',
       '- `waypoints` 用 `atTravelMinute`（路线参考分钟）标出路点；`stop:true` 时本轮进度截到该分钟并由 DM 决定后续。不要再写旧的旅行检查点字段。',
       '- 每个实体只写一行 summary + 1–2 段 body；不要复制整份 dm/ 文件。',
-      '- 系统会生成 world/<kind>/<id>.md；handouts 默认玩家可见，其余默认 DM-only。',
+      '- 系统会生成 world/<kind>/<id>.md；handouts 默认玩家可见，其余（含 items）默认 DM-only。',
       '- 每个类型最多 30 个，总计最多 120 个；单条 body 最多 8,000 字符。',
       '',
       '## sessionPlan（可选：把冒险拆成可推进的 session 节点）',
@@ -1182,6 +1248,7 @@
         '- 写成一个完整的、可直接开团的剧本包，而不是梗概。',
         '- 每个关键事件写 trigger（≤100 字）：只写何时/何地/谁/为什么可能发生；不要写进展、成功/失败或结果。',
         '- 不要使用现成商业模组的专有剧情、专有名词或长段原文。',
+        '- 必须写 playerIdentity：2–5 句，说明玩家队伍的身份、隶属/不隶属关系、权限和不能被迫做什么；这段会进入 DM 与 AI 玩家 prompt。',
         '- 所有关键内容必须落到 files 里，不要只写在 premise。',
         '',
         '现在输出 <scenario_json>...</scenario_json>。'
@@ -1660,6 +1727,7 @@
     exportJson,
     exportable,
     createState,
+    applyStartingItems,
     toGame,
     contentForGame,
     scenarioLabel,

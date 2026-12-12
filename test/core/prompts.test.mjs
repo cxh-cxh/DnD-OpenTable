@@ -302,6 +302,118 @@ test('prompts: AI player only uses equipment on the character sheet', () => {
   assert.match(prompt, /如果 scene 或 DM 叙述提到你拿着角色卡上没有的装备/);
 });
 
+test('prompts: AI players treat the party as a trusting team when splitting up', () => {
+  const game = threadGame();
+  const prompt = DnD.buildPlayerSystemPrompt({
+    game,
+    char: game.characters.mira,
+    content: CONTENT,
+    characterId: 'mira'
+  });
+  assert.match(prompt, /相互信任的团队/);
+  assert.match(prompt, /不要一个人去做过于危险的行为/);
+  assert.match(prompt, /可以.*分头行动/);
+  assert.match(prompt, /确保你们能够再次汇合/);
+  assert.match(prompt, /汇合地点.*信号.*最晚时间/);
+});
+
+test('prompts: AI players focus on the current main problem and avoid aimless checks', () => {
+  const game = threadGame();
+  const prompt = DnD.buildPlayerSystemPrompt({
+    game,
+    char: game.characters.mira,
+    content: CONTENT,
+    characterId: 'mira'
+  });
+  assert.match(prompt, /抓住重点/);
+  assert.match(prompt, /围绕队伍当前面临的主要问题/);
+  assert.match(prompt, /避免无意义的打听、争辩和检查/);
+  assert.match(prompt, /每次行动前先问/);
+});
+
+test('prompts: accepting an NPC request requires a quest even without reward', () => {
+  const game = sampleGame();
+  const prompt = DnD.buildDMSystemPrompt({ game, content: CONTENT, settings: {} });
+  assert.match(prompt, /玩家接受 NPC 的具体委托/);
+  assert.match(prompt, /quest add/);
+  assert.match(prompt, /reward.*可空|reward` 可以留空/);
+});
+
+test('prompts: pacing belongs to the players and clocks follow their triggers', () => {
+  const game = sampleGame();
+  const prompt = DnD.buildDMSystemPrompt({ game, content: CONTENT, settings: {} });
+  assert.match(prompt, /节奏属于玩家/);
+  assert.match(prompt, /不要每轮追加/);
+  assert.match(prompt, /单次战斗/);
+  assert.match(prompt, /时钟.*剧本/);
+  assert.match(prompt, /不要创建剧本未定义的进度时钟/);
+});
+
+test('prompts: events follow event -> completion -> cooldown -> next event', () => {
+  const game = sampleGame();
+  const prompt = DnD.buildDMSystemPrompt({ game, content: CONTENT, settings: {} });
+  assert.match(prompt, /# 叙事节奏（硬规则）/);
+  assert.match(prompt, /事件[\s\S]*完成[\s\S]*收束[\s\S]*下一事件/);
+  assert.match(prompt, /收束轮/);
+  assert.match(prompt, /不要新增威胁、线索或事件/);
+  assert.match(prompt, /收束阶段可以用背景描写暗示/);
+  assert.match(prompt, /不要把下一个事件直接推到玩家面前/);
+  assert.match(prompt, /只有玩家[\s\S]*选择方向|玩家[\s\S]*选择[\s\S]*才开下一个事件/);
+});
+
+test('prompts: the scenario screen is injected far enough to include the hub pacing section', () => {
+  const game = sampleGame();
+  const content = {
+    files: {
+      ...CONTENT.files,
+      'dm/screen.md': `# DM Screen\n${'x'.repeat(2000)}\n## 玩家节奏（重要）\n接下来你们想去哪里/做什么？`
+    }
+  };
+  const prompt = DnD.buildDMSystemPrompt({ game, content, settings: { contextMode: 'standard', contentInjection: 'retrieval' } });
+  assert.match(prompt, /玩家节奏/);
+  assert.match(prompt, /接下来你们想去哪里/);
+});
+
+test('prompts: a resolved scene returns to the hub instead of queuing the next key event', () => {
+  const game = sampleGame();
+  const prompt = DnD.buildDMSystemPrompt({ game, content: CONTENT, settings: {} });
+  assert.match(prompt, /场景收束后回到 hub/);
+  assert.match(prompt, /接下来你们想去哪里/);
+  assert.match(prompt, /关键事件.*队列|不要按列表顺序自动推进/);
+  assert.match(prompt, /支线.*不默认.*今天/);
+  assert.match(prompt, /安全\/hub 场景.*不要.*风险/);
+});
+
+test('prompts: new campaign kickoff requires round open', () => {
+  const game = sampleGame();
+  const message = DnD.buildKickoffMessage(game);
+  assert.match(message, /round open/);
+  assert.match(message, /handoff/);
+  assert.match(message, /不要只写叙述/);
+});
+
+test('prompts: AI player gets scenario background without DM notes', () => {
+  const game = threadGame();
+  game.state.campaign.premise = 'Greyford is under siege by Morkan Ash.';
+  game.state.campaign.tone = 'Autumn rain, muddy roads, real stakes.';
+  game.state.dmNotes = 'SECRET_DM_NOTE_DO_NOT_LEAK';
+  game.worldviewId = 'blackmarsh';
+  const prompt = DnD.buildPlayerSystemPrompt({
+    game,
+    char: game.characters.mira,
+    content: CONTENT,
+    characterId: 'mira'
+  });
+  assert.match(prompt, /## 世界背景/);
+  assert.match(prompt, /Greyford is under siege by Morkan Ash/);
+  assert.match(prompt, /Autumn rain, muddy roads/);
+  assert.match(prompt, /你就是这名玩家/);
+  assert.doesNotMatch(prompt, /玩家可见/);
+  assert.doesNotMatch(prompt, /代管/);
+  assert.doesNotMatch(prompt, /SECRET_DM_NOTE_DO_NOT_LEAK/);
+  assert.doesNotMatch(prompt, /Blackmarsh/);
+});
+
 test('prompts: AI players may observe and stay brief', () => {
   const game = threadGame();
   const prompt = DnD.buildPlayerSystemPrompt({
@@ -350,6 +462,8 @@ test('prompts: pending merges and arrivals are surfaced to the DM', () => {
   assert.match(prompt, /待汇合/);
   assert.match(prompt, /thread merge/);
   assert.match(prompt, /汇合到达/);
+  assert.match(prompt, /叙述到达后.*round open/);
+  assert.match(prompt, /不要只叙述就结束/);
   assert.match(prompt, /Mira/);
 });
 
@@ -521,6 +635,69 @@ test('prompts: AI players see the canonical shared quest list without DM notes',
   assert.match(user, /Shared Prompt Job/);
   assert.match(user, /A/);
   assert.doesNotMatch(user, /DM_SECRET_QUEST_NOTE/);
+});
+
+test('prompts: shop cards use a compact format for AI players and DM history', () => {
+  const game = threadGame();
+  const main = game.state.threads.find((thread) => thread.kind === 'main');
+  DnD.pushChat(game, {
+    role: 'shop',
+    threadId: main.id,
+    text: 'Emberhand Smithy（Dagna Emberhand）的出售目录（2 项）',
+    meta: {
+      vendor: 'Dagna Emberhand',
+      store: 'Emberhand Smithy',
+      location: 'Greyford',
+      kind: 'sells',
+      items: [
+        { name: 'Greyford Watch Spear', description: '民兵制式长矛', price: '2 gp' },
+        { name: 'Potion of Healing', description: '恢复 2d4+2 HP', price: '50 gp' }
+      ]
+    }
+  });
+  const user = DnD.buildPlayerUserMessage({
+    game,
+    char: game.characters.mira,
+    scene: 'The smith waits.',
+    characterId: 'mira',
+    threadId: main.id
+  });
+  assert.match(user, /\[商店目录·出售\] Emberhand Smithy · Dagna Emberhand · Greyford/);
+  assert.match(user, /Greyford Watch Spear｜2 gp｜民兵制式长矛/);
+  assert.doesNotMatch(user, /====|商品目录卡/);
+  const history = DnD.buildDMHistory(game, { historyLimit: 10 }, { threadId: main.id });
+  assert.ok(history.some((m) => (
+    /\[商店目录·出售\]/.test(m.content) && /Potion of Healing｜50 gp/.test(m.content)
+  )));
+});
+
+test('prompts: DM protocol and schema route merchant catalogs through shop', () => {
+  assert.match(DnD.DM_PROTOCOL, /# 商店与交易/);
+  assert.match(DnD.DM_PROTOCOL, /先用 `shop`/);
+  assert.match(DnD.DM_PROTOCOL, /不扣钱、不增物/);
+  const shop = DnD.DM_TOOLS.find((tool) => tool.function?.name === 'shop');
+  assert.ok(shop, 'shop tool schema');
+  assert.match(shop.function.description, /不扣钱/);
+  assert.match(shop.function.description, /世界文件/);
+  assert.deepEqual(Array.from(shop.function.parameters.required), ['vendor', 'items']);
+});
+
+test('prompts: scenario player identity is injected into DM and AI player prompts', () => {
+  const game = threadGame();
+  game.state.campaign.playerIdentity = 'The party are Greyford freemen: they answer only to the Ironcliff Council and cannot be conscripted by the town.';
+  const dm = DnD.buildDMSystemPrompt({ game, content: CONTENT, settings: {} });
+  assert.match(dm, /# 玩家身份/);
+  assert.match(dm, /Greyford freemen/);
+  assert.match(dm, /具体权限以这段文字为准/);
+  const ai = DnD.buildPlayerSystemPrompt({
+    game,
+    char: game.characters.mira,
+    content: CONTENT,
+    characterId: 'mira'
+  });
+  assert.match(ai, /## 你的身份/);
+  assert.match(ai, /Greyford freemen/);
+  assert.match(ai, /不要替队伍接受未经同意的安排/);
 });
 
 test('prompts: DM history keeps player and roll messages', () => {
@@ -775,7 +952,8 @@ test('prompts: current session exposes events, checks and attached enemies', () 
   game.state.session.planId = 's1';
   const prompt = DnD.buildDMSystemPrompt({ game, content: CONTENT, settings: { contextMode: 'standard' } });
   assert.match(prompt, /# 当前 session/);
-  assert.match(prompt, /关键事件（参考节拍，不是必做清单；事件未发生不发放 XP；按玩家行动决定是否发生；完整事件用 world_read 读取对应路径）：/);
+  assert.match(prompt, /关键事件（参考节拍，不是必做清单；事件不是队列，不要按列表顺序自动推进；/);
+  assert.match(prompt, /事件未发生不发放 XP/);
   assert.doesNotMatch(prompt, /A gate at dusk/);
   assert.match(prompt, /Combat if forced/);
   assert.match(prompt, /# 队伍 XP/);

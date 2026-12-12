@@ -27,6 +27,8 @@
         msgs.push({ role: 'user', content: `[任务] ${m.text}` });
       } else if (m.role === 'inventory') {
         msgs.push({ role: 'user', content: `[物品] ${m.text}` });
+      } else if (m.role === 'shop') {
+        msgs.push({ role: 'user', content: shopPromptSummary(m, { maxItems: 20, maxChars: 2400 }) });
       } else if (m.role === 'reading') {
         msgs.push({ role: 'user', content: `[阅读] ${m.text}` });
       } else if (m.role === 'dispatch') {

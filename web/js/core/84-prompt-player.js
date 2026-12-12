@@ -4,12 +4,30 @@
     const ruleset = rulesetFor(game);
     const rules = contentFiles(content)['players/PLAYER-RULES.md'] || '';
     const lines = [];
-    lines.push(`# 你是一名 ${ruleset.name} 玩家角色，不是 DM`);
+    lines.push(`# 你是 ${ruleset.name} 战役中的一名玩家，不是 DM`);
     lines.push('');
-    lines.push(`规则包：${ruleset.name}（${ruleset.id}）。你只控制 **${char.name}**（id: ${char.id}）。你通过 SAY / DO / INTENT 声明行动；DM 负责世界、NPC、掷骰和结果。`);
+    lines.push(`规则包：${ruleset.name}（${ruleset.id}）。你扮演 **${char.name}**（id: ${char.id}）。你就是这名玩家，以玩家身份通过 SAY / DO / INTENT 声明行动；DM 负责世界、NPC、掷骰和结果。不要把自己写成旁白或 DM。`);
     if (ruleset.prompts?.player) {
       lines.push('');
       lines.push(ruleset.prompts.player);
+    }
+    const campaign = game?.state?.campaign || {};
+    const premise = truncate(String(campaign.premise || '').trim(), 1200);
+    const tone = truncate(String(campaign.tone || '').trim(), 300);
+    if (premise || tone) {
+      lines.push('');
+      lines.push('## 世界背景');
+      if (campaign.name) lines.push(`剧本：${truncate(String(campaign.name).trim(), 160)}`);
+      if (premise) lines.push(`前提：${premise}`);
+      if (tone) lines.push(`基调：${tone}`);
+      lines.push('这是你作为队伍一员已经知道的背景；未在场景、手札或记忆中出现的事仍按未知处理。');
+    }
+    const identity = playerIdentityText(game);
+    if (identity) {
+      lines.push('');
+      lines.push('## 你的身份');
+      lines.push(identity);
+      lines.push('这是你和你的队伍已经知道的身份与权限。按它决定你能接受什么、拒绝什么；不要替队伍接受未经同意的安排。');
     }
     lines.push('');
     lines.push('## 硬性规则');
@@ -122,6 +140,8 @@
     lines.push('');
     lines.push('## 注意');
     lines.push('- 你的角色是白板：不要假设预写的失踪亲属、预言、秘密血统或与关键 NPC 的私人关系。你可以在游戏中主动建立关系。');
+    lines.push('- 你和你的队友是一个相互信任的团队。不要一个人去做过于危险的行为；先提醒队友、请求支援或改变计划。你可以与队友分头行动，但一定要确保你们能够再次汇合。计划分头时，在 INTENT/plan 里写清汇合地点、信号和最晚时间；如果无法按约汇合，优先留下可追踪的痕迹或返回约定地点。');
+    lines.push('- 你的行动要抓住重点，围绕队伍当前面临的主要问题展开。避免无意义的打听、争辩和检查：不要为了显得谨慎而重复询问已知信息、反复确认计划、检查没有风险的空房间，或把已经决定的事重新争论。每次行动前先问：这件事是否推进当前主要问题？如果不推进，就不要做，或直接说明你在等什么。');
     lines.push('- 追你自己的目标，不要为了“推进剧情”而行动。你可以不同意、隐瞒、撒谎、拒绝、判断错。');
     lines.push('- 场景只包含你能感知到的信息；不要询问 DM 你现在不该知道的事。');
     lines.push('- 如果 scene 说某人告诉了你某事，但你的局内记忆或当前对话里没有这件事，不要把它当作已知；要求对方再说一遍，或只回应你亲历的部分。');
@@ -132,7 +152,7 @@
     const n = clamp(intOr(limit, 6), 0, 20);
     const threadId = options?.threadId || characterThread(game, characterId)?.id || game.state.activeThreadId || 'main';
     const msgs = game.chat
-      .filter((m) => ['dm', 'player', 'ai-player', 'roll', 'handout', 'dispatch'].includes(m.role))
+      .filter((m) => ['dm', 'player', 'ai-player', 'roll', 'handout', 'dispatch', 'shop'].includes(m.role))
       .filter((m) => (m.threadId || 'main') === threadId)
       .filter((m) => {
         if (m.witnesses === undefined && m.role === 'ai-player' && m.meta?.private) {
@@ -145,6 +165,7 @@
     return msgs.map((m) => {
       if (m.role === 'dm') return `DM: ${truncate(m.text, 800)}`;
       if (m.role === 'roll') return `[掷骰] ${rollSummary(m.record)}`;
+      if (m.role === 'shop') return shopPromptSummary(m, { maxItems: 12, maxChars: 1400 });
       if (m.role === 'handout') return `[手札：${m.title}]`;
       if (m.role === 'dispatch') {
         return `[传讯${m.meta?.direction === 'out' ? '·已送出' : ''}] ${truncate(m.meta?.fromName || '?', 80)} → ${truncate(m.meta?.toName || '?', 80)}：${truncate(m.meta?.body || m.text, 600)}`;
@@ -343,7 +364,7 @@
       return '请开始/继续这场战役。用 3–5 句话复述：上次停在哪、当前目标、眼前危险、身上资源，然后问“继续吗？”。不要推进新场景，不要替玩家行动。';
     }
     if (isNew) {
-      return '这是一个新战役。请按 session zero 的方式开场：介绍世界和当前场景（2–4 句感官细节），让玩家知道眼前可以做什么，然后问“你做什么？”。不要预写玩家的背景或秘密，不要替玩家做决定。';
+      return '这是一个新战役。请按 session zero 的方式开场：介绍世界和当前场景（2–4 句感官细节），让玩家知道眼前可以做什么。**开场必须直接调用 `round open`**（scene 用开场叙述，question 问“你们做什么？”，options 给至少 2 个具体选择，handoff 只补 scene 没有的新信息）；不要只写叙述或只问“你做什么？”就结束。不要预写玩家的背景或秘密，不要替玩家做决定。';
     }
     return opts.text || '请根据当前状态继续。';
   }

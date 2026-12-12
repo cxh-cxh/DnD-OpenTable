@@ -48,6 +48,7 @@
         case 'survival': return toolSurvival(game, a);
         case 'book': return toolBook(game, a, ctx);
         case 'inventory': return toolInventory(game, a, ctx);
+        case 'shop': return toolShop(game, a, ctx);
         case 'memory': return toolMemory(game, a);
         case 'plan': return toolPlan(game, a);
         case 'read_content': return toolReadContent(game, a, ctx);
@@ -121,9 +122,9 @@
         case 'time_skip_result': return toolWorldTimeSkipResult(game, a);
         case 'set_weather': return toolWorldSetWeather(game, a);
         case 'npc_update': return toolWorldNpcUpdate(game, a);
-        case 'clock_update': return toolWorldClockUpdate(game, a);
+        case 'clock_update': return toolWorldClockUpdate(game, a, ctx);
         case 'flag_update': return toolWorldFlagUpdate(game, a);
-        case 'world_event': return toolWorldEvent(game, a);
+        case 'world_event': return toolWorldEvent(game, a, ctx);
         case 'world_brief': return toolWorldBrief(game, a);
         case 'roll_dice': return toolWorldRoll(game, a);
         case 'read_content': return toolReadContent(game, a, ctx);

@@ -9,7 +9,7 @@ import { readScenarioPackage } from '../tools/scenario-package.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SAMPLE_SCENARIO_DIR = path.join(ROOT, 'library', 'scenarios');
-const SAMPLE_SCENARIO_NAMES = ['five-days-post-road', 'reptile-god-of-orlane', 'thornbury-thieves'];
+const SAMPLE_SCENARIO_NAMES = ['five-days-post-road', 'siege', 'reptile-god-of-orlane', 'thornbury-thieves'];
 
 async function readSampleScenario(id) {
   const dir = path.join(SAMPLE_SCENARIO_DIR, id);
@@ -136,6 +136,7 @@ function sampleScenario(overrides = {}) {
     sessions: '1–2',
     tone: 'Cold, damp, investigative.',
     premise: 'A marsh village loses an hour every night.',
+    playerIdentity: 'The party are free agents of the marsh village: they answer to the road warden, not the village council, and cannot be conscripted into village chores.',
     start: {
       currentLocation: 'Mirewatch',
       region: 'The Clockwork Marsh',
@@ -182,6 +183,18 @@ function sampleFallback() {
     }
   };
 }
+
+test('scenario: player identity is a first-class scenario field', () => {
+  const { DnD } = loadScenario();
+  const raw = sampleScenario({
+    playerIdentity: 'The party are free agents: they answer to the road warden, not the village council.'
+  });
+  const scenario = DnD.Scenario.normalize(raw);
+  assert.equal(scenario.playerIdentity, raw.playerIdentity);
+  assert.equal(DnD.Scenario.metadata(raw).playerIdentity, raw.playerIdentity);
+  const state = DnD.Scenario.createState(raw);
+  assert.equal(state.campaign.playerIdentity, raw.playerIdentity);
+});
 
 test('scenario: sessionPlan normalizes events, checks and enemy links', () => {
   const { DnD } = loadScenario();

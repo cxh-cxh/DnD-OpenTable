@@ -170,7 +170,7 @@
     if (thread && targetId && action !== 'xp' && action !== 'levelup' && !thread.present.includes(targetId) && !characterThread(game, targetId)) {
       thread.present.push(targetId);
     }
-    if (thread && ['show', 'set', 'damage', 'heal', 'status'].includes(action) && args.id && !thread.present.includes(slugify(args.id))) {
+    if (thread && ['show', 'set', 'damage', 'heal', 'status', 'revive'].includes(action) && args.id && !thread.present.includes(slugify(args.id))) {
       throw new Error(`${args.id} is not in the current line (${thread.name}); character changes must happen in their scene`);
     }
     const reconcileBattle = () => {
@@ -236,6 +236,85 @@
       touchGame(game);
       return toolResult(true, `created ${ch.id} — ${ch.name}, ${ch.race} ${ch.class} ${ch.level}, HP ${ch.combat.hp.max}, AC ${ch.combat.ac}`);
     }
+    if (action === 'revive') {
+      const ch = characterById(game, args.id);
+      if (openRoundThread(game)) {
+        throw new Error('revive can only be used outside an active round; resolve or close it first');
+      }
+      const method = ['scroll', 'temple', 'dark_ritual', 'other'].includes(args.method) ? args.method : '';
+      if (!method) throw new Error('revive requires method: scroll / temple / dark_ritual / other');
+      const cost = oneLine(args.cost, 500);
+      if (!cost) throw new Error('revive requires cost (scroll, gold/diamond, ritual or promise)');
+      const hp = ch.combat.hp;
+      const at = thread?.clock || characterThread(game, ch.id)?.clock || worldClockSnapshot(game.state.world);
+      const conditions = Array.isArray(ch.combat.conditions) ? ch.combat.conditions : [];
+      const atZero = intOr(hp.current, 1) <= 0;
+      const hasDead = conditions.some((name) => /dead|死亡/i.test(String(name)));
+      if (!atZero && !hasDead) throw new Error(`${ch.name} is not dead or at 0 HP`);
+      if (method === 'scroll' && !hasDead) {
+        throw new Error('revive scroll requires the dead condition (failed death saves), not just 0 HP; use healing for unconscious targets');
+      }
+      if (method === 'scroll') {
+        const itemId = oneLine(args.item_id, 80);
+        const items = Array.isArray(ch.inventory) ? ch.inventory : [];
+        const scroll = items.find((item) => {
+          const tags = Array.isArray(item?.tags) ? item.tags : [];
+          const isRevive = tags.some((tag) => /revive/i.test(String(tag)));
+          return isRevive && (!itemId || item.id === itemId || item.name === itemId);
+        });
+        if (!scroll) throw new Error('revive scroll requires a carried item with the revive tag (item_id)');
+        scroll.quantity = Math.max(0, intOr(scroll.quantity, 1) - 1);
+        if (scroll.quantity <= 0) ch.inventory = items.filter((item) => item !== scroll);
+      }
+      const max = Math.max(1, intOr(hp.max, 1));
+      const restored = clamp(intOr(args.hp, 1), 1, max);
+      ch.combat.hp = { current: restored, max, temp: 0 };
+      if (ch.resources?.hp) ch.resources.hp = { ...ch.combat.hp };
+      ch.combat.conditions = (ch.combat.conditions || []).filter(
+        (name) => !/dead|dying|unconscious|死亡|濒死|昏迷|stable|稳定/i.test(String(name))
+      );
+      ch.combat.statusDetails = normalizeCharacterStatusDetails(ch.combat.statusDetails, ch.combat.conditions);
+      if (method === 'temple') {
+        addCharacterStatus(game, ch, {
+          name: '复生虚弱',
+          description: '复生代价：直到长休，攻击/豁免/属性检定 -4（DM 裁决）',
+          source: 'temple:raise-dead'
+        }, at);
+      }
+      if (method === 'dark_ritual') {
+        addCharacterStatus(game, ch, {
+          name: '灰烬印记',
+          description: 'Morkan Ash 能感知你；关键时刻可能被侵蚀（DM 裁决）',
+          source: 'ritual:ash-choir'
+        }, at);
+        addCharacterStatus(game, ch, {
+          name: '复生虚弱',
+          description: '复生代价：直到长休，攻击/豁免/属性检定 -4（DM 裁决）',
+          source: 'ritual:ash-choir'
+        }, at);
+        game.state.flags = {
+          ...(game.state.flags || {}),
+          morkanMarked: true,
+          darkRitualUsed: true
+        };
+      }
+      const note = oneLine(args.note, 500);
+      ch.updatedAt = nowIso();
+      appendWorldLog(game, {
+        kind: 'other',
+        summary: `${ch.name} 通过 ${method} 复活（代价：${cost}）${note ? `；${note}` : ''}`,
+        actors: [ch.id]
+      });
+      touchGame(game);
+      const hint = method === 'dark_ritual' ? '黑暗仪式已标记该角色；立即把 ritual 或 siege 推进 1 点。' : '';
+      return toolResult(true, `${ch.name}: HP ${restored}/${max}，已复活（${method}；代价：${cost}）${hint ? `\n${hint}` : ''}`, {
+        revived: ch.id,
+        method,
+        cost,
+        hp: restored,
+        hint
+      });
+    }
     if (action === 'status') {
       const ch = characterById(game, args.id);
       const op = String(args.status_action || 'list');
@@ -285,6 +364,9 @@
       }
       if (first === 'rulesetId') {
         throw new Error('rulesetId is fixed at character creation/attachment and cannot be changed with character set');
+      }
+      if (first === 'inventory' || first === 'equipment') {
+        throw new Error('inventory and equipment changes must go through the inventory tool (add/update/equip/unequip), so slot, requirements and audit stay consistent');
       }
       const needsNote = ['features', 'spells', 'abilities', 'attributes', 'resources', 'skills'].includes(first)
         || String(args.path).startsWith('combat.hp');

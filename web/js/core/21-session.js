@@ -146,6 +146,64 @@
 
   // 新 session 的紧凑卡片：标题、XP 预算、关键事件索引（只给 id/触发/卡路径，
   // 完整事件用 world_read 读取）、keyChecks、keyEnemies、fallback 与相关任务。
+  // Preset loot is DM-only. Index only files tied to this session (spawn.sessionId)
+  // or one of its key events; the rest stay discoverable via world_index.
+  function sessionLootIndexLines(game, planSession) {
+    const s = planSession || {};
+    const sessionId = oneLine(s.id, 120);
+    const keyEvents = new Set((Array.isArray(s.keyEvents) ? s.keyEvents : [])
+      .map((ev) => oneLine(ev?.id, 120))
+      .filter(Boolean));
+    const awards = isPlainObject(game.state?.lootAwards) ? game.state.lootAwards : {};
+    const files = game.worldFs?.files || {};
+    const levels = (game.state?.party || [])
+      .map((id) => intOr(game.characters?.[id]?.level, 0))
+      .filter((level) => level > 0);
+    const band = equipmentTierBand(game, { level: levels.length ? Math.max(...levels) : 0 });
+    const matched = [];
+    for (const [pathValue, file] of Object.entries(files)) {
+      if (!file || file.kind !== 'item' || file.archived === true) continue;
+      const spawn = isPlainObject(file.meta?.spawn) ? file.meta.spawn : {};
+      const fileSession = oneLine(spawn.sessionId, 120);
+      const fileEvent = oneLine(spawn.eventId, 120);
+      const matchesSession = sessionId && fileSession === sessionId;
+      const matchesEvent = fileEvent && keyEvents.has(fileEvent);
+      if (!matchesSession && !matchesEvent) continue;
+      const id = oneLine(pathValue.split('/').pop().replace(/\.md$/i, ''), 120);
+      if (spawn.once !== false && awards[id]) continue;
+      const item = isPlainObject(file.meta?.item) ? file.meta.item : {};
+      const tier = normalizeEquipmentTier(item.tier);
+      const properties = normalizeWeaponProperties(item.weaponProperties);
+      const kindText = [
+        tier ? `tier ${tier}` : '',
+        properties.length ? properties.join('/') : oneLine(item.slot, 40)
+      ].filter(Boolean).join(' ');
+      const label = oneLine(item.name || file.title, 120) || id;
+      const trigger = oneLine(spawn.trigger, 200) || oneLine(file.summary, 160);
+      const refs = [
+        fileSession && !matchesSession ? `session ${fileSession}` : '',
+        oneLine(spawn.questId, 120) ? `quest ${oneLine(spawn.questId, 120)}` : '',
+        oneLine(spawn.location, 120) ? `location ${oneLine(spawn.location, 120)}` : '',
+        trigger
+      ].filter(Boolean);
+      const warn = tier > band.max ? `；高于当前建议 tier ${band.min}–${band.max}` : '';
+      matched.push(`- ${id} ${label}${kindText ? `（${kindText}）` : ''}${refs.length ? `；${refs.join('；')}` : ''}${warn}`);
+    }
+    if (!matched.length) return [];
+    const out = [];
+    let used = 0;
+    for (const line of matched) {
+      if (out.length >= SESSION_LOOT_INDEX_MAX) break;
+      if (used + line.length + 1 > SESSION_LOOT_INDEX_CHARS) break;
+      out.push(line);
+      used += line.length + 1;
+    }
+    if (out.length < matched.length) {
+      out.push(`- … 另有 ${matched.length - out.length} 件预设战利品；用 world_index kind=item 查看。`);
+    }
+    return out;
+  }
+
   function sessionCardLines(game, planSession) {
     const s = planSession || currentPlanSession(game);
     const lines = [];
@@ -187,8 +245,8 @@
       }
       const truncated = rendered < events.length;
       lines.push(truncated
-        ? `关键事件（参考节拍，不是必做清单；事件未发生不发放 XP；按玩家行动决定是否发生；完整事件用 world_read 读取对应路径；仅列前 ${rendered} 个，其余用 world_index kind=event 查看）：`
-        : '关键事件（参考节拍，不是必做清单；事件未发生不发放 XP；按玩家行动决定是否发生；完整事件用 world_read 读取对应路径）：');
+        ? `关键事件（参考节拍，不是必做清单；事件不是队列，不要按列表顺序自动推进；事件未发生不发放 XP；按玩家行动决定是否发生；完整事件用 world_read 读取对应路径；仅列前 ${rendered} 个，其余用 world_index kind=event 查看）：`
+        : '关键事件（参考节拍，不是必做清单；事件不是队列，不要按列表顺序自动推进；事件未发生不发放 XP；按玩家行动决定是否发生；完整事件用 world_read 读取对应路径）：');
       lines.push(...eventLines);
       if (truncated) {
         lines.push(`- … 事件索引已截断（还有 ${events.length - rendered} 个）；用 world_index kind=event 查看。`);
@@ -224,6 +282,11 @@
     }
     if (isPlainObject(fallback.dc) && Object.keys(fallback.dc).length) {
       lines.push(`DC fallback：${Object.entries(fallback.dc).map(([key, value]) => `${key} ${intOr(value, 0)}`).join(' / ')}`);
+    }
+    const loot = sessionLootIndexLines(game, s);
+    if (loot.length) {
+      lines.push('预设战利品（按触发使用；发放用 inventory add preset_id；完整内容用 world_read 读 world/items/<id>.md）：');
+      lines.push(...loot);
     }
     const questIds = Array.isArray(s.questIds) ? s.questIds : [];
     if (questIds.length) lines.push(`相关任务：${questIds.join('、')}`);

@@ -106,6 +106,7 @@
   function buildNpcAddSpecs(game, args, thread) {
     const sessionEnemyId = oneLine(args.session_enemy_id, 160);
     const fallbackRole = oneLine(args.fallback_role, 40);
+    const persistent = args.persistent === true;
     if (sessionEnemyId && fallbackRole) throw new Error('session_enemy_id 与 fallback_role 只能二选一。');
 
     const makeInstances = (base, count, fields, baseName) => {
@@ -131,6 +132,8 @@
         cr: Math.max(0, numberOr(enemy.cr, 0)),
         xp: Math.max(0, intOr(enemy.xp, 0)),
         tags: ['enemy'],
+        combatant: true,
+        ...(persistent ? { persistent: true } : { removeOnDefeat: true }),
         sessionEnemyId,
         sessionEventId: oneLine(enemy.eventId, 120) || ''
       };
@@ -162,6 +165,8 @@
         conditions: args.conditions !== undefined ? normalizeNpcConditions(args.conditions) : [],
         role: fallbackRole,
         tags: ['enemy'],
+        combatant: true,
+        ...(persistent ? { persistent: true } : { removeOnDefeat: true, removeAfterBattle: true }),
         fallbackRole
       };
       if (hasNpcArg(args, 'cr')) {
@@ -193,6 +198,14 @@
     if (hasNpcArg(args, 'xp')) fields.xp = Math.max(0, intOr(args.xp, 0));
     if (args.role !== undefined) fields.role = oneLine(args.role, 40);
     if (args.conditions !== undefined) fields.conditions = normalizeNpcConditions(args.conditions);
+    const hasCombatFields = hasNpcArg(args, 'hp') || hasNpcArg(args, 'ac')
+      || args.attacks !== undefined || args.role !== undefined
+      || hasNpcArg(args, 'cr') || hasNpcArg(args, 'xp');
+    if (hasCombatFields) {
+      fields.combatant = true;
+      if (persistent) fields.persistent = true;
+      else fields.removeOnDefeat = true;
+    }
     return [{ id, name: args.name || id, fields }];
   }
 
@@ -275,9 +288,17 @@
       if (args.attacks !== undefined) npc.attacks = normalizeNpcAttacks(args.attacks);
       if (hasNpcArg(args, 'cr')) npc.cr = Math.max(0, numberOr(args.cr, 0));
       if (hasNpcArg(args, 'xp')) npc.xp = Math.max(0, intOr(args.xp, 0));
+      if (args.persistent !== undefined) npc.persistent = !!args.persistent;
       if (args.in_scene !== undefined) {
         npc.inScene = !!args.in_scene;
         npc.threadId = npc.inScene ? (thread?.id || '') : '';
+      }
+      const npcHp = isPlainObject(npc.hp) ? intOr(npc.hp.current, NaN) : intOr(npc.hp, NaN);
+      const deadStatus = /^(dead|死亡|slain|killed)$/i.test(String(npc.status || '').trim());
+      if (isCombatNpc(npc) && npc.removeOnDefeat !== false && !npc.persistent && (deadStatus || (Number.isFinite(npcHp) && npcHp <= 0))) {
+        const removed = cleanupCombatNpcs(game, thread?.id || npc.threadId, { battleEnd: false });
+        const note = removed.includes(npc.id) ? '，已从 NPC 列表移除' : '';
+        return toolResult(true, `NPC defeated: ${npc.id} — ${npc.name}${note}`);
       }
       if (args.in_scene === false || ['dead', 'missing'].includes(String(npc.status || '').toLowerCase())) {
         interruptReadingSessionsForNpc(game, npc, 'interrupt', thread?.clock, `${npc.name} left the scene`);
@@ -310,22 +331,79 @@
         max
       );
       npc.hp.current = current;
+      if (current <= 0 && isCombatNpc(npc) && npc.removeOnDefeat !== false && !npc.persistent) {
+        const removed = cleanupCombatNpcs(game, thread?.id || npc.threadId, { battleEnd: false });
+        const note = removed.includes(npc.id)
+          ? '\n[系统] 战斗敌人已从 NPC 列表移除（世界文件已归档）。'
+          : '';
+        return toolResult(true, `${npc.name || npc.id} ${action === 'damage' ? '受到' : '恢复'} ${amount} 点：HP ${current}/${max}${note}`);
+      }
       reconcileBattle();
       touchGame(game);
-      const note = current <= 0 ? '\n[提醒] 该敌人 HP 已降到 0；由你决定昏迷或死亡，系统不自动改 status。' : '';
+      const note = current <= 0 ? '\n[提醒] HP 已降到 0；该 NPC 不是临时战斗敌人，保留在列表等你的处理。' : '';
       return toolResult(true, `${npc.name || npc.id} ${action === 'damage' ? '受到' : '恢复'} ${amount} 点：HP ${current}/${max}${note}`);
     }
     if (action === 'delete') {
       const id = slugify(args.id || '');
       const npc = npcs.find((n) => n.id === id);
       if (!npc) throw new Error(`NPC not found: ${id}`);
-      interruptReadingSessionsForNpc(game, npc, 'interrupt', thread?.clock, `${npc.name} left the scene`);
-      const file = worldFileByPath(game, npc.file || `world/npcs/${slugify(npc.id)}.md`);
-      if (file && !file.archived) worldArchive(game, { path: file.path, base_rev: file.rev, reason: 'npc deleted' }, { actor: 'dm1', threadId: thread?.id });
-      game.state.npcs = npcs.filter((n) => n.id !== id);
+      removeNpcRecord(game, npc, thread?.id, 'npc deleted');
       reconcileBattle();
       touchGame(game);
       return toolResult(true, `NPC deleted: ${id}`);
     }
     throw new Error(`unknown npc action: ${action}`);
+  }
+
+  function removeNpcRecord(game, npc, threadId, reason) {
+    if (!npc) return false;
+    const thread = threadById(game, threadId) || activeThread(game);
+    try {
+      interruptReadingSessionsForNpc(game, npc, 'interrupt', thread?.clock, `${npc.name || npc.id} left the scene`);
+    } catch {
+      // Reading interruption is best-effort; removal still proceeds.
+    }
+    const file = worldFileByPath(game, npc.file || `world/npcs/${slugify(npc.id)}.md`);
+    if (file && !file.archived) {
+      try {
+        worldArchive(game, { path: file.path, base_rev: file.rev, reason: reason || 'npc removed' }, { actor: 'dm1', threadId: thread?.id });
+      } catch {
+        // The state record must still leave the sidebar even if the world file
+        // is already archived or was edited outside the NPC tool.
+      }
+    }
+    const before = (game.state.npcs || []).length;
+    game.state.npcs = (game.state.npcs || []).filter((entry) => entry.id !== npc.id);
+    return game.state.npcs.length !== before;
+  }
+
+  // Old saves predate the `combatant` flag; tags:["enemy"] is the compatible
+  // signal so existing combat enemies also stop cluttering the sidebar.
+  function isCombatNpc(npc) {
+    return !!npc && (npc.combatant === true || (Array.isArray(npc.tags) && npc.tags.includes('enemy')));
+  }
+
+  // Combat NPCs are ephemeral by default: defeated ones leave the sidebar
+  // immediately, and fallback/random enemies are dropped when the encounter
+  // closes. Named recurring villains can opt out with persistent:true.
+  function cleanupCombatNpcs(game, threadId, options = {}) {
+    const thread = threadById(game, threadId) || activeThread(game);
+    if (!thread) return [];
+    const removed = [];
+    for (const npc of [...(game.state.npcs || [])]) {
+      if (!isCombatNpc(npc) || npc.persistent) continue;
+      if (npc.threadId && npc.threadId !== thread.id) continue;
+      const hp = isPlainObject(npc.hp) ? intOr(npc.hp.current, NaN) : intOr(npc.hp, NaN);
+      const defeated = Number.isFinite(hp) && hp <= 0;
+      const removeAfterBattle = npc.removeAfterBattle === true || !!npc.fallbackRole;
+      if (!defeated && !(options.battleEnd && removeAfterBattle)) continue;
+      if (removeNpcRecord(game, npc, thread.id, options.battleEnd ? 'combat ended: transient enemy' : 'combatant defeated')) {
+        removed.push(npc.id);
+      }
+    }
+    if (removed.length) {
+      if (thread.round?.mode === 'battle' && thread.round.phase !== 'closed') reconcileBattleOrder(game, thread.id);
+      touchGame(game);
+    }
+    return removed;
   }

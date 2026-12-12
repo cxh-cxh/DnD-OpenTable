@@ -213,6 +213,12 @@ test('world: DM2 tools update weather, events, briefs, NPC agendas and flags', (
   assert.equal(game.state.flags.northGateClosed, true);
 
   res = DnD.executeWorldTool(game, 'clock_update', { name: 'siege', value: 2, max: 6, label: '围城' }, { content: CONTENT });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /cannot create a new clock/);
+
+  res = DnD.executeTool(game, 'clock', { action: 'set', name: 'siege', value: 1, max: 6, label: '围城' }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  res = DnD.executeWorldTool(game, 'clock_update', { name: 'siege', value: 2, max: 6, label: '围城' }, { content: CONTENT });
   assert.equal(res.ok, true);
   assert.equal(game.state.clocks.siege.value, 2);
   assert.equal(game.state.clocks.siege.max, 6);
@@ -221,6 +227,68 @@ test('world: DM2 tools update weather, events, briefs, NPC agendas and flags', (
   res = DnD.executeWorldTool(game, 'advance_time', { advance_minutes: 60, reason: '世界回合' }, { content: CONTENT });
   assert.equal(res.ok, true);
   assert.equal(game.state.world.minute, before + 60);
+});
+
+test('world: a world turn can write at most two events', () => {
+  const game = sampleGame();
+  const budget = { events: 0 };
+  let res = DnD.executeWorldTool(game, 'world_event', { text: 'one', scope: 'global' }, { content: CONTENT, worldTurn: true, worldTurnBudget: budget });
+  assert.equal(res.ok, true);
+  res = DnD.executeWorldTool(game, 'world_event', { text: 'two', scope: 'global' }, { content: CONTENT, worldTurn: true, worldTurnBudget: budget });
+  assert.equal(res.ok, true);
+  res = DnD.executeWorldTool(game, 'world_event', { text: 'three', scope: 'global' }, { content: CONTENT, worldTurn: true, worldTurnBudget: budget });
+  assert.equal(res.ok, false);
+  assert.match(res.result, /最多/);
+  assert.equal(game.worldEvents.length, 2);
+});
+
+test('world: clock_update cannot move or delete an existing clock', () => {
+  const game = sampleGame();
+  let res = DnD.executeTool(game, 'clock', {
+    action: 'set',
+    name: 'siege',
+    value: 1,
+    max: 20,
+    label: '围城',
+    thread_id: 'global'
+  }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(game.state.clocks.siege.threadId, '');
+
+  res = DnD.executeWorldTool(game, 'clock_update', {
+    name: 'siege',
+    value: 2,
+    thread_id: 'main'
+  }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.equal(game.state.clocks.siege.value, 2);
+  assert.equal(game.state.clocks.siege.threadId, '', 'DM2 must not bind a global clock to a line');
+  const clockLog = (game.worldLog || []).slice(-1)[0];
+  assert.equal(clockLog.kind, 'clock');
+  assert.match(clockLog.summary, /siege: 1→2/);
+
+  res = DnD.executeWorldTool(game, 'clock_update', {
+    name: 'siege',
+    action: 'delete',
+    value: 2
+  }, { content: CONTENT });
+  assert.equal(res.ok, true);
+  assert.ok(game.state.clocks.siege, 'DM2 must not delete a clock');
+  assert.equal(game.state.clocks.siege.value, 2);
+});
+
+test('world: DM2 prompt carries the scenario world-layer rules', () => {
+  const game = sampleGame();
+  const content = {
+    files: {
+      ...CONTENT.files,
+      'dm/screen.md': '# DM Screen\n## 时钟\nSIEGE_CLOCK_RULES\n单次桥头冲突不推进 siege。'
+    }
+  };
+  const prompt = DnD.buildWorldDMSystemPrompt({ game, content, settings: {} });
+  assert.match(prompt, /剧本世界层规则/);
+  assert.match(prompt, /SIEGE_CLOCK_RULES/);
+  assert.match(prompt, /单次桥头冲突/);
 });
 
 test('world: prompts carry clock, brief and events for DM1, and only world data for DM2', () => {

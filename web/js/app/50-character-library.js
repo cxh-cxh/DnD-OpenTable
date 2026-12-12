@@ -155,6 +155,23 @@
         if (item.energy) effects.push(`精力 +${item.energy}`);
       }
       const updates = item.updates || [];
+      const equipBits = [];
+      if (item.damage) equipBits.push(`${item.damage}${item.damageType ? ` ${item.damageType}` : ''}`);
+      if (item.weaponProperties?.length) equipBits.push(item.weaponProperties.join(', '));
+      if (item.range) equipBits.push(item.range);
+      const req = item.requirements?.attributes;
+      if (req && Object.keys(req).length) {
+        equipBits.push(`需求 ${Object.entries(req).map(([key, value]) => `${String(key).toUpperCase()} ${value}`).join('、')}`);
+      }
+      const itemEffects = (item.effects || []).slice(0, 3).map((effect) => DnD.equipmentEffectSummary(effect));
+      if (itemEffects.length) {
+        equipBits.push(`效果：${itemEffects.join('，')}`);
+        if ((item.effects || []).length > 3) equipBits.push(`另有 ${item.effects.length - 3} 条`);
+      }
+      const equipment = equipBits.length ? `<div class="inventory-equipment faint">${esc(equipBits.join('；'))}</div>` : '';
+      const unmet = item.slot && o.character && !DnD.checkEquipmentRequirements(o.character, item).ok
+        ? '<span class="inventory-slot">需求未满足</span>'
+        : '';
       const preview = item.description ? DnD.truncate(String(item.description).replace(/\s+/g, ' ').trim(), 90) : '';
       const multilineDescription = /\n/.test(item.description || '');
       const action = o.canRequest && o.characterId && item.slot
@@ -197,6 +214,7 @@
               ${slot}
               ${equipped}
               ${tags.length ? `<span class="inventory-tags">${tags.map((t) => `<span class="inventory-tag">${esc(t)}</span>`).join('')}</span>` : ''}
+              ${unmet}
               ${effects.length ? effects.map((effect) => `<span class="item-effect">${esc(effect)}</span>`).join('') : ''}
               ${updates.length ? `<span class="inventory-updated">${updates.length} 条补充</span>` : ''}
               <span class="inventory-expand"><span class="inventory-chev">▸</span>详情</span>
@@ -206,6 +224,7 @@
           <div class="inventory-item-body">
             ${bookMeta}
             ${possibleEffects}
+            ${equipment}
             ${updates.length && item.description ? '<div class="inventory-desc-label">原始记录</div>' : ''}
             ${item.description ? `<div class="inventory-desc ${multilineDescription ? 'inventory-desc-pre' : ''}">${esc(item.description)}</div>` : '<div class="inventory-desc faint">没有额外描述。</div>'}
             ${progress}
@@ -227,6 +246,33 @@
     }).join('');
   }
 
+  function characterAttacksHtml(ch) {
+    const profiles = DnD.characterAttackProfiles(ch);
+    const hasWeapon = (ch.inventory || []).some((item) => item.slot === 'weapon' && item.equipped);
+    const lines = profiles.map((profile) => {
+      const bits = [];
+      if (profile.damage) bits.push(`${esc(profile.damage)}${profile.damageType ? ` ${esc(profile.damageType)}` : ''}`);
+      if (profile.properties?.length) bits.push(esc(profile.properties.join(', ')));
+      if (profile.range) bits.push(esc(profile.range));
+      const req = profile.requirements?.attributes;
+      if (req && Object.keys(req).length) {
+        bits.push(`需求 ${esc(Object.entries(req).map(([key, value]) => `${String(key).toUpperCase()} ${value}`).join('、'))}`);
+      }
+      const effects = (profile.effects || []).slice(0, 3).map((effect) => DnD.equipmentEffectSummary(effect));
+      if (effects.length) bits.push(`效果：${esc(effects.join('，'))}`);
+      if ((profile.effects || []).length > 3) bits.push(`另有 ${profile.effects.length - 3} 条效果`);
+      return `<li><b>${esc(profile.name)}</b>${bits.length ? ` — ${bits.join(' ')}` : ''}</li>`;
+    });
+    const legacy = Array.isArray(ch.attacks) ? ch.attacks : [];
+    if (!hasWeapon && legacy.length) {
+      lines.push('<li class="faint">旧攻击 / 天生攻击（兼容）</li>');
+      for (const attack of legacy.slice(0, 8)) {
+        lines.push(`<li>${esc(attack.name)} — ${DnD.signed(attack.bonus)} to hit, ${esc(attack.damage)}${attack.notes ? ` <span class="faint">(${esc(attack.notes)})</span>` : ''}</li>`);
+      }
+    }
+    return lines.join('') || '<li class="faint">无</li>';
+  }
+
   function characterSheetData(ch, options) {
     const opts = options || {};
     const ruleset = DnD.Ruleset.get(ch.rulesetId) || DnD.Ruleset.default();
@@ -235,9 +281,7 @@
       ? (ch.resources?.hp || ch.combat?.hp || { current: 0, max: 0, temp: 0 })
       : ch.combat.hp;
     const pct = hp.max ? Math.max(0, Math.min(100, (hp.current / hp.max) * 100)) : 0;
-    const attacks = (ch.attacks || []).length
-      ? ch.attacks.map((a) => `<li><b>${esc(a.name)}</b> — ${DnD.signed(a.bonus)} to hit, ${esc(a.damage)}${a.range ? ` <span class="faint">(${esc(a.range)})</span>` : ''}${a.notes ? ` <span class="faint">(${esc(a.notes)})</span>` : ''}</li>`).join('')
-      : '<li class="faint">无</li>';
+    const attacks = characterAttacksHtml(ch);
     const spells = [];
     if (!generic) {
       if (ch.spells.ability) spells.push(`施法属性 ${ch.spells.ability.toUpperCase()}`);
@@ -255,6 +299,7 @@
       inventory: ch.inventory || [],
       inventoryHtml: inventoryItemsHtml(ch.inventory, {
         characterId: ch.id,
+        character: ch,
         showReading: opts.showReading === true,
         showSurvivalEffects: DnD.survivalEnabled(opts.game)
       }),

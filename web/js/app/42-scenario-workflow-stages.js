@@ -43,6 +43,7 @@
     ['books', '书籍'],
     ['lore', '设定 / 传说'],
     ['handouts', '手札'],
+    ['items', '预设物品'],
     ['routes', '路线']
   ];
   const WORKFLOW_DC_LABELS = {
@@ -85,6 +86,7 @@
         ['书籍', (worldSeed.books || []).length],
         ['习俗与设定', (worldSeed.lore || []).length],
         ['手札', (worldSeed.handouts || []).length],
+        ['预设物品', (worldSeed.items || []).length],
         ['任务', (seed.quests || []).length],
         ['事件', (data.events || []).length]
       ];
@@ -424,6 +426,7 @@
           <span>时钟 ${clocks.length}</span>
           <span>书籍 ${books.length}</span>
           <span>手札 ${(worldSeed.handouts || []).length}</span>
+          <span>预设物品 ${(worldSeed.items || []).length}</span>
         </div>
         ${quests.length
           ? `<div class="scenario-workflow-line-list">${quests.map((quest) => `

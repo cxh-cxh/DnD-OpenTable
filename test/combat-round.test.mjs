@@ -189,7 +189,7 @@ test('combat: temporary HP absorbs damage before current HP and healing cannot e
   assert.equal(kael.combat.hp.current, 12);
 });
 
-test('combat: NPC damage clamps at 0 but does not auto-mark the enemy dead', () => {
+test('combat: a defeated combat enemy leaves the NPC list', () => {
   const game = threadGame();
   const added = DnD.executeTool(game, 'npc', {
     action: 'add',
@@ -201,6 +201,7 @@ test('combat: NPC damage clamps at 0 but does not auto-mark the enemy dead', () 
     in_scene: true
   }, { threadId: 'main', content: CONTENT });
   assert.equal(added.ok, true);
+  assert.equal(game.state.npcs.find((entry) => entry.id === 'goblin').combatant, true);
 
   const damaged = DnD.executeTool(game, 'npc', {
     action: 'damage',
@@ -208,19 +209,39 @@ test('combat: NPC damage clamps at 0 but does not auto-mark the enemy dead', () 
     amount: 7
   }, { threadId: 'main', content: CONTENT });
   assert.equal(damaged.ok, true);
-  const goblin = game.state.npcs.find((entry) => entry.id === 'goblin');
-  assert.equal(goblin.hp.current, 0);
-  assert.notEqual(goblin.status, 'dead');
-  assert.match(damaged.result, /HP 已降到 0/);
+  assert.equal(game.state.npcs.some((entry) => entry.id === 'goblin'), false);
+  assert.match(damaged.result, /从 NPC 列表移除/);
+});
+
+test('combat: persistent combat NPCs stay in the list after defeat', () => {
+  const game = threadGame();
+  DnD.executeTool(game, 'npc', {
+    action: 'add',
+    id: 'boss',
+    name: 'Boss',
+    hp: 7,
+    ac: 15,
+    attacks: [{ name: 'Claw', bonus: 5, damage: '1d8+3' }],
+    persistent: true,
+    in_scene: true
+  }, { threadId: 'main', content: CONTENT });
+  const damaged = DnD.executeTool(game, 'npc', {
+    action: 'damage',
+    id: 'boss',
+    amount: 7
+  }, { threadId: 'main', content: CONTENT });
+  assert.equal(damaged.ok, true);
+  const boss = game.state.npcs.find((entry) => entry.id === 'boss');
+  assert.ok(boss);
+  assert.equal(boss.hp.current, 0);
 
   const marked = DnD.executeTool(game, 'npc', {
     action: 'set',
-    id: 'goblin',
-    status: 'dead',
-    in_scene: false
+    id: 'boss',
+    status: 'dead'
   }, { threadId: 'main', content: CONTENT });
   assert.equal(marked.ok, true);
-  assert.equal(goblin.status, 'dead');
+  assert.equal(game.state.npcs.find((entry) => entry.id === 'boss').status, 'dead');
 });
 
 test('combat: invalid combat XP leaves the round in review and the clock unchanged', () => {

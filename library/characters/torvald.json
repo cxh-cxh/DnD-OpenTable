@@ -55,42 +55,6 @@
     "conditions": [],
     "exhaustion": 0
   },
-  "attacks": [
-    {
-      "name": "Longsword",
-      "bonus": 5,
-      "damage": "1d8+5 slashing",
-      "notes": "One-handed with shield; Dueling +2 damage",
-      "range": ""
-    },
-    {
-      "name": "Handaxe",
-      "bonus": 5,
-      "damage": "1d6+3 slashing",
-      "notes": "Thrown 20/60",
-      "range": ""
-    },
-    {
-      "name": "Light crossbow",
-      "bonus": 4,
-      "damage": "1d8+2 piercing",
-      "notes": "Ranged 80/320; loading",
-      "range": ""
-    }
-  ],
-  "equipment": [
-    "Chain mail",
-    "Shield",
-    "Longsword",
-    "Handaxe",
-    "Light crossbow",
-    "20 bolts",
-    "Explorer's pack",
-    "Potion of healing",
-    "Bone dice",
-    "Travel-stained clothes",
-    "Belt pouch"
-  ],
   "features": [
     "Fighting Style: Dueling (+2 damage with a one-handed weapon)",
     "Second Wind (1d10+1 HP, bonus action, 1/short rest)",
@@ -121,7 +85,7 @@
   },
   "notes": "Human mercenary veteran. Practical, steady, and slow to trust; he takes contracts that keep his people fed and his word intact.",
   "createdAt": "2026-11-19T20:11:29.990Z",
-  "updatedAt": "2026-12-01T07:57:05.407Z",
+  "updatedAt": "2026-12-11T00:00:00.000Z",
   "senses": {
     "passivePerception": 13,
     "passiveInsight": 11,
@@ -138,9 +102,20 @@
       ],
       "slot": "armor",
       "equipped": true,
-      "description": "Interlocking steel rings: AC 16. Heavy armor; disadvantage on Stealth. Requires Strength 13.",
+      "description": "Interlocking steel rings, kept clean and oiled.",
       "updates": [],
-      "bookId": ""
+      "bookId": "",
+      "requirements": {
+        "attributes": {
+          "str": 13
+        }
+      },
+      "effects": [
+        {
+          "kind": "ac",
+          "value": "16"
+        }
+      ]
     },
     {
       "id": "item-2",
@@ -152,9 +127,15 @@
       ],
       "slot": "shield",
       "equipped": true,
-      "description": "A battered but solid shield. +2 AC while equipped.",
+      "description": "A battered but solid shield with an iron rim.",
       "updates": [],
-      "bookId": ""
+      "bookId": "",
+      "effects": [
+        {
+          "kind": "ac",
+          "value": "+2"
+        }
+      ]
     },
     {
       "id": "item-3",
@@ -167,9 +148,16 @@
       ],
       "slot": "weapon",
       "equipped": true,
-      "description": "A veteran's longsword. 1d8 slashing (versatile 1d10); +5 to hit, +5 damage with Dueling one-handed.",
+      "description": "A well-kept longsword, its grip worn smooth by use.",
       "updates": [],
-      "bookId": ""
+      "bookId": "",
+      "weaponType": "longsword",
+      "damage": "1d8",
+      "damageType": "slashing",
+      "weaponProperties": [
+        "versatile"
+      ],
+      "range": "melee"
     },
     {
       "id": "item-4",
@@ -182,9 +170,17 @@
       ],
       "slot": "weapon",
       "equipped": false,
-      "description": "One of a matched pair of handaxes. 1d6 slashing; thrown 20/60; +5 to hit, +3 damage.",
+      "description": "A handaxe with a leather-wrapped haft.",
       "updates": [],
-      "bookId": ""
+      "bookId": "",
+      "weaponType": "handaxe",
+      "damage": "1d6",
+      "damageType": "slashing",
+      "weaponProperties": [
+        "light",
+        "thrown"
+      ],
+      "range": "20/60"
     },
     {
       "id": "item-5",
@@ -196,22 +192,33 @@
       ],
       "slot": "weapon",
       "equipped": false,
-      "description": "1d8 piercing; range 80/320; loading; +4 to hit.",
+      "description": "A light crossbow with a well-oiled stock.",
       "updates": [],
-      "bookId": ""
+      "bookId": "",
+      "weaponType": "light-crossbow",
+      "damage": "1d8",
+      "damageType": "piercing",
+      "weaponProperties": [
+        "ranged",
+        "ammunition",
+        "loading",
+        "two-handed"
+      ],
+      "range": "80/320"
     },
     {
       "id": "item-6",
-      "name": "20 bolts",
+      "name": "Crossbow bolts",
       "icon": "",
       "tags": [
         "ammunition"
       ],
       "slot": "",
       "equipped": false,
-      "description": "Twenty bolts for the light crossbow.",
+      "description": "Twenty crossbow bolts in a waxed case.",
       "updates": [],
-      "bookId": ""
+      "bookId": "",
+      "quantity": 20
     },
     {
       "id": "item-7",
@@ -237,9 +244,10 @@
       ],
       "slot": "",
       "equipped": false,
-      "description": "Heals 2d4+2 hit points when drunk. One use.",
+      "description": "A small vial of red liquid that smells of iron and herbs.",
       "updates": [],
-      "bookId": ""
+      "bookId": "",
+      "heal": "2d4+2"
     },
     {
       "id": "item-9",

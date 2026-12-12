@@ -107,6 +107,8 @@
       saves: c.proficiency.saves,
       skills: c.proficiency.skills,
       attacks: (c.attacks || []).slice(0, 12).map((a) => `${a.name} ${DnD.signed(a.bonus)} ${a.damage}`),
+      attacksSource: (c.inventory || []).some((item) => item.slot === 'weapon' && item.equipped) ? 'equipped-weapons' : 'legacy-attacks',
+      weaponProfiles: DnD.characterAttackProfiles(c),
       spells: {
         ability: c.spells.ability,
         cantrips: c.spells.cantrips,
@@ -119,6 +121,13 @@
         tags: item.tags,
         slot: item.slot,
         equipped: item.equipped,
+        weaponType: item.weaponType,
+        damage: item.damage,
+        damageType: item.damageType,
+        weaponProperties: item.weaponProperties,
+        range: item.range,
+        requirements: item.requirements,
+        effects: item.effects,
         description: str(item.description, 500),
         updates: (item.updates || []).slice(0, 10).map((update) => ({ kind: update.kind, text: str(update.text, 400) }))
       })),
@@ -320,9 +329,8 @@
         abilities: { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 },
         proficiency: { saves: ['str', 'con'], skills: ['athletics', 'perception'], expertise: [], tools: [], languages: ['Common'] },
         combat: { ac: 16, speed: 30, hp: { current: 11, max: 11, temp: 0 }, hitDice: { total: '1d10', remaining: 1 } },
-        attacks: [{ name: 'Longsword', bonus: 5, damage: '1d8+3 slashing', notes: '' }],
         inventory: [
-          { name: 'Longsword', tags: ['武器', '近战'], slot: 'weapon', equipped: true, description: '1d8+3 挥砍。' },
+          { name: 'Longsword', tags: ['武器', '近战'], slot: 'weapon', equipped: true, weaponType: 'longsword', damage: '1d8', damageType: 'slashing', weaponProperties: ['versatile'], range: 'melee', description: '标准长剑。' },
           { name: 'Potion of Healing', tags: ['消耗品', '治疗'], heal: '2d4+2', description: '恢复 2d4+2 HP。' }
         ],
         features: ['Second Wind'],
@@ -411,7 +419,7 @@
       '- 优先重新解释时代/文化冲突（例如把现代职业改写为同功能的奇幻职业），不要照搬现代科技。',
       '- 等级尽量落在剧本建议范围内；调整背景、语言、背包物品、动机和剧情钩子。',
       '- 保留原卡的 progression；如果原卡没有升级路线，生成 2–20 级（至少覆盖剧本等级上限 + 1）的完整升级路线。不要删除已有条目，也不要只留空对象。',
-      '- 背包物品写 name、tags、简短 description；装备类物品写 slot（weapon/armor/shield/accessory）和 equipped，普通物品不要写 slot。信息物品把内容放在 description，且必须自包含；地图用符号+图例+路线。与现代科技冲突的物品改写为同功能的奇幻等价物。',
+      '- 背包物品写 name、tags、简短 description；武器写 slot:weapon、equipped、weaponType、damage、damageType、weaponProperties、range；护甲/盾牌写 slot 和 equipped，AC 数值由 DM 结算。不要写 attacks 或 tier（tier 是 DM 内部信息）。信息物品把内容放在 description，且必须自包含；地图用符号+图例+路线。与现代科技冲突的物品改写为同功能的奇幻等价物。',
       '- 原卡信息物品的 updates（推断/确认/传闻/更正）必须保留；不要把补充记录合并掉或丢失。',
       '- 如果原名/称号明显不符合世界观，可以调整，并在 notes 中说明与原名/原卡的关系。',
       '- 不写战役进度、DM 秘密、其他角色秘密或控制者。',
@@ -503,6 +511,11 @@
     }
     const human = attached.find((x) => x.controller === 'human');
     if (human) game.activeCharacterId = human.character.id;
+    // Scenario-authored opening items are a system-level start rule:
+    // `start.itemRecipients` selects the main human (default) or every character.
+    DnD.Scenario.applyStartingItems(game, attached.map((entry) => entry.character), {
+      humanId: human?.character.id
+    });
     game.meta.source = 'adaptation';
     game.meta.adaptation = {
       score: DnD.clamp(DnD.intOr(opts.score, 0), 0, 100),

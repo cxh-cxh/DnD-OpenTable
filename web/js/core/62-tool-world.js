@@ -146,7 +146,16 @@
   }
 
   function toolWorldClockUpdate(game, args) {
-    return toolClock(game, { ...args, action: args.action || 'set' });
+    const name = slugify(args.name || '');
+    if (!name) throw new Error('clock name is required');
+    if (!game.state.clocks?.[name]) {
+      throw new Error(`world layer cannot create a new clock: ${name}; only update clocks defined by the scenario or DM1`);
+    }
+    // DM2 is the global background layer: it may change a clock's value/max/
+    // label, but never move it to a line or delete it. Ignore raw action or
+    // thread_id fields from text-mode calls; native schema does not expose them.
+    const { action, thread_id, ...rest } = args;
+    return toolClock(game, { ...rest, action: 'set', name });
   }
 
   function toolWorldFlagUpdate(game, args) {
@@ -164,7 +173,15 @@
     return toolResult(true, `flag ${key}: ${JSON.stringify(value)}`);
   }
 
-  function toolWorldEvent(game, args) {
+  function toolWorldEvent(game, args, ctx) {
+    const budget = ctx?.worldTurnBudget;
+    if (budget) {
+      budget.events = intOr(budget.events, 0) + 1;
+      if (budget.events > 2) {
+        budget.events = 2;
+        throw new Error('世界回合最多写 2 个 world_event；请把其余变化合并进 world_brief 或 NPC notes。');
+      }
+    }
     const event = appendWorldEvent(game, {
       text: args.text,
       scope: args.scope,

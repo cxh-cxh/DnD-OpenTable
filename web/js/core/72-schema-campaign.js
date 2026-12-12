@@ -1,10 +1,10 @@
-// Slice: DM_TOOLS_CAMPAIGN 工具 schema（背包、书籍、记忆与计划）. Part of the concatenated core bundle; shared IIFE scope. Rules: docs/rules/tools-and-prompts.md
+// Slice: DM_TOOLS_CAMPAIGN 工具 schema（背包、商店、书籍、记忆与计划）. Part of the concatenated core bundle; shared IIFE scope. Rules: docs/rules/tools-and-prompts.md
   const DM_TOOLS_CAMPAIGN = [
     {
       type: 'function',
       function: {
         name: 'inventory',
-        description: '管理角色背包。action: list / add / update / remove / consume / transfer / equip / unequip / annotate。物品字段：name（短名）、quantity（默认 1；同名同词条同描述的普通物品自动堆叠，装备/书籍不堆叠）、tags（短词条数组，如 武器/消耗品/信息/治疗）、slot（装备类型：weapon/armor/shield/accessory，普通物品省略）、description（普通物品 1–2 句；装备类物品必须写全自带加值/减值及触发条件；信息物品必须自包含，地图用符号+图例+路线）、heal（可选的恢复生命效果，骰式如 2d4+2 或固定值）。带骰式 heal 的物品必须先用 roll_dice 掷出治疗量，再在 consume 时用 heal 传入本次数值；系统不代掷。固定值 heal 可直接 consume。带 heal 的物品不要再用 character heal 重复结算。consume/remove/transfer 用 count 指定数量：consume 默认 1，remove/transfer 默认整堆。射击/投掷需消耗弹药/投掷物；不足时不能执行；回收由 DM 结算。信息物品获得新信息时用 annotate 追加，保留原始记录；kind 用 inferred/confirmed/rumor/correction/other 区分推断、确认、传闻、更正、补充。装备/卸下必须由 DM 在确认状态允许后调用 equip/unequip；玩家不能直接改。只有同一场景中的角色或 NPC 才能交接物品；如果对方在另一地点、失联或无法接触，必须拒绝，不要调用 transfer。NPC 没有持久背包：NPC 给予物品用 add，物品交给 NPC 用 transfer 的 to_npc 或直接 remove。',
+        description: '管理角色背包。action: list / add / update / remove / consume / transfer / equip / unequip / annotate。物品字段：name（短名）、quantity（默认 1；同名同词条同描述的普通物品自动堆叠，装备/书籍不堆叠）、tags（短词条数组，如 武器/消耗品/信息/治疗）、slot（装备类型：weapon/armor/shield/accessory，普通物品省略）、description（世界内 1–2 句；装备的加值/减值与触发条件写 effects，不要只写在 description；信息物品必须自包含，地图用符号+图例+路线）、heal（可选的恢复生命效果，骰式如 2d4+2 或固定值）。带骰式 heal 的物品必须先用 roll_dice 掷出治疗量，再在 consume 时用 heal 传入本次数值；系统不代掷。固定值 heal 可直接 consume。带 heal 的物品不要再用 character heal 重复结算。consume/remove/transfer 用 count 指定数量：consume 默认 1，remove/transfer 默认整堆。射击/投掷需消耗弹药/投掷物；不足时不能执行；回收由 DM 结算。信息物品获得新信息时用 annotate 追加，保留原始记录；kind 用 inferred/confirmed/rumor/correction/other 区分推断、确认、传闻、更正、补充。装备/卸下必须由 DM 在确认状态允许后调用 equip/unequip；玩家不能直接改。装备字段：tier（0–5，仅 DM 内部节奏参考，禁止写进玩家叙述/物品描述）、weapon_type、damage（如 1d8、2d6、1d8+1）、damage_type、weapon_properties（finesse/light/heavy/two-handed/versatile/reach/thrown/ranged/ammunition/loading/special）、range、requirements（只支持 attributes 属性下限，如 {"attributes":{"str":13}}；没有职业限定）、effects（结构化效果，最多 12 条，如 [{"kind":"attack","value":"+1"}]）、price。有剧本预设时传 preset_id 复制预设数值，不要手抄；预设不会自动装备。装备的 effects 只作为参考，系统不自动改 AC/攻击总值；需要固化时由你用 character set 同步。属性不满足时 equip 会拒绝；只有特殊情况才 force:true 并附 note。只有同一场景中的角色或 NPC 才能交接物品；如果对方在另一地点、失联或无法接触，必须拒绝，不要调用 transfer。NPC 没有持久背包：NPC 给予物品用 add，物品交给 NPC 用 transfer 的 to_npc 或直接 remove。',
         parameters: {
           type: 'object',
           properties: {
@@ -18,7 +18,19 @@
             count: { type: 'integer', minimum: 1, description: 'consume/remove/transfer 的数量；consume 默认 1，remove/transfer 默认整堆' },
             tags: { type: 'array', items: { type: 'string' }, description: '短词条，例如 ["消耗品","治疗"]' },
             slot: { type: 'string', enum: ['weapon', 'armor', 'shield', 'accessory'], description: '装备类型；设置后该物品可被装备/卸下' },
-            description: { type: 'string', description: '普通物品 1–2 句；装备类物品必须写全自带加值/减值（攻击、伤害、AC、豁免、检定、先攻等）与触发条件；信息物品的完整内容写在这里' },
+            tier: { type: 'integer', minimum: 0, maximum: 5, description: 'DM 内部装备层级 0–5；不要告诉玩家，不要写进物品 description' },
+            weapon_type: { type: 'string', description: '武器类型，如 longsword / greatsword / shortbow / dagger / staff' },
+            damage: { type: 'string', description: '武器基础伤害骰，如 1d8 / 2d6 / 1d8+1；系统不代掷，也不自动加总' },
+            damage_type: { type: 'string', description: '伤害类型，如 slashing / piercing / bludgeoning / fire' },
+            weapon_properties: { type: 'array', items: { type: 'string' }, description: '武器属性，如 ["heavy","two-handed"] / ["finesse","light"]' },
+            range: { type: 'string', description: '射程，如 melee / 80/320' },
+            requirements: { type: 'object', description: '属性需求 {"attributes":{"str":13}}；装备没有职业限定' },
+            effects: { type: 'array', items: { type: 'object' }, description: '结构化效果，如 [{"kind":"attack","value":"+1"},{"kind":"damage","value":"+1d6","condition":"对亡灵"}]；仅作 DM 参考，不自动求和' },
+            price: { type: 'integer', minimum: 0, description: '参考价格（gp），供商人和战利品使用' },
+            preset_id: { type: 'string', description: 'add 时从 world/items/<id>.md 的 meta.item 发放预设物品；不自动装备' },
+            force: { type: 'boolean', description: 'equip 时显式覆盖属性需求；必须同时给 note，系统会记审计' },
+            note: { type: 'string', description: 'force 覆盖的原因，写入审计日志' },
+            description: { type: 'string', description: '普通物品 1–2 句世界内描述；装备加值/条件写进 effects，不要只写在 description，也不要写 tier 数字；信息物品的完整内容写在这里' },
             heal: { type: 'string', description: 'add/update 的恢复生命效果（如 2d4+2 或 4）；骰式效果必须在 consume 时传入 roll_dice 已掷出的整数，系统不代掷；固定值可省略 consume 的 heal。带 heal 的物品不要再用 character heal 重复结算' },
             text: { type: 'string', description: 'annotate 的补充文本；必须自包含，不要依赖当前对话' },
             kind: { type: 'string', enum: ['inferred', 'confirmed', 'rumor', 'correction', 'other'], description: 'annotate 的信息类型：推断/确认/传闻/更正/补充' },
@@ -27,6 +39,37 @@
             reason: { type: 'string', description: '消耗/移除的世界内原因，可选' }
           },
           required: ['action']
+        }
+      }
+    },
+    {
+      type: 'function',
+      function: {
+        name: 'shop',
+        description: '以商品目录卡展示商人/店铺的当前货单。出现商人、摊位、店铺，或玩家询问价格/买卖/库存时使用。items 每项 {name, description, price}；price 写含单位的价格文本（2 gp / 5 sp），只写数字时按 gp。只展示，不扣钱、不增物、不改库存或价格；成交仍用 inventory（付款 consume，拿货 add/preset_id）。目录不持久化：常备货、缺货和涨价写在对应 NPC/地点世界文件里；不要把同一张表再写进正文。卡片会展示给玩家和 AI 玩家。',
+        parameters: {
+          type: 'object',
+          properties: {
+            vendor: { type: 'string', description: '商人/店主名字，如 Dagna Emberhand' },
+            store: { type: 'string', description: '店铺/摊位名，如 Emberhand Smithy；省略时用 vendor' },
+            location: { type: 'string', description: '地点，如 Greyford' },
+            kind: { type: 'string', enum: ['sells', 'buys', 'services'], description: '目录类型：出售/收购/服务；默认 sells' },
+            items: {
+              type: 'array',
+              description: '商品清单；每项 name/description/price',
+              items: {
+                type: 'object',
+                properties: {
+                  name: { type: 'string', description: '商品名' },
+                  description: { type: 'string', description: '1 句世界内描述；不要写 tier 或 DM 内部信息' },
+                  price: { type: 'string', description: '含单位的价格文本，如 2 gp / 5 sp；只写数字时按 gp' }
+                },
+                required: ['name', 'description', 'price']
+              }
+            },
+            note: { type: 'string', description: '可选的库存/涨价/收购规则说明，1 句' }
+          },
+          required: ['vendor', 'items']
         }
       }
     },

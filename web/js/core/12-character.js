@@ -312,7 +312,7 @@
     const expired = [];
     for (const [name, detail] of Object.entries(ch.combat.statusDetails)) {
       if (!detail?.expiresAt) continue;
-      if (diffWorldClock(detail.expiresAt, atClock) > 0) continue;
+      if (diffWorldClock(atClock, detail.expiresAt) > 0) continue;
       expired.push({ name, description: detail.description || '' });
       delete ch.combat.statusDetails[name];
     }
@@ -525,9 +525,7 @@
     lines.push(`Skills: ${skills.length ? skills.join(', ') : 'none'}`);
     lines.push('');
     lines.push('## Attacks');
-    lines.push((ch.attacks || []).length
-      ? ch.attacks.map((a) => `- ${a.name}: ${signed(a.bonus)} to hit, ${a.damage}${a.notes ? ` (${a.notes})` : ''}`).join('\n')
-      : '- none');
+    lines.push(characterAttackLines(ch, options));
     lines.push('');
     lines.push('## Features');
     lines.push((ch.features || []).length ? ch.features.map((f) => `- ${f}`).join('\n') : '- none');
@@ -535,8 +533,22 @@
     lines.push('## Inventory');
     lines.push((ch.inventory || []).map((item) => {
       const quantity = item.quantity > 1 ? ` ×${item.quantity}` : '';
+      const equip = [];
+      if (item.damage) equip.push(`${item.damage}${item.damageType ? ` ${item.damageType}` : ''}`);
+      if (item.weaponProperties?.length) equip.push(item.weaponProperties.join(', '));
+      if (item.range) equip.push(item.range);
+      const req = item.requirements?.attributes;
+      if (req && Object.keys(req).length) {
+        equip.push(`需求 ${Object.entries(req).map(([key, value]) => `${String(key).toUpperCase()} ${value}`).join('、')}`);
+      }
+      const effects = (item.effects || []).slice(0, 3).map(equipmentEffectSummary);
+      if (effects.length) {
+        equip.push(`效果：${effects.join('，')}`);
+        if ((item.effects || []).length > 3) equip.push(`另有 ${item.effects.length - 3} 条`);
+      }
+      const equipmentText = equip.length ? `（${equip.join('；')}）` : '';
       const description = item.description ? ` — ${truncate(item.description, isInfoItem(item) ? MAX_ITEM_DESCRIPTION : 300)}` : '';
-      return `- ${item.name}${quantity}${description}`;
+      return `- ${item.name}${quantity}${equipmentText}${description}`;
     }).join('\n') || 'none');
     lines.push('');
     lines.push('## Conditions');
@@ -606,9 +618,7 @@
     const skillLine = skills.length
       ? skills.map((s) => `${prettySkill(s)} ${signed(characterSkillBonus(ch, s))}${expertise.includes(s) ? ' (expertise)' : ''}`).join(', ')
       : 'none';
-    const attacks = (ch.attacks || []).length
-      ? ch.attacks.map((a) => `- ${a.name}: ${signed(a.bonus)} to hit, ${a.damage}${a.notes ? ` (${a.notes})` : ''}`).join('\n')
-      : '- none';
+    const attacks = characterAttackLines(ch, { showTier: options?.showTier === true });
     const s = ch.spells || {};
     const spellParts = [];
     if (s.saveDC) spellParts.push(`Spell save DC ${s.saveDC}`);
@@ -621,6 +631,19 @@
       const equipped = item.equipped ? ' [装备中]' : '';
       const quantity = item.quantity > 1 ? ` ×${item.quantity}` : '';
       const tags = item.tags?.length ? ` [${item.tags.join(', ')}]` : '';
+      const equipment = [];
+      if (item.damage) equipment.push(`${item.damage}${item.damageType ? ` ${item.damageType}` : ''}`);
+      if (item.weaponProperties?.length) equipment.push(item.weaponProperties.join(', '));
+      if (item.range) equipment.push(item.range);
+      if (item.requirements?.attributes && Object.keys(item.requirements.attributes).length) {
+        equipment.push(`需求 ${Object.entries(item.requirements.attributes).map(([key, value]) => `${String(key).toUpperCase()} ${value}`).join('、')}`);
+      }
+      const profileEffects = (item.effects || []).slice(0, 3).map(equipmentEffectSummary);
+      if (profileEffects.length) {
+        equipment.push(`效果：${profileEffects.join('，')}`);
+        if ((item.effects || []).length > 3) equipment.push(`另有 ${item.effects.length - 3} 条`);
+      }
+      const equipmentText = equipment.length ? `（${equipment.join('；')}）` : '';
       const effects = [];
       if (item.heal) effects.push(`恢复 ${item.heal} HP`);
       if (survivalEnabled(options?.game)) {
@@ -635,7 +658,7 @@
         const label = UPDATE_KIND_LABELS[update.kind] || update.kind;
         return `\n  - [${label}] ${truncate(update.text, isInfoItem(item) ? MAX_UPDATE_TEXT : 200)}`;
       }).join('');
-      return `- ${item.name}${quantity}${slot}${equipped}${tags}${effectText}${description}${updates}`;
+      return `- ${item.name}${quantity}${slot}${equipped}${tags}${equipmentText}${effectText}${description}${updates}`;
     }).join('\n');
     const lines = [];
     lines.push(`# ${(ch.name || ch.id).toUpperCase()} — ${ch.race || ''} ${ch.class || ''} ${ch.level || ''}`.trim());

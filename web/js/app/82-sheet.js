@@ -97,10 +97,10 @@
           <span class="tiny faint">${canRequest ? '装备/卸下按钮会把动作填入输入框，发送后由 DM 判断是否允许。' : '该角色由 AI/DM 控制，装备变更由 DM 裁决。'}</span>
         </div>
         ${equipped.length ? `<div class="inventory-equipped-summary"><b>装备中</b><span>${equipped.map((item) => `${esc(item.icon || '📦')} ${esc(item.name)}`).join('、')}</span></div>` : ''}
-        <ul class="inventory-list">${inventoryItemsHtml(items, { canRequest, characterId, showReading, showSurvivalEffects: DnD.survivalEnabled(APP.game) })}</ul>
+        <ul class="inventory-list">${inventoryItemsHtml(items, { canRequest, characterId, character: ch, showReading, showSurvivalEffects: DnD.survivalEnabled(APP.game) })}</ul>
         <div class="notice">信息物品（笔记、密码、暗号）的内容写在描述里。要把物品交给同一场景中的角色/NPC，直接在对话里告诉 DM；DM 会判断双方位置和可行性。</div>
       `,
-      footer: `<span class="tiny faint">装备类物品的加值/减值写在各物品描述里；只有同一场景中的角色或 NPC 能交接物品，装备/卸下也必须由 DM 确认。</span><span class="spacer"></span><button class="btn btn-ghost" type="button" data-action="modal-close">关闭</button>`
+      footer: `<span class="tiny faint">装备的伤害、属性、需求和效果由 DM/角色专家以结构化字段维护；只有同一场景中的角色或 NPC 能交接物品，装备/卸下也必须由 DM 确认。</span><span class="spacer"></span><button class="btn btn-ghost" type="button" data-action="modal-close">关闭</button>`
     });
     queueItemIcons(characterId);
   }

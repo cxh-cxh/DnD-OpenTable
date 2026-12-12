@@ -36,7 +36,7 @@
       type: 'function',
       function: {
         name: 'npc',
-        description: '管理 NPC 记录。action: list / add / set / damage / heal / delete。态度用 friendly / neutral / hostile / suspicious / afraid 等，变化后立即写回。add 可用 session_enemy_id 复制当前 session 关键敌人的精确 statblock，或用 fallback_role + 实际 hp/ac/attacks 从 fallback 范围生成；敌人实例带 tags:["enemy"] 与 HP/AC/攻击/状态追踪。damage/heal 更新当前 HP（0..max），HP 降到 0 只标记数值、不自动改 status；set 更新 conditions 与 status 等字段。',
+        description: '管理 NPC 记录。action: list / add / set / damage / heal / delete。态度用 friendly / neutral / hostile / suspicious / afraid 等，变化后立即写回。add 可用 session_enemy_id 复制当前 session 关键敌人的精确 statblock，或用 fallback_role + 实际 hp/ac/attacks 从 fallback 范围生成；敌人实例带 tags:["enemy"] 与 HP/AC/攻击/状态追踪。战斗敌人默认是临时的：HP 降到 0 或 status 设为 dead 时自动从 NPC 列表移除；fallback_role 创建的随机敌人还会在整场战斗 round close 时移除。命名反复出现的反派用 persistent:true 保留。set 更新 conditions 与 status 等字段。',
         parameters: {
           type: 'object',
           properties: {
@@ -59,6 +59,7 @@
             cr: { type: 'number', minimum: 0, description: '挑战等级 CR（难度参考）。' },
             xp: { type: 'integer', minimum: 0, description: 'XP（难度参考，不自动发放）。' },
             role: { type: 'string', enum: ['minion', 'standard', 'elite', 'boss'], description: '敌人档位角色。' },
+            persistent: { type: 'boolean', description: '为 true 时保留在 NPC 列表：被击败或战斗结束也不自动移除，适合反复出现的命名反派。默认 false。' },
             conditions: { type: 'array', items: { type: 'string' }, description: '状态列表，例如 prone / restrained / poisoned / grappled。' },
             amount: { type: 'integer', minimum: 0, description: 'damage/heal 的数值。' }
           },
@@ -146,7 +147,7 @@
       type: 'function',
       function: {
         name: 'clock',
-        description: '管理进度时钟。action: list / set / delete。set 需要 name 和 value；max 默认 6，label 可选。时钟默认属于当前线；thread_id="global" 表示全局时钟。事件/进度时钟的数值是内部裁决状态；不要直接向玩家报 value/max 或分数，用可感知的迹象描述进度。',
+        description: '管理进度时钟。action: list / set / delete。set 需要 name 和 value；max 默认 6，label 可选。时钟默认属于当前线；thread_id="global" 表示全局时钟。只更新剧本已定义的时钟；不要创建剧本未定义的进度时钟，需要新倒计时用 flag / event / 任务阶段。事件/进度时钟的数值是内部裁决状态；不要直接向玩家报 value/max 或分数，用可感知的迹象描述进度。',
         parameters: {
           type: 'object',
           properties: {
@@ -165,11 +166,11 @@
       type: 'function',
       function: {
         name: 'character',
-        description: '读取或修改角色卡。action: list / show / create / set / damage / heal / status / xp / levelup。set 的 path 用点号（如 combat.ac、spells.slots.1、combat.conditions）；damage/heal 的 amount 为正数；status 用于任意状态名 + 简短描述 + 可选时限（status_action add/remove/list），系统只负责保存和到时移除，不解释状态语义；level/xp/progression 由升级/XP 工具管理，不能用 set 改；改 features/spells/abilities/combat.hp 必须带 note。xp 可指定 id/ids/all_present 目标与 event_id/quest_id/amount 来源；event_id 需显式 ids/all_present，quest_id 按 scope 发放（participants 需在 round 内），amount 覆盖来源 XP；手动 xp 不写 claim 或 session 合计。levelup 结算升级：人类或有待选时生成待确认卡，AI 且无待选时立即生效；有开启回合时拒绝。',
+        description: '读取或修改角色卡。action: list / show / create / set / damage / heal / status / xp / levelup / revive。set 的 path 用点号（如 combat.ac、spells.slots.1、combat.conditions）；inventory/equipment 不能走 set，必须用 inventory 工具；damage/heal 的 amount 为正数；status 用于任意状态名 + 简短描述 + 可选时限（status_action add/remove/list），系统只负责保存和到时移除，不解释状态语义；level/xp/progression 由升级/XP 工具管理，不能用 set 改；改 features/spells/abilities/combat.hp 必须带 note。xp 可指定 id/ids/all_present 目标与 event_id/quest_id/amount 来源；event_id 需显式 ids/all_present，quest_id 按 scope 发放（participants 需在 round 内），amount 覆盖来源 XP；手动 xp 不写 claim 或 session 合计。levelup 结算升级：人类或有待选时生成待确认卡，AI 且无待选时立即生效；有开启回合时拒绝。revive 只在非战斗时使用：目标必须 0 HP 或带 dead/dying/死亡/濒死；method 为 scroll/temple/dark_ritual/other，cost 必填；scroll 还必须给 item_id 并消耗一个带 revive 标签的物品；dark_ritual 会标记 Morkan Ash 并提示推进 ritual/siege。系统只清理死亡/昏迷、设置 HP 和写状态，不自动扣金币/法术位。',
         parameters: {
           type: 'object',
           properties: {
-            action: { type: 'string', enum: ['list', 'show', 'create', 'set', 'damage', 'heal', 'status', 'xp', 'levelup'] },
+            action: { type: 'string', enum: ['list', 'show', 'create', 'set', 'damage', 'heal', 'status', 'xp', 'levelup', 'revive'] },
             id: { type: 'string', description: '角色 id；xp 时为单个目标' },
             status_action: { type: 'string', enum: ['add', 'remove', 'list'], description: 'status：add 添加、remove 移除、list 查看当前状态' },
             status_name: { type: 'string', description: 'status：任意状态名，例如 Poisoned / Bless / 中毒 / 目盲' },
@@ -182,9 +183,13 @@
             quest_id: { type: 'string', description: 'xp：从已完成任务发放；scope 决定范围' },
             scope: { type: 'string', enum: ['party', 'participants', 'ids'], description: 'xp：quest_id 的领取范围；participants 需在 round 内' },
             note: { type: 'string', description: 'xp：审计备注；set 改 features/spells/abilities/combat.hp 时必需的原因' },
-            path: { type: 'string', description: 'set 用的点号路径' },
+            path: { type: 'string', description: 'set 用的点号路径；inventory/equipment 不可用，必须走 inventory 工具' },
             value: { description: 'set 的新值' },
             amount: { type: 'integer', description: 'damage/heal/xp 的数量；xp 时覆盖来源 XP' },
+            method: { type: 'string', enum: ['scroll', 'temple', 'dark_ritual', 'other'], description: 'revive：复活方式；scroll 需 item_id，temple/dark_ritual 需 cost' },
+            cost: { type: 'string', description: 'revive：本次复活支付的代价（卷轴/金币/钻石/仪式/承诺）；必填' },
+            item_id: { type: 'string', description: 'revive scroll：要消耗的复活物品 id；物品必须有 revive 标签' },
+            hp: { type: 'integer', minimum: 1, description: 'revive：复活后的当前 HP，默认 1' },
             name: { type: 'string' },
             race: { type: 'string' },
             class: { type: 'string' },

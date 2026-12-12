@@ -113,14 +113,15 @@
     factions: '派系',
     books: '书籍',
     lore: '设定',
-    handouts: '手札'
+    handouts: '手札',
+    items: '预设物品'
   };
 
   // Stage 3 (details) file caps mirror the final scenario package.
   const MAX_DETAIL_FILES = 48;
   const MAX_DETAIL_FILE_CHARS = 200000;
   const MAX_DETAIL_TOTAL_CHARS = 500000;
-  const WORLD_DETAIL_KINDS = ['location', 'route', 'npc', 'faction', 'book', 'lore', 'handout'];
+  const WORLD_DETAIL_KINDS = ['location', 'route', 'npc', 'faction', 'book', 'lore', 'handout', 'item'];
 
   // Read tool caps: summaries list ids/titles, bodies come from `entity` or
   // bounded line slices, and search returns short snippets rather than files.
@@ -140,7 +141,7 @@
   const MAX_PROBLEM_PREVIEW = 20;
   const READ_TARGETS = ['summary', 'stage', 'entity', 'file', 'source', 'problems'];
   const READ_ENTITY_KINDS = [
-    'location', 'route', 'npc', 'faction', 'book', 'lore', 'handout',
+    'location', 'route', 'npc', 'faction', 'book', 'lore', 'handout', 'item',
     'session', 'event', 'check', 'enemy', 'quest'
   ];
 
@@ -161,7 +162,7 @@
   const MAX_STAGE4_ITEMS = 20;
   const STATS_TARGETS = [
     'session', 'event', 'check', 'enemy', 'fallback',
-    'quest', 'route', 'location', 'book'
+    'quest', 'route', 'location', 'book', 'item'
   ];
   const MAX_STATS_ROUTE_MINUTES = 100000;
   // Stage 5 can delete any one record, but never by cascade: an incoming
@@ -195,7 +196,8 @@
     ['factions', 'faction'],
     ['books', 'book'],
     ['lore', 'lore'],
-    ['handouts', 'handout']
+    ['handouts', 'handout'],
+    ['items', 'item']
   ];
   const STAGE2_WORLD_KINDS = WORLD_SEED_KINDS.map(([plural]) => plural);
   const STAGE2_SEED_ARRAYS = ['quests', 'npcs', 'books'];
@@ -364,10 +366,12 @@
       title: oneLine(input.title, MAX_TITLE),
       premise: text(input.premise, MAX_BRIEF_TEXT),
       tone: oneLine(input.tone, 200),
+      playerIdentity: text(input.playerIdentity, MAX_BRIEF_TEXT),
       players: oneLine(input.players, 60) || '3–5',
       levelMin: DnD.clamp(DnD.intOr(input.levelMin, 1), 1, 20),
       levelMax: DnD.clamp(DnD.intOr(input.levelMax, 3), 1, 20),
       sessions: oneLine(input.sessions, 60) || '2–4',
+      structure: input.structure === 'open' ? 'open' : 'linear',
       language: oneLine(input.language, 40) || '中文',
       notes: text(input.notes, MAX_BRIEF_TEXT),
       fileName: oneLine(input.fileName, 300),
@@ -500,7 +504,7 @@
       id: newDraftId(),
       mode: MODES.includes(input.mode) ? input.mode : (MODES.includes(opts.mode) ? opts.mode : 'create'),
       worldviewId: DnD.Worldview.normalizeId(opts.worldviewId || input.worldviewId),
-      brief: normalizeBrief(input),
+      brief: normalizeBrief({ ...input, structure: input.structure || opts.structure }),
       status: 'active',
       currentStage: STAGES[0],
       baseScenarioId: '',
@@ -549,7 +553,8 @@
       sessions: oneLine(m.sessions, 60),
       language: oneLine(m.language, 40),
       tone: oneLine(m.tone, 200),
-      premise: text(m.premise, MAX_BRIEF_TEXT)
+      premise: text(m.premise, MAX_BRIEF_TEXT),
+      playerIdentity: text(m.playerIdentity, MAX_BRIEF_TEXT)
     };
   }
 
@@ -805,7 +810,9 @@
       timeOfDay: oneLine(s.timeOfDay || s.time, 60),
       weather: oneLine(s.weather, 100),
       sessionTitle: oneLine(s.sessionTitle || s.title, 160),
-      opening: text(s.opening, 8000)
+      opening: text(s.opening, 8000),
+      items: DnD.normalizeInventory(Array.isArray(s.items) ? s.items : []),
+      itemRecipients: (s.itemRecipients || s.itemsTo) === 'all' ? 'all' : 'human'
     };
   }
 
@@ -1119,6 +1126,19 @@
     };
   }
 
+  function normalizeStatsItem(raw) {
+    const i = isPlainObject(raw) ? raw : {};
+    const out = { id: slugOr(i.id) };
+    if (i.tier !== undefined) out.tier = DnD.clamp(DnD.intOr(i.tier, 0), 0, 5);
+    if (i.damage !== undefined) out.damage = DnD.normalizeInventoryItem({ name: 'preset', damage: i.damage }).damage;
+    if (i.damageType !== undefined) out.damageType = oneLine(i.damageType, 40);
+    if (i.weaponProperties !== undefined) out.weaponProperties = DnD.normalizeWeaponProperties(i.weaponProperties);
+    if (i.requirements !== undefined) out.requirements = DnD.normalizeEquipmentRequirements(i.requirements);
+    if (i.effects !== undefined) out.effects = DnD.normalizeEquipmentEffects(i.effects);
+    if (i.price !== undefined) out.price = DnD.clamp(DnD.intOr(i.price, 0), 0, 1000000000);
+    return out;
+  }
+
   function normalizeStats(raw) {
     const input = isPlainObject(raw) ? raw : {};
     return {
@@ -1126,7 +1146,8 @@
       quests: asList(input.quests).map(normalizeStatsQuest),
       books: asList(input.books).map(normalizeStatsBook).filter(Boolean),
       routes: asList(input.routes).map(normalizeStatsRoute),
-      locations: asList(input.locations).map(normalizeStatsLocation)
+      locations: asList(input.locations).map(normalizeStatsLocation),
+      items: asList(input.items).map(normalizeStatsItem).filter((entry) => entry.id)
     };
   }
 
@@ -1260,12 +1281,42 @@
     };
   }
 
+  // Facility entities (town shops, walls, sub-locations) stay in worldSeed but
+  // do not become outline "major locations"; otherwise every shop would need a
+  // threat/body and the outline would stop being an outline.
+  function isFacilityEntity(entity) {
+    return isPlainObject(entity) && isPlainObject(entity.meta) && entity.meta.facility === true;
+  }
+
+  // Composed event descriptions carry optional detail sections. Parsing them
+  // back keeps clues/alternatives/failure-forward visible in the workflow and
+  // avoids false "no clues / no non-combat path" warnings after a save.
+  function parseEventDetailDescription(raw) {
+    const out = { description: '', clues: [], alternatives: '', failureForward: '' };
+    const base = [];
+    for (const block of String(raw == null ? '' : raw).split(/\n{2,}/)) {
+      const line = block.trim();
+      if (line.startsWith('线索：')) {
+        out.clues = line.slice(3).split('；').map((entry) => entry.trim()).filter(Boolean);
+      } else if (line.startsWith('替代路径：')) {
+        out.alternatives = line.slice(5).trim();
+      } else if (line.startsWith('失败推进：')) {
+        out.failureForward = line.slice(5).trim();
+      } else if (line) {
+        base.push(line);
+      }
+    }
+    out.description = base.join('\n\n').trim();
+    return out;
+  }
+
   // Map a saved `dnd-open-scenario` package into a five-stage draft. The saved
   // package is only read: `copy` is deep-cloned before normalization, so the
   // caller's object is never mutated. `seed.quests.sessions` is the quest →
   // session truth; `sessionPlan[].questIds` is only a fallback for packages
   // without seed quests.
-  function draftFromScenario(raw) {
+  function draftFromScenario(raw, options) {
+    const opts = isPlainObject(options) ? options : {};
     const copy = DnD.deepClone(isPlainObject(raw) ? raw : {});
     const scenario = DnD.Scenario && typeof DnD.Scenario.normalize === 'function'
       ? DnD.Scenario.normalize(copy)
@@ -1275,6 +1326,17 @@
     const start = isPlainObject(scenario.start) ? scenario.start : {};
     const seed = isPlainObject(scenario.seed) ? scenario.seed : {};
     const worldSeed = isPlainObject(scenario.worldSeed) ? scenario.worldSeed : {};
+    const locationById = new Map(asList(worldSeed.locations).map((location) => [location.id, location]));
+    // Facility locations stay out of the outline, but their NPCs must not be
+    // dropped. Point those NPCs at the facility's parent hub; this also makes
+    // a facility NPC that lacks meta.facility resolve correctly.
+    const outlineLocationId = (value) => {
+      const id = oneLine(value, 120);
+      if (!id) return '';
+      const location = locationById.get(id);
+      if (!location || !isFacilityEntity(location)) return id;
+      return oneLine(location.meta && location.meta.parent, 120) || id;
+    };
     const origin = isPlainObject(scenario.origin) ? scenario.origin : {};
     const plan = asList(scenario.sessionPlan);
     const seedQuests = asList(seed.quests);
@@ -1353,10 +1415,14 @@
           trigger: event.trigger,
           description: event.description
         });
+        const parsed = parseEventDetailDescription(event.description);
         eventDetails.push({
           sessionId,
           eventId: event.id,
-          description: event.description
+          description: parsed.description,
+          clues: parsed.clues,
+          alternatives: parsed.alternatives,
+          failureForward: parsed.failureForward
         });
       }
       for (const check of asList(session.keyChecks)) {
@@ -1423,7 +1489,8 @@
         sessions: sourceMeta.sessions,
         language: sourceMeta.language,
         tone: sourceMeta.tone,
-        premise: sourceMeta.premise
+        premise: sourceMeta.premise,
+        playerIdentity: sourceMeta.playerIdentity
       },
       sessions: plan.map((session) => ({
         id: session.id,
@@ -1452,10 +1519,10 @@
           name: npc.title,
           role: npc.summary,
           motivation: npc.body,
-          locationId: meta.locationId || meta.location
+          locationId: outlineLocationId(meta.locationId || meta.location)
         };
       }),
-      locations: asList(worldSeed.locations).map((location) => {
+      locations: asList(worldSeed.locations).filter((location) => !isFacilityEntity(location)).map((location) => {
         const meta = isPlainObject(location.meta) ? location.meta : {};
         return {
           id: location.id,
@@ -1553,16 +1620,22 @@
       })
     });
 
+    const tags = asList(scenario.tags).map((tag) => oneLine(tag, 40).toLowerCase());
+    const inferredStructure = opts.structure === 'open' || opts.structure === 'linear'
+      ? opts.structure
+      : (tags.includes('open-world') || tags.includes('sandbox') || tags.includes('open table') ? 'open' : 'linear');
     const draft = createDraft({
       mode: 'revise',
       title: sourceMeta.title,
       premise: sourceMeta.premise,
       tone: sourceMeta.tone,
+      playerIdentity: sourceMeta.playerIdentity,
       players: sourceMeta.players,
       levelMin: level.min,
       levelMax: level.max,
       sessions: sourceMeta.sessions,
       language: sourceMeta.language,
+      structure: inferredStructure,
       notes: ''
     }, {
       origin,
@@ -1609,8 +1682,10 @@
   /* Stage validation                                                   */
   /* ------------------------------------------------------------------ */
 
-  function validateOutline(raw) {
+  function validateOutline(raw, options) {
     const data = isPlainObject(raw) ? raw : {};
+    const opts = isPlainObject(options) ? options : {};
+    const openWorld = opts.structure === 'open';
     const problems = [];
     const warnings = [];
     const meta = isPlainObject(data.meta) ? data.meta : {};
@@ -1731,6 +1806,13 @@
     if (quests.length && !quests.some((q) => q.category === 'main')) warnings.push('没有主线任务。');
     if (!factions.length) warnings.push('没有派系。');
 
+    if (openWorld) {
+      if (locations.length < 6) warnings.push('开放世界建议至少 6 个地点。');
+      if (factions.length < 2) warnings.push('开放世界建议至少 2 个派系。');
+      if (quests.length && !quests.some((q) => q.category === 'side')) warnings.push('开放世界没有支线任务；建议至少 1 条。');
+      if (events.length < 8) warnings.push('开放世界建议至少 8 个关键事件。');
+    }
+
     const coverage = {
       sessions: sessions.length,
       npcs: npcs.length,
@@ -1758,6 +1840,7 @@
     const seed = data && isPlainObject(data.seed) ? data.seed : {};
     const events = data ? asList(data.events) : [];
     const start = data && isPlainObject(data.start) ? data.start : {};
+    const openWorld = draft && draft.brief && draft.brief.structure === 'open';
 
     const sessionIds = new Set(asList(outline.sessions).map((s) => (isPlainObject(s) ? s.id : '')));
 
@@ -1911,6 +1994,29 @@
       warnings.push('存在没有 location 的 NPC。');
     }
     if (!asList(worldSeed.handouts).length) warnings.push('没有 handouts。');
+
+    if (openWorld) {
+      if (!asList(worldSeed.routes).length) warnings.push('开放世界建议至少 1 条路线。');
+      if (!Object.keys(isPlainObject(seed.clocks) ? seed.clocks : {}).length) {
+        warnings.push('开放世界建议至少 1 个压力时钟。');
+      }
+      if (!asList(worldSeed.items).length) warnings.push('开放世界建议至少 1 个预设物品。');
+      const hubIds = new Set(
+        asList(worldSeed.locations)
+          .filter((l) => oneLine(l && l.meta && l.meta.role, 40) === 'hub')
+          .map((l) => l.id)
+          .filter(Boolean)
+      );
+      if (hubIds.size) {
+        const hasShortcut = asList(worldSeed.routes).some((r) => {
+          const meta = isPlainObject(r && r.meta) ? r.meta : {};
+          const from = DnD.slugify(oneLine(meta.from, 160));
+          const to = DnD.slugify(oneLine(meta.to, 160));
+          return !!from && !!to && !hubIds.has(from) && !hubIds.has(to);
+        });
+        if (!hasShortcut) warnings.push('开放世界有 hub，但缺少两非 hub 地点之间的捷径/环路。');
+      }
+    }
 
     const outlineLocations = asList(outline.locations);
     const outlineNpcs = asList(outline.npcs);
@@ -2152,6 +2258,7 @@
   function validateStats(draft) {
     const problems = [];
     const warnings = [];
+    const openWorld = draft && draft.brief && draft.brief.structure === 'open';
     const outline = stageData(draft, 'outline') || {};
     const world = stageData(draft, 'world') || {};
     const details = stageData(draft, 'details') || {};
@@ -2449,6 +2556,16 @@
       }
     }
 
+    if (openWorld) {
+      const bossMax = DnD.numberOr(rawPlan[0]?.fallback?.enemy?.boss?.cr?.max, 0);
+      if (maxLevel >= 5 && bossMax < 5) {
+        warnings.push('高等级开放世界缺少高 CR Boss 参考（boss.cr.max < 5）。');
+      }
+      if (!rawPlan.some((session) => asList(session && session.keyEnemies).length)) {
+        warnings.push('开放世界建议至少 1 个关键敌人/波次。');
+      }
+    }
+
     // Merge the full package validation. It catches cross-stage errors the
     // raw checks above do not own (adventure length, key checks, etc.).
     let assembled = null;
@@ -2552,7 +2669,10 @@
 
   function validateStage(draft, stage) {
     if (stage === 'outline') {
-      return validateOutline(draft && draft.stages && draft.stages.outline && draft.stages.outline.data);
+      return validateOutline(
+        draft && draft.stages && draft.stages.outline && draft.stages.outline.data,
+        { structure: draft && draft.brief && draft.brief.structure }
+      );
     }
     if (stage === 'world') return validateWorld(draft);
     if (stage === 'details') return validateDetails(draft);
@@ -2652,6 +2772,7 @@
     const statsQuestById = new Map(stats.quests.map((q) => [q.id, q]));
     const statsRouteById = new Map(stats.routes.map((r) => [r.id, r]));
     const statsLocationById = new Map(stats.locations.map((l) => [l.id, l]));
+    const statsItemById = new Map(stats.items.map((i) => [i.id, i]));
 
     // meta ← outline.meta (title/subtitle/level/… spread onto the top level).
     const meta = isPlainObject(outline.meta) ? outline.meta : {};
@@ -2728,6 +2849,16 @@
       if (!isPlainObject(entity.meta)) entity.meta = {};
       if (stat.threat) entity.meta.threat = stat.threat;
       if (stat.level) entity.meta.level = stat.level;
+    }
+    for (const entity of asList(worldSeed.items)) {
+      if (!isPlainObject(entity)) continue;
+      const stat = statsItemById.get(entity.id);
+      if (!stat) continue;
+      if (!isPlainObject(entity.meta)) entity.meta = {};
+      if (!isPlainObject(entity.meta.item)) entity.meta.item = {};
+      for (const key of ['tier', 'damage', 'damageType', 'weaponProperties', 'requirements', 'effects', 'price']) {
+        if (stat[key] !== undefined) entity.meta.item[key] = DnD.deepClone(stat[key]);
+      }
     }
 
     // sessionPlan ← outline.sessions + (outline.events + world.events) + details
@@ -2904,6 +3035,7 @@
     summaryField(overview, '标题', meta.title, playerFields, MAX_TITLE);
     summaryField(overview, '副标题', meta.subtitle, playerFields, MAX_TITLE);
     summaryField(overview, '前提', meta.premise, playerFields, MAX_BRIEF_TEXT);
+    summaryField(overview, '玩家身份', meta.playerIdentity, playerFields, MAX_BRIEF_TEXT);
     summaryField(overview, '基调', meta.tone, playerFields, 200);
     const level = isPlainObject(meta.level) ? meta.level : {};
     if (DnD.intOr(level.min, 0) > 0 && DnD.intOr(level.max, 0) > 0) {
@@ -3306,7 +3438,7 @@
       'scenario_write_outline',
       '全量替换阶段 1 大纲。写入在克隆上执行，校验通过才提交；失败时草稿不变并返回问题。',
       {
-        meta: { type: 'object', description: '标题/副标题/前提/等级/人数/session 数/语言/基调/标签' },
+        meta: { type: 'object', description: '标题/副标题/前提/玩家身份/等级/人数/session 数/语言/基调/标签' },
         arcs: { type: 'array', items: { type: 'object' }, description: '故事弧' },
         sessions: { type: 'array', items: { type: 'object' }, description: 'session；需要连续 number 和线性 nextId' },
         npcs: { type: 'array', items: { type: 'object' }, description: '主要 NPC' },
@@ -5214,7 +5346,8 @@
       ]),
       bookIds: idSet(seed.books),
       routeIds: idSet(worldSeed.routes),
-      locationIds: idSet(worldSeed.locations)
+      locationIds: idSet(worldSeed.locations),
+      itemIds: idSet(worldSeed.items)
     };
   }
 
@@ -5389,6 +5522,41 @@
       if (!sessionId) return 'fallback 需要 sessionId。';
       if (!refs.sessionIds.has(sessionId)) return `session '${sessionId}' 不存在于大纲。`;
       return statsFallbackProblem(item, sessionId);
+    }
+    if (target === 'item') {
+      const id = slugOr(item.id);
+      if (!id) return 'item.id 不能为空。';
+      if (!refs.itemIds.has(id)) return `预设物品 '${id}' 不存在于阶段 2；阶段 4 不能新建物品。`;
+      if (item.tier != null) {
+        const problem = statsIntRangeProblem(`item '${id}'.tier`, item.tier, 0, 5);
+        if (problem) return problem;
+      }
+      if (item.damage != null) {
+        const normalized = DnD.normalizeInventoryItem({ name: 'preset', damage: item.damage }).damage;
+        if (!normalized) return `item '${id}'.damage 必须是合法骰式，例如 1d8 / 2d6 / 1d8+1。`;
+      }
+      if (item.damageType != null && typeof item.damageType !== 'string') {
+        return `item '${id}'.damageType 必须是字符串。`;
+      }
+      if (item.weaponProperties != null) {
+        if (!Array.isArray(item.weaponProperties)) return `item '${id}'.weaponProperties 必须是数组。`;
+        if (item.weaponProperties.some((value) => typeof value !== 'string')) {
+          return `item '${id}'.weaponProperties 的每一项必须是字符串。`;
+        }
+      }
+      if (item.requirements != null) {
+        const problem = DnD.validateEquipmentRequirementsInput(item.requirements, null);
+        if (problem) return `item '${id}'.requirements：${problem}`;
+      }
+      if (item.effects != null) {
+        const problem = DnD.validateEquipmentEffectsInput(item.effects);
+        if (problem) return `item '${id}'.effects：${problem}`;
+      }
+      if (item.price != null) {
+        const problem = statsNonNegativeIntProblem(`item '${id}'.price`, item.price);
+        if (problem) return problem;
+      }
+      return '';
     }
     if (target === 'quest') {
       const id = slugOr(item.id);
@@ -5604,14 +5772,16 @@
     } else {
       const collection = target === 'quest' ? 'quests'
         : target === 'route' ? 'routes'
-          : target === 'location' ? 'locations' : 'books';
+          : target === 'location' ? 'locations'
+            : target === 'item' ? 'items' : 'books';
       let list = asList(data[collection]).map((entry) => DnD.deepClone(entry));
       for (const item of args.items) {
         const id = slugOr(item.id);
         const fields = target === 'quest' ? ['xp', 'xpScope']
           : target === 'route' ? ['minutes', 'danger', 'encounterChance', 'waypoints']
             : target === 'location' ? ['threat', 'level']
-              : ['minutes', 'check', 'save', 'onComplete'];
+              : target === 'item' ? ['tier', 'damage', 'damageType', 'weaponProperties', 'requirements', 'effects', 'price']
+                : ['minutes', 'check', 'save', 'onComplete'];
         const merged = statsCollectionUpsert(list, id, statsPick(item, fields));
         list = merged.list;
         added += merged.added;
@@ -5653,7 +5823,8 @@
       } else {
         const collection = target === 'quest' ? 'quests'
           : target === 'route' ? 'routes'
-            : target === 'location' ? 'locations' : 'books';
+            : target === 'location' ? 'locations'
+              : target === 'item' ? 'items' : 'books';
         if (!asList(stored[collection]).some((entry) => isPlainObject(entry) && slugOr(entry.id) === slugOr(item.id))) {
           missing.push(`${target} '${slugOr(item.id)}'`);
         }
@@ -6175,21 +6346,23 @@
       '- 每个关键事件写清：谁在什么条件下做什么、后果是什么、发生在哪里；description 只写这些，不写数值。',
       '- 每个关键事件写 trigger（≤100 字）：只写何时/何地/谁/为什么可能发生；不要写进展、成功/失败或结果。',
       '- 主要 NPC 至少写 role/motivation/secretHint，主要地点写 region/type，派系写 goal/stance；任务标明 main/side。',
+      '- meta.playerIdentity 写 2–5 句：玩家队伍在开局世界中的身份、隶属/不隶属关系、权限，以及哪些城镇/组织事务不能被强行安排；玩家可见。',
       '- 任务与 session 的双向引用先在大纲里保持一致；阶段 2 会以 seed.quests.sessions 为唯一真相源再校验一次。',
       '',
-      '完成标准：标题、前提、等级范围齐全；至少 1 个 session；id 唯一；event.sessionId、event.questId、quest.sessionIds、session.questIds、npc.locationId 都能解析。调用 scenario_finish 通过本阶段校验后再结束。'
+      '完成标准：标题、前提、玩家身份、等级范围齐全；至少 1 个 session；id 唯一；event.sessionId、event.questId、quest.sessionIds、session.questIds、npc.locationId 都能解析。调用 scenario_finish 通过本阶段校验后再结束。'
     ].join('\n'),
     world: [
       '## 阶段 2（世界框架）',
-      '本阶段把已批准的大纲展开成可检索的世界：worldSeed 的 locations、routes、npcs、factions、books、lore、handouts 七类；seed 的 quests、npcs、books、clocks、flags、dmNotes；本阶段新增的 world.events；以及 start。',
+      '本阶段把已批准的大纲展开成可检索的世界：worldSeed 的 locations、routes、npcs、factions、books、lore、handouts、items 八类（items 是可选预设战利品）；seed 的 quests、npcs、books、clocks、flags、dmNotes；本阶段新增的 world.events；以及 start。',
       '',
       '写作要求：',
       '- 大纲里的每个地点、NPC、派系和任务都必须有同 id 的对应记录；只能新增，不能删除或覆盖大纲实体。',
       '- 每个 worldSeed 实体写一行 summary 和 1–2 段 body；细节留给阶段 3，不写长正文。',
       '- 每个实体都标记 visibility（dm/players）和 secret（boolean）；默认非 handout 为 dm，handout 为 players；玩家已经知道的地点/NPC/派系标为 players。',
       '- 路线用 meta.from / meta.to 指向地点标题或 id；路线时长、危险度、遭遇率等数值留到阶段 4。',
-      '- seed.quests 引用存在的 session；clocks 写 label/value/max；flags 必须是对象；start 写地点、区域、日期、时段、天气、开场 session 和短开场。',
+      '- seed.quests 引用存在的 session；clocks 写 label/value/max；flags 必须是对象；start 写地点、区域、日期、时段、天气、开场 session 和短开场；可选 start.items 写开局物品（name/tags/description），`start.itemRecipients` 选 `human`（默认，只发主控人类）或 `all`（发给所有角色）。',
       '- 阶段 2 只新增事件，不改大纲事件；历史或世界背景写进 worldSeed.lore，不新增顶层事件字段。',
+      '- 预设物品写 meta.item（结构化：name/slot/tier/weaponType/damage/damageType/weaponProperties/range/requirements/effects/price/description）和 meta.spawn（source/trigger/questId/sessionId/eventId/location/once）；tier 只给 DM 看，不要写进 body 或 description。',
       '- 每个新增事件写 trigger（≤100 字）：只写何时/何地/谁/为什么可能发生；不要写进展、成功/失败或结果。',
       '- 不写 files，不写 XP/DC/敌人 statblock 或任何路线/地点数值。',
       '',
@@ -6214,7 +6387,7 @@
     ].join('\n'),
     stats: [
       '## 阶段 4（数值结算）',
-      '本阶段只填机制和数值：XP 预算、事件 XP、检定、敌人 statblock、fallback、任务 XP、书籍数值、路线数值、地点难度。',
+      '本阶段只填机制和数值：XP 预算、事件 XP、检定、敌人 statblock、fallback、任务 XP、书籍数值、路线数值、地点难度、预设物品数值。',
       '',
       '写作要求：',
       '- 所有记录都必须引用阶段 1–3 已存在的 id；不新增故事、不改正文、不新造实体。',
@@ -6222,6 +6395,7 @@
       '- XP 预算参考等级区间和 session 数；实际预算可高于参考值，但不要明显低于参考值。',
       '- DC 硬范围 1–40；敌人 count 1–24、attacks 最多 12；路线 minutes > 0、danger 为 safe/unsafe、encounterChance 0–100。',
       '- 每个主要地点必须填 threat（safe/easy/medium/hard/deadly），可选填 level。',
+      '- 预设物品只更新阶段 2 已存在的 item：tier 0–5、damage 为合法骰式、effects 最多 12 条；不要新建物品。',
       '- 只更新工具声明的数值/枚举字段；label、trigger、notes 等叙述字段保持阶段 3 的值。',
       '',
       '完成标准：引用存在、fallback 完整、数值在范围内；调用 scenario_finish 通过本阶段校验和完整剧本校验后再结束。'
@@ -6240,6 +6414,44 @@
       '- 不自动保存；保存始终由用户显式触发。',
       '',
       '完成标准：完整校验无硬性问题；调用 scenario_finish 结束本轮修订，用户仍可继续提要求。'
+    ].join('\n')
+  };
+
+  // Open-world guidance is a stable block: it depends only on brief.structure,
+  // never on the current draft. Sigil examples are generic; a specific scenario
+  // may use different site/pressure files.
+  const OPEN_WORLD_PROMPTS = {
+    outline: [
+      '## 开放世界模式',
+      '- 单 session 可以承载整段战役；nextId 为空。多 session 时仍保持线性 nextId（最终 schema 是线性的）。',
+      '- arcs 写压力阶段而非线性幕；先想清楚地点与路线网，地点是玩家选择的节点，不是按顺序经过的关卡。',
+      '- 关键事件写清地点/时间/触发条件；建议至少 6 个地点、2 个派系、1 个主线 + 支线。',
+      '- 给主要地点写 type/region，给派系写目标/立场，给任务标 main/side。'
+    ].join('\n'),
+    world: [
+      '## 开放世界模式',
+      '- 建立 hub 到各地点的路线网；hub 地点标 meta.role="hub"，尽量有地点间捷径/环路。',
+      '- 用 seed.clocks 表现重复压力，用 worldSeed.items 预设钥匙、关键奖励和独特物品。',
+      '- 地点 meta 标 type/facility/dungeon/repeatable/threat；设施地点可用 meta.parent 指向 hub。',
+      '- 路线 meta.from/to 必须能解析到地点 id 或标题；不要只写描述性方向。'
+    ].join('\n'),
+    details: [
+      '## 开放世界模式',
+      '- 为每个主要地点写独立 DM 分层文件（dm/sites/、dm/dungeons/ 或等价组织）；把重复压力、秘密、重铸/解谜方法、支线写成独立 DM 文件。',
+      '- 示例可以是 dm/reforging.md、dm/assaults.md，但不是所有开放世界剧本的硬性文件名。',
+      '- 关键事件写地点/时间/条件触发；玩家文件不得泄露 DM 真相；每个地点至少一个非战斗解法和一个重访点。'
+    ].join('\n'),
+    stats: [
+      '## 开放世界模式',
+      '- 所有地点/路线填数值；fallback 覆盖即兴旅行、夜间遭遇和重复压力。',
+      '- 关键敌人覆盖主 Boss、小 Boss 和波次；按剧本等级范围给缩放建议。',
+      '- 不要硬编码“袭击/围城/1–8 级”这类特定内容；用当前草稿的等级、时钟和地点。'
+    ].join('\n'),
+    review: [
+      '## 开放世界模式',
+      '- 检查锁钥图是否有不可解的死锁、玩家可见文件是否泄露 DM 真相。',
+      '- 检查压力时钟是否可被玩家影响、失败是否有推进而不是只有 TPK。',
+      '- 检查城镇/设施/NPC 是否有实际作用；不写 NPC 针对玩家的阴谋或背叛。'
     ].join('\n')
   };
 
@@ -6469,8 +6681,10 @@
     const brief = normalizeBrief(data.brief);
     const lines = ['## 创作 brief'];
     lines.push(`- 模式：${MODES.includes(data.mode) ? data.mode : 'create'}`);
+    lines.push(`- 结构：${brief.structure === 'open' ? '开放世界（沙盒）' : '线性剧情'}`);
     if (brief.title) lines.push(`- 标题：${brief.title}`);
     if (brief.premise) lines.push(`- 前提：${oneLine(brief.premise, PROMPT_TEXT_LIMIT)}`);
+    if (brief.playerIdentity) lines.push(`- 玩家身份：${oneLine(brief.playerIdentity, PROMPT_TEXT_LIMIT)}`);
     if (brief.tone) lines.push(`- 基调：${brief.tone}`);
     lines.push(`- 等级：${brief.levelMin}–${brief.levelMax} · 人数：${brief.players} · session 数：${brief.sessions} · 语言：${brief.language}`);
     if (brief.notes) lines.push(`- 备注：${oneLine(brief.notes, PROMPT_TEXT_LIMIT)}`);
@@ -6552,8 +6766,9 @@
     const worldviewBlock = worldview
       ? `## 全局世界观\n用户 brief 与剧本内部设定优先；以下只用于补足未覆盖内容的风格与宏观锚点。\n${worldview}`
       : '';
+    const openBlock = draft?.brief?.structure === 'open' ? (OPEN_WORLD_PROMPTS[key] || '') : '';
     return {
-      system: [BASE_SYSTEM_PROMPT, worldviewBlock, STAGE_SYSTEM_PROMPTS[key]].filter(Boolean).join('\n\n'),
+      system: [BASE_SYSTEM_PROMPT, worldviewBlock, openBlock, STAGE_SYSTEM_PROMPTS[key]].filter(Boolean).join('\n\n'),
       user: buildStageUserPrompt(key, draft, options)
     };
   }

@@ -71,6 +71,40 @@ test('world turn: hitting the tool cap still commits a closing world brief', asy
   assert.match(committed.worldLog.at(-1).summary, /风暴逼近石桥/);
 });
 
+test('world turn: caps world_event writes at two per turn', async () => {
+  const { DnD } = loadCore();
+  const { sampleGame } = createFixtures(DnD);
+  const game = sampleGame();
+  game.state.world.lastWorldTurnBeat = 0;
+  game.state.world.beat = 4;
+  let calls = 0;
+
+  const { context } = loadWorldTurnApp(game, async () => {
+    calls++;
+    if (calls === 1) {
+      return {
+        content: '',
+        toolCalls: [
+          toolCall('world_event', { text: 'one', scope: 'global' }),
+          toolCall('world_event', { text: 'two', scope: 'global' }),
+          toolCall('world_event', { text: 'three', scope: 'global' })
+        ],
+        usage: null
+      };
+    }
+    return {
+      content: '',
+      toolCalls: [toolCall('world_brief', { text: '两个事件已经足够。' })],
+      usage: null
+    };
+  });
+
+  const result = await context.runWorldTurn({ reason: 'event budget' });
+
+  assert.equal(result.ok, true);
+  assert.equal(context.APP.game.worldEvents.length, 2);
+});
+
 test('world turn: a brief on the last tool round skips the closing call', async () => {
   const { DnD } = loadCore();
   const { sampleGame } = createFixtures(DnD);

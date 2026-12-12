@@ -106,7 +106,7 @@
       type: 'function',
       function: {
         name: 'clock_update',
-        description: '推进或设置全局时钟。value 必须在 0..max 之间。',
+        description: '更新剧本已定义的全局时钟；不能新建、移动或删除 clock，只改 value/max/label。value 必须在 0..max 之间，并且只在剧本写明的时间阈值、整波袭击、重大失败或玩家主动选择时推进。',
         parameters: {
           type: 'object',
           properties: {
@@ -157,7 +157,7 @@
       type: 'function',
       function: {
         name: 'world_brief',
-        description: '写给 DM1 的世界简报：2–5 句，说明自上次世界回合以来发生的、与当前场景或近期行动相关的变化。不要写玩家对话。',
+        description: '写给 DM1 的世界简报：2–4 句，只说明自上次世界回合以来已经发生的变化、已到期的后果和玩家可能感知到的迹象；没有变化就写安静简报。不要写玩家对话，不要建议 DM1/玩家下一步做什么，不要制造新钩子。',
         parameters: {
           type: 'object',
           properties: { text: { type: 'string' } },

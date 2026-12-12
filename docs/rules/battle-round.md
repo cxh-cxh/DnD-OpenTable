@@ -141,6 +141,7 @@ round join { action: 'join', kind: 'character', id: 'mira', side: 'party', initi
 ### 8.2 离场与 skipped
 
 - 角色离开当前线走 `thread split` / `move` / `merge`；NPC 离开场景用 `npc set in_scene:false` 或 `status`。拓扑/NPC 变化后会调用 `reconcileBattleOrder`。
+- 战斗敌人默认是临时记录：`npc add` 带 `session_enemy_id` / `fallback_role` 或 HP/AC/攻击等战斗字段时标记为 `combatant`；HP 降到 0 或 `status` 设为 dead 时从 `state.npcs` 移除并归档世界文件。`fallback_role` 创建的随机敌人在整场战斗 `round close` 时自动清理；需要长期追踪的命名反派用 `persistent:true` 保留。
 - `left`：不再属于当前线的角色、离开场景的 NPC、NPC 状态为 `dead` / `fled` / `surrendered` / `missing`（或中文 `死亡` / `逃跑` / `逃离` / `投降` / `失踪`）。从当前轮 participants 移除，下一轮复用 order 时丢弃。
 - `skipped`：仍在场但暂时无法行动的角色（HP 0、失能类 condition、等待等）。只让出当前轮，order 条目保留；下一轮恢复可用时在 `round open` 中重置为 `pending`。
 - 已经 `resolved` 的 actor 不会被 reconcile 改写成 `skipped` / `left`，也保留本轮 participant、action 和 XP。

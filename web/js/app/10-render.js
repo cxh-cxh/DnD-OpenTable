@@ -629,7 +629,7 @@
     if (!hasPlayable) {
       let empty = historyHint + emptyChatHtml();
       for (const m of messages) {
-        if (m.role === 'system' || m.role === 'error' || m.role === 'quest' || m.role === 'dispatch' || m.role === 'inventory' || m.role === 'reading' || m.role === 'encyclopedia' || m.role === 'battle-start' || m.role === 'round-question') empty += messageHtml(game, m);
+        if (m.role === 'system' || m.role === 'error' || m.role === 'quest' || m.role === 'dispatch' || m.role === 'inventory' || m.role === 'reading' || m.role === 'shop' || m.role === 'encyclopedia' || m.role === 'battle-start' || m.role === 'round-question') empty += messageHtml(game, m);
       }
       if (APP.busy) {
         empty += `<div class="msg msg-dm"><div class="msg-avatar">DM</div><div class="msg-main"><div class="typing"><span class="typing-text">${esc(APP.busyLabel || 'DM 正在思考…')}</span> <span class="loading-dots"><span></span><span></span><span></span></span></div></div></div>`;
@@ -763,6 +763,7 @@
     }
     if (m.role === 'inventory') return inventoryMessageHtml(m);
     if (m.role === 'reading') return readingMessageHtml(m);
+    if (m.role === 'shop') return shopMessageHtml(m);
     if (m.role === 'encyclopedia') return encyclopediaMessageHtml(m);
     if (m.role === 'roll') return rollMessageHtml(m);
     if (m.role === 'quest') return questMessageHtml(m, options);

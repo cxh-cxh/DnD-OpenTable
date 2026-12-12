@@ -449,6 +449,7 @@
       if (m.role === 'roll') lines.push(`- 🎲 ${m.text.split('\n')[0]}`);
       else if (m.role === 'quest') lines.push(`- 📜 ${m.text}`);
       else if (m.role === 'inventory') lines.push(`- 🎒 ${m.text}`);
+      else if (m.role === 'shop') lines.push(`- 🛒 ${m.text}`);
       else if (m.role === 'dispatch') lines.push(`- ✉ ${m.text}${m.meta?.body ? `：${m.meta.body}` : ''}`);
       else if (m.role === 'handout') lines.push(`- **手札：${m.title}**`);
       else if (m.role === 'system') lines.push(`- *${m.text}*`);

@@ -703,6 +703,49 @@ test('workflow: assembly merges stats into sessionPlan, quests, books, routes an
   assert.equal(scenario.origin.kind, 'agent');
 });
 
+test('workflow: stage 4 updates preset item stats and assembly applies them', () => {
+  const W = loadWorkflow();
+  const draft = buildStatsDraft(W);
+  draft.stages.world.data.worldSeed.items = W.normalizeWorld({
+    worldSeed: {
+      items: [{
+        id: 'ember',
+        title: 'Ember',
+        meta: {
+          item: { name: 'Ember', slot: 'weapon', tier: 1 },
+          spawn: { source: 'quest', trigger: 'after the forge', sessionId: 's1', once: true }
+        }
+      }]
+    }
+  }).worldSeed.items;
+  const res = W.executeTool('scenario_set_stats', {
+    target: 'item',
+    items: [{
+      id: 'ember',
+      tier: 2,
+      damage: '2d6',
+      damageType: 'slashing',
+      effects: [{ kind: 'attack', value: '+1' }],
+      price: 400
+    }]
+  }, draft, 'stats');
+  assert.equal(res.ok, true, JSON.stringify(res.problems || []));
+  assert.equal(res.draft.stages.stats.data.items[0].tier, 2);
+  const scenario = W.assembleScenario(res.draft);
+  const item = scenario.worldSeed.items[0];
+  assert.equal(item.meta.item.tier, 2);
+  assert.equal(item.meta.item.damage, '2d6');
+  assert.equal(item.meta.item.effects[0].value, '+1');
+  assert.equal(item.meta.spawn.trigger, 'after the forge');
+
+  const bad = W.executeTool('scenario_set_stats', {
+    target: 'item',
+    items: [{ id: 'ember', requirements: { attributes: { luck: 10 } } }]
+  }, res.draft, 'stats');
+  assert.equal(bad.ok, false);
+  assert.match(bad.problems[0], /未知属性需求键/);
+});
+
 test('workflow: stage 4 requires complete fallback and valid refs', () => {
   const W = loadWorkflow();
   const bad = buildStatsDraft(W);
@@ -2363,6 +2406,104 @@ test('workflow: missing or long event trigger is a warning', () => {
   assert.ok(result.warnings.some((warning) => warning.includes('100')));
   assert.equal(result.ok, true);
   assert.equal(result.problems.some((problem) => problem.includes('100')), false);
+});
+
+test('workflow: brief.structure defaults linear and preserves open', () => {
+  const W = loadWorkflow();
+  assert.equal(W.createDraft({ mode: 'create' }).brief.structure, 'linear');
+  assert.equal(W.createDraft({ mode: 'create', structure: 'open' }).brief.structure, 'open');
+  assert.equal(W.normalizeDraft({ brief: { structure: 'open' } }).brief.structure, 'open');
+  assert.equal(W.normalizeDraft({ brief: {} }).brief.structure, 'linear');
+});
+
+test('workflow: draftFromScenario infers open from tags and allows override', () => {
+  const W = loadWorkflow();
+  const raw = sampleScenario();
+  raw.tags = [...raw.tags, 'open-world'];
+  const open = W.draftFromScenario(raw);
+  assert.equal(open.brief.structure, 'open');
+  const forced = W.draftFromScenario(raw, { structure: 'linear' });
+  assert.equal(forced.brief.structure, 'linear');
+});
+
+test('workflow: open stage prompt includes open-world guidance', () => {
+  const W = loadWorkflow();
+  const open = W.createDraft({ mode: 'create', structure: 'open' });
+  const linear = W.createDraft({ mode: 'create' });
+  assert.match(W.stagePrompt('outline', open).system, /开放世界/);
+  assert.match(W.stagePrompt('outline', open).system, /路线网/);
+  assert.doesNotMatch(W.stagePrompt('outline', linear).system, /开放世界模式/);
+});
+
+test('workflow: open outline and world emit deterministic warnings', () => {
+  const W = loadWorkflow();
+  const draft = W.createDraft({ mode: 'create', structure: 'open' });
+  draft.stages.outline.data = W.normalizeOutline({
+    meta: { title: 'T', premise: 'P', level: { min: 1, max: 3 } },
+    sessions: [{ id: 's1', number: 1, title: 'One', nextId: '' }],
+    locations: [{ id: 'mill', title: 'Mill' }],
+    events: [{ id: 'e1', sessionId: 's1', label: 'E', description: 'D' }],
+    quests: [{ id: 'q1', title: 'Q', category: 'main', sessionIds: ['s1'] }],
+    factions: [{ id: 'f1', title: 'F' }]
+  });
+  const outline = W.validateStage(draft, 'outline');
+  assert.ok(outline.warnings.some((w) => w.includes('至少 6 个地点')));
+  assert.ok(outline.warnings.some((w) => w.includes('没有支线')));
+
+  draft.stages.world.data = W.normalizeWorld({
+    worldSeed: { locations: [{ id: 'mill', title: 'Mill', visibility: 'dm', secret: false }] },
+    seed: { quests: [{ id: 'q1', title: 'Q', category: 'main', sessions: ['s1'] }] },
+    start: { currentLocation: 'Mill' }
+  });
+  const world = W.validateStage(draft, 'world');
+  assert.ok(world.warnings.some((w) => w.includes('路线')));
+  assert.ok(world.warnings.some((w) => w.includes('时钟')));
+  assert.ok(world.warnings.some((w) => w.includes('预设物品')));
+});
+
+test('workflow: open stats warns when high-level boss reference is too low', () => {
+  const W = loadWorkflow();
+  const draft = buildStatsDraft(W);
+  draft.brief.structure = 'open';
+  draft.stages.outline.data.meta.level.max = 8;
+  draft.stages.stats.data.sessionPlan[0].fallback.enemy.boss.cr = { min: 2, max: 4 };
+  const stats = W.validateStage(draft, 'stats');
+  assert.ok(stats.warnings.some((w) => w.includes('高 CR Boss')));
+});
+
+test('workflow: draftFromScenario keeps facility locations out but keeps their NPCs', () => {
+  const W = loadWorkflow();
+  const raw = sampleScenario();
+  raw.worldSeed.locations.push({
+    id: 'inn', title: 'Inn', summary: '', body: 'Inn body',
+    meta: { facility: true, parent: 'old-mill' }, visibility: 'players', secret: false
+  });
+  raw.worldSeed.npcs.push({
+    id: 'innkeeper', title: 'Innkeeper', summary: '', body: 'Innkeeper body',
+    meta: { facility: true, locationId: 'inn' }, visibility: 'dm', secret: false
+  });
+  raw.worldSeed.npcs.push({
+    id: 'cook', title: 'Cook', summary: '', body: 'Cook body',
+    meta: { locationId: 'inn' }, visibility: 'dm', secret: false
+  });
+  const draft = W.draftFromScenario(raw);
+  assert.equal(draft.stages.outline.data.locations.some((l) => l.id === 'inn'), false);
+  assert.equal(draft.stages.outline.data.npcs.find((n) => n.id === 'innkeeper').locationId, 'old-mill');
+  assert.equal(draft.stages.outline.data.npcs.find((n) => n.id === 'cook').locationId, 'old-mill');
+  assert.equal(draft.stages.world.data.worldSeed.locations.some((l) => l.id === 'inn'), true);
+  assert.equal(draft.stages.world.data.worldSeed.npcs.some((n) => n.id === 'innkeeper'), true);
+});
+
+test('workflow: draftFromScenario parses composed event details', () => {
+  const W = loadWorkflow();
+  const raw = sampleScenario();
+  raw.sessionPlan[0].keyEvents[0].description = 'The gate is watched.\n\n线索：C1；C2\n\n替代路径：Sneak through the culvert.\n\n失败推进：The bell rings.';
+  const draft = W.draftFromScenario(raw);
+  const detail = draft.stages.details.data.eventDetails.find((d) => d.eventId === 'e1');
+  assert.equal(detail.description, 'The gate is watched.');
+  assert.deepEqual([...detail.clues], ['C1', 'C2']);
+  assert.equal(detail.alternatives, 'Sneak through the culvert.');
+  assert.equal(detail.failureForward, 'The bell rings.');
 });
 
 test('workflow: event trigger is capped at 120 characters', () => {

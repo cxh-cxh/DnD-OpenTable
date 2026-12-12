@@ -1,11 +1,13 @@
 # 工具与提示词规则
 
 > **何时读我**：新增/修改工具 schema 或 `executeTool`、DM prompt、内容检索、上下文预算、Markdown 渲染时。
-> **关联源码切片**：`web/js/core/00-base.js`、`01-rulesets.js`、`02-checks.js`、`10-dice.js`、`20-campaign-state.js`、`42-content.js`、`50-tool-dispatch.js`、`51-tool-state.js`、`62-tool-world.js`、`70`–`76` schema 切片、`80-protocols.js`、`81-content-brief.js`、`82-prompt-world.js`、`83-prompt-dm.js`、`85-prompt-history.js`、`90-markdown.js`、`99-exports.js`（均在 `web/js/core/`）。
+> **关联源码切片**：`web/js/core/00-base.js`、`01-rulesets.js`、`02-checks.js`、`10-dice.js`、`20-campaign-state.js`、`42-content.js`、`50-tool-dispatch.js`、`51-tool-state.js`、`62-tool-world.js`、`63-tool-shop.js`、`70`–`76` schema 切片、`80-protocols.js`、`81-content-brief.js`、`82-prompt-world.js`、`83-prompt-dm.js`、`84-prompt-player.js`、`85-prompt-history.js`、`90-markdown.js`、`99-exports.js`（均在 `web/js/core/`）。
 > **Prompt 源文件**：`DM_PROTOCOL` 的正文在 `library/rulesets/dnd5e/prompts/dm.md`，全局世界观在 `library/worlds/<id>/worldview.md`（由 `tools/worlds.mjs` 注入），`WORLD_DM_PROTOCOL` 的正文在 `prompts/world-dm-protocol.md`；编辑后跑 `node --test test/prompt-externalization.test.mjs`。
 > 来源：原 `AGENTS.md` 第 4 节 工具/提示词改动检查；规则正文与迁出前的 bullet 一致，路径按 allowlist 更新。
 
 - 新工具：`web/js/core/50-tool-dispatch.js` 的 `executeTool` + `web/js/core/70-schema-core.js`–`76-schema-index.js` 的 `DM_TOOLS` schema + test。物品/背包改动只走 `inventory` 工具；跨地点转移必须由 DM 拒绝。旅行走 `travel` 工具（schema 在 `71-schema-social.js` 的 `DM_TOOLS_TRAVEL`，18/19 切片实现）；不要用 `set_scene`/`tick` 代替旅程状态机。
+- `inventory` 的装备字段：`tier`（0–5，DM-only，不进玩家 UI/物品描述/提示）、`weapon_type`、`damage`、`damage_type`、`weapon_properties`、`range`、`requirements`（仅 `attributes` 属性下限，无职业限定）、`effects`（结构化、最多 12 条、系统不自动求和）、`price`、`preset_id`（从 `world/items/<id>.md` 发放预设并写 `game.state.lootAwards`）。`equip` 失败时只有 `force:true` + `note` 可覆盖并审计。`character set` 不得写 `inventory` / `equipment` 路径。详见 [`inventory.md`](inventory.md)。
+- 商店目录用 `shop` 工具展示：`vendor` / `store` / `location` / `kind`（sells/buys/services）/ `items:[{name,description,price}]` / `note`。它只在当前线推一张 `role:"shop"` 卡片，不扣钱、不增物、不改库存或价格；成交仍走 `inventory`。目录不持久化，常备货、缺货和涨价属于 NPC/地点世界文件。AI 玩家的 `recentPublicEvents` 和 DM 的 `buildDMHistory` 都会把卡片压缩成 `[商店目录·出售] 店名 · 商人` + `- 物品｜价格｜描述`，分别最多 12/20 项，避免把整张表塞进 prompt。
 - `round open` 没有 `mode:"travel"`；旅行使用普通 explore 轮。`round resolve(duration_minutes, travel_minutes)` 中 `duration_minutes` 是时钟分钟（上限 60），`travel_minutes` 是路线参考分钟：`0`=非旅行场景，`=duration_minutes` 正常，`>duration_minutes` 急行（最多 2x），`<duration_minutes` 慢行；活跃 journey 缺少 `travel_minutes` 会被拒绝。遭遇由 DM 在下一轮开场用 `roll_dice(secret)` 安排，系统不掷；事件轮 `travel_minutes:0` 可以跨多轮，结束后下一轮恢复 60 分钟旅行轮。
 - 规则检定优先走 `roll_check`：`02-checks.js` 的 `resolveCheck` 按当前规则包的 `check.kind` 计算 d20-vs-DC 或 d100 roll-under；技能/属性/豁免加值由 core 读取，DM 不手算。`roll_dice` 保留给伤害、随机表和原始骰，也可传 `dc` 做简单对比。自然 20/1 只是桌面提示，正式自动效果仍按规则和 DM 裁决。
 - 掷骰前声明的失败后果必须在同一线叙述中兑现（水声、暴露、损坏、时间流逝、警报等）；`roll_check` / `roll_dice` 失败时会在工具结果里附加 DM-only 提醒，不能只写 NPC 的后续反应而跳过失败本身。该提醒不进入玩家 UI。
@@ -21,6 +23,7 @@
 - 上下文预算由 app 的 `makeTurnContext` 执行：估算 system + 历史 + 工具 schema + 本轮消息，超出时按内容预算 → 历史 → 精简模式 → 历史 4 条的顺序降级；如果仍然超出，UI 必须显示“仍超出”。不要静默超预算。
 - API 适配器改动后检查：OpenAI 工具调用、Anthropic tool_use/tool_result、代理、超时/重试、CORS 错误提示。
 - 生存资源工具目录必须动态注入：`dmToolsFor(game)` 在关闭时返回原 `DM_TOOLS`，开启时才追加 `survival` 并给 `tick`/`thread`/`inventory`/`request_time_skip` 补字段；`textToolCatalog(tools)` 接收目录。DM 动态块只在开启时加入生存表，玩家 prompt 只给自己的值，World DM（DM2）序列化 `campaign` 时去掉 `rules`。`thread` 的 `wait` 描述必须说明中档/长档、`interruptAt`、`continue` 和 `self_sufficient`；`wait` 中断提示带 `continue-wait` 按钮。详见 [`survival.md`](survival.md) 与 [`threads.md`](threads.md)。
+- DM1 的 retrieval 模式会注入 `dm/screen-compact.md` 或 `dm/screen.md` 的前 6000 字（旧为 1800），确保“玩家节奏/城镇设施”等速查不被截掉；安全/hub 场景的 `round open` 应问“接下来你们想去哪里/做什么？”，不要自动接下一个 keyEvent。DM2 prompt 会注入当前剧本的 `dm/world.md`（没有则 `dm/screen.md`，截断 4000 字）作为世界层速查；世界回合只结算已排定/到期的进程，没有到期进程时简报保持安静，不新增钩子。`clock_update` 不能新建、移动或删除 clock，只改 value/max/label，每个世界回合最多写 2 个 `world_event`。
 - API 用量按角色累计在 `game.usage`：`dm`（DM1）、`worldDm`（DM2）、`player`（AI 玩家）以及专家角色；字段含 prompt/completion/total/cachedPromptTokens/calls。旧存档没有历史用量；不要把消息长度估算当精确值。
 - `round open` 的 `question` / `options` 既用于 AI/轮次提示，也在对话里的行动提示卡显示；点击选项只预填输入框，不自动发送。行动提示卡在人类角色提交行动或本轮结束后隐藏选项。当前线有人类玩家时，DM 应至少给 2–3 个具体选项；系统不会自动追加通用菜单。`options` 只是建议，玩家和 AI 都可以选择选项之外的行动，DM 不能因此 reject 或要求改选。
 - `round open` 的 `scene` 是本轮共享叙事的完整正文；`handoff` 是 scene 之后的短收束，只补 scene 没有的新信息，不能复述 scene；行动提示来自 `question` / `options`，不再要求写进 handoff。

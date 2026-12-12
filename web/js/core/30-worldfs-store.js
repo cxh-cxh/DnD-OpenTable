@@ -278,7 +278,8 @@
     faction: 'factions',
     book: 'books',
     lore: 'lore',
-    handout: 'handouts'
+    handout: 'handouts',
+    item: 'items'
   };
 
   function seedWorldFromScenario(game) {
@@ -286,6 +287,11 @@
     if (!isPlainObject(seed)) return [];
     const scenarioId = oneLine(game.scenario.id, 120);
     if (!scenarioId || game.worldFs.seededScenarioId === scenarioId) return [];
+    const locationTitleById = new Map(
+      (Array.isArray(seed.locations) ? seed.locations : [])
+        .filter((l) => l && l.id)
+        .map((l) => [l.id, l.title || l.id])
+    );
     const created = [];
     for (const [plural, kind] of Object.entries({
       locations: 'location',
@@ -294,7 +300,8 @@
       factions: 'faction',
       books: 'book',
       lore: 'lore',
-      handouts: 'handout'
+      handouts: 'handout',
+      items: 'item'
     })) {
       for (const entity of Array.isArray(seed[plural]) ? seed[plural] : []) {
         if (!entity || !WORLD_KINDS.includes(kind)) continue;
@@ -333,7 +340,10 @@
               id: npcId,
               name: entity.title || npcId,
               attitude: entity.meta?.attitude || 'neutral',
-              location: entity.meta?.location || '',
+              location: entity.meta?.location
+                || locationTitleById.get(entity.meta?.locationId)
+                || entity.meta?.locationId
+                || '',
               notes: entity.summary || '',
               file: pathValue
             };

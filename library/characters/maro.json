@@ -63,40 +63,6 @@
     "conditions": [],
     "exhaustion": 0
   },
-  "attacks": [
-    {
-      "name": "Rapier",
-      "bonus": 4,
-      "damage": "1d8+2 piercing",
-      "notes": "Finesse",
-      "range": ""
-    },
-    {
-      "name": "Dagger",
-      "bonus": 4,
-      "damage": "1d4+2 piercing",
-      "notes": "Finesse, light, thrown 20/60",
-      "range": ""
-    },
-    {
-      "name": "Vicious Mockery",
-      "bonus": 0,
-      "damage": "1d4 psychic",
-      "notes": "WIS save DC 13; on a fail, disadvantage on its next attack",
-      "range": ""
-    }
-  ],
-  "equipment": [
-    "Rapier",
-    "Leather armor",
-    "Dagger",
-    "Cracked flute",
-    "Entertainer's pack",
-    "Notebook of borrowed songs",
-    "Old playbill",
-    "Potion of healing",
-    "Burnt lute string"
-  ],
   "features": [
     "Bardic Inspiration: bonus action, one creature within 60 ft gains 1d6; 3 uses per long rest (CHA modifier)",
     "Spellcasting (Charisma): 2 cantrips, 4 known 1st-level spells, 2 first-level slots",
@@ -140,7 +106,7 @@
   },
   "notes": "Half-elf entertainer and bard. Quick with a song and a joke, allergic to sincerity; his cracked flute and borrowed songs are his trade.",
   "createdAt": "2026-11-19T20:11:29.990Z",
-  "updatedAt": "2026-12-01T07:57:05.407Z",
+  "updatedAt": "2026-12-11T00:00:00.000Z",
   "senses": {
     "passivePerception": 13,
     "passiveInsight": 13,
@@ -158,9 +124,16 @@
       ],
       "slot": "weapon",
       "equipped": true,
-      "description": "A slim dueling blade. 1d8 piercing; finesse; +4 to hit, +2 damage.",
+      "description": "A slim dueling blade with a swept guard.",
       "updates": [],
-      "bookId": ""
+      "bookId": "",
+      "weaponType": "rapier",
+      "damage": "1d8",
+      "damageType": "piercing",
+      "weaponProperties": [
+        "finesse"
+      ],
+      "range": "melee"
     },
     {
       "id": "item-2",
@@ -172,9 +145,15 @@
       ],
       "slot": "armor",
       "equipped": true,
-      "description": "Supple leather armor: AC 11 + Dexterity modifier. No Stealth disadvantage.",
+      "description": "Supple leather armor, scarred by branches and old cuts.",
       "updates": [],
-      "bookId": ""
+      "bookId": "",
+      "effects": [
+        {
+          "kind": "ac",
+          "value": "11 + DEX"
+        }
+      ]
     },
     {
       "id": "item-3",
@@ -187,9 +166,18 @@
       ],
       "slot": "weapon",
       "equipped": false,
-      "description": "A concealed dagger. 1d4 piercing; finesse, light, thrown 20/60; +4 to hit, +2 damage.",
+      "description": "A balanced dagger in a plain leather sheath.",
       "updates": [],
-      "bookId": ""
+      "bookId": "",
+      "weaponType": "dagger",
+      "damage": "1d4",
+      "damageType": "piercing",
+      "weaponProperties": [
+        "finesse",
+        "light",
+        "thrown"
+      ],
+      "range": "20/60"
     },
     {
       "id": "item-4",
@@ -256,9 +244,10 @@
       ],
       "slot": "",
       "equipped": false,
-      "description": "Heals 2d4+2 hit points when drunk. One use.",
+      "description": "A small vial of red liquid that smells of iron and herbs.",
       "updates": [],
-      "bookId": ""
+      "bookId": "",
+      "heal": "2d4+2"
     },
     {
       "id": "item-9",

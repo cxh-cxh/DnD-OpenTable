@@ -746,7 +746,7 @@
         return `任务同步：${report.target.title}（${report.target.id}）${report.conflicts.length ? `；${report.conflicts.length} 处剧情冲突待 DM 裁决（${conflictText}）。用 quest update 处理` : '；分支已合并'}`;
       }).join('\n');
       settleThreadSurvival(game, into, into.clock);
-      const battleNote = battleClosed ? `\n战斗自动结束：${from.name}（所有角色离开战斗线）` : '';
+      const battleNote = `${battleClosed ? `\n战斗自动结束：${from.name}（所有角色离开战斗线）` : ''}\n下一次必须 round open（当前线没有打开的 round 时）；不要只叙述就结束。`;
       return toolResult(true, `merged ${from.name} (${from.id}) into ${into.name} (${into.id}); 主线：${main.name} (${main.id})\n汇合到达：${arrivalNames.join('、') || '（无）'}\n汇合后在场状态：\n${threadPresenceStatus(game, into)}${travelNote ? `\n${travelNote}` : ''}${routeMismatch ? '\n路线不一致：已按进度更多的 journey 合并' : ''}${wakeNotes.length ? `\n等待打断：${wakeNotes.join('；')}` : ''}${questNotes ? `\n${questNotes}` : ''}${battleNote}`);
     }
 
@@ -857,14 +857,27 @@
       const name = slugify(args.name || '');
       if (!name) throw new Error('clock name is required');
       const existing = game.state.clocks[name] || { value: 0, max: 6, label: name };
+      const existed = !!game.state.clocks[name];
       if (existing.threadId && thread && existing.threadId !== thread.id && args.thread_id === undefined) {
         throw new Error(`clock ${name} belongs to another line (${existing.threadId}); use thread_id to move it explicitly`);
       }
+      const before = intOr(existing.value, 0);
       const value = intOr(args.value, existing.value);
       const max = Math.max(1, intOr(args.max, existing.max || 6));
-      const threadId = args.thread_id !== undefined ? (args.thread_id === 'global' ? '' : oneLine(args.thread_id, 80)) : (existing.threadId || scopedThreadId());
+      // Preserve an existing clock's scope. A global clock (threadId '') must
+      // stay global when DM1/DM2 updates it without an explicit thread_id;
+      // only a brand-new clock defaults to the active line.
+      const threadId = args.thread_id !== undefined
+        ? (args.thread_id === 'global' ? '' : oneLine(args.thread_id, 80))
+        : (existed ? (existing.threadId || '') : scopedThreadId());
       const clock = { value: clamp(value, 0, max), max, label: args.label || existing.label || name, threadId };
       game.state.clocks[name] = clock;
+      appendWorldLog(game, {
+        kind: 'clock',
+        summary: `clock ${name}: ${before}→${clock.value}/${clock.max}${clock.label ? ` · ${clock.label}` : ''}`,
+        threadId: clock.threadId || undefined,
+        tags: ['clock']
+      });
       touchGame(game);
       return toolResult(true, `clock ${name}: ${clock.value}/${clock.max}${clock.label ? ` — ${clock.label}` : ''}${threadId ? ` [${threadId}]` : ' [全局]'}（内部进度；不要直接向玩家报数字。）`);
     }

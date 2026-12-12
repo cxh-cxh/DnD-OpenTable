@@ -19,6 +19,7 @@
 
   function inventoryLine(item, options) {
     const slot = item.slot ? ` [${ITEM_SLOT_LABELS[item.slot] || item.slot}]` : '';
+    const tier = options?.showTier && item.tier ? ` [DM tier ${item.tier}]` : '';
     const tags = (item.tags || []).length ? ` [${item.tags.join(', ')}]` : '';
     const equipped = item.equipped ? ' (equipped)' : '';
     const effects = [];
@@ -27,11 +28,24 @@
       if (item.satiety) effects.push(`饱腹 +${item.satiety}`);
       if (item.energy) effects.push(`精力 +${item.energy}`);
     }
+    const equipment = [];
+    if (item.damage) equipment.push(`${item.damage}${item.damageType ? ` ${item.damageType}` : ''}`);
+    if (item.weaponProperties?.length) equipment.push(item.weaponProperties.join(', '));
+    if (item.range) equipment.push(item.range);
+    if (item.requirements?.attributes && Object.keys(item.requirements.attributes).length) {
+      equipment.push(`需求 ${Object.entries(item.requirements.attributes).map(([key, value]) => `${String(key).toUpperCase()} ${value}`).join('、')}`);
+    }
+    const itemEffects = (item.effects || []).slice(0, 3).map(equipmentEffectSummary);
+    if (itemEffects.length) {
+      equipment.push(`效果：${itemEffects.join('，')}`);
+      if ((item.effects || []).length > 3) equipment.push(`另有 ${item.effects.length - 3} 条效果`);
+    }
+    const equipmentText = equipment.length ? `（${equipment.join('；')}）` : '';
     const effectText = effects.length ? ` [${effects.join(', ')}]` : '';
     const description = item.description ? ` — ${item.description}` : '';
     const updates = (item.updates || []).map((update) => `\n  - [${UPDATE_KIND_LABELS[update.kind] || update.kind}] ${update.text}`).join('');
     const quantity = item.quantity > 1 ? ` ×${item.quantity}` : '';
-    return `- ${item.id} | ${item.name}${quantity}${slot}${equipped}${tags}${effectText}${description}${updates}`;
+    return `- ${item.id} | ${item.name}${quantity}${slot}${tier}${equipped}${tags}${equipmentText}${effectText}${description}${updates}`;
   }
 
   const INVENTORY_NOTICE_ICONS = {
@@ -119,7 +133,7 @@
         if (!ch) return `${id}: missing character`;
         const items = ch.inventory || [];
         const showSurvivalEffects = survivalEnabled(game);
-        return `${ch.id} (${ch.name}) — ${items.length} items\n${items.length ? items.map((item) => inventoryLine(item, { showSurvivalEffects })).join('\n') : '  (empty)'}`;
+        return `${ch.id} (${ch.name}) — ${items.length} items\n${items.length ? items.map((item) => inventoryLine(item, { showSurvivalEffects, showTier: true })).join('\n') : '  (empty)'}`;
       }).join('\n\n'));
     }
 
@@ -147,29 +161,81 @@
 
     if (action === 'add') {
       if (!Array.isArray(ch.inventory)) ch.inventory = [];
+      const presetId = oneLine(args.preset_id, 80);
+      let preset = null;
+      let presetSlug = '';
+      let presetAward = null;
+      if (presetId) {
+        presetSlug = slugify(presetId);
+        if (!presetSlug) throw new Error(`invalid preset_id: ${presetId}`);
+        const presetPath = `world/items/${presetSlug}.md`;
+        const presetFile = worldFileByPath(game, presetPath);
+        if (!presetFile) throw new Error(`预设物品不存在：${presetPath}；先用 world_read 或 world_index kind=item 查看`);
+        if (presetFile.archived === true) throw new Error(`预设物品已归档：${presetPath}`);
+        if (!isPlainObject(presetFile.meta?.item)) throw new Error(`预设物品缺少 meta.item：${presetPath}`);
+        const spawn = isPlainObject(presetFile.meta.spawn) ? presetFile.meta.spawn : {};
+        game.state.lootAwards = isPlainObject(game.state.lootAwards) ? game.state.lootAwards : {};
+        presetAward = game.state.lootAwards[presetSlug] || null;
+        if (spawn.once !== false && presetAward) {
+          throw new Error(`预设物品 ${presetSlug} 已发放（${presetAward.at || '未知时间'} → ${presetAward.to || '未知角色'}）；once:false 才可重复发放，或改用自定义 add`);
+        }
+        preset = presetFile.meta.item;
+      }
       const quantityProvided = args.quantity !== undefined;
-      const quantity = quantityProvided ? Number(args.quantity) : 1;
+      const quantity = preset ? 1 : (quantityProvided ? Number(args.quantity) : 1);
       if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_ITEM_QUANTITY) {
         throw new Error(`quantity must be an integer between 1 and ${MAX_ITEM_QUANTITY}`);
       }
-      const book = args.book_id ? bookById(game, args.book_id) : null;
-      if (args.book_id && !book) throw new Error(`book not found: ${args.book_id}`);
-      const item = normalizeInventoryItem({
-        name: args.name || book?.title,
-        quantity: quantityProvided ? quantity : undefined,
-        tags: args.tags ?? (book ? ['书籍', ...book.tags] : undefined),
-        slot: args.slot,
-        description: args.description ?? book?.description,
-        bookId: book?.id,
-        satiety: args.satiety,
-        energy: args.energy,
-        heal: args.heal
-      });
-      if (!item) throw new Error('name is required');
+      const book = !preset && args.book_id ? bookById(game, args.book_id) : null;
+      if (args.book_id && !preset && !book) throw new Error(`book not found: ${args.book_id}`);
+      const requirementProblem = validateEquipmentRequirementsInput(preset ? preset.requirements : args.requirements, ch);
+      if (requirementProblem) {
+        throw new Error(preset ? `预设物品 ${presetSlug} 的 requirements 无效：${requirementProblem}` : requirementProblem);
+      }
+      const effectsProblem = validateEquipmentEffectsInput(preset ? preset.effects : args.effects);
+      if (effectsProblem) {
+        throw new Error(preset ? `预设物品 ${presetSlug} 的 effects 无效：${effectsProblem}` : effectsProblem);
+      }
+      if (preset && preset.damage && !normalizeItemDamage(preset.damage)) {
+        throw new Error(`预设物品 ${presetSlug} 的 damage 不是合法骰式：${preset.damage}`);
+      }
+      const item = preset
+        ? normalizeInventoryItem({
+            ...preset,
+            quantity: 1,
+            equipped: false,
+            presetId: presetSlug,
+            source: 'scenario'
+          })
+        : normalizeInventoryItem({
+            name: args.name || book?.title,
+            quantity: quantityProvided ? quantity : undefined,
+            tags: args.tags ?? (book ? ['书籍', ...book.tags] : undefined),
+            slot: args.slot,
+            description: args.description ?? book?.description,
+            bookId: book?.id,
+            satiety: args.satiety,
+            energy: args.energy,
+            heal: args.heal,
+            tier: args.tier,
+            weaponType: args.weapon_type,
+            damage: args.damage,
+            damageType: args.damage_type,
+            weaponProperties: args.weapon_properties,
+            range: args.range,
+            requirements: args.requirements,
+            effects: args.effects,
+            price: args.price,
+            source: 'dm'
+          });
+      if (!item) throw new Error(preset ? '预设物品缺少 name' : 'name is required');
+      if (!preset && args.damage !== undefined && oneLine(args.damage, 40) && !item.damage) {
+        throw new Error('damage must be a dice expression like 1d8 or 1d8+2');
+      }
       if (args.heal !== undefined && !item.heal) {
         throw new Error('heal must be a dice expression like 2d4+2 or a number');
       }
-      const addedQuantity = quantityProvided ? quantity : item.quantity;
+      const addedQuantity = preset ? 1 : (quantityProvided ? quantity : item.quantity);
       if ((item.slot || item.bookId) && addedQuantity > 1) {
         throw new Error('equipment and books cannot stack; add quantity 1 or separate entries');
       }
@@ -193,6 +259,14 @@
       }
       item.id = uid('item');
       const stored = addItemToStack(ch.inventory, item);
+      if (presetSlug) {
+        game.state.lootAwards[presetSlug] = {
+          at: nowIso(),
+          to: ch.id,
+          itemId: stored.id,
+          count: intOr(presetAward?.count, 0) + 1
+        };
+      }
       syncEquipment(ch);
       touchGame(game);
       pushInventoryChatEvent(game, {
@@ -205,14 +279,29 @@
         characterId: ch.id,
         characterName: ch.name
       });
-      return toolResult(true, `added ${inventoryLine(stored, { showSurvivalEffects: survivalEnabled(game) })} to ${ch.name} (${ch.inventory.length} items)`);
+      const tierWarning = equipmentTierWarning(game, ch, stored.tier);
+      const warningText = tierWarning ? `；节奏提示：${tierWarning}` : '';
+      if (tierWarning) {
+        appendWorldLog(game, {
+          kind: 'other',
+          summary: `[装备节奏] ${ch.name} 获得 ${stored.name}：${tierWarning}`,
+          actors: [ch.id],
+          tags: ['equipment', 'tier']
+        });
+      }
+      return toolResult(true, `added ${inventoryLine(stored, { showSurvivalEffects: survivalEnabled(game), showTier: true })} to ${ch.name} (${ch.inventory.length} items)${warningText}`);
     }
 
     const item = findItem();
     if (!item) throw new Error(`item not found on ${ch.name}: ${args.item_id || args.item_name || '(none)'}`);
 
     if (action === 'update') {
+      const requirementProblem = validateEquipmentRequirementsInput(args.requirements, ch);
+      if (requirementProblem) throw new Error(requirementProblem);
+      const effectsProblem = validateEquipmentEffectsInput(args.effects);
+      if (effectsProblem) throw new Error(effectsProblem);
       const before = JSON.stringify(item);
+      let tierWarning = '';
       if (args.name !== undefined) {
         const name = oneLine(args.name, MAX_ITEM_NAME);
         if (!name) throw new Error('item name cannot be empty');
@@ -234,6 +323,22 @@
         if (!heal) throw new Error('heal must be a dice expression like 2d4+2 or a number');
         item.heal = heal;
       }
+      if (args.tier !== undefined) item.tier = normalizeEquipmentTier(args.tier);
+      if (args.weapon_type !== undefined) item.weaponType = oneLine(args.weapon_type, 40);
+      if (args.damage !== undefined) {
+        const damage = normalizeItemDamage(args.damage);
+        if (oneLine(args.damage, 40) && !damage) {
+          throw new Error('damage must be a dice expression like 1d8 or 1d8+2');
+        }
+        item.damage = damage;
+      }
+      if (args.damage_type !== undefined) item.damageType = normalizeDamageType(args.damage_type);
+      if (args.weapon_properties !== undefined) item.weaponProperties = normalizeWeaponProperties(args.weapon_properties);
+      if (args.range !== undefined) item.range = oneLine(args.range, 40);
+      if (args.requirements !== undefined) item.requirements = normalizeEquipmentRequirements(args.requirements);
+      if (args.effects !== undefined) item.effects = normalizeEquipmentEffects(args.effects);
+      if (args.price !== undefined) item.price = clamp(intOr(args.price, 0), 0, 1000000000);
+      if (args.tier !== undefined) tierWarning = equipmentTierWarning(game, ch, item.tier);
       if (args.quantity !== undefined) {
         const quantity = Number(args.quantity);
         if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_ITEM_QUANTITY) {
@@ -265,7 +370,16 @@
         characterId: ch.id,
         characterName: ch.name
       });
-      return toolResult(true, `updated ${inventoryLine(item, { showSurvivalEffects: survivalEnabled(game) })} on ${ch.name}`);
+      if (tierWarning) {
+        appendWorldLog(game, {
+          kind: 'other',
+          summary: `[装备节奏] ${ch.name} 的 ${item.name}：${tierWarning}`,
+          actors: [ch.id],
+          tags: ['equipment', 'tier']
+        });
+      }
+      const warningText = tierWarning ? `；节奏提示：${tierWarning}` : '';
+      return toolResult(true, `updated ${inventoryLine(item, { showSurvivalEffects: survivalEnabled(game), showTier: true })} on ${ch.name}${warningText}`);
     }
 
     if (action === 'annotate') {
@@ -294,6 +408,24 @@
       if (item.equipped === wantEquipped) {
         return toolResult(true, `${item.name} is already ${wantEquipped ? 'equipped' : 'unequipped'} on ${ch.name}`);
       }
+      let forceNote = '';
+      if (wantEquipped) {
+        const check = checkEquipmentRequirements(ch, item);
+        if (!check.ok) {
+          if (args.force !== true) {
+            throw new Error(`${ch.name} does not meet ${item.name} requirements: ${check.missing.join(', ')}；普通装备请先提升属性，特殊情况才用 force:true 加 note 覆盖`);
+          }
+          const note = oneLine(args.note, 300);
+          if (!note) throw new Error('force equip requires a note explaining the override');
+          appendWorldLog(game, {
+            kind: 'other',
+            summary: `[装备覆盖] ${ch.name} 强制装备 ${item.name}（${check.missing.join(', ')}）：${note}`,
+            actors: [ch.id],
+            tags: ['equipment', 'force']
+          });
+          forceNote = `（已强制装备：${note}）`;
+        }
+      }
       item.equipped = wantEquipped;
       touchGame(game);
       pushInventoryChatEvent(game, {
@@ -304,7 +436,7 @@
         characterId: ch.id,
         characterName: ch.name
       });
-      return toolResult(true, `${action === 'equip' ? 'equipped' : 'unequipped'} ${item.name} on ${ch.name}; inventory marks updated`);
+      return toolResult(true, `${action === 'equip' ? 'equipped' : 'unequipped'} ${item.name} on ${ch.name}; inventory marks updated${forceNote}`);
     }
 
     if (action === 'remove' || action === 'consume') {

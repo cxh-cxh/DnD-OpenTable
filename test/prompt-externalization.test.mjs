@@ -128,6 +128,24 @@ test('prompts: healing items use the DM roll and inventory consume applies it', 
   assert.match(DnD.DM_PROTOCOL, /不要再调用 `character heal` 重复结算/);
 });
 
+test('prompts: equipment uses structured fields and DM-only tiers', () => {
+  const { DnD } = loadCore();
+  assert.match(DnD.DM_PROTOCOL, /武器决定攻击方式/);
+  assert.match(DnD.DM_PROTOCOL, /没有职业限制/);
+  assert.match(DnD.DM_PROTOCOL, /preset_id/);
+  assert.match(DnD.DM_PROTOCOL, /装备层级节奏/);
+  assert.match(DnD.DM_PROTOCOL, /tier 只用于你的选择，不要报给玩家/);
+});
+
+test('prompts: combat strategy covers impossible actions and advantage', () => {
+  const { DnD } = loadCore();
+  assert.match(DnD.DM_PROTOCOL, /# 战斗策略/);
+  assert.match(DnD.DM_PROTOCOL, /round reject/);
+  assert.match(DnD.DM_PROTOCOL, /居高临下射击/);
+  assert.match(DnD.DM_PROTOCOL, /刺击\/钝击对重甲/);
+  assert.match(DnD.DM_PROTOCOL, /不叠加/);
+});
+
 test('prompts: stable prefix hash stays fixed', () => {
   const { DnD } = loadCore();
   const { sampleGame } = createFixtures(DnD);

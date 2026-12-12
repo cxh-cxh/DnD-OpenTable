@@ -58,41 +58,6 @@
     "conditions": [],
     "exhaustion": 0
   },
-  "attacks": [
-    {
-      "name": "Fire Bolt (cantrip)",
-      "bonus": 5,
-      "damage": "1d10 fire",
-      "notes": "",
-      "range": "120 ft."
-    },
-    {
-      "name": "Quarterstaff",
-      "bonus": 1,
-      "damage": "1d6-1 bludgeoning",
-      "notes": "",
-      "range": ""
-    },
-    {
-      "name": "Dagger",
-      "bonus": 1,
-      "damage": "1d4-1 piercing",
-      "notes": "",
-      "range": "thrown 20/60 ft."
-    }
-  ],
-  "equipment": [
-    "Quarterstaff",
-    "Dagger",
-    "Dagger",
-    "Component pouch",
-    "Scholar's pack",
-    "Spellbook (hand-copied)",
-    "Potion of healing",
-    "Brass letter-opener",
-    "Ink, quill, and battered notebook",
-    "Traveling clothes with ink stains"
-  ],
   "features": [
     "Wizard spellcasting: spellbook has 6 first-level spells; prepare 4 (INT mod + level)",
     "Arcane Recovery: on a short rest regain spell slots totalling half level rounded up (once per day)",
@@ -139,7 +104,7 @@
   },
   "notes": "High Elf sage and wizard. Precise, pedantic, and endlessly curious; her hand-copied spellbook is her most prized possession. She left the academy under a cloud and guards that secret. AC 13 without mage armor; cast mage armor for AC 16.",
   "createdAt": "2026-11-19T20:11:29.990Z",
-  "updatedAt": "2026-12-01T07:57:05.407Z",
+  "updatedAt": "2026-12-11T00:00:00.000Z",
   "senses": {
     "passivePerception": 11,
     "passiveInsight": 13,
@@ -157,9 +122,16 @@
       ],
       "slot": "weapon",
       "equipped": true,
-      "description": "A plain ash quarterstaff. 1d6 bludgeoning (versatile 1d8); +1 to hit with Aelira's current Strength.",
+      "description": "A plain ash quarterstaff, smoothed by long use.",
       "updates": [],
-      "bookId": ""
+      "bookId": "",
+      "weaponType": "quarterstaff",
+      "damage": "1d6",
+      "damageType": "bludgeoning",
+      "weaponProperties": [
+        "versatile"
+      ],
+      "range": "melee"
     },
     {
       "id": "item-2",
@@ -172,9 +144,18 @@
       ],
       "slot": "weapon",
       "equipped": false,
-      "description": "One of two balanced daggers. 1d4 piercing; finesse, light, thrown 20/60; +1 to hit, -1 damage.",
+      "description": "A balanced dagger in a plain leather sheath.",
       "updates": [],
-      "bookId": ""
+      "bookId": "",
+      "weaponType": "dagger",
+      "damage": "1d4",
+      "damageType": "piercing",
+      "weaponProperties": [
+        "finesse",
+        "light",
+        "thrown"
+      ],
+      "range": "20/60"
     },
     {
       "id": "item-3",
@@ -187,9 +168,18 @@
       ],
       "slot": "weapon",
       "equipped": false,
-      "description": "The second of two balanced daggers. 1d4 piercing; finesse, light, thrown 20/60; +1 to hit, -1 damage.",
+      "description": "A balanced dagger in a plain leather sheath.",
       "updates": [],
-      "bookId": ""
+      "bookId": "",
+      "weaponType": "dagger",
+      "damage": "1d4",
+      "damageType": "piercing",
+      "weaponProperties": [
+        "finesse",
+        "light",
+        "thrown"
+      ],
+      "range": "20/60"
     },
     {
       "id": "item-4",
@@ -244,9 +234,10 @@
       ],
       "slot": "",
       "equipped": false,
-      "description": "Heals 2d4+2 hit points when drunk. One use.",
+      "description": "A small vial of red liquid that smells of iron and herbs.",
       "updates": [],
-      "bookId": ""
+      "bookId": "",
+      "heal": "2d4+2"
     },
     {
       "id": "item-8",

@@ -62,6 +62,30 @@ test('statuses: timed statuses expire on explore tick and are announced', () => 
   assert.ok(game.chat.some((m) => m.role === 'system' && /状态结束/.test(m.text) && /中毒/.test(m.text)));
 });
 
+test('statuses: a timed status survives a tick shorter than its remaining duration', () => {
+  const game = threadGame();
+  DnD.executeTool(game, 'character', {
+    action: 'status',
+    status_action: 'add',
+    id: 'kael',
+    status_name: 'Mage Armor',
+    status_description: 'AC 16；持续 8 小时',
+    status_minutes: 480
+  }, { content: CONTENT });
+
+  DnD.executeTool(game, 'tick', {
+    advance_minutes: 5,
+    reason: 'round resolve'
+  }, { content: CONTENT });
+
+  assert.ok(game.characters.kael.combat.conditions.includes('Mage Armor'));
+  assert.equal(game.characters.kael.combat.statusDetails['Mage Armor'].expiresAt.minute, 960);
+  assert.equal(
+    game.chat.some((m) => m.role === 'system' && /状态结束/.test(m.text) && /Mage Armor/.test(m.text)),
+    false
+  );
+});
+
 test('statuses: re-adding without a duration clears a stale expiry', () => {
   const game = threadGame();
   const ch = game.characters.kael;

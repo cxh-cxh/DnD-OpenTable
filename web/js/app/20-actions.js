@@ -542,6 +542,103 @@
     }
     const extra = DnD.buildKickoffMessage(APP.game);
     await runDMTurn({ extraUserMessage: extra, kickoff: true });
+    await ensureKickoffRound();
+  }
+
+  // Kickoff safety net: some models finish the opening narration without
+  // calling `round open`. Open an explore round from that narration so the
+  // human is never stranded after “让 DM 开场”.
+  async function ensureKickoffRound() {
+    const game = APP.game;
+    if (!game) return false;
+    const threadId = playerViewThreadId(game) || game.state.activeThreadId || 'main';
+    const thread = DnD.threadById(game, threadId);
+    if (!thread || thread.status === 'closed') return false;
+    if (DnD.roundForThread(game, threadId)) return false;
+    const lastDm = [...(game.chat || [])].reverse().find((message) => (
+      message.role === 'dm'
+      && (message.threadId || 'main') === threadId
+      && !message.meta?.midTurn
+      && !message.meta?.handoff
+      && !message.meta?.roundRejectNotice
+      && !message.meta?.roundWarnNotice
+      && !message.meta?.roundReviewNotice
+    ));
+    const scene = String(lastDm?.text || '').trim();
+    if (!scene) return false;
+    const question = '你们做什么？';
+    const options = ['先观察周围', '和在场的角色交谈', '按自己的计划行动'];
+    let opened = null;
+    try {
+      opened = DnD.roundOpen(game, threadId, { scene, question, options, mode: 'explore' });
+    } catch (err) {
+      console.error('kickoff round fallback failed', err);
+      return false;
+    }
+    renderLive({ forceScroll: true });
+    scheduleSave();
+    scheduleAiWatchdog(threadId);
+    await startRound({
+      threadId,
+      roundId: opened.id,
+      scene,
+      question,
+      options,
+      mode: 'explore',
+      ids: opened.participants.map((entry) => entry.id)
+    });
+    return true;
+  }
+
+  // Merge/move fallback: a line can gain pendingArrivals without a round. If
+  // the DM only narrates the arrival, open an explore round from that scene so
+  // the table is not stranded without an action prompt.
+  async function ensureMergedLineRound() {
+    const game = APP.game;
+    if (!game) return false;
+    const threadId = playerViewThreadId(game) || game.state.activeThreadId;
+    const thread = DnD.threadById(game, threadId);
+    if (!thread || thread.status === 'closed') return false;
+    if (DnD.roundForThread(game, threadId)) return false;
+    if (thread.round?.battle) return false;
+    const arrivals = Array.isArray(thread.pendingArrivals) ? thread.pendingArrivals.slice() : [];
+    if (!arrivals.length) return false;
+    const humanId = game.activeCharacterId || activeHumanId();
+    if (!humanId || !DnD.roundCanAct(game, humanId)) return false;
+    if (!DnD.roundParticipantIds(game, thread).length) return false;
+    const dmMessages = (game.chat || []).filter((message) => (
+      message.role === 'dm' && (message.threadId || 'main') === threadId
+    ));
+    const lastDm = [...dmMessages].reverse().find((message) => (
+      !message.meta?.midTurn
+      && !message.meta?.handoff
+      && !message.meta?.roundRejectNotice
+      && !message.meta?.roundWarnNotice
+      && !message.meta?.roundReviewNotice
+    )) || dmMessages.at(-1);
+    const scene = String(lastDm?.text || '').trim() || `你们在${thread.location || '当前地点'}重新汇合。`;
+    const question = '接下来你们各自做什么？说清你要做什么、想做什么、想得到什么。';
+    const options = ['先观察周围', '和在场的人交谈', '按自己的计划行动'];
+    let opened = null;
+    try {
+      opened = DnD.roundOpen(game, threadId, { scene, question, options, mode: 'explore' });
+    } catch {
+      return false;
+    }
+    DnD.clearThreadArrivals(game, threadId, arrivals);
+    renderLive({ forceScroll: true });
+    scheduleSave();
+    scheduleAiWatchdog(threadId);
+    await startRound({
+      threadId,
+      roundId: opened.id,
+      scene,
+      question,
+      options,
+      mode: 'explore',
+      ids: opened.participants.map((entry) => entry.id)
+    });
+    return true;
   }
 
   function stopGeneration() {

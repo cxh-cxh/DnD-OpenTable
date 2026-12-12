@@ -186,6 +186,56 @@ test('adapt: creates a scenario game with one human and configured companions', 
   assert.equal(game.meta.source, 'adaptation');
   assert.equal(game.meta.adaptation.humanId, 'kael');
   assert.equal(game.scenario.id, 'clockwork-marsh');
+  assert.deepEqual(
+    Object.keys(game.scenario.files || {}).sort(),
+    ['dm/secrets.md', 'players/handouts/notice.md'],
+    'adaptation games keep the scenario files so the DM can read the rules'
+  );
+});
+
+test('adapt: scenario start items go to the main human character', () => {
+  const { DnD } = loadAdapt();
+  const scenario = sampleScenario({
+    start: {
+      currentLocation: 'Mirewatch',
+      opening: 'The gate opens.',
+      items: [
+        { id: 'start-letter', name: 'Commission', quantity: 1, tags: ['信息'], description: 'A sealed commission.' },
+        { id: 'start-token', name: 'Ferry Token', quantity: 1, tags: ['纪念品'], description: 'An old copper coin.' }
+      ]
+    }
+  });
+  const game = DnD.Adapt.toGame(scenario, [
+    { card: DnD.Character.normalize(sampleCard({ name: 'Kael' })), controller: 'human' },
+    { card: DnD.Character.normalize(sampleCard({ name: 'Nira' })), controller: 'ai' }
+  ]);
+  const humanItems = game.characters.kael.inventory.map((item) => item.name);
+  const aiItems = game.characters.nira.inventory.map((item) => item.name);
+  assert.ok(humanItems.includes('Commission'));
+  assert.ok(humanItems.includes('Ferry Token'));
+  assert.ok(!aiItems.includes('Commission'));
+  assert.ok(game.characters.kael.equipment.includes('Commission'));
+});
+
+test('adapt: itemRecipients all gives every attached character a copy', () => {
+  const { DnD } = loadAdapt();
+  const scenario = sampleScenario({
+    start: {
+      currentLocation: 'Mirewatch',
+      opening: 'The gate opens.',
+      itemRecipients: 'all',
+      items: [
+        { id: 'start-kit', name: 'Field Kit', quantity: 1, tags: ['旅行'], description: 'A basic field kit.' }
+      ]
+    }
+  });
+  const game = DnD.Adapt.toGame(scenario, [
+    { card: DnD.Character.normalize(sampleCard({ name: 'Kael' })), controller: 'human' },
+    { card: DnD.Character.normalize(sampleCard({ name: 'Nira' })), controller: 'ai' }
+  ]);
+  for (const id of ['kael', 'nira']) {
+    assert.ok(game.characters[id].inventory.some((item) => item.name === 'Field Kit'), `${id} receives the start item`);
+  }
 });
 
 test('adapt: toGame enables survival only when requested', () => {
